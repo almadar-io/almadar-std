@@ -108,7 +108,7 @@ orbital FleetCliOrbital {
                             (set @entity.link (str/replaceAll @pv.origin "{name}" @name))
                             (set @entity.apps [{ name: @app, program: (str/concat @pv.stage "/" @app ".orb"), site: @app, staticDir: "", env: (object/merge (object/merge (default @t.env {}) (default @pv.env {})) { FIRESTORE_DATABASE_ID: @app }), firestoreDatabase: "", origins: [] }])
                             (set @entity.preview { file: @arg, app: @app, stage: @pv.stage, orb: @pv.orb, server: @pv.server })
-                            (program/read "" { resolve: true path: (if (str/startsWith @arg "/") @arg (str/concat @entity.cwd "/" @arg)) } { key: "preview" emit: { success: FLEET_PREVIEW_READ, failure: FLEET_PREVIEW_UNREAD } })))))))))))
+                            (program/read "" { resolve: true text: false path: (if (str/startsWith @arg "/") @arg (str/concat @entity.cwd "/" @arg)) } { key: "preview" emit: { success: FLEET_PREVIEW_READ, failure: FLEET_PREVIEW_UNREAD } })))))))))))
       FLEET_ARGS_DONE -> ready when (and (= (array/len @payload.errors) 0) (= (default (array/first @payload.positionals) "") "deploy") (= (array/len @payload.positionals) 1))
         (let ((target (default (array/first (default (object/get @payload.flags "target") [])) @config.defaultTarget)) (only (array/filter (array/flatten (array/map (default (object/get @payload.flags "only") []) (fn o (str/split @o ",")))) (fn o (!= (str/trim @o) "")))))
           (let ((t (array/find @config.targets (fn x (= @x.name @target)))) (unknown (array/filter @only (fn o (not (array/some @config.apps (fn a (= @a.name @o))))))))
@@ -130,7 +130,7 @@ orbital FleetCliOrbital {
         (let ((pr (default @entity.preview { file: "", app: "", stage: "", orb: "", server: "" }))
               (served (array/some (default @payload.result.program.orbitals []) (fn o (array/some (default @o.pages []) (fn pg (= (default @pg.protocol "route") "http")))))))
           (emit FLEET_RUNTIME_BUILD { requestId: @pr.app, steps: [{ scope: "root", args: (if @served
-            ["-c", "mkdir -p \"$3\" && \"$4\" compose --app-name \"$2\" --resolve \"$1\" -o \"$3/$2.orb\"", "sh", @pr.file, @pr.app, @pr.stage, @pr.orb]
+            ["-c", "mkdir -p \"$3\" && \"$4\" resolve \"$1\" -o \"$3/$2.orb\"", "sh", @pr.file, @pr.app, @pr.stage, @pr.orb]
             ["-c", "mkdir -p \"$3\" && \"$4\" compose --app-name \"$2\" --resolve \"$1\" \"$5\" -o \"$3/$2.orb\"", "sh", @pr.file, @pr.app, @pr.stage, @pr.orb, @pr.server]), stdin: "", feed: false, tolerate: false, raw: false }], prefix: [], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] }))
       FLEET_PREVIEW_UNREAD -> ready
         (set @entity.busy false)

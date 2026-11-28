@@ -1,0 +1,54 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-tones.lolo",
+ "trait": "RasmTones",
+ "cases": [
+  {
+   "id": "a .lolo line is toned rule by rule: string, binding, keyword, event, operator without its parenthesis",
+   "config": {},
+   "entity": { "id": "x", "answered": 0 },
+   "steps": [
+    { "from": "ready", "event": "SOURCE_TEXT", "payload": { "id": "c", "text": "SORT_REQUEST -> sorted when (!= ?summary \"\")" },
+      "expect": { "state": "ready", "entity": { "answered": 1 }, "emits": [ { "event": "SOURCE_TONES", "payload": { "id": "c", "ranges": [
+        { "fromRow": 0, "fromCol": 41, "toRow": 0, "toCol": 43, "tone": "string" },
+        { "fromRow": 0, "fromCol": 32, "toRow": 0, "toCol": 40, "tone": "binding" },
+        { "fromRow": 0, "fromCol": 23, "toRow": 0, "toCol": 27, "tone": "keyword" },
+        { "fromRow": 0, "fromCol": 0, "toRow": 0, "toCol": 12, "tone": "event" },
+        { "fromRow": 0, "fromCol": 29, "toRow": 0, "toCol": 31, "tone": "operator" }
+      ] } } ] } }
+   ]
+  },
+  {
+   "id": "each line is toned on its own row, and the entity binding keeps its characters from the keyword rule",
+   "config": {},
+   "entity": { "id": "x", "answered": 0 },
+   "steps": [
+    { "from": "ready", "event": "SOURCE_TEXT", "payload": { "id": "c", "text": "x\n(set @entity.area 4) ;; n" },
+      "expect": { "state": "ready", "emits": [ { "event": "SOURCE_TONES", "payload": { "id": "c", "ranges": [
+        { "fromRow": 1, "fromCol": 21, "toRow": 1, "toCol": 25, "tone": "comment" },
+        { "fromRow": 1, "fromCol": 5, "toRow": 1, "toCol": 17, "tone": "binding" },
+        { "fromRow": 1, "fromCol": 6, "toRow": 1, "toCol": 12, "tone": "keyword" },
+        { "fromRow": 1, "fromCol": 1, "toRow": 1, "toCol": 4, "tone": "operator" },
+        { "fromRow": 1, "fromCol": 18, "toRow": 1, "toCol": 19, "tone": "number" }
+      ] } } ] } }
+   ]
+  },
+  {
+   "id": "control: text with nothing to tone answers no ranges",
+   "config": {},
+   "entity": { "id": "x", "answered": 0 },
+   "steps": [
+    { "from": "ready", "event": "SOURCE_TEXT", "payload": { "id": "c", "text": "x y" },
+      "expect": { "state": "ready", "emits": [ { "event": "SOURCE_TONES", "payload": { "id": "c", "ranges": [] } } ] } }
+   ]
+  },
+  {
+   "id": "control: a rule whose pattern is outside the dialect matches nothing",
+   "config": { "rules": [ { "pattern": "(", "tone": "bad", "skip": 0 } ] },
+   "entity": { "id": "x", "answered": 0 },
+   "steps": [
+    { "from": "ready", "event": "SOURCE_TEXT", "payload": { "id": "c", "text": "(set x 1)" },
+      "expect": { "state": "ready", "emits": [ { "event": "SOURCE_TONES", "payload": { "id": "c", "ranges": [] } } ] } }
+   ]
+  }
+ ]
+}

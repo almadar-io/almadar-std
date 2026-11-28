@@ -15,6 +15,18 @@ type ChildSpec = { name : string!, command : string!, args : [string]!, restart 
 orbital OrbSuperviseOrbital {
   uses Args from "std/behaviors/std-args"
   uses Sup from "std/behaviors/std-supervisor"
+  uses Restart from "std/behaviors/std-restart-intensity"
+
+  config {
+    maxRestarts : number = 5
+      @label "Maximum restarts"
+      @description "Restarts of the child allowed inside periodMs; one more ends supervision with SUPERVISE_GAVE_UP."
+      @tier "domain"
+    periodMs : number = 60000
+      @label "Period (ms)"
+      @description "Width of the sliding window the restarts are counted in."
+      @tier "domain"
+  }
 
   entity OrbSuperviseRun [runtime] {
     id : string!
@@ -31,11 +43,21 @@ orbital OrbSuperviseOrbital {
     }
   }
 
+  trait SupervisorRestarts = Restart.traits.RestartIntensity {
+    config {
+      maxRestarts: @config.maxRestarts
+      periodMs: @config.periodMs
+    }
+    listens {
+      Supervisor.RESTART_ASKED -> RESTART_ASKED per @payload.key
+      Supervisor.RESTART_COUNT -> RESTART_COUNT per @payload.key
+      Supervisor.RESTART_RESET -> RESTART_RESET per @payload.key
+    }
+  }
+
   trait Supervisor = Sup.traits.Supervisor {
     config {
       strategy : "one-for-one" = one-for-one
-      maxRestarts : number = 5
-      periodMs : number = 60000
       command : string = "orb"
     }
     listens {
@@ -57,6 +79,15 @@ orbital OrbSuperviseOrbital {
         @description "Platform down event for the child."
       CHILD_KILL_FAILED { error : string  kind : string  key : string! }
         @description "The os/kill failure."
+      RESTART_ALLOWED { key : string!  restarts : number! }
+        @description "The restart window allows the restart."
+      RESTART_REFUSED { key : string!  restarts : number! }
+        @description "The restart window is full."
+      RESTART_COUNTED { key : string!  restarts : number! }
+        @description "The restarts the window holds, answering a requested restart."
+      SupervisorRestarts.RESTART_ALLOWED -> RESTART_ALLOWED
+      SupervisorRestarts.RESTART_REFUSED -> RESTART_REFUSED
+      SupervisorRestarts.RESTART_COUNTED -> RESTART_COUNTED
       OrbSupervise.SUPERVISE_START -> START
       OrbSupervise.SUPERVISE_STOP -> STOP
       OrbSupervise.SUPERVISE_RESTART -> RESTART
@@ -201,5 +232,5 @@ orbital OrbSuperviseOrbital {
     }
   }
 
-  page boot as OrbSuperviseOrbitalStart -> OrbSupervise, ArgsCli, Supervisor
+  page boot as OrbSuperviseOrbitalStart -> OrbSupervise, ArgsCli, Supervisor, SupervisorRestarts
 }

@@ -140,8 +140,7 @@ orbital KvPrefetchOrbital {
     }
 
     ticks {
-      refreshCheck every 5s in idle
-        when (and @entity.loaded (> @config.refreshMs 0) (!= @entity.wantedAt null) (not (time/isBefore @now (time/add (default @entity.wantedAt @now) @config.refreshMs "ms"))))
+      refreshCheck at (if (and @entity.loaded (> @config.refreshMs 0) (!= @entity.wantedAt null)) (time/add @entity.wantedAt @config.refreshMs "ms") null) in idle
         (emit REFRESH_DUE {})
     }
 

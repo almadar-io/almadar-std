@@ -1,0 +1,49 @@
+app std-rasm-tones [
+  version: "0.1.0",
+  description: "std-rasm-tones — the tokenizer a Rasm code card asks for its colours. It answers SOURCE_TEXT { id, text } (the lines a std-rasm-source card paints) with SOURCE_TONES { id, ranges }: one range per match of each declared rule on each line, in the order of the rules, so where two rules match the same characters the earlier rule keeps them (the card drops a range that overlaps an earlier one). A rule is a regex pattern of the shared dialect, the tone its matches take (the card paints a tone in the text/code-<tone>/idle look) and how many leading characters of a match stay uncoloured (an operator is matched with its opening parenthesis and skips it). The default rules read .lolo: comments, strings, bindings, the block and clause keywords, events, operators, type names and numbers. A rule whose pattern is outside the dialect matches nothing."
+]
+
+type ToneRule = { pattern : string!, tone : string!, skip : number! }
+type SourceTone = { fromRow : number!, fromCol : number!, toRow : number!, toCol : number!, tone : string! }
+
+orbital RasmTonesOrbital {
+  entity RasmTonesRun [runtime] {
+    id : string!
+    answered : number @description "How many texts were answered." = 0
+  }
+
+  trait RasmTones -> RasmTonesRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SOURCE_TEXT -> ready
+        (set @entity.answered (+ @entity.answered 1))
+        (emit SOURCE_TONES { id: ?id, ranges: (let ((rows (str/split ?text "\n"))) (array/flatten (array/map @config.rules (fn rule (array/flatten (array/map (array/range (array/len @rows)) (fn r (array/map (default (str/find-pattern (default (array/nth @rows @r) "") @rule.pattern) []) (fn m { fromRow: @r, fromCol: (+ @m.start @rule.skip), toRow: @r, toCol: @m.end, tone: @rule.tone }))))))))) })
+    }
+
+    emits {
+      SOURCE_TONES -> external {
+        id : string!
+        ranges : [SourceTone]!
+      }
+        @description "The tone ranges of the text of that id, rule by rule in rule order, each on one row."
+        @synonyms "syntax colours, highlighting"
+        @tier "primary"
+    }
+
+    listens {
+      SOURCE_TEXT { id : string!  text : string! }
+        @description "The lines a code card paints, joined by a newline: tokenize them and answer with their tone ranges."
+    }
+
+    config {
+      rules : [ToneRule] = [{ pattern: ";;.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "[@?][A-Za-z_][A-Za-z0-9_.]*", tone: "binding", skip: 0 }, { pattern: "\\b(app|uses|from|orbital|entity|trait|state|page|initial|when|emits|listens|config|expects|external|internal|input|as)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b[A-Z][A-Z0-9_]{2,}\\b", tone: "event", skip: 0 }, { pattern: "\\([a-z!=<>+*/-][a-z0-9!=<>/-]*", tone: "operator", skip: 1 }, { pattern: "\\b(string|number|boolean|instant|[A-Z][a-z][A-Za-z0-9]*)\\b", tone: "type", skip: 0 }, { pattern: "\\b[0-9]+(\\.[0-9]+)?\\b", tone: "number", skip: 0 }]
+        @label "Rules"
+        @description "The rules in priority order: a regex pattern, the tone its matches take and how many leading characters of a match stay uncoloured."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTonesStart -> RasmTones
+}

@@ -1,0 +1,87 @@
+app std-restart-intensity [
+  version: "1.0.0",
+  description: "std-restart-intensity — the Erlang restart-intensity window, one row per supervised key, subject-agnostic. RESTART_ASKED { key } drops the key's log entries older than periodMs, then answers RESTART_ALLOWED { key, restarts } when fewer than maxRestarts remain in the window (restarts counts this one, which is logged at @now) and RESTART_REFUSED { key, restarts } when the window is full (nothing is logged). RESTART_COUNT { key } reads the key's window without logging: it drops the aged-out entries and answers RESTART_COUNTED { key, restarts } with what is left. RESTART_RESET { key } clears the key's log. The row is the key: a composer routes both inputs with per @payload.key (a listens edge `Source.RESTART_ASKED -> RESTART_ASKED per @payload.key`), so one atom counts many supervised things apart; a composer that adds no per clause counts every key together on the one row."
+]
+orbital RestartIntensityOrbital {
+  entity RestartWindow [runtime] {
+    id : string!
+    restartLog : [instant] @description "Instants of the restarts inside the current period, for the row's key." = []
+  }
+
+  trait RestartIntensity -> @rebindable RestartWindow [optimistic] {
+    initial: counting
+
+    state counting {
+      INIT -> counting
+        (set @entity.restartLog [])
+      RESTART_ASKED -> counting when (< (array/len (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms")))))) @config.maxRestarts)
+        (set @entity.restartLog (array/append (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms"))))) @now))
+        (emit RESTART_ALLOWED { key: @payload.key, restarts: (array/len @entity.restartLog) })
+      RESTART_ASKED -> counting when (>= (array/len (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms")))))) @config.maxRestarts)
+        (set @entity.restartLog (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms"))))))
+        (emit RESTART_REFUSED { key: @payload.key, restarts: (array/len @entity.restartLog) })
+      RESTART_COUNT -> counting
+        (set @entity.restartLog (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms"))))))
+        (emit RESTART_COUNTED { key: @payload.key, restarts: (array/len @entity.restartLog) })
+      RESTART_RESET -> counting
+        (set @entity.restartLog [])
+    }
+
+    emits {
+      RESTART_ALLOWED -> external {
+        key : string!
+        restarts : number!
+      }
+        @description "The restart for this key is allowed; restarts counts it inside the period."
+        @synonyms "restart ok, may restart"
+        @tier "domain"
+      RESTART_REFUSED -> external {
+        key : string!
+        restarts : number!
+      }
+        @description "The restart for this key is refused: maxRestarts are already inside the period; restarts is that count."
+        @synonyms "give up, intensity exceeded, too many restarts"
+        @tier "domain"
+      RESTART_COUNTED -> external {
+        key : string!
+        restarts : number!
+      }
+        @description "The key's restarts inside the period, answering RESTART_COUNT; nothing was logged."
+        @synonyms "restart count, window size"
+        @tier "domain"
+    }
+
+    listens {
+      RESTART_ASKED {
+        key : string!
+      }
+        @description "Ask to restart the thing named key: answered as RESTART_ALLOWED or RESTART_REFUSED."
+        @synonyms "may I restart, restart request"
+      RESTART_COUNT {
+        key : string!
+      }
+        @description "Read how many restarts the key has inside the period, without logging one: answered as RESTART_COUNTED."
+        @synonyms "peek, how many restarts"
+      RESTART_RESET {
+        key : string!
+      }
+        @description "Forget the key's restarts, so its window starts empty."
+        @synonyms "clear, forgive"
+    }
+
+    config {
+      maxRestarts : number = 3
+        @label "Maximum restarts"
+        @description "Restarts allowed inside periodMs; one more is refused."
+        @synonyms "restart intensity, restart limit"
+        @tier "domain"
+      periodMs : number = 5000
+        @label "Period (ms)"
+        @description "Width of the sliding window the restarts are counted in."
+        @synonyms "window, intensity period"
+        @tier "domain"
+    }
+  }
+
+  page boot as RestartIntensityStart -> RestartIntensity
+}

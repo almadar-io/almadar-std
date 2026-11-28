@@ -79,7 +79,7 @@ orbital NotificationCenterOrbital {
         (set @entity.lastError "")
         (persist create PushSubscription {
           auth: (default ?auth "")
-          createdAt: @now
+          createdAt: (time/epoch-ms @now)
           endpoint: (default ?endpoint "")
           kind: ?kind
           p256dh: (default ?p256dh "")
@@ -151,12 +151,12 @@ orbital NotificationCenterOrbital {
       SAVE_PREFERENCE -> idle
         (persist create NotificationPreference {
           channel: ?channel
-          createdAt: @now
+          createdAt: (time/epoch-ms @now)
           eventKey: ?eventKey
           mode: ?mode
           personId: @user.id
           quietHours: ?quietHours
-          updatedAt: @now
+          updatedAt: (time/epoch-ms @now)
         } { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } })
       UPDATE_PREFERENCE -> idle
         (persist update NotificationPreference {
@@ -165,7 +165,7 @@ orbital NotificationCenterOrbital {
           eventKey: ?eventKey
           mode: ?mode
           quietHours: ?quietHours
-          updatedAt: @now
+          updatedAt: (time/epoch-ms @now)
         } { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } })
       DELETE_PREFERENCE -> idle
         (persist delete NotificationPreference ?id { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_DELETED } })

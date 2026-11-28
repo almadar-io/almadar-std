@@ -60,15 +60,14 @@ orbital DebounceOrbital {
     }
 
     ticks {
-      quietCheck every 100ms
-        when (and (!= @entity.deadline null) (not (time/isBefore @now (default @entity.deadline @now))))
+      quietCheck at @entity.deadline
         (emit TIMER_DUE { })
     }
 
     config {
       quietMs : number = 300
         @label "Quiet period (ms)"
-        @description "Silence required after the last INPUT before SETTLED. Resolution is the 100ms deadline check."
+        @description "Silence required after the last INPUT before SETTLED. The quiet deadline is the instant itself, not a polled check."
         @synonyms "wait, delay, idle time"
         @tier "domain"
       maxWaitMs : number = 0

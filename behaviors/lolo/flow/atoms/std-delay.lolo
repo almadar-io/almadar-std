@@ -1,6 +1,6 @@
 app std-delay [
   version: "1.0.0",
-  description: "std-delay — wait a declared number of milliseconds, then emit one event. START arms the deadline, CANCEL disarms it, ELAPSED fires once when the deadline passes. Replaces the retired async/delay operator. A START or CANCEL carrying a key arms or disarms that key's own deadline instead, in either state, so one timer serves many waits at once (a server's open connections); each fires ELAPSED { key, waitedMs } once it passes. A keyless START, CANCEL and ELAPSED are the single timer, unchanged. The trait rests in idle with nothing armed, waiting with the single timer armed, keyed with keyed deadlines armed and keyedWaiting with both; its two 100ms checks run only in the states that have something armed, so a timer nothing armed never ticks."
+  description: "std-delay — wait a declared number of milliseconds, then emit one event. START arms the deadline, CANCEL disarms it, ELAPSED fires once when the deadline passes. Replaces the retired async/delay operator. A START or CANCEL carrying a key arms or disarms that key's own deadline instead, in either state, so one timer serves many waits at once (a server's open connections); each fires ELAPSED { key, waitedMs } once it passes. A keyless START, CANCEL and ELAPSED are the single timer, unchanged. The trait rests in idle with nothing armed, waiting with the single timer armed, keyed with keyed deadlines armed and keyedWaiting with both; its two deadline ticks fire only at an armed instant (EXEC-TICK-9), so a timer nothing armed never ticks."
 ]
 type DelayKeyed = { key : string!, deadline : instant!, waitedMs : number! }
 
@@ -147,18 +147,16 @@ orbital DelayOrbital {
     }
 
     ticks {
-      deadlineCheck every 100ms in waiting, keyedWaiting [background]
-        when (and (!= @entity.deadline null) (not (time/isBefore @now (default @entity.deadline @now))))
+      deadlineCheck at @entity.deadline in waiting, keyedWaiting [background]
         (emit TIMER_DUE { })
-      keyedCheck every 100ms in keyed, keyedWaiting [background]
-        when (array/some @entity.keyed (fn d (not (time/isBefore @now @d.deadline))))
+      keyedCheck at (array/nth (array/sort (array/map @entity.keyed (fn d @d.deadline))) 0) in keyed, keyedWaiting [background]
         (emit KEYED_DUE { left: (array/len @entity.keyed) })
     }
 
     config {
       delayMs : number = 1000
         @label "Delay (ms)"
-        @description "Milliseconds between START and ELAPSED when START carries no delayMs. Resolution is the 100ms deadline check."
+        @description "Milliseconds between START and ELAPSED when START carries no delayMs. Each deadline fires at its instant (a deadline tick, EXEC-TICK-9)."
         @synonyms "wait, sleep, pause, timeout"
         @tier "domain"
     }

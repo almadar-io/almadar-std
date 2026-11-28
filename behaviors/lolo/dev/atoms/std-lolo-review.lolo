@@ -222,13 +222,11 @@ orbital LoloReviewOrbital {
     }
 
     ticks {
-      reviewSettle every 100ms
-        when (and @entity.pending (>= (time/diff @now (default @entity.editedAt @now)) @config.analyzeMs))
+      reviewSettle at (if (and @entity.pending (!= @entity.editedAt null)) (time/add @entity.editedAt @config.analyzeMs "ms") null)
         (set @entity.pending false)
         (emit TRANSITIONS_OF { key: (str/concat @entity.version), path: @entity.path, text: @entity.text })
         (emit GIT_STEP { requestId: (str/concat "blame:" @entity.version), cwd: (os/path-dir @entity.path), op: "blame", args: [(os/path-base @entity.path), @entity.text] })
-      reviewDwell every 100ms
-        when (and @entity.armed (>= (time/diff @now (default @entity.armedAt @now)) @config.dwellMs))
+      reviewDwell at (if (and @entity.armed (!= @entity.armedAt null)) (time/add @entity.armedAt @config.dwellMs "ms") null)
         (set @entity.armed false)
         (emit REVIEW_AT { row: @entity.armRow })
     }

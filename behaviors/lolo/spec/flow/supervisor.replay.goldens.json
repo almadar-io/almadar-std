@@ -1,0 +1,1436 @@
+{
+ "atom": "flow/atoms/std-supervisor.lolo",
+ "trait": "Supervisor",
+ "note": "Each case drives the exit judgement through its whole cascade: the os asks are answered in order (spawn pids, kills), and the restart window is built by earlier steps, never seeded, so the goldens hold wherever the window lives.",
+ "cases": [
+  {
+   "id": "a transient child that exits abnormally is restarted and counted",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "transient"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "transient"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DECIDE",
+        "payload": {}
+       },
+       {
+        "event": "JUDGE",
+        "payload": {}
+       },
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       },
+       {
+        "event": "KILL_STEP",
+        "payload": {
+         "at": 0
+        }
+       },
+       {
+        "event": "SPAWN_STEP",
+        "payload": {}
+       },
+       {
+        "event": "CHILD_SPAWNED",
+        "payload": {
+         "pid": 201,
+         "key": "spawn"
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "w",
+         "pid": 201
+        }
+       },
+       {
+        "event": "SUPERVISOR_READY",
+        "payload": {
+         "children": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHILD_RETIRED",
+       "SUPERVISOR_GAVE_UP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a transient child that exits normally is retired, not restarted",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "transient"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 0
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "transient"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "DECIDE",
+        "payload": {}
+       },
+       {
+        "event": "JUDGE",
+        "payload": {}
+       },
+       {
+        "event": "CHILD_RETIRED",
+        "payload": {
+         "name": "w",
+         "code": 0,
+         "abnormal": false
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHILD_RESTARTING",
+       "SUPERVISOR_GAVE_UP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a permanent child that exits normally is still restarted",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 0
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 0,
+         "restarts": 1
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "w",
+         "pid": 201
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHILD_RETIRED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a temporary child is never restarted, even after an abnormal exit",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "temporary"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "temporary"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "DECIDE",
+        "payload": {}
+       },
+       {
+        "event": "JUDGE",
+        "payload": {}
+       },
+       {
+        "event": "CHILD_RETIRED",
+        "payload": {
+         "name": "w",
+         "code": 1,
+         "abnormal": true
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHILD_RESTARTING"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "one-for-all stops every other child and respawns all in order",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "a",
+      "command": "a",
+      "args": [],
+      "restart": "permanent"
+     },
+     {
+      "name": "b",
+      "command": "b",
+      "args": [],
+      "restart": "permanent"
+     },
+     {
+      "name": "c",
+      "command": "c",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-all"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "102",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "a",
+        "command": "a",
+        "args": [],
+        "restart": "permanent"
+       },
+       {
+        "name": "b",
+        "command": "b",
+        "args": [],
+        "restart": "permanent"
+       },
+       {
+        "name": "c",
+        "command": "c",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101,
+       102,
+       103
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/kill",
+       "ok": {}
+      },
+      {
+       "operator": "os/kill",
+       "ok": {}
+      },
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      },
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      },
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "b",
+         "strategy": "one-for-all",
+         "code": 1,
+         "restarts": 1
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "a",
+         "pid": 201
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "b",
+         "pid": 202
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "c",
+         "pid": 203
+        }
+       },
+       {
+        "event": "SUPERVISOR_READY",
+        "payload": {
+         "children": 3
+        }
+       }
+      ],
+      "emitCounts": {
+       "KILL_STEP": 4
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "rest-for-one stops and respawns the failed child and the ones after it only",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "a",
+      "command": "a",
+      "args": [],
+      "restart": "permanent"
+     },
+     {
+      "name": "b",
+      "command": "b",
+      "args": [],
+      "restart": "permanent"
+     },
+     {
+      "name": "c",
+      "command": "c",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "rest-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "102",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "a",
+        "command": "a",
+        "args": [],
+        "restart": "permanent"
+       },
+       {
+        "name": "b",
+        "command": "b",
+        "args": [],
+        "restart": "permanent"
+       },
+       {
+        "name": "c",
+        "command": "c",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101,
+       102,
+       103
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/kill",
+       "ok": {}
+      },
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      },
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "b",
+         "strategy": "rest-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "b",
+         "pid": 202
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "c",
+         "pid": 203
+        }
+       },
+       {
+        "event": "SUPERVISOR_READY",
+        "payload": {
+         "children": 3
+        }
+       }
+      ],
+      "emitCounts": {
+       "CHILD_STARTED": 2,
+       "KILL_STEP": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: one-for-one respawns only the failed child",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "a",
+      "command": "a",
+      "args": [],
+      "restart": "permanent"
+     },
+     {
+      "name": "b",
+      "command": "b",
+      "args": [],
+      "restart": "permanent"
+     },
+     {
+      "name": "c",
+      "command": "c",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "102",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "a",
+        "command": "a",
+        "args": [],
+        "restart": "permanent"
+       },
+       {
+        "name": "b",
+        "command": "b",
+        "args": [],
+        "restart": "permanent"
+       },
+       {
+        "name": "c",
+        "command": "c",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101,
+       102,
+       103
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "b",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "b",
+         "pid": 202
+        }
+       }
+      ],
+      "emitCounts": {
+       "CHILD_STARTED": 1,
+       "KILL_STEP": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a requested restart signals the child, then respawns it alone with the live window count and is not counted",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "201",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "RESTART",
+     "payload": {
+      "index": 0
+     },
+     "answers": [
+      {
+       "operator": "os/kill",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "CHILD_RESTARTING": 0
+      },
+      "entity": {
+       "requested": true
+      }
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "202",
+      "signal": 15
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "requested",
+         "code": -1,
+         "restarts": 2
+        }
+       },
+       {
+        "event": "CHILD_STARTED",
+        "payload": {
+         "name": "w",
+         "pid": 203
+        }
+       }
+      ],
+      "entity": {
+       "requested": false
+      }
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "203",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 204
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the restart after maxRestarts inside the period gives up with the count",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "201",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "202",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 3
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "203",
+      "code": 1
+     },
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SUPERVISOR_GAVE_UP",
+        "payload": {
+         "reason": "intensity",
+         "child": "w",
+         "restarts": 3
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHILD_RESTARTING",
+       "CHILD_STARTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an old restart outside the period no longer counts",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "201",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 2
+        }
+       }
+      ]
+     },
+     "now": 101000
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "202",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 3
+        }
+       }
+      ]
+     },
+     "now": 102000
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "203",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 204
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 3
+        }
+       }
+      ],
+      "neverEmits": [
+       "SUPERVISOR_GAVE_UP"
+      ]
+     },
+     "now": 105500
+    }
+   ]
+  },
+  {
+   "id": "a restart after every logged one aged out counts as the first",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "201",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      }
+     ],
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "202",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "203",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 204
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "one-for-one",
+         "code": 1,
+         "restarts": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "SUPERVISOR_GAVE_UP"
+      ]
+     },
+     "now": 106000
+    }
+   ]
+  },
+  {
+   "id": "a requested restart reads the window with aged entries dropped",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [
+     {
+      "name": "w",
+      "command": "w",
+      "args": [],
+      "restart": "permanent"
+     }
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "CHILD_EXITED",
+     "from": "running",
+     "payload": {
+      "key": "101",
+      "code": 1
+     },
+     "entity": {
+      "id": "s",
+      "children": [
+       {
+        "name": "w",
+        "command": "w",
+        "args": [],
+        "restart": "permanent"
+       }
+      ],
+      "pids": [
+       101
+      ],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 201
+       }
+      }
+     ],
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "201",
+      "code": 1
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 202
+       }
+      }
+     ],
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "RESTART",
+     "payload": {
+      "index": 0
+     },
+     "answers": [
+      {
+       "operator": "os/kill",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "fired": true
+     },
+     "now": 106000
+    },
+    {
+     "event": "CHILD_EXITED",
+     "payload": {
+      "key": "202",
+      "signal": 15
+     },
+     "answers": [
+      {
+       "operator": "os/spawn",
+       "ok": {
+        "pid": 203
+       }
+      }
+     ],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHILD_RESTARTING",
+        "payload": {
+         "name": "w",
+         "strategy": "requested",
+         "code": -1,
+         "restarts": 0
+        }
+       }
+      ]
+     },
+     "now": 106000
+    }
+   ]
+  }
+ ]
+}

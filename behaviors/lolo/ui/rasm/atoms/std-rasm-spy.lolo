@@ -1,6 +1,6 @@
 app std-rasm-spy [
   version: "0.1.0",
-  description: "std-rasm-spy — scroll-driven selection of one item among declared items, in one of two modes. Mode toc (the default) is a scroll-spy table of contents. It lists declared items, each a placed anchor id (a section) and the text key that names it, as rows in its own placed rect beside a thin rail, and as the page scrolls it marks the row of the section the reader is in: the last item whose anchor's top has passed the `line` fraction of the view (the first item before any has). The marked row is set in the active text intent and carries a bar on the rail; the others are set in the quiet intent. A row press does not scroll; the table follows the reader, it does not steer. It emits RASM_SPY_ACTIVE { id, index } when the marked row changes. Under reduced motion nothing animates in any case: the mark moves with the scroll. Mode tabs is a pinned feature tour: over the scroll range of its `anchor` (a tall placed track) the items take turns, item i active for the i-th share of the range, and each item paints a progress bar along its reading-start edge in its own placed rect (full for the items already read, partly filled for the active one, empty after). The active item's `shows` paint ids are revealed with RASM_VISIBLE and the other items' are hidden, so a surface transition on this owner cross-fades the visuals. Each item also paints one transparent hit region with the tab role over its placed rect: a press, RASM_FOCUS or RASM_ACTIVATE for the region (`<item id>:tab`) picks that item at once, and the pick holds until the page scrolls more than `releasePx` away from where it was made. Outside the breakpoints named in `activeOn` it shows every item's paints and paints nothing of its own."
+  description: "std-rasm-spy — scroll-driven selection of one item among declared items, in one of two modes. Mode toc (the default) is a scroll-spy table of contents. It lists declared items, each a placed anchor id (a section) and the text key that names it, as rows in its own placed rect beside a thin rail, and as the page scrolls it marks the row of the section the reader is in: the last item whose anchor's top has passed the `line` fraction of the view (the first item before any has). The marked row is set in the active text intent and carries a bar on the rail; the others are set in the quiet intent. A row press does not scroll; the table follows the reader, it does not steer. It emits RASM_SPY_ACTIVE { id, index } when the marked row changes. Under reduced motion nothing animates in any case: the mark moves with the scroll. Mode tabs is a pinned feature tour: over the scroll range of its `anchor` (a tall placed track) the items take turns, item i active for the i-th share of the range, and each item paints a progress bar along its reading-start edge in its own placed rect (full for the items already read, partly filled for the active one, empty after). The active item's `shows` paint ids are revealed with RASM_VISIBLE and the other items' are hidden, so a surface transition on this owner cross-fades the visuals, and RASM_SPY_ACTIVE { id, index } says which item became active. From its first moment only the first item's paints are shown, so the items never appear together while the page lays out. Each item also paints one transparent hit region with the tab role over its placed rect: a press, RASM_FOCUS or RASM_ACTIVATE for the region (`<item id>:tab`) picks that item at once, and the pick holds until the page scrolls more than `releasePx` away from where it was made. Outside the breakpoints named in `activeOn` it shows every item's paints and paints nothing of its own."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -40,7 +40,9 @@ orbital RasmSpyOrbital {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when (and (= @config.mode "tabs") (> (array/len @config.tabs) 0))
+        (emit RASM_VISIBLE { owner: @config.id, shown: (let ((it (default (array/nth @config.tabs 0) { id: "", label: "", shows: [] }))) @it.shows), hidden: (array/flatten (array/map (array/filter (array/range (array/len @config.tabs)) (fn i (> @i 0))) (fn i (let ((it (default (array/nth @config.tabs @i) { id: "", label: "", shows: [] }))) @it.shows)))), forward: true })
+      INIT -> ready when (not (and (= @config.mode "tabs") (> (array/len @config.tabs) 0)))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -117,6 +119,7 @@ orbital RasmSpyOrbital {
                     (when (!= @a @entity.active)
                       (do
                         (emit RASM_VISIBLE { owner: @config.id, shown: (let ((it (default (array/nth @config.tabs @a) { id: "", label: "", shows: [] }))) @it.shows), hidden: (array/flatten (array/map (array/filter (array/range @cnt) (fn i (!= @i @a))) (fn i (let ((it (default (array/nth @config.tabs @i) { id: "", label: "", shows: [] }))) @it.shows)))), forward: (> @a @entity.active) })
+                        (emit RASM_SPY_ACTIVE { id: @config.id, index: @a })
                         (set @entity.active @a)))
                     (emit RASM_PAINT {
                       n: ?n,
@@ -180,7 +183,7 @@ orbital RasmSpyOrbital {
         id : string!
         index : number!
       }
-        @description "The marked row changed; index counts from 0 in the order of items."
+        @description "The marked row (toc mode) or the active item (tabs mode) changed; index counts from 0 in the order of items or tabs."
         @tier "domain"
     }
 

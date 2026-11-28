@@ -1,0 +1,768 @@
+{
+ "atom": "flow/atoms/std-restart-intensity.lolo",
+ "trait": "RestartIntensity",
+ "note": "A composer routes each input with per @payload.key, so each key is its own row; a step names its row's log in its entity, and steps that carry no entity continue the row before them.",
+ "cases": [
+  {
+   "id": "a restart under the limit is allowed and logged",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 1
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:40.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the last restart inside the limit is still allowed, counting itself",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z",
+        "1970-01-01T00:01:40.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a restart at the limit is refused and nothing is logged",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_REFUSED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:37.000Z",
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:37.000Z",
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the fourth ask in a row is refused after three allowed",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 1
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:40.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": []
+     }
+    },
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_REFUSED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an entry older than the period no longer counts",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z",
+        "1970-01-01T00:01:40.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:34.000Z",
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an entry exactly one period old still counts",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_REFUSED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:35.000Z",
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:35.000Z",
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a refusal drops the entries that aged out",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_REFUSED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:37.000Z",
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:31.000Z",
+       "1970-01-01T00:01:37.000Z",
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a reset clears the key's log",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_RESET",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:39.000Z",
+       "1970-01-01T00:01:39.500Z"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [],
+      "entity": {
+       "restartLog": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "after a reset the key is allowed again",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_RESET",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:37.000Z",
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "restartLog": []
+      }
+     }
+    },
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two keys are counted apart: a full key is refused while another is allowed",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_REFUSED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:37.000Z",
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:37.000Z",
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     }
+    },
+    {
+     "event": "RESTART_ASKED",
+     "from": "counting",
+     "payload": {
+      "key": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "counting",
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "b",
+         "restarts": 1
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:40.000Z"
+       ]
+      }
+     },
+     "entity": {
+      "id": "b",
+      "restartLog": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a count reads the window and logs nothing",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_COUNT",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_COUNTED",
+        "payload": {
+         "key": "a",
+         "restarts": 2
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a count of an empty window is zero",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_COUNT",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": []
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_COUNTED",
+        "payload": {
+         "key": "a",
+         "restarts": 0
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a count drops the entries that aged out and reports what is left",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_COUNT",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:31.000Z",
+       "1970-01-01T00:01:34.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_COUNTED",
+        "payload": {
+         "key": "a",
+         "restarts": 1
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a count does not use up the window: the ask after it still counts from the same log",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_COUNT",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_COUNTED",
+        "payload": {
+         "key": "a",
+         "restarts": 2
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     }
+    },
+    {
+     "event": "RESTART_ASKED",
+     "payload": {
+      "key": "a"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "a",
+         "restarts": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two keys are counted apart by a count",
+   "now": 100000,
+   "config": {
+    "maxRestarts": 3,
+    "periodMs": 5000
+   },
+   "steps": [
+    {
+     "event": "RESTART_COUNT",
+     "from": "counting",
+     "payload": {
+      "key": "a"
+     },
+     "entity": {
+      "id": "a",
+      "restartLog": [
+       "1970-01-01T00:01:38.000Z",
+       "1970-01-01T00:01:39.000Z"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_COUNTED",
+        "payload": {
+         "key": "a",
+         "restarts": 2
+        }
+       }
+      ],
+      "entity": {
+       "restartLog": [
+        "1970-01-01T00:01:38.000Z",
+        "1970-01-01T00:01:39.000Z"
+       ]
+      }
+     }
+    },
+    {
+     "event": "RESTART_COUNT",
+     "from": "counting",
+     "payload": {
+      "key": "b"
+     },
+     "entity": {
+      "id": "b",
+      "restartLog": []
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RESTART_COUNTED",
+        "payload": {
+         "key": "b",
+         "restarts": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

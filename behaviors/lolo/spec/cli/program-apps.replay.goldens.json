@@ -3208,7 +3208,8 @@
                       "release": "releases/3",
                       "current": true,
                       "loading": false,
-                      "lastUsedMs": "1970-01-01T00:00:00.500Z"
+                      "lastUsedMs": "1970-01-01T00:00:00.500Z",
+                      "down": false
                     },
                     {
                       "name": "a",
@@ -3216,7 +3217,8 @@
                       "release": "releases/2",
                       "current": false,
                       "loading": false,
-                      "lastUsedMs": "1970-01-01T00:00:00.200Z"
+                      "lastUsedMs": "1970-01-01T00:00:00.200Z",
+                      "down": false
                     },
                     {
                       "name": "b",
@@ -3224,7 +3226,8 @@
                       "release": "",
                       "current": true,
                       "loading": true,
-                      "lastUsedMs": "1970-01-01T00:00:00.900Z"
+                      "lastUsedMs": "1970-01-01T00:00:00.900Z",
+                      "down": false
                     }
                   ]
                 }
@@ -3350,6 +3353,1383 @@
             "emitCounts": {
               "APP_UNLOAD": 0
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answered dispatch is no longer in flight",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_ANSWERED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k7",
+            "result": "ok"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k7",
+                "app": "a"
+              },
+              {
+                "key": "k8",
+                "app": "b"
+              }
+            ],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dispatching": [
+                {
+                  "key": "k8",
+                  "app": "b"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a crash under the limit answers the request and asks for a restart of its app",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_FAILED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k1",
+            "error": "the guest kernel crashed",
+            "kind": "crashed"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k1",
+                "app": "a"
+              }
+            ],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "the guest kernel crashed",
+                  "status": null,
+                  "code": null
+                }
+              },
+              {
+                "event": "RESTART_ASKED",
+                "payload": {
+                  "key": "a"
+                }
+              }
+            ],
+            "entity": {
+              "dispatching": []
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "CrashWindow"
+      ]
+    },
+    {
+      "id": "an allowed restart closes the guest and forgets the app, so the next request opens a fresh guest",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RESTART_ALLOWED",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "restarts": 1
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_UNLOAD",
+                "payload": {
+                  "app": "a"
+                }
+              },
+              {
+                "event": "APP_RESTARTED",
+                "payload": {
+                  "app": "a",
+                  "restarts": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "APP_UNLOAD",
+          "from": "serving",
+          "payload": {
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "let",
+                "nested": [
+                  {
+                    "type": "do",
+                    "nested": [
+                      {
+                        "type": "program/close"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "entity": {
+              "apps": []
+            },
+            "emitCounts": {
+              "RESTART_RESET": 0
+            }
+          }
+        },
+        {
+          "event": "APP_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "k9",
+            "app": "a",
+            "address": "O.T.E",
+            "payload": {},
+            "options": {}
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/readlink"
+              }
+            ],
+            "emitCounts": {
+              "APP_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an allowed restart of an app that is down changes nothing",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RESTART_ALLOWED",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "restarts": 1
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "emitCounts": {
+              "APP_UNLOAD": 0,
+              "APP_RESTARTED": 0
+            },
+            "entity": {
+              "downApps": [
+                {
+                  "app": "a",
+                  "restarts": 3,
+                  "sinceMs": "1970-01-01T00:00:00.000Z",
+                  "release": "releases/3"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refused restart closes the guest and keeps the app down",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RESTART_REFUSED",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "restarts": 3
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/4"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_DOWN",
+                "payload": {
+                  "app": "a",
+                  "restarts": 3
+                }
+              },
+              {
+                "event": "APP_UNLOAD",
+                "payload": {
+                  "app": "a"
+                }
+              }
+            ],
+            "entity": {
+              "downApps": [
+                {
+                  "app": "a",
+                  "restarts": 3,
+                  "sinceMs": "1970-01-01T00:00:01.000Z",
+                  "release": "releases/4"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a refused restart of an app already down is ignored",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RESTART_REFUSED",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "restarts": 3
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "emitCounts": {
+              "APP_DOWN": 0,
+              "APP_UNLOAD": 0
+            },
+            "entity": {
+              "downApps": [
+                {
+                  "app": "a",
+                  "restarts": 3,
+                  "sinceMs": "1970-01-01T00:00:00.000Z",
+                  "release": "releases/3"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refused restart of an app with no guest open marks it down without an unload",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RESTART_REFUSED",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "restarts": 3
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_DOWN",
+                "payload": {
+                  "app": "a",
+                  "restarts": 3
+                }
+              }
+            ],
+            "emitCounts": {
+              "APP_UNLOAD": 0
+            },
+            "entity": {
+              "downApps": [
+                {
+                  "app": "a",
+                  "restarts": 3,
+                  "sinceMs": "1970-01-01T00:00:01.000Z",
+                  "release": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the fourth crash inside the period marks the app down, through the crash window",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_FAILED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k1",
+            "error": "the guest kernel crashed",
+            "kind": "crashed"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k1",
+                "app": "a"
+              }
+            ],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "the guest kernel crashed",
+                  "status": null,
+                  "code": null
+                }
+              },
+              {
+                "event": "RESTART_ASKED",
+                "payload": {
+                  "key": "a"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "CrashWindow",
+          "event": "RESTART_ASKED",
+          "from": "counting",
+          "payload": {
+            "key": "a"
+          },
+          "entity": {
+            "id": "a",
+            "restartLog": [
+              "1970-01-01T00:00:00.100Z",
+              "1970-01-01T00:00:00.200Z",
+              "1970-01-01T00:00:00.300Z"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTART_REFUSED",
+                "payload": {
+                  "key": "a",
+                  "restarts": 3
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "APP_RESTART_REFUSED",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "restarts": 3
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_DOWN",
+                "payload": {
+                  "app": "a",
+                  "restarts": 3
+                }
+              },
+              {
+                "event": "APP_UNLOAD",
+                "payload": {
+                  "app": "a"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "CrashWindow"
+      ]
+    },
+    {
+      "id": "control: the third crash inside the period is still restarted, through the crash window",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_FAILED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k1",
+            "error": "the guest kernel crashed",
+            "kind": "crashed"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k1",
+                "app": "a"
+              }
+            ],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "the guest kernel crashed",
+                  "status": null,
+                  "code": null
+                }
+              },
+              {
+                "event": "RESTART_ASKED",
+                "payload": {
+                  "key": "a"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "CrashWindow",
+          "event": "RESTART_ASKED",
+          "from": "counting",
+          "payload": {
+            "key": "a"
+          },
+          "entity": {
+            "id": "a",
+            "restartLog": [
+              "1970-01-01T00:00:00.100Z",
+              "1970-01-01T00:00:00.200Z"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTART_ALLOWED",
+                "payload": {
+                  "key": "a",
+                  "restarts": 3
+                }
+              },
+              {
+                "event": "APP_RESTARTED",
+                "payload": {
+                  "app": "a",
+                  "restarts": 3
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "CrashWindow"
+      ]
+    },
+    {
+      "id": "while an app is down a request answers 503 without loading it",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "k5",
+            "app": "a",
+            "address": "O.T.E",
+            "payload": {},
+            "options": {}
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k5",
+                  "error": "the app is down after repeated crashes",
+                  "status": 503
+                }
+              }
+            ],
+            "entity": {
+              "apps": [],
+              "waiting": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "while an app is down a guest ask answers 503 without loading it",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_GUEST",
+          "from": "serving",
+          "payload": {
+            "key": "k6",
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k6",
+                  "error": "the app is down after repeated crashes",
+                  "status": 503
+                }
+              }
+            ],
+            "entity": {
+              "apps": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a request for another app is not refused by a down app",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "k5",
+            "app": "b",
+            "address": "O.T.E",
+            "payload": {},
+            "options": {}
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/readlink"
+              }
+            ],
+            "emitCounts": {
+              "APP_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an unload clears a down app and empties its crash window",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_UNLOAD",
+          "from": "serving",
+          "payload": {
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTART_RESET",
+                "payload": {
+                  "key": "a"
+                }
+              }
+            ],
+            "entity": {
+              "downApps": []
+            }
+          }
+        },
+        {
+          "event": "APP_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "k5",
+            "app": "a",
+            "address": "O.T.E",
+            "payload": {},
+            "options": {}
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/readlink"
+              }
+            ],
+            "emitCounts": {
+              "APP_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a new release of a down app clears it by unloading it",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RELEASE_SEEN",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "target": "releases/4"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_UNLOAD",
+                "payload": {
+                  "app": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the same release of a down app keeps it down",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RELEASE_SEEN",
+          "from": "serving",
+          "payload": {
+            "key": "a",
+            "target": "releases/3"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emitCounts": {
+              "APP_UNLOAD": 0
+            },
+            "entity": {
+              "downApps": [
+                {
+                  "app": "a",
+                  "restarts": 3,
+                  "sinceMs": "1970-01-01T00:00:00.000Z",
+                  "release": "releases/3"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the release check looks at a down app's current link after the loaded apps",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_RELEASE_CHECK",
+          "from": "serving",
+          "payload": {
+            "index": 1
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "let",
+                "nested": [
+                  {
+                    "type": "do",
+                    "nested": [
+                      {
+                        "type": "os/readlink"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "emits": [
+              {
+                "event": "APP_RELEASE_CHECK",
+                "payload": {
+                  "index": 2
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "APP_RELEASE_CHECK",
+          "from": "serving",
+          "payload": {
+            "index": 2
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emitCounts": {
+              "APP_RESIDENT_LOAD": 0,
+              "APP_RELEASE_CHECK": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failure that is not a crash answers the request and neither asks for a restart nor counts",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_FAILED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k1",
+            "error": "boom",
+            "kind": "invalid"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k1",
+                "app": "a"
+              }
+            ],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "boom",
+                  "status": null,
+                  "code": null
+                }
+              }
+            ],
+            "emitCounts": {
+              "RESTART_ASKED": 0
+            },
+            "entity": {
+              "dispatching": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a crash for a request nothing recorded as in flight asks for no restart",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_FAILED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k3",
+            "error": "the guest kernel crashed",
+            "kind": "crashed"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k1",
+                "app": "a"
+              }
+            ],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APP_FAILED",
+                "payload": {
+                  "key": "k3",
+                  "error": "the guest kernel crashed",
+                  "status": null,
+                  "code": null
+                }
+              }
+            ],
+            "emitCounts": {
+              "RESTART_ASKED": 0
+            },
+            "entity": {
+              "dispatching": [
+                {
+                  "key": "k1",
+                  "app": "a"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a crash for an app that is already down answers the request and asks for no restart",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APP_FAILED_IN",
+          "from": "serving",
+          "payload": {
+            "key": "k1",
+            "error": "the guest kernel crashed",
+            "kind": "crashed"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [
+              {
+                "key": "k1",
+                "app": "a"
+              }
+            ],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emitCounts": {
+              "RESTART_ASKED": 0,
+              "APP_FAILED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an apps list reports a down app once, with down true",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "event": "APPS_LIST",
+          "from": "serving",
+          "payload": {
+            "key": "q9"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "dispatching": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/2"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "APPS_LISTED",
+                "payload": {
+                  "key": "q9",
+                  "apps": [
+                    {
+                      "name": "a",
+                      "guest": "g1",
+                      "release": "releases/3",
+                      "current": true,
+                      "loading": false,
+                      "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                      "down": false
+                    },
+                    {
+                      "name": "a",
+                      "guest": "",
+                      "release": "releases/2",
+                      "current": true,
+                      "loading": false,
+                      "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                      "down": true
+                    }
+                  ]
+                }
+              }
+            ]
           }
         }
       ]

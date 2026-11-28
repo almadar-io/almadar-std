@@ -2,16 +2,31 @@ app std-supervisor [
   version: "1.0.0",
   env: ["PATH", "HOME"],
   stdio: [out, err],
-  description: "std-supervisor — Erlang-style supervisor for OS child processes. START spawns every configured child (or the child specs it carries) in order (os/spawn) and watches each (os/wait). A child exit, or a DOWN event naming a child index, is judged by the child's restart policy (permanent always restarts, transient restarts on abnormal exit, temporary never). A restart stops siblings per strategy (os/kill: one-for-one none, one-for-all every other child, rest-for-one the children after it) and respawns them in order. RESTART { index } signals a running child with os/kill, waits for its exit and respawns it alone, never counted. Restarts are counted in a sliding periodMs window of @now stamps; one more than maxRestarts stops the remaining children and emits SUPERVISOR_GAVE_UP. Needs the exec grant for every configured command."
+  description: "std-supervisor — Erlang-style supervisor for OS child processes. START spawns every configured child (or the child specs it carries) in order (os/spawn) and watches each (os/wait). A child exit, or a DOWN event naming a child index, is judged by the child's restart policy (permanent always restarts, transient restarts on abnormal exit, temporary never). A restart stops siblings per strategy (os/kill: one-for-one none, one-for-all every other child, rest-for-one the children after it) and respawns them in order. RESTART { index } signals a running child with os/kill, waits for its exit and respawns it alone, never counted. Restarts are counted by the composed std-restart-intensity (SupervisorRestarts, one row, sliding periodMs window of @now stamps, the maxRestarts and periodMs knobs of the orbital); one more than maxRestarts stops the remaining children and emits SUPERVISOR_GAVE_UP. A composer of the Supervisor trait also composes SupervisorRestarts (or std-restart-intensity itself) and routes RESTART_ASKED, RESTART_COUNT and RESTART_RESET to it per @payload.key and its answers back. Needs the exec grant for every configured command."
 ]
+uses Restart from "std/behaviors/std-restart-intensity"
+
 orbital SupervisorOrbital {
+  config {
+    maxRestarts : number = 3
+      @label "Maximum restarts"
+      @description "Restarts allowed inside periodMs; one more emits SUPERVISOR_GAVE_UP."
+      @synonyms "restart intensity, restart limit"
+      @tier "domain"
+    periodMs : number = 5000
+      @label "Period (ms)"
+      @description "Width of the sliding window the restarts are counted in."
+      @synonyms "window, intensity period"
+      @tier "domain"
+  }
+
   type SupervisedChild = { name : string!, command : string!, args : [string]!, restart : "permanent" | "transient" | "temporary"! }
 
   entity Supervisor [runtime] {
     id : string!
     children : [SupervisedChild] @description "The child specs in effect: the configured children until a START carries its own." = []
     pids : [number] @description "Process id per child, index-aligned with the configured children; 0 = not running." = []
-    restartLog : [instant] @description "Instants of the restarts inside the current period." = []
+    logged : number @description "Restarts the window held at the last restart judgement; reported by the escalations." = 0
     cursor : number @description "Child index the running spawn or kill sweep is on." = 0
     spawnFrom : number @description "First child index of the pending respawn sweep." = 0
     spawnTo : number @description "Exclusive end index of the spawn sweep." = 0
@@ -24,6 +39,18 @@ orbital SupervisorOrbital {
     requested : boolean @description "True while a RESTART request is waiting for its child to exit; the exit is then respawned without the policy and without counting toward maxRestarts." = false
   }
 
+  trait SupervisorRestarts = Restart.traits.RestartIntensity {
+    config {
+      maxRestarts: @config.maxRestarts
+      periodMs: @config.periodMs
+    }
+    listens {
+      Supervisor.RESTART_ASKED -> RESTART_ASKED per @payload.key
+      Supervisor.RESTART_COUNT -> RESTART_COUNT per @payload.key
+      Supervisor.RESTART_RESET -> RESTART_RESET per @payload.key
+    }
+  }
+
   trait Supervisor -> @rebindable Supervisor [optimistic] {
     initial: idle
 
@@ -31,12 +58,14 @@ orbital SupervisorOrbital {
       INIT -> idle
         (set @entity.children @config.children)
         (set @entity.pids [])
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
       START -> spawning when (and (> (array/len (if (== @payload.children null) @config.children @payload.children)) 0) (or (== @payload.children null) (!= @config.command "")))
         (set @entity.children (if (== @payload.children null) @config.children @payload.children))
         (set @entity.pids (array/map @entity.children (fn c 0)))
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
         (set @entity.spawnTo (array/len @entity.children))
         (emit SPAWN_STEP { })
@@ -45,16 +74,17 @@ orbital SupervisorOrbital {
     state spawning {
       INIT -> idle
         (set @entity.pids [])
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
       SPAWN_STEP -> spawning when (and (== @config.command "") (validate/required (array/nth @config.children @entity.cursor)))
         (os/spawn (object/get (array/nth @config.children @entity.cursor) "command") (object/get (array/nth @config.children @entity.cursor) "args") { cwd: null, env: null, stdin: "null", stdout: "inherit", stderr: "inherit", detached: false } { key: "spawn", emit: { success: CHILD_SPAWNED, failure: CHILD_SPAWN_FAILED } })
       SPAWN_STEP -> spawning when (and (!= @config.command "") (validate/required (array/nth @entity.children @entity.cursor)))
         (os/spawn @config.command (object/get (array/nth @entity.children @entity.cursor) "args") { cwd: null, env: { PATH: null, HOME: null }, stdin: "null", stdout: "inherit", stderr: "inherit", detached: false } { key: "spawn", emit: { success: CHILD_SPAWNED, failure: CHILD_SPAWN_FAILED } })
       SPAWN_STEP -> idle when (and (== @config.command "") (not (validate/required (array/nth @config.children @entity.cursor))))
-        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
       SPAWN_STEP -> idle when (and (!= @config.command "") (not (validate/required (array/nth @entity.children @entity.cursor))))
-        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
       CHILD_SPAWNED -> spawning when (and (< (+ @entity.cursor 1) @entity.spawnTo) (validate/required (array/nth @entity.children @entity.cursor)))
         (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @entity.cursor) @payload.pid @p))))
         (os/wait @payload.pid { key: (str/concat @payload.pid), emit: { success: CHILD_EXITED, failure: CHILD_WAIT_FAILED } })
@@ -67,17 +97,18 @@ orbital SupervisorOrbital {
         (emit CHILD_STARTED { name: (object/get (array/nth @entity.children @entity.cursor) "name"), pid: @payload.pid })
         (emit SUPERVISOR_READY { children: (array/len @entity.children) })
       CHILD_SPAWNED -> idle when (not (validate/required (array/nth @entity.children @entity.cursor)))
-        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
       CHILD_SPAWN_FAILED -> idle when (validate/required (array/nth @entity.children @entity.cursor))
-        (emit SUPERVISOR_GAVE_UP { reason: "spawn-failed", child: (object/get (array/nth @entity.children @entity.cursor) "name"), restarts: (array/len @entity.restartLog), error: @payload.error })
+        (emit SUPERVISOR_GAVE_UP { reason: "spawn-failed", child: (object/get (array/nth @entity.children @entity.cursor) "name"), restarts: @entity.logged, error: @payload.error })
       CHILD_SPAWN_FAILED -> idle when (not (validate/required (array/nth @entity.children @entity.cursor)))
-        (emit SUPERVISOR_GAVE_UP { reason: "spawn-failed", child: "", restarts: (array/len @entity.restartLog), error: @payload.error })
+        (emit SUPERVISOR_GAVE_UP { reason: "spawn-failed", child: "", restarts: @entity.logged, error: @payload.error })
     }
 
     state running {
       INIT -> idle
         (set @entity.pids [])
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
       CHILD_EXITED -> deciding
         (let ((idx (array/reduce (array/range (array/len @entity.pids)) -1 (fn acc i (if (== (array/nth @entity.pids @i) (str/to-number @payload.key)) @i @acc)))))
@@ -116,11 +147,12 @@ orbital SupervisorOrbital {
     state deciding {
       INIT -> idle
         (set @entity.pids [])
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
       DECIDE -> running when (< @entity.exitIndex 0)
       DECIDE -> idle when (and (>= @entity.exitIndex 0) (not (validate/required (array/nth @entity.children @entity.exitIndex))))
-        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
       DECIDE -> judged when (and (>= @entity.exitIndex 0) (validate/required (array/nth @entity.children @entity.exitIndex)))
         (set @entity.exitRestartable (or (== (object/get (array/nth @entity.children @entity.exitIndex) "restart") "permanent") (and (== (object/get (array/nth @entity.children @entity.exitIndex) "restart") "transient") @entity.exitFailed)))
         (emit JUDGE { })
@@ -129,44 +161,71 @@ orbital SupervisorOrbital {
     state judged {
       INIT -> idle
         (set @entity.pids [])
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
       JUDGE -> idle when (not (validate/required (array/nth @entity.children @entity.exitIndex)))
-        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: (array/len @entity.restartLog) })
-      JUDGE -> stopping when (and @entity.requested (validate/required (array/nth @entity.children @entity.exitIndex)))
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
+      JUDGE -> counting when (and @entity.requested (validate/required (array/nth @entity.children @entity.exitIndex)))
         (set @entity.requested false)
         (set @entity.after "restart")
         (set @entity.cursor 0)
         (set @entity.killTo 0)
         (set @entity.spawnFrom @entity.exitIndex)
         (set @entity.spawnTo (+ @entity.exitIndex 1))
-        (emit CHILD_RESTARTING { name: (object/get (array/nth @entity.children @entity.exitIndex) "name"), strategy: "requested", code: @entity.exitCode, restarts: (array/len (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms")))))) })
-        (emit KILL_STEP { at: 0 })
+        (emit RESTART_COUNT { key: "supervisor" })
       JUDGE -> running when (and (not @entity.requested) (not @entity.exitRestartable) (validate/required (array/nth @entity.children @entity.exitIndex)))
         (emit CHILD_RETIRED { name: (object/get (array/nth @entity.children @entity.exitIndex) "name"), code: @entity.exitCode, abnormal: @entity.exitFailed })
-      JUDGE -> stopping when (and (not @entity.requested) @entity.exitRestartable (validate/required (array/nth @entity.children @entity.exitIndex)) (>= (array/len (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms")))))) @config.maxRestarts))
-        (set @entity.after "giveup")
+      JUDGE -> asking when (and (not @entity.requested) @entity.exitRestartable (validate/required (array/nth @entity.children @entity.exitIndex)))
+        (emit RESTART_ASKED { key: "supervisor" })
+    }
+
+    state asking {
+      INIT -> idle
+        (set @entity.pids [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
-        (set @entity.killTo (array/len @entity.pids))
-        (emit KILL_STEP { at: 0 })
-      JUDGE -> stopping when (and (not @entity.requested) @entity.exitRestartable (validate/required (array/nth @entity.children @entity.exitIndex)) (< (array/len (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms")))))) @config.maxRestarts))
-        (set @entity.restartLog (array/append (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms"))))) @now))
+      RESTART_ALLOWED -> idle when (not (validate/required (array/nth @entity.children @entity.exitIndex)))
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
+      RESTART_ALLOWED -> stopping when (validate/required (array/nth @entity.children @entity.exitIndex))
+        (set @entity.logged @payload.restarts)
         (set @entity.after "restart")
         (set @entity.cursor (if (== @config.strategy "rest-for-one") (+ @entity.exitIndex 1) 0))
         (set @entity.killTo (if (== @config.strategy "one-for-one") 0 (array/len @entity.pids)))
         (set @entity.spawnFrom (if (== @config.strategy "one-for-all") 0 @entity.exitIndex))
         (set @entity.spawnTo (if (== @config.strategy "one-for-one") (+ @entity.exitIndex 1) (array/len @entity.pids)))
-        (emit CHILD_RESTARTING { name: (object/get (array/nth @entity.children @entity.exitIndex) "name"), strategy: @config.strategy, code: @entity.exitCode, restarts: (array/len (array/filter @entity.restartLog (fn t (not (time/isBefore @t (time/subtract @now @config.periodMs "ms")))))) })
+        (emit CHILD_RESTARTING { name: (object/get (array/nth @entity.children @entity.exitIndex) "name"), strategy: @config.strategy, code: @entity.exitCode, restarts: @payload.restarts })
+        (emit KILL_STEP { at: 0 })
+      RESTART_REFUSED -> stopping
+        (set @entity.logged @payload.restarts)
+        (set @entity.after "giveup")
+        (set @entity.cursor 0)
+        (set @entity.killTo (array/len @entity.pids))
+        (emit KILL_STEP { at: 0 })
+    }
+
+    state counting {
+      INIT -> idle
+        (set @entity.pids [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
+        (set @entity.cursor 0)
+      RESTART_COUNTED -> idle when (not (validate/required (array/nth @entity.children @entity.exitIndex)))
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
+      RESTART_COUNTED -> stopping when (validate/required (array/nth @entity.children @entity.exitIndex))
+        (emit CHILD_RESTARTING { name: (object/get (array/nth @entity.children @entity.exitIndex) "name"), strategy: "requested", code: @entity.exitCode, restarts: @payload.restarts })
         (emit KILL_STEP { at: 0 })
     }
 
     state stopping {
       INIT -> idle
         (set @entity.pids [])
-        (set @entity.restartLog [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
         (set @entity.cursor 0)
       KILL_STEP -> idle when (and (< @entity.cursor @entity.killTo) (not (validate/required (array/nth @entity.pids @entity.cursor))))
-        (emit SUPERVISOR_GAVE_UP { reason: "pid-index", child: "", restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "pid-index", child: "", restarts: @entity.logged })
       KILL_STEP -> stopping when (and (< @entity.cursor @entity.killTo) (validate/required (array/nth @entity.pids @entity.cursor)) (!= (array/nth @entity.pids @entity.cursor) 0))
         (os/kill (array/nth @entity.pids @entity.cursor) "TERM" { key: "kill", emit: { failure: CHILD_KILL_FAILED } })
         (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @entity.cursor) 0 @p))))
@@ -179,9 +238,9 @@ orbital SupervisorOrbital {
         (set @entity.cursor @entity.spawnFrom)
         (emit SPAWN_STEP { })
       KILL_STEP -> idle when (and (>= @entity.cursor @entity.killTo) (== @entity.after "giveup") (not (validate/required (array/nth @entity.children @entity.exitIndex))))
-        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
       KILL_STEP -> idle when (and (>= @entity.cursor @entity.killTo) (== @entity.after "giveup") (validate/required (array/nth @entity.children @entity.exitIndex)))
-        (emit SUPERVISOR_GAVE_UP { reason: "intensity", child: (object/get (array/nth @entity.children @entity.exitIndex) "name"), restarts: (array/len @entity.restartLog) })
+        (emit SUPERVISOR_GAVE_UP { reason: "intensity", child: (object/get (array/nth @entity.children @entity.exitIndex) "name"), restarts: @entity.logged })
       KILL_STEP -> idle when (and (>= @entity.cursor @entity.killTo) (== @entity.after "stop"))
         (emit SUPERVISOR_STOPPED { })
       CHILD_KILL_FAILED -> stopping
@@ -273,6 +332,21 @@ orbital SupervisorOrbital {
         @tier "internal"
       DECIDE -> internal { }
         @tier "internal"
+      RESTART_ASKED -> internal {
+        key : string!
+      }
+        @description "Internal: ask the restart window whether the judged child may restart."
+        @tier "internal"
+      RESTART_COUNT -> internal {
+        key : string!
+      }
+        @description "Internal: read the restart window without logging, for a requested restart."
+        @tier "internal"
+      RESTART_RESET -> internal {
+        key : string!
+      }
+        @description "Internal: empty the restart window."
+        @tier "internal"
       JUDGE -> internal { }
         @tier "internal"
     }
@@ -325,6 +399,27 @@ orbital SupervisorOrbital {
         key : string!
       }
         @description "The os/kill failure."
+      RESTART_ALLOWED {
+        key : string!
+        restarts : number!
+      }
+        @description "Internal: the restart window allows the restart; restarts counts it."
+        @tier "internal"
+      RESTART_REFUSED {
+        key : string!
+        restarts : number!
+      }
+        @description "Internal: the restart window is full; the supervisor gives up."
+        @tier "internal"
+      RESTART_COUNTED {
+        key : string!
+        restarts : number!
+      }
+        @description "Internal: the restarts the window holds, answering a requested restart's read."
+        @tier "internal"
+      SupervisorRestarts.RESTART_ALLOWED -> RESTART_ALLOWED
+      SupervisorRestarts.RESTART_REFUSED -> RESTART_REFUSED
+      SupervisorRestarts.RESTART_COUNTED -> RESTART_COUNTED
     }
 
     config {
@@ -332,16 +427,6 @@ orbital SupervisorOrbital {
         @label "Strategy"
         @description "one-for-one restarts only the failed child; one-for-all stops and restarts every child; rest-for-one restarts the failed child and those after it."
         @synonyms "restart strategy, supervision strategy"
-        @tier "domain"
-      maxRestarts : number = 3
-        @label "Maximum restarts"
-        @description "Restarts allowed inside periodMs; one more emits SUPERVISOR_GAVE_UP."
-        @synonyms "restart intensity, restart limit"
-        @tier "domain"
-      periodMs : number = 5000
-        @label "Period (ms)"
-        @description "Width of the sliding window the restarts are counted in."
-        @synonyms "window, intensity period"
         @tier "domain"
       command : string = ""
         @label "Command"
@@ -356,5 +441,5 @@ orbital SupervisorOrbital {
     }
   }
 
-  page boot as SupervisorOrbitalStart -> Supervisor
+  page boot as SupervisorOrbitalStart -> Supervisor, SupervisorRestarts
 }

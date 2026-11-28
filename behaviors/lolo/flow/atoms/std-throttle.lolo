@@ -63,15 +63,14 @@ orbital ThrottleOrbital {
     }
 
     ticks {
-      intervalCheck every 100ms
-        when (and (!= @entity.openAt null) (not (time/isBefore @now (default @entity.openAt @now))))
+      intervalCheck at @entity.openAt
         (emit TIMER_DUE { })
     }
 
     config {
       intervalMs : number = 1000
         @label "Interval (ms)"
-        @description "Minimum spacing between PASSED events. Resolution is the 100ms interval check."
+        @description "Minimum spacing between PASSED events. The interval ends at its instant, not at a polled check."
         @synonyms "rate, spacing, period"
         @tier "domain"
       trailing : boolean = false

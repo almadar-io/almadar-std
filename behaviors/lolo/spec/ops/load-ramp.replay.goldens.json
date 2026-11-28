@@ -148,7 +148,8 @@
             ]
           }
         ],
-        "vusUp": 1
+        "vusUp": 1,
+        "batchUntil": 25
       },
       "steps": [
         {
@@ -223,7 +224,8 @@
             ]
           }
         ],
-        "vusUp": 2
+        "vusUp": 2,
+        "batchUntil": 25
       },
       "steps": [
         {
@@ -275,7 +277,8 @@
         "prefix": "/apps/a",
         "stream": true,
         "identities": [],
-        "vusUp": 0
+        "vusUp": 0,
+        "batchUntil": 25
       },
       "steps": [
         {
@@ -1054,6 +1057,182 @@
             "emits": [
               {
                 "event": "VU_SPAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step larger than the spawn batch starts no user past the batch: the rest wait for the spawn tick",
+      "entity": {
+        "runKey": "r",
+        "steps": [
+          60
+        ],
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "/apps/a",
+        "stream": true,
+        "identities": [],
+        "vusUp": 25,
+        "batchUntil": 25,
+        "spawnBatch": 25
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "spawning",
+          "event": "VU_SPAWN",
+          "payload": {
+            "at": 25
+          },
+          "expect": {
+            "state": "spawning",
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: inside the batch the next user starts at once",
+      "entity": {
+        "runKey": "r",
+        "steps": [
+          60
+        ],
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "/apps/a",
+        "stream": true,
+        "identities": [],
+        "vusUp": 3,
+        "batchUntil": 25,
+        "spawnBatch": 25
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "spawning",
+          "event": "VU_SPAWN",
+          "payload": {
+            "at": 3
+          },
+          "expect": {
+            "state": "spawning",
+            "emits": [
+              {
+                "event": "VU_START",
+                "payload": {
+                  "vu": "vu3"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "halting stops no user past the halt batch: the rest wait for the halt tick",
+      "entity": {
+        "runKey": "r",
+        "steps": [
+          60
+        ],
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "/apps/a",
+        "stream": true,
+        "identities": [],
+        "vusUp": 30,
+        "batchUntil": 25,
+        "haltUntil": 30,
+        "spawnBatch": 25
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "halting",
+          "event": "VU_HALT",
+          "payload": {
+            "left": 30
+          },
+          "expect": {
+            "state": "halting",
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: inside the halt batch the next user stops at once",
+      "entity": {
+        "runKey": "r",
+        "steps": [
+          60
+        ],
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "/apps/a",
+        "stream": true,
+        "identities": [],
+        "vusUp": 30,
+        "batchUntil": 25,
+        "haltUntil": 5,
+        "spawnBatch": 25
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "halting",
+          "event": "VU_HALT",
+          "payload": {
+            "left": 30
+          },
+          "expect": {
+            "state": "halting",
+            "emits": [
+              {
+                "event": "VU_STOP",
+                "payload": {
+                  "vu": "vu29"
+                }
               }
             ]
           }

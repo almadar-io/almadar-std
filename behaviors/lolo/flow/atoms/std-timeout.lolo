@@ -105,8 +105,7 @@ orbital TimeoutOrbital {
     }
 
     ticks {
-      deadlineCheck every 100ms [background]
-        when (and (!= @entity.deadline null) (not (time/isBefore @now (default @entity.deadline @now))))
+      deadlineCheck at @entity.deadline [background]
         (emit TIMER_DUE { })
     }
 
@@ -118,7 +117,7 @@ orbital TimeoutOrbital {
         @tier "domain"
       timeoutMs : number = 5000
         @label "Deadline (ms)"
-        @description "Milliseconds the ask may run before it is cancelled. Resolution is the 100ms deadline check."
+        @description "Milliseconds the ask may run before it is cancelled; the deadline fires at its instant (EXEC-TICK-9)."
         @synonyms "time limit, max wait, deadline"
         @tier "domain"
     }

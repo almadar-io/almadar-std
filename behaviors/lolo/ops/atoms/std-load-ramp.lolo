@@ -1,6 +1,6 @@
 app std-load-ramp [
   version: "1.0.0",
-  description: "std-load-ramp — a stepped load test of one HTTP server by closed-loop virtual users (spec/ops/load-ramp.lolo). LOAD_START { key, steps, stepMs, thinkMs, journey, prefix, stream, identities? } runs one step per entry of steps, the number of virtual users that step holds: users are added, never removed, between steps, so step n runs steps[n] users at once (a ramp, as k6 stages or Gatling's incrementUsersPerSec ramp it). Each user is one keyed row of std-load-user's LoadVu (composed here, on its own entity, so the ramp's own step clock ticks on the ramp's row alone, EXEC-TICK-5), named vu<i>, with its own client id (<key>-vu<i>): with stream on it first mints a stream ticket (POST <prefix>/api/events/ticket?clientId=<id>) and opens the live stream (GET <prefix>/api/events?ticket=<t>, kept open for the user's life on its own key <vu>/s), then sends the journey's requests in order, forever, each after the one before has answered and thinkMs has passed (std-delay); {client} in a request's path or body is the user's client id. identities lists the headers users send: user i sends entry i modulo the count on every request and its stream; a credential is not one of them (std-http-client refuses it), it is the credential knob, one host credential every user carries. Every answer is one sample: its latency in ms (the dispatch clock from send to answer, measured at the client, so it includes the client's own queueing), its HTTP status (0 for a transport failure) and its label. A step lasts stepMs from the moment its last user was started; only samples answered while it runs count. At its end the step's result is LOAD_STEP_DONE { key, result }, result { step, vus, requests, ok, http4xx, http5xx, transport, rps, p50, p90, p95, p99, max } (ms, nearest-rank percentiles over that step's samples), and the ramp waits for LOAD_CONTINUE { key } so the caller can read the server between steps; after the last step LOAD_CONTINUE stops every user (each closes its stream and returns to its defaults once its call in flight answers) and answers LOAD_DONE { key, results }. LOAD_STOP { key } ends the run at once the same way. The HTTP client is std-http-keyed on host and port (plain HTTP/1.1, no keep-alive: every call its own connection). Subject-agnostic: it knows no app; the journey is the caller's."
+  description: "std-load-ramp — a stepped load test of one HTTP server by closed-loop virtual users (spec/ops/load-ramp.lolo). LOAD_START { key, steps, stepMs, thinkMs, journey, prefix, stream, identities? } runs one step per entry of steps, the number of virtual users that step holds: users are added, never removed, between steps, so step n runs steps[n] users at once (a ramp, as k6 stages or Gatling's incrementUsersPerSec ramp it). Each user is one keyed row of std-load-user's LoadVu (composed here, on its own entity, so the ramp's own step clock, a deadline at the step's start plus stepMs (EXEC-TICK-9), is due on the ramp's row alone, EXEC-TICK-5), named vu<i>, with its own client id (<key>-vu<i>): with stream on it first mints a stream ticket (POST <prefix>/api/events/ticket?clientId=<id>) and opens the live stream (GET <prefix>/api/events?ticket=<t>, kept open for the user's life on its own key <vu>/s), then sends the journey's requests in order, forever, each after the one before has answered and thinkMs has passed (std-delay); {client} in a request's path or body is the user's client id. identities lists the headers users send: user i sends entry i modulo the count on every request and its stream; a credential is not one of them (std-http-client refuses it), it is the credential knob, one host credential every user carries. Every answer is one sample: its latency in ms (the dispatch clock from send to answer, measured at the client, so it includes the client's own queueing), its HTTP status (0 for a transport failure) and its label. A step lasts stepMs from the moment its last user was started; only samples answered while it runs count. At its end the step's result is LOAD_STEP_DONE { key, result }, result { step, vus, requests, ok, http4xx, http5xx, transport, rps, p50, p90, p95, p99, max } (ms, nearest-rank percentiles over that step's samples), and the ramp waits for LOAD_CONTINUE { key } so the caller can read the server between steps; after the last step LOAD_CONTINUE stops every user (each closes its stream and returns to its defaults once its call in flight answers) and answers LOAD_DONE { key, results }. LOAD_STOP { key } ends the run at once the same way. The HTTP client is std-http-keyed on host and port (plain HTTP/1.1, no keep-alive: every call its own connection). Subject-agnostic: it knows no app; the journey is the caller's."
 ]
 uses Spec from "almadar-std/load-ramp"
 uses User from "std/behaviors/std-load-user"
@@ -22,6 +22,9 @@ orbital LoadRampOrbital {
     stream : boolean @description "Whether each user opens a live stream first." = false
     identities : [LoadIdentity] @description "The headers each user sends: user i takes entry i modulo the count; none sends none." = []
     vusUp : number @description "Users started so far." = 0
+    spawnBatch : number @description "Users started or stopped per dispatch; the rest wait for the next spawn tick, so a large step stays under the dispatch's delivery cap." = 25
+    batchUntil : number @description "Start users until this many are up, then wait for the spawn tick." = 0
+    haltUntil : number @description "Stop users until only this many are up, then wait for the halt tick." = 0
     stepStartedAt : instant? @description "When the running step began measuring." = null
     samples : [number] @description "The running step's latencies, ms." = []
     ok : number = 0
@@ -99,16 +102,19 @@ orbital LoadRampOrbital {
         (set @entity.stream @payload.stream)
         (set @entity.identities (default @payload.identities []))
         (set @entity.vusUp 0)
+        (set @entity.spawnBatch (default @payload.spawnBatch 25))
+        (set @entity.batchUntil (default @payload.spawnBatch 25))
         (set @entity.results [])
         (emit VU_SPAWN { at: @entity.vusUp })
     }
 
     state spawning {
       INIT -> spawning
-      VU_SPAWN -> spawning when (< @entity.vusUp (default (array/nth @entity.steps @entity.stepIndex) 0))
+      VU_SPAWN -> spawning when (and (< @entity.vusUp (default (array/nth @entity.steps @entity.stepIndex) 0)) (< @entity.vusUp @entity.batchUntil))
         (emit VU_START { vu: (str/concat "vu" @entity.vusUp), clientId: (str/concat @entity.runKey "-vu" @entity.vusUp), headers: (if (= (array/len @entity.identities) 0) [] (default (object/get (default (array/nth @entity.identities (default (% @entity.vusUp (array/len @entity.identities)) 0)) { headers: [] }) "headers") [])), journey: @entity.journey, prefix: @entity.prefix, stream: @entity.stream, thinkMs: @entity.thinkMs })
         (set @entity.vusUp (+ @entity.vusUp 1))
         (emit VU_SPAWN { at: (+ @entity.vusUp 1) })
+      VU_SPAWN -> spawning when (and (< @entity.vusUp (default (array/nth @entity.steps @entity.stepIndex) 0)) (>= @entity.vusUp @entity.batchUntil))
       VU_SPAWN -> running when (>= @entity.vusUp (default (array/nth @entity.steps @entity.stepIndex) 0))
         (set @entity.stepStartedAt @now)
         (set @entity.samples [])
@@ -118,6 +124,7 @@ orbital LoadRampOrbital {
         (set @entity.transport 0)
       SAMPLE -> spawning
       LOAD_STOP -> halting
+        (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
         (emit VU_HALT { left: @entity.vusUp })
     }
 
@@ -136,6 +143,7 @@ orbital LoadRampOrbital {
             (emit LOAD_STEP_DONE { key: @entity.runKey, result: (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) })))
         (set @entity.samples [])
       LOAD_STOP -> halting
+        (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
         (emit VU_HALT { left: @entity.vusUp })
     }
 
@@ -144,20 +152,24 @@ orbital LoadRampOrbital {
       SAMPLE -> pausing
       LOAD_CONTINUE -> spawning when (< (+ @entity.stepIndex 1) (array/len @entity.steps))
         (set @entity.stepIndex (+ @entity.stepIndex 1))
+        (set @entity.batchUntil (+ @entity.vusUp @entity.spawnBatch))
         (emit VU_SPAWN { at: @entity.vusUp })
       LOAD_CONTINUE -> halting when (>= (+ @entity.stepIndex 1) (array/len @entity.steps))
+        (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
         (emit VU_HALT { left: @entity.vusUp })
       LOAD_STOP -> halting
+        (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
         (emit VU_HALT { left: @entity.vusUp })
     }
 
     state halting {
       INIT -> halting
       SAMPLE -> halting
-      VU_HALT -> halting when (> @entity.vusUp 0)
+      VU_HALT -> halting when (and (> @entity.vusUp 0) (> @entity.vusUp @entity.haltUntil))
         (set @entity.vusUp (- @entity.vusUp 1))
         (emit VU_STOP { vu: (str/concat "vu" @entity.vusUp) })
         (emit VU_HALT { left: (- @entity.vusUp 1) })
+      VU_HALT -> halting when (and (> @entity.vusUp 0) (<= @entity.vusUp @entity.haltUntil))
       VU_HALT -> idle when (<= @entity.vusUp 0)
         (emit LOAD_DONE { key: @entity.runKey, results: @entity.results })
         (set @entity.runKey "")
@@ -169,6 +181,9 @@ orbital LoadRampOrbital {
         (set @entity.prefix "")
         (set @entity.stream false)
         (set @entity.identities [])
+        (set @entity.spawnBatch 25)
+        (set @entity.batchUntil 0)
+        (set @entity.haltUntil 0)
         (set @entity.stepStartedAt null)
         (set @entity.results [])
         (set @entity.ok 0)
@@ -178,8 +193,15 @@ orbital LoadRampOrbital {
     }
 
     ticks {
-      stepClock every 250ms in running [background]
-        when (not (time/isBefore @now (time/add (default @entity.stepStartedAt @now) @entity.stepMs "ms")))
+      spawnClock every 100ms in spawning [background]
+        when (and (< @entity.vusUp (default (array/nth @entity.steps @entity.stepIndex) 0)) (>= @entity.vusUp @entity.batchUntil))
+        (set @entity.batchUntil (+ @entity.vusUp @entity.spawnBatch))
+        (emit VU_SPAWN { at: @entity.vusUp })
+      haltClock every 100ms in halting [background]
+        when (and (> @entity.vusUp 0) (<= @entity.vusUp @entity.haltUntil))
+        (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
+        (emit VU_HALT { left: @entity.vusUp })
+      stepClock at (time/add @entity.stepStartedAt @entity.stepMs "ms") in running [background]
         (emit STEP_END {})
     }
 
@@ -240,6 +262,7 @@ orbital LoadRampOrbital {
         prefix : string!
         stream : boolean!
         identities : [LoadIdentity]?
+        spawnBatch : number?
       }
         @description "Start a stepped load run: steps lists the users each step holds, each step measured for stepMs."
         @synonyms "load test, stress test, ramp users"

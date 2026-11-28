@@ -402,8 +402,7 @@ orbital ServiceNodeOrbital {
     }
 
     ticks {
-      cooldownCheck every 1s
-        when (and (== @state "open") (!= @entity.openedAt null) (>= (time/diff @now (default @entity.openedAt @now) "ms") @config.cooldownMs))
+      cooldownCheck at (if (!= @entity.openedAt null) (time/add @entity.openedAt @config.cooldownMs "ms") null) in open
         (emit TIMEOUT)
     }
 
