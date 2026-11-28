@@ -1,6 +1,6 @@
 app std-rasm-spy [
   version: "0.1.0",
-  description: "std-rasm-spy — scroll-driven selection of one item among declared items, in one of two modes. Mode toc (the default) is a scroll-spy table of contents. It lists declared items, each a placed anchor id (a section) and the text key that names it, as rows in its own placed rect beside a thin rail, and as the page scrolls it marks the row of the section the reader is in: the last item whose anchor's top has passed the `line` fraction of the view (the first item before any has). The marked row is set in the active text intent and carries a bar on the rail; the others are set in the quiet intent. A row press does not scroll; the table follows the reader, it does not steer. It emits RASM_SPY_ACTIVE { id, index } when the marked row changes. Under reduced motion nothing animates in any case: the mark moves with the scroll. Mode tabs is a pinned feature tour: over the scroll range of its `anchor` (a tall placed track) the items take turns, item i active for the i-th share of the range, and each item paints a progress bar along its reading-start edge in its own placed rect (full for the items already read, partly filled for the active one, empty after). The active item's `shows` paint ids are revealed with RASM_VISIBLE and the other items' are hidden, so a surface transition on this owner cross-fades the visuals, and RASM_SPY_ACTIVE { id, index } says which item became active. From its first moment only the first item's paints are shown, so the items never appear together while the page lays out. Each item also paints one transparent hit region with the tab role over its placed rect: a press, RASM_FOCUS or RASM_ACTIVATE for the region (`<item id>:tab`) picks that item at once, and the pick holds until the page scrolls more than `releasePx` away from where it was made. Outside the breakpoints named in `activeOn` it shows every item's paints and paints nothing of its own."
+  description: "std-rasm-spy — scroll-driven selection of one item among declared items, in one of two modes. Mode toc (the default) is a scroll-spy table of contents. It lists declared items, each a placed anchor id (a section) and the text key that names it, as rows in its own placed rect beside a thin rail, and as the page scrolls it marks the row of the section the reader is in: the last item whose anchor's top has passed the `line` fraction of the view (the first item before any has). The marked row is set in the active text intent and carries a bar on the rail; the others are set in the quiet intent. A row press does not scroll; the table follows the reader, it does not steer. It emits RASM_SPY_ACTIVE { id, index } when the marked row changes; with `headless` it paints nothing and needs no rect, and only reports the section the reader is in. Under reduced motion nothing animates in any case: the mark moves with the scroll. Mode tabs is a pinned feature tour: over the scroll range of its `anchor` (a tall placed track) the items take turns, item i active for the i-th share of the range, and each item paints a progress bar along its reading-start edge in its own placed rect (full for the items already read, partly filled for the active one, empty after). The active item's `shows` paint ids are revealed with RASM_VISIBLE and the other items' are hidden, so a surface transition on this owner cross-fades the visuals, and RASM_SPY_ACTIVE { id, index } says which item became active. From its first moment only the first item's paints are shown, so the items never appear together while the page lays out. Each item also paints one transparent hit region with the tab role over its placed rect: a press, RASM_FOCUS or RASM_ACTIVATE for the region (`<item id>:tab`) picks that item at once, and the pick holds until the page scrolls more than `releasePx` away from where it was made. Outside the breakpoints named in `activeOn` it shows every item's paints and paints nothing of its own."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -128,7 +128,15 @@ orbital RasmSpyOrbital {
                       texts: [],
                       nodes: (let ((made : [node] (array/flatten (array/map (array/range @cnt) (fn i (let ((it (default (array/nth @config.tabs @i) { id: "", label: "", shows: [] }))) (let ((tb (object/get @entity.anchors @it.id null))) (if (= @tb null) [] (let ((fr (if (< @i @a) 1 (if (= @i @a) (if (>= @entity.picked 0) 1 (- @pos @idx)) 0))) (bx (if (= @entity.dir "rtl") (- (+ @tb.x @tb.w) @config.barWidth) @tb.x))) (array/concat [{ type: draw-shape, id: (str/concat @it.id ":track"), shape: rect, anchor: "top-left", position: { x: @bx, y: @tb.y, z: @config.z }, width: @config.barWidth, height: @tb.h, fill: @tl.fill, corners: @tl.corners, hit: false }] (if (> @fr 0) [{ type: draw-shape, id: (str/concat @it.id ":fill"), shape: rect, anchor: "top-left", position: { x: @bx, y: @tb.y, z: (+ @config.z 1) }, width: @config.barWidth, height: (* @tb.h @fr), fill: @fl.fill, corners: @fl.corners, spring: @fl.spring, hit: false }] []) [{ type: draw-shape, id: (str/concat @it.id ":tab"), shape: rect, anchor: "top-left", position: { x: @tb.x, y: @tb.y, z: (+ @config.z 2) }, width: @tb.w, height: @tb.h, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "tab", labelledBy: @it.label, disabled: false, order: (+ @tb.y (/ @tb.x 10000)), focused: false } }])))))))))) @made)
                     })))))))
-      SPY_PAINT -> ready when (and (= @config.mode "toc") (!= @entity.rect null))
+      SPY_PAINT -> ready when (and (= @config.mode "toc") @config.headless)
+        (let ((line (+ @entity.offset (* @entity.viewH @config.line)))
+              (passed (array/map (array/filter @config.items (fn it (let ((a (object/get @entity.anchors @it.id null))) (and (!= @a null) (<= (default (object/get (default @a { x: 0, y: 0, w: 0, h: 0 }) "y" 0) 0) @line))))) (fn it @it.row))))
+          (let ((cur (if (> (array/len @passed) 0) (default (array/last @passed) 0) 0)))
+            (when (!= @cur @entity.active)
+              (do
+                (set @entity.active @cur)
+                (emit RASM_SPY_ACTIVE { id: @config.id, index: @cur })))))
+      SPY_PAINT -> ready when (and (= @config.mode "toc") (not @config.headless) (!= @entity.rect null))
         (let (
             (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
             (n (array/len @config.items))
@@ -147,7 +155,7 @@ orbital RasmSpyOrbital {
                 (set @entity.active @cur)
                 (emit RASM_SPY_ACTIVE { id: @config.id, index: @cur })))
             (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, nodes: [{ type: draw-shape, id: (str/concat @config.id ":rail"), shape: rect, anchor: "top-left", position: { x: @railX, y: @r.y, z: @config.z }, width: 2, height: (* @n @config.rowH), fill: @config.railFill, hit: false }, { type: draw-shape, id: (str/concat @config.id ":mark"), shape: rect, anchor: "top-left", position: { x: @railX, y: (+ @r.y (* @cur @config.rowH)), z: (+ @config.z 1) }, width: 2, height: @config.rowH, fill: @config.markFill, hit: false }], texts: (array/map @config.items (fn it (let ((look (if (= @it.row @cur) @act @idle))) { id: (str/concat @config.id ":row" @it.row), key: (let ((k (as @it RasmSpyItem))) @k.key), x: @textX, y: (+ (+ @r.y (* @it.row @config.rowH)) @config.rowPad), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @look.textColor, font: @look.font, width: (- @r.w (+ @config.indent 2)), wrap: true }))) })))
-      SPY_PAINT -> ready when (and (= @config.mode "toc") (= @entity.rect null))
+      SPY_PAINT -> ready when (and (= @config.mode "toc") (not @config.headless) (= @entity.rect null))
     }
 
     emits {
@@ -258,6 +266,10 @@ orbital RasmSpyOrbital {
       fillLook : string = "range/default/fill"
         @label "Fill look"
         @description "Tabs mode: the theme look key whose fill, corners and spring paint the read part."
+        @tier "presentation"
+      headless : boolean = false
+        @label "Headless"
+        @description "Toc mode: follow the reader and emit RASM_SPY_ACTIVE without painting a table or needing a rect of its own, so a page can drive something else (a pinned diagram) from the section the reader is in."
         @tier "presentation"
       line : number = 0.35
         @label "Line"

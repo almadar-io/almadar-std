@@ -1,0 +1,297 @@
+{
+  "atom": "net/atoms/std-http-router.lolo",
+  "trait": "HttpRouterFront",
+  "note": "the front singleton opens one keyed row per request with ROUTE_OPEN: the client address it keys the request by, the policy question and the program-wide VAPID key and tick invoker",
+  "cases": [
+    {
+      "id": "request-received-opens-the-row-with-the-content-length",
+      "entity": {
+        "id": "singleton",
+        "vapidKey": "",
+        "tickInvoker": ""
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "REQUEST_RECEIVED",
+          "payload": {
+            "requestId": 7,
+            "method": "POST",
+            "path": "/api/x",
+            "query": "",
+            "headers": {
+              "content-length": "12"
+            },
+            "peer": "1.2.3.4:5000"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROUTE_OPEN",
+                "payload": {
+                  "key": "req-7",
+                  "requestId": 7,
+                  "method": "POST",
+                  "path": "/api/x",
+                  "query": "",
+                  "authorization": "",
+                  "ifNoneMatch": "",
+                  "ip": "1.2.3.4",
+                  "vapidKey": "",
+                  "tickInvoker": "",
+                  "badLength": false,
+                  "decideHeaders": [
+                    {
+                      "name": "content-length",
+                      "value": "12"
+                    }
+                  ],
+                  "contentLength": 12
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-request-without-content-length-opens-with-zero",
+      "entity": {
+        "id": "singleton",
+        "vapidKey": "",
+        "tickInvoker": ""
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "REQUEST_RECEIVED",
+          "payload": {
+            "requestId": 7,
+            "method": "GET",
+            "path": "/api/x",
+            "query": "",
+            "headers": {},
+            "peer": "1.2.3.4:5000"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROUTE_OPEN",
+                "payload": {
+                  "key": "req-7",
+                  "requestId": 7,
+                  "method": "GET",
+                  "path": "/api/x",
+                  "query": "",
+                  "authorization": "",
+                  "ifNoneMatch": "",
+                  "ip": "1.2.3.4",
+                  "vapidKey": "",
+                  "tickInvoker": "",
+                  "badLength": false,
+                  "decideHeaders": [],
+                  "contentLength": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-content-length-that-is-not-a-number-is-flagged-bad-on-the-opened-row",
+      "entity": {
+        "id": "singleton",
+        "vapidKey": "",
+        "tickInvoker": ""
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "REQUEST_RECEIVED",
+          "payload": {
+            "requestId": 7,
+            "method": "POST",
+            "path": "/api/x",
+            "query": "",
+            "headers": {
+              "content-length": "abc"
+            },
+            "peer": "1.2.3.4:5000"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROUTE_OPEN",
+                "payload": {
+                  "key": "req-7",
+                  "requestId": 7,
+                  "method": "POST",
+                  "path": "/api/x",
+                  "query": "",
+                  "authorization": "",
+                  "ifNoneMatch": "",
+                  "ip": "1.2.3.4",
+                  "vapidKey": "",
+                  "tickInvoker": "",
+                  "badLength": true,
+                  "decideHeaders": [
+                    {
+                      "name": "content-length",
+                      "value": "abc"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "forwarded-for-is-ignored-when-no-proxy-hops-are-trusted",
+      "entity": {
+        "id": "singleton",
+        "vapidKey": "",
+        "tickInvoker": ""
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "REQUEST_RECEIVED",
+          "payload": {
+            "requestId": 9,
+            "method": "GET",
+            "path": "/api/x",
+            "query": "",
+            "headers": {
+              "x-forwarded-for": "9.9.9.9, 8.8.8.8"
+            },
+            "peer": "1.2.3.4:5000"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROUTE_OPEN",
+                "payload": {
+                  "key": "req-9",
+                  "requestId": 9,
+                  "method": "GET",
+                  "path": "/api/x",
+                  "query": "",
+                  "authorization": "",
+                  "ifNoneMatch": "",
+                  "ip": "1.2.3.4",
+                  "vapidKey": "",
+                  "tickInvoker": "",
+                  "badLength": false,
+                  "decideHeaders": [
+                    {
+                      "name": "x-forwarded-for",
+                      "value": "9.9.9.9, 8.8.8.8"
+                    }
+                  ],
+                  "contentLength": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-forwarded-for-the-peer-address-keys-the-request",
+      "entity": {
+        "id": "singleton",
+        "vapidKey": "",
+        "tickInvoker": ""
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "REQUEST_RECEIVED",
+          "payload": {
+            "requestId": 9,
+            "method": "GET",
+            "path": "/api/x",
+            "query": "",
+            "headers": {},
+            "peer": "1.2.3.4:5000"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROUTE_OPEN",
+                "payload": {
+                  "key": "req-9",
+                  "requestId": 9,
+                  "method": "GET",
+                  "path": "/api/x",
+                  "query": "",
+                  "authorization": "",
+                  "ifNoneMatch": "",
+                  "ip": "1.2.3.4",
+                  "vapidKey": "",
+                  "tickInvoker": "",
+                  "badLength": false,
+                  "decideHeaders": [],
+                  "contentLength": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-ipv6-peer-keeps-its-bracketed-address",
+      "entity": {
+        "id": "singleton",
+        "vapidKey": "",
+        "tickInvoker": ""
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "REQUEST_RECEIVED",
+          "payload": {
+            "requestId": 9,
+            "method": "GET",
+            "path": "/api/x",
+            "query": "",
+            "headers": {},
+            "peer": "[::1]:5000"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROUTE_OPEN",
+                "payload": {
+                  "key": "req-9",
+                  "requestId": 9,
+                  "method": "GET",
+                  "path": "/api/x",
+                  "query": "",
+                  "authorization": "",
+                  "ifNoneMatch": "",
+                  "ip": "[::1]",
+                  "vapidKey": "",
+                  "tickInvoker": "",
+                  "badLength": false,
+                  "decideHeaders": [],
+                  "contentLength": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
  "atom": "auth/atoms/std-identity-binding.lolo",
  "trait": "IdentityBinder",
- "note": "The one owner of a sign-in (docs/Almadar_Orbital_Core.md §11): an ask is verified in the program session and its outcome matched by the session the sign-in or sign-out names.",
+ "note": "The one owner of a sign-in (docs/Almadar_Orbital_Core.md \u00a711): an ask is verified in the program session and its outcome matched by the session the sign-in or sign-out names.",
  "cases": [
   {
    "id": "an ask naming no session and carrying no header is anonymous",
@@ -86,61 +86,35 @@
        }
       ],
       "entity": {
-       "asks": [
-        {
-         "requestId": 7,
-         "session": "tab-1",
-         "self": false,
-         "authorization": "Bearer a.b.c",
-         "stage": "verifying",
-         "reason": "",
-         "subject": "",
-         "email": "",
-         "name": "",
-         "created": false,
-         "emailVerified": false
-        }
-       ]
+       "requestId": 7,
+       "session": "tab-1",
+       "self": false,
+       "authorization": "Bearer a.b.c",
+       "stage": "verifying"
       }
      }
     }
    ]
   },
   {
-   "id": "a sign-in outcome answers the ask of the session it names",
+   "id": "a sign-in outcome answers the ask of its own row",
    "config": {
     "createIdentity": true,
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     },
-     {
-      "requestId": 8,
-      "session": "tab-2",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u2",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-8",
+    "requestId": 8,
+    "session": "tab-2",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u2",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -161,135 +135,54 @@
        }
       ],
       "entity": {
-       "asks": [
-        {
-         "requestId": 7,
-         "session": "tab-1",
-         "self": false,
-         "authorization": "Bearer a.b.c",
-         "stage": "signing",
-         "reason": "",
-         "subject": "u1",
-         "email": "",
-         "name": "",
-         "created": false,
-         "emailVerified": false
-        }
-       ]
+       "requestId": 0,
+       "session": "",
+       "self": false,
+       "authorization": "",
+       "stage": "",
+       "reason": "",
+       "subject": "",
+       "email": "",
+       "name": "",
+       "created": false,
+       "emailVerified": false
       }
      }
     }
    ]
   },
   {
-   "id": "CONTROL a sign-in outcome for a session with no ask answers nothing",
+   "id": "CONTROL a sign-in outcome on a row that is not signing answers nothing",
    "config": {
     "createIdentity": true,
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "verifying",
+    "reason": "",
+    "subject": "",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
      "event": "IDENTITY_SIGNED_IN",
      "payload": {
       "subject": "u9",
-      "session": "tab-9"
+      "session": "tab-1"
      },
      "expect": {
       "neverEmits": [
        "IDENTITY_BOUND"
       ],
-      "entity": {
-       "asks": [
-        {
-         "requestId": 7,
-         "session": "tab-1",
-         "self": false,
-         "authorization": "Bearer a.b.c",
-         "stage": "signing",
-         "reason": "",
-         "subject": "u1",
-         "email": "",
-         "name": "",
-         "created": false,
-         "emailVerified": false
-        }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "two asks of one session are answered oldest first",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     },
-     {
-      "requestId": 8,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGNED_IN",
-     "payload": {
-      "subject": "u1",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "IDENTITY_BOUND",
-        "payload": {
-         "requestId": 7,
-         "subject": "u1"
-        }
-       }
-      ]
+      "fired": true
      }
     }
    ]
@@ -301,21 +194,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "verifying",
-      "reason": "",
-      "subject": "",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "verifying",
+    "reason": "",
+    "subject": "",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -345,21 +235,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing-out",
-      "reason": "expired",
-      "subject": "",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing-out",
+    "reason": "expired",
+    "subject": "",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -380,7 +267,17 @@
        }
       ],
       "entity": {
-       "asks": []
+       "requestId": 0,
+       "session": "",
+       "self": false,
+       "authorization": "",
+       "stage": "",
+       "reason": "",
+       "subject": "",
+       "email": "",
+       "name": "",
+       "created": false,
+       "emailVerified": false
       }
      }
     }
@@ -393,21 +290,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing-out",
-      "reason": "",
-      "subject": "",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing-out",
+    "reason": "",
+    "subject": "",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -437,21 +331,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "verifying",
-      "reason": "",
-      "subject": "",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "verifying",
+    "reason": "",
+    "subject": "",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -482,21 +373,18 @@
     "createRole": "learner"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -533,21 +421,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "creating",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "creating",
+    "reason": "",
+    "subject": "u1",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -577,21 +462,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": true,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "",
+    "name": "",
+    "created": true,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -623,21 +505,18 @@
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -666,40 +545,24 @@
    ]
   },
   {
-   "id": "a failed first-row write verifies its asks again, so a row a parallel ask wrote signs them in",
+   "id": "a failed first-row write verifies its ask again, so a row a parallel ask wrote signs it in",
    "config": {
     "createIdentity": true,
     "identityEntity": "Identity"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "creating",
-      "reason": "",
-      "subject": "u1",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     },
-     {
-      "requestId": 8,
-      "session": "tab-2",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "creating",
-      "reason": "",
-      "subject": "u2",
-      "email": "",
-      "name": "",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "creating",
+    "reason": "",
+    "subject": "u1",
+    "email": "",
+    "name": "",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -717,13 +580,6 @@
         "event": "BEARER_VERIFY",
         "payload": {
          "requestId": 7,
-         "authorization": "Bearer a.b.c"
-        }
-       },
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 8,
          "authorization": "Bearer a.b.c"
         }
        }
@@ -759,21 +615,11 @@
        }
       ],
       "entity": {
-       "asks": [
-        {
-         "requestId": 3,
-         "session": "",
-         "self": true,
-         "authorization": "Bearer a.b.c",
-         "stage": "verifying",
-         "reason": "",
-         "subject": "",
-         "email": "",
-         "name": "",
-         "created": false,
-         "emailVerified": false
-        }
-       ]
+       "requestId": 3,
+       "session": "",
+       "self": true,
+       "authorization": "Bearer a.b.c",
+       "stage": "verifying"
       }
      }
     }
@@ -880,21 +726,18 @@
     ]
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "ana@mighty-krulz.si",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "ana@mighty-krulz.si",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -942,21 +785,18 @@
     ]
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "Osama@Almadar.IO",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "Osama@Almadar.IO",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1003,21 +843,18 @@
     ]
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "someone@gmail.com",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "someone@gmail.com",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1063,21 +900,18 @@
     ]
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "x@evil-mighty-krulz.si",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "x@evil-mighty-krulz.si",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1122,21 +956,18 @@
     ]
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "mighty-krulz.si",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "mighty-krulz.si",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1214,21 +1045,18 @@
     ]
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "fake@almadar.io",
-      "name": "F",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "fake@almadar.io",
+    "name": "F",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -1270,21 +1098,18 @@
     "createRole": "reviewer"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "someone@gmail.com",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "someone@gmail.com",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1329,21 +1154,18 @@
     "createRole": "reviewer"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "osama@almadar.io",
-      "name": "U One",
-      "created": false,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "osama@almadar.io",
+    "name": "U One",
+    "created": false,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1387,21 +1209,18 @@
     "createRole": "reviewer"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "fake@almadar.io",
-      "name": "U One",
-      "created": false,
-      "emailVerified": false
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "fake@almadar.io",
+    "name": "U One",
+    "created": false,
+    "emailVerified": false
    },
    "steps": [
     {
@@ -1437,21 +1256,18 @@
     "createRole": "reviewer"
    },
    "entity": {
-    "asks": [
-     {
-      "requestId": 7,
-      "session": "tab-1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "signing",
-      "reason": "",
-      "subject": "u1",
-      "email": "u1@gmail.com",
-      "name": "U",
-      "created": true,
-      "emailVerified": true
-     }
-    ]
+    "id": "bind-7",
+    "requestId": 7,
+    "session": "tab-1",
+    "self": false,
+    "authorization": "Bearer a.b.c",
+    "stage": "signing",
+    "reason": "",
+    "subject": "u1",
+    "email": "u1@gmail.com",
+    "name": "U",
+    "created": true,
+    "emailVerified": true
    },
    "steps": [
     {
@@ -1484,27 +1300,25 @@
    "steps": [
     {
      "trait": "IdentityBinder",
-     "event": "REVERIFY_DRAIN",
+     "event": "IDENTITY_CREATED",
      "from": "idle",
      "entity": {
-      "id": "b",
-      "asks": [
-       {
-        "requestId": 7,
-        "session": "s1",
-        "self": false,
-        "authorization": "Bearer a.b.c",
-        "stage": "created",
-        "reason": "",
-        "subject": "u1",
-        "email": "a@almadar.io",
-        "name": "A",
-        "created": true,
-        "emailVerified": true
-       }
-      ]
+      "id": "bind-7",
+      "requestId": 7,
+      "session": "s1",
+      "self": false,
+      "authorization": "Bearer a.b.c",
+      "stage": "creating",
+      "reason": "",
+      "subject": "u1",
+      "email": "a@almadar.io",
+      "name": "A",
+      "created": false,
+      "emailVerified": true
      },
-     "payload": {},
+     "payload": {
+      "id": "u1"
+     },
      "expect": {
       "fired": true,
       "state": "idle",

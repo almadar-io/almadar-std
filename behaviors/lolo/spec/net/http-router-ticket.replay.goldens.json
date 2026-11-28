@@ -1,0 +1,148 @@
+{
+  "atom": "net/atoms/std-http-router.lolo",
+  "trait": "HttpRouterTicket",
+  "note": "the one-field forwarding row of a stream request waiting for its ticket (id tkt-<ticket>): TICKET_TAKEN and TICKET_REFUSED name the ticket, the row names the request",
+  "cases": [
+    {
+      "id": "a-spent-ticket-tells-its-request-row",
+      "entity": {
+        "id": "tkt-T1",
+        "requestId": 5
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "TICKET_TAKEN",
+          "payload": {
+            "ticket": "T1",
+            "clientId": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STREAM_TAKEN",
+                "payload": {
+                  "key": "req-5",
+                  "ticket": "T1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-ticket-tells-its-request-row",
+      "entity": {
+        "id": "tkt-T1",
+        "requestId": 5
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "TICKET_REFUSED",
+          "payload": {
+            "code": "unknown",
+            "message": "no",
+            "ticket": "T1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STREAM_REFUSED",
+                "payload": {
+                  "key": "req-5"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-ticket-nobody-waits-for-is-ignored",
+      "entity": {
+        "id": "tkt-T2"
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "TICKET_TAKEN",
+          "payload": {
+            "ticket": "T2",
+            "clientId": "tab-1"
+          },
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "STREAM_TAKEN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-mint-refusal-without-a-ticket-is-ignored",
+      "entity": {
+        "id": "tkt-"
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "TICKET_REFUSED",
+          "payload": {
+            "code": "busy",
+            "message": "full",
+            "requestId": 5
+          },
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "STREAM_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-dropped-wait-forgets-the-request",
+      "entity": {
+        "id": "tkt-T1",
+        "requestId": 5
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "STREAM_WAIT_DROP",
+          "payload": {
+            "key": "tkt-T1"
+          },
+          "expect": {
+            "fired": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stream-wait-remembers-the-request",
+      "entity": {
+        "id": "tkt-T1"
+      },
+      "steps": [
+        {
+          "from": "routing",
+          "event": "STREAM_WAIT",
+          "payload": {
+            "key": "tkt-T1",
+            "requestId": 5
+          },
+          "expect": {
+            "fired": true
+          }
+        }
+      ]
+    }
+  ]
+}

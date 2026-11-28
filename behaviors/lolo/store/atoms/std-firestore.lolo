@@ -3,7 +3,8 @@ app std-firestore [
   description: "std-firestore — a row-store driver over the Firestore REST API, the std twin of runtime/src/stores/firestore.rs (contract: spec/store/firestore.lolo). It answers the same typed row verbs as every RowStoreDriver (spec/store/row-store.lolo): ROW_READ, ROW_LIST, ROWS_QUERY and ROWS_WRITE in, ROW_FOUND, ROWS_LISTED, ROWS_PAGE, ROWS_IDS, ROWS_WRITTEN, STORE_UNSUPPORTED or STORE_FAILED out, each carrying the asked key. Layout: with a root document path (an even number of segments) rows live at <root>/entities/<key>/rows/<id>, with an empty root at the top-level collection <key>/<id>, where <key> is the collection the kernel names on the verb (the entity's declared [persistent: tbl], per entity type on a write) else the entity type name; a document holds the row's fields and its id and a read stamps the document name's id over it. Wire (POST <origin>/v1/projects/<project>/databases/<database>/documents<suffix>?$alt=json%3Benum-encoding=int, JSON in and out, Authorization Bearer): a read is :batchGet with documents [<document name>], a list is <parent>:runQuery with from [{collectionId}], a query is <parent>:runQuery with the structured query the plan builds, a count is <parent>:runAggregationQuery, a write batch is one transaction (:batchGet with newTransaction {readWrite: {}} over every touched document, then :commit with the net change and the transaction id). The parent path segments are URI-encoded. Values use Firestore's typed encoding: stringValue, integerValue (a decimal string, whole numbers below 2^63), doubleValue, booleanValue, nullValue, arrayValue ({} when empty), mapValue {fields}; timestampValue and referenceValue read back as text. Query push-down: == and the four range operators, member (IN, at most 30 values), hasElement (ARRAY_CONTAINS), all, and an any over one field and one leaf kind (IN or ARRAY_CONTAINS_ANY); an id comparison is a referenceValue on __name__. Index paths: the kernel sends each entity's declared `@index` paths on every query and write verb (indexes); an orderBy path's field is orderable, and a nearest path (`@index { fields, nearest: { field, dimension } }`) declares a vector field; ROWS_ENSURE_INDEXES is answered without learning anything, since a driver ask runs on a fresh row. a write stores such a field as a Firestore vector (mapValue {__type__: \"__vector__\", value: arrayValue of doubleValue}), a read answers every Firestore vector as its numbers, and a nearest query over such a field is the plan's where plus findNearest (COSINE, limit k, distance in __orb_distance) with no orderBy, its rows ordered by distance then id with the distance field dropped and its total the rows returned; a nearest over any other field declines. The vector index itself is the deployment's (orb firestore-indexes). A query Firestore cannot run answers STORE_UNSUPPORTED with the plan's reason word (leaf-unsupported, combinator-unsupported, value-kind-unsupported, order-field, nearest) and so does a Firestore refusal with status FAILED_PRECONDITION or INVALID_ARGUMENT (the reason is that status); a query that can match nothing answers an empty page without a request. The total is settled from the window when it can be (a non-empty window that ended before its limit, an empty first page), else counted. Writes: every touched document is read inside the transaction, the ops run over those rows with the reference semantics (create on a taken id is duplicate-id, update or delete of a miss is not-found, a guard that does not hold is refused, an id-less create or upsert fails with 'create needs a string id' or 'upsert needs a string id'), an atomic batch that fails commits nothing and reports rolled-back for the earlier ops, a stop batch commits what was applied; only changed documents are written, deletes before sets per entity type. A commit that Firestore aborts (ABORTED) repeats the whole transaction from its read, at most config.transactionAttempts times, then STORE_FAILED 'the Firestore transaction kept aborting: <last error text>'. A rekey op is STORE_FAILED 'rekey is unsupported by this store' before any request. Failures: a non-2xx reply is STORE_FAILED with the reply text, a transport failure with the transport's error text, a 2xx reply that is not JSON 'Firestore answered an unreadable reply', a count reply with no result 'Firestore answered a count with no result'. A root with an odd number of segments is STORE_FAILED. Auth: config.auth emulator sends Bearer owner, token sends Bearer <the access-token credential>, service-account mints an RS256 service-account bearer through the http jwt-bearer auth (scope https://www.googleapis.com/auth/datastore, audience https://oauth2.googleapis.com/token, refreshed a minute before expiry), and metadata asks the credential store's metadata grant for the token of the account the process runs as, with the same scope and no key, renewed by the store when it expires). One request is in flight per frame: the store seam asks the driver in a frame keyed by the ask (EXEC-STORE-4), and orb validate refuses a trait outside the driver that emits a row verb (ORB_STORE_VERB_OUTSIDE_SEAM).",
   egress: ["https://oauth2.googleapis.com"],
   env: ["FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME"],
-  net: { "firestore.googleapis.com:443": [tcp], "127.0.0.1:8080": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] }
+  net: { "firestore.googleapis.com:443": [tcp], "127.0.0.1:8080": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
+  kv: { firestoreSockets: [read, write] }
 ]
 uses Spec from "almadar-std/firestore"
 uses Http from "std/behaviors/std-http-client"
@@ -152,7 +153,8 @@ orbital FirestoreOrbital {
 
   trait FirestoreHttp = Http.traits.HttpClient {
     config {
-      keepAlive: false
+      keepAlive: true
+      pool: "firestoreSockets"
       host: "firestore.googleapis.com"
       port: 443
       tls: true
@@ -183,7 +185,8 @@ orbital FirestoreOrbital {
       HTTP_CANCEL: FS_EMU_HTTP_CANCEL
     }
     config {
-      keepAlive: false
+      keepAlive: true
+      pool: "firestoreSockets"
       host: "127.0.0.1"
       port: 8080
       tls: false
@@ -213,7 +216,8 @@ orbital FirestoreOrbital {
       HTTP_CANCEL: FS_TOKEN_HTTP_CANCEL
     }
     config {
-      keepAlive: false
+      keepAlive: true
+      pool: "firestoreSockets"
       host: "firestore.googleapis.com"
       port: 443
       tls: true

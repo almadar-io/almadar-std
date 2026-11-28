@@ -1,10 +1,8 @@
 app std-identity-binding [
   version: "3.0.0",
-  description: "std-identity-binding — the one owner of a sign-in (docs/Almadar_Orbital_Core.md §11). It runs in the program session only. BEARER_PRESENT { requestId, authorization, clientId, self? } is the ask every consumer makes (the dispatch route, the ticket mint, a guest session, a persona); it answers exactly one outcome per ask: IDENTITY_BOUND { requestId }, IDENTITY_ANONYMOUS { requestId } or IDENTITY_REFUSED { requestId, reason }. It asks its composed std-bearer-verify once (BEARER_VERIFY), in the program session, so one key cache serves the whole program; the verdict arrives as BEARER_VERIFIED { verified } or as ANONYMOUS_SEEN, REFUSED_SEEN or KEY_SEEN (an API key makes no Verified). A verified credential is bound to the named viewer's session with (identity/sign-in verified clientId) and every other verdict signs that session out with (identity/sign-out clientId), so the session the request runs in is signed in or out again on every request (a bearer header is stateless); with self true the ask binds the session the step runs in instead (no session named). The outcome of a sign-in or sign-out is matched to its ask by the session it names. An ask naming no client session is anonymous when it carries no header and refused no-client-session when it does. A sign-in that answers no-identity with createIdentity on persists a row of identityEntity (id the subject, email and name from the claims, createRole when set) and verifies again once; a create that fails (a parallel ask of the same subject may have written the row) verifies every ask waiting on a row once more, and an ask that again finds no row is refused identity-no-identity, never creating twice; any other sign-in failure is refused identity-<kind>; an API key is refused api-key-identity. A session that has ended is bound like any other, so the mount that revives it runs as the credential its request carried (EXEC-IDENTITY-3). The role is only ever the identity row's."
+  description: "std-identity-binding — the one owner of a sign-in (docs/Almadar_Orbital_Core.md §11). It runs in the program session only. BEARER_PRESENT { requestId, authorization, clientId, self? } is the ask every consumer makes (the dispatch route, the ticket mint, a guest session, a persona); it answers exactly one outcome per ask: IDENTITY_BOUND { requestId }, IDENTITY_ANONYMOUS { requestId } or IDENTITY_REFUSED { requestId, reason }. It asks its composed std-bearer-verify once (BEARER_VERIFY), in the program session, so one key cache serves the whole program; the verdict arrives as BEARER_VERIFIED { verified } or as ANONYMOUS_SEEN, REFUSED_SEEN or KEY_SEEN (an API key makes no Verified). A verified credential is bound to the named viewer's session with (identity/sign-in verified clientId) and every other verdict signs that session out with (identity/sign-out clientId), so the session the request runs in is signed in or out again on every request (a bearer header is stateless); with self true the ask binds the session the step runs in instead (no session named). Each ask is its own keyed row of IdentityAsk (key bind-<requestId>, EXEC-STEP-1a), so no step scans or rewrites a list of asks and a row returns to its defaults when its ask is answered (EXEC-STEP-1b): a consumer routes BEARER_PRESENT and a verdict (BEARER_VERIFIED, KEY_SEEN, ANONYMOUS_SEEN, REFUSED_SEEN) to the row with `per (str/concat \"bind-\" @payload.requestId)`; the outcome of the row's own identity/sign-in, identity/sign-out and first-row write completes on that row, whatever session it names. An ask naming no client session is anonymous when it carries no header and refused no-client-session when it does. A sign-in that answers no-identity with createIdentity on persists a row of identityEntity (id the subject, email and name from the claims, createRole when set) and verifies again once; a create that fails (a parallel ask of the same subject may have written the row) verifies its ask once more, and an ask that again finds no row is refused identity-no-identity, never creating twice; any other sign-in failure is refused identity-<kind>; an API key is refused api-key-identity. A session that has ended is bound like any other, so the mount that revives it runs as the credential its request carried (EXEC-IDENTITY-3). The role is only ever the identity row's."
 ]
 type CreateRoleRule = { domain : string!, role : string! }
-type SignInStage = "verifying" | "signing" | "signing-out" | "creating" | "created"
-type SignInAsk = { requestId : number!, session : string!, self : boolean!, authorization : string!, stage : SignInStage!, reason : string!, subject : string!, email : string!, name : string!, created : boolean!, emailVerified : boolean! }
 
 orbital IdentityBindingOrbital {
   entity IdentityRow [persistent: viewer_rows] {
@@ -16,105 +14,149 @@ orbital IdentityBindingOrbital {
     role : string @description "What the person may do in the app." = ""
   }
 
-  entity IdentityBindingState [runtime] {
-    id : string!
-    asks : [SignInAsk] @description "The asks whose outcome has not been answered, oldest first; a verdict takes its own by requestId, a sign-in or sign-out outcome by the session it names." = []
+  entity IdentityAsk [runtime] {
+    id : string! @description "The row's key, bind-<requestId>."
+    requestId : number @description "The ask's request id." = 0
+    session : string @description "The client session the sign-in or sign-out binds; empty for a self ask." = ""
+    self : boolean @description "The ask binds the session the step runs in." = false
+    authorization : string @description "The header the ask presented." = ""
+    stage : string @description "verifying, signing, signing-out or creating; empty while the row is quiet." = ""
+    reason : string @description "Why the ask is being refused; empty answers anonymous." = ""
+    subject : string @description "The verified subject." = ""
+    email : string @description "The email claim." = ""
+    name : string @description "The name claim." = ""
+    created : boolean @description "The first identity row was written (or its write failed) for this ask." = false
+    emailVerified : boolean @description "The email_verified claim." = false
   }
 
-  trait IdentityBinder -> IdentityBindingState [optimistic] {
+  trait IdentityBinder -> IdentityAsk [optimistic] {
     initial: idle
 
     state idle {
       INIT -> idle
-        (set @entity.asks [])
 
       BEARER_PRESENT -> idle when (and (not (default @payload.self false)) (= (default @payload.clientId "") "") (= (default @payload.authorization "") ""))
         (emit IDENTITY_ANONYMOUS { requestId: (default @payload.requestId 0) })
       BEARER_PRESENT -> idle when (and (not (default @payload.self false)) (= (default @payload.clientId "") "") (!= (default @payload.authorization "") ""))
         (emit IDENTITY_REFUSED { requestId: (default @payload.requestId 0), reason: "no-client-session" })
       BEARER_PRESENT -> idle when (or (default @payload.self false) (!= (default @payload.clientId "") ""))
-        (set @entity.asks (array/append @entity.asks { requestId: (default @payload.requestId 0), session: (if (default @payload.self false) "" (default @payload.clientId "")), self: (default @payload.self false), authorization: (default @payload.authorization ""), stage: "verifying", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false }))
+        (set @entity.requestId (default @payload.requestId 0))
+        (set @entity.session (if (default @payload.self false) "" (default @payload.clientId "")))
+        (set @entity.self (default @payload.self false))
+        (set @entity.authorization (default @payload.authorization ""))
+        (set @entity.stage "verifying")
         (emit BEARER_VERIFY { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization "") })
 
-      BEARER_VERIFIED -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying") (not @a.self))))
-        (let ((a (default (array/find @entity.asks (fn x (and (= @x.requestId @payload.requestId) (= @x.stage "verifying")))) { requestId: 0, session: "", self: false, authorization: "", stage: "verifying", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
-          (do
-            (set @entity.asks (array/map @entity.asks (fn x (if (= @x.requestId @a.requestId) (object/merge @x { stage: "signing", subject: @payload.verified.subject, email: (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email"))))) (if (= @f null) "" (default (as @f.value string) ""))), name: (let ((f (array/find @payload.verified.claims (fn c (= @c.name "name"))))) (if (= @f null) "" (default (as @f.value string) ""))), emailVerified: (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email_verified"))))) (if (= @f null) false (default (as @f.value boolean) false))) }) @x))))
-            (identity/sign-in @payload.verified @a.session { emit: { success: IDENTITY_SIGNED_IN, failure: IDENTITY_SIGN_IN_FAILED } })))
-      BEARER_VERIFIED -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying") @a.self)))
-        (set @entity.asks (array/map @entity.asks (fn x (if (and (= @x.requestId @payload.requestId) (= @x.stage "verifying")) (object/merge @x { stage: "signing", subject: @payload.verified.subject, email: (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email"))))) (if (= @f null) "" (default (as @f.value string) ""))), name: (let ((f (array/find @payload.verified.claims (fn c (= @c.name "name"))))) (if (= @f null) "" (default (as @f.value string) ""))), emailVerified: (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email_verified"))))) (if (= @f null) false (default (as @f.value boolean) false))) }) @x))))
+      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") (not @entity.self))
+        (do
+          (set @entity.stage "signing")
+          (set @entity.subject @payload.verified.subject)
+          (set @entity.email (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email"))))) (if (= @f null) "" (default (as @f.value string) ""))))
+          (set @entity.name (let ((f (array/find @payload.verified.claims (fn c (= @c.name "name"))))) (if (= @f null) "" (default (as @f.value string) ""))))
+          (set @entity.emailVerified (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email_verified"))))) (if (= @f null) false (default (as @f.value boolean) false))))
+          (identity/sign-in @payload.verified @entity.session { emit: { success: IDENTITY_SIGNED_IN, failure: IDENTITY_SIGN_IN_FAILED } }))
+      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") @entity.self)
+        (set @entity.stage "signing")
+        (set @entity.subject @payload.verified.subject)
+        (set @entity.email (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email"))))) (if (= @f null) "" (default (as @f.value string) ""))))
+        (set @entity.name (let ((f (array/find @payload.verified.claims (fn c (= @c.name "name"))))) (if (= @f null) "" (default (as @f.value string) ""))))
+        (set @entity.emailVerified (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email_verified"))))) (if (= @f null) false (default (as @f.value boolean) false))))
         (identity/sign-in @payload.verified { emit: { success: IDENTITY_SIGNED_IN, failure: IDENTITY_SIGN_IN_FAILED } })
-      BEARER_VERIFIED -> idle when (not (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying")))))
 
-      ANONYMOUS_SEEN -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying"))))
-        (emit SIGN_OUT_ASKED { requestId: @payload.requestId, reason: "" })
-      ANONYMOUS_SEEN -> idle when (not (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying")))))
-      REFUSED_SEEN -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying"))))
-        (emit SIGN_OUT_ASKED { requestId: @payload.requestId, reason: @payload.reason })
-      REFUSED_SEEN -> idle when (not (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying")))))
-      KEY_SEEN -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying"))))
-        (emit SIGN_OUT_ASKED { requestId: @payload.requestId, reason: "api-key-identity" })
-      KEY_SEEN -> idle when (not (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (= @a.stage "verifying")))))
+      BEARER_VERIFIED -> idle when (not (= @entity.stage "verifying"))
+      ANONYMOUS_SEEN -> idle when (= @entity.stage "verifying")
+        (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: "" })
+      ANONYMOUS_SEEN -> idle when (not (= @entity.stage "verifying"))
+      REFUSED_SEEN -> idle when (= @entity.stage "verifying")
+        (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: @payload.reason })
+      REFUSED_SEEN -> idle when (not (= @entity.stage "verifying"))
+      KEY_SEEN -> idle when (= @entity.stage "verifying")
+        (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: "api-key-identity" })
+      KEY_SEEN -> idle when (not (= @entity.stage "verifying"))
 
-      SIGN_OUT_ASKED -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) (not @a.self))))
-        (let ((a (default (array/find @entity.asks (fn x (= @x.requestId @payload.requestId))) { requestId: 0, session: "", self: false, authorization: "", stage: "verifying", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
-          (do
-            (set @entity.asks (array/map @entity.asks (fn x (if (= @x.requestId @a.requestId) (object/merge @x { stage: "signing-out", reason: @payload.reason }) @x))))
-            (identity/sign-out @a.session { emit: { success: IDENTITY_SIGNED_OUT, failure: IDENTITY_SIGN_OUT_FAILED } })))
-      SIGN_OUT_ASKED -> idle when (array/some @entity.asks (fn a (and (= @a.requestId @payload.requestId) @a.self)))
-        (set @entity.asks (array/map @entity.asks (fn x (if (= @x.requestId @payload.requestId) (object/merge @x { stage: "signing-out", reason: @payload.reason }) @x))))
+      SIGN_OUT_ASKED -> idle when (not @entity.self)
+        (do
+          (set @entity.stage "signing-out")
+          (set @entity.reason @payload.reason)
+          (identity/sign-out @entity.session { emit: { success: IDENTITY_SIGNED_OUT, failure: IDENTITY_SIGN_OUT_FAILED } }))
+      SIGN_OUT_ASKED -> idle when @entity.self
+        (set @entity.stage "signing-out")
+        (set @entity.reason @payload.reason)
         (identity/sign-out { emit: { success: IDENTITY_SIGNED_OUT, failure: IDENTITY_SIGN_OUT_FAILED } })
 
-      IDENTITY_SIGNED_IN -> idle when (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing"))))
-        (let ((a (default (array/find @entity.asks (fn x (and (= @x.session (default @payload.session "")) (= @x.stage "signing")))) { requestId: 0, session: "", self: false, authorization: "", stage: "signing", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
+      IDENTITY_SIGNED_IN -> idle when (= @entity.stage "signing")
+        (let ((rid @entity.requestId))
           (do
-            (set @entity.asks (array/filter @entity.asks (fn x (!= @x.requestId @a.requestId))))
-            (emit IDENTITY_BOUND { requestId: @a.requestId, subject: (default @payload.subject "") })))
-      IDENTITY_SIGNED_IN -> idle when (not (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing")))))
+            (set @entity.requestId 0)
+            (set @entity.session "")
+            (set @entity.self false)
+            (set @entity.authorization "")
+            (set @entity.stage "")
+            (set @entity.reason "")
+            (set @entity.subject "")
+            (set @entity.email "")
+            (set @entity.name "")
+            (set @entity.created false)
+            (set @entity.emailVerified false)
+            (emit IDENTITY_BOUND { requestId: @rid, subject: (default @payload.subject "") })))
+      IDENTITY_SIGNED_IN -> idle when (not (= @entity.stage "signing"))
 
-      IDENTITY_SIGN_IN_FAILED -> idle when (and (= (default @payload.kind "") "no-identity") @config.createIdentity (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing") (not @a.created) (or (= (array/len @config.createRoles) 0) (and @a.emailVerified (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain))))))))))))
-        (let ((a (default (array/find @entity.asks (fn x (and (= @x.session (default @payload.session "")) (= @x.stage "signing")))) { requestId: 0, session: "", self: false, authorization: "", stage: "signing", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
-          (do
-            (set @entity.asks (array/map @entity.asks (fn x (if (= @x.requestId @a.requestId) (object/merge @x { stage: "creating" }) @x))))
-            (emit CREATE_ROW { subject: @a.subject, email: @a.email, name: @a.name, role: (let ((rule (array/find @config.createRoles (fn r (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain)))))) (if (= @rule null) @config.createRole @rule.role)) })))
-      IDENTITY_SIGN_IN_FAILED -> idle when (and (not (and (= (default @payload.kind "") "no-identity") @config.createIdentity (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing") (not @a.created) (or (= (array/len @config.createRoles) 0) (and @a.emailVerified (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain))))))))))))) (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing")))))
-        (let ((a (default (array/find @entity.asks (fn x (and (= @x.session (default @payload.session "")) (= @x.stage "signing")))) { requestId: 0, session: "", self: false, authorization: "", stage: "signing", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
-          (emit SIGN_OUT_ASKED { requestId: @a.requestId, reason: (if (and (= (default @payload.kind "") "no-identity") @config.createIdentity (not @a.created) (not (or (= (array/len @config.createRoles) 0) (and @a.emailVerified (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain)))))))))) (if (and (> (array/len @config.createRoles) 0) (not @a.emailVerified) (array/some @config.createRoles (fn r (and (str/includes @a.email (quote "@")) (= (str/lower (default (array/last (str/split @a.email (quote "@"))) "")) (str/lower @r.domain)))))) "identity-unverified-email" "identity-domain") (str/concat "identity-" (default @payload.kind ""))) }))
-      IDENTITY_SIGN_IN_FAILED -> idle when (not (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing")))))
+      IDENTITY_SIGN_IN_FAILED -> idle when (and (= @entity.stage "signing") (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))
+        (do
+          (set @entity.stage "creating")
+          (emit CREATE_ROW { subject: @entity.subject, email: @entity.email, name: @entity.name, role: (let ((rule (array/find @config.createRoles (fn r (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (if (= @rule null) @config.createRole @rule.role)) }))
+      IDENTITY_SIGN_IN_FAILED -> idle when (and (= @entity.stage "signing") (not (and (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))))
+        (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: (if (and (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (not (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))) (if (and (> (array/len @config.createRoles) 0) (not @entity.emailVerified) (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) "identity-unverified-email" "identity-domain") (str/concat "identity-" (default @payload.kind ""))) })
+      IDENTITY_SIGN_IN_FAILED -> idle when (not (= @entity.stage "signing"))
 
-      IDENTITY_SIGNED_OUT -> idle when (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing-out"))))
-        (let ((a (default (array/find @entity.asks (fn x (and (= @x.session (default @payload.session "")) (= @x.stage "signing-out")))) { requestId: 0, session: "", self: false, authorization: "", stage: "signing-out", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
+      IDENTITY_SIGNED_OUT -> idle when (= @entity.stage "signing-out")
+        (let ((rid @entity.requestId) (why @entity.reason))
           (do
-            (set @entity.asks (array/filter @entity.asks (fn x (!= @x.requestId @a.requestId))))
-            (if (= @a.reason "")
-              (emit IDENTITY_ANONYMOUS { requestId: @a.requestId })
-              (emit IDENTITY_REFUSED { requestId: @a.requestId, reason: @a.reason }))))
-      IDENTITY_SIGNED_OUT -> idle when (not (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing-out")))))
-      IDENTITY_SIGN_OUT_FAILED -> idle when (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing-out"))))
-        (let ((a (default (array/find @entity.asks (fn x (and (= @x.session (default @payload.session "")) (= @x.stage "signing-out")))) { requestId: 0, session: "", self: false, authorization: "", stage: "signing-out", reason: "", subject: "", email: "", name: "", created: false, emailVerified: false })))
+            (set @entity.requestId 0)
+            (set @entity.session "")
+            (set @entity.self false)
+            (set @entity.authorization "")
+            (set @entity.stage "")
+            (set @entity.reason "")
+            (set @entity.subject "")
+            (set @entity.email "")
+            (set @entity.name "")
+            (set @entity.created false)
+            (set @entity.emailVerified false)
+            (if (= @why "")
+              (emit IDENTITY_ANONYMOUS { requestId: @rid })
+              (emit IDENTITY_REFUSED { requestId: @rid, reason: @why }))))
+      IDENTITY_SIGN_OUT_FAILED -> idle when (= @entity.stage "signing-out")
+        (let ((rid @entity.requestId) (why @entity.reason))
           (do
-            (set @entity.asks (array/filter @entity.asks (fn x (!= @x.requestId @a.requestId))))
-            (emit IDENTITY_REFUSED { requestId: @a.requestId, reason: (if (= @a.reason "") (str/concat "identity-" (default @payload.kind "")) @a.reason) })))
-      IDENTITY_SIGN_OUT_FAILED -> idle when (not (array/some @entity.asks (fn a (and (= @a.session (default @payload.session "")) (= @a.stage "signing-out")))))
+            (set @entity.requestId 0)
+            (set @entity.session "")
+            (set @entity.self false)
+            (set @entity.authorization "")
+            (set @entity.stage "")
+            (set @entity.reason "")
+            (set @entity.subject "")
+            (set @entity.email "")
+            (set @entity.name "")
+            (set @entity.created false)
+            (set @entity.emailVerified false)
+            (emit IDENTITY_REFUSED { requestId: @rid, reason: (if (= @why "") (str/concat "identity-" (default @payload.kind "")) @why) })))
+      IDENTITY_SIGNED_OUT -> idle when (not (= @entity.stage "signing-out"))
+      IDENTITY_SIGN_OUT_FAILED -> idle when (not (= @entity.stage "signing-out"))
 
       CREATE_ROW -> idle
         (persist create @config.identityEntity (let ((role (if (= (default @payload.role "") "") @config.createRole @payload.role))) (if (= @role "") { id: @payload.subject, email: @payload.email, name: @payload.name } { id: @payload.subject, email: @payload.email, name: @payload.name, role: @role })) { emit: { success: IDENTITY_CREATED, failure: IDENTITY_CREATE_FAILED } })
-      IDENTITY_CREATED -> idle
-        (set @entity.asks (array/map @entity.asks (fn x (if (and (= @x.stage "creating") (= @x.subject (default @payload.id ""))) (object/merge @x { stage: "created", created: true, emailVerified: false }) @x))))
-        (emit REVERIFY_DRAIN { })
-      IDENTITY_CREATE_FAILED -> idle
-        (set @entity.asks (array/map @entity.asks (fn x (if (= @x.stage "creating") (object/merge @x { stage: "created", created: true }) @x))))
-        (emit REVERIFY_DRAIN { })
-
-      REVERIFY_DRAIN -> idle when (array/some @entity.asks (fn x (= @x.stage "created")))
-        (let ((a (default (array/find @entity.asks (fn x (= @x.stage "created"))) { requestId: 0, session: "", self: false, authorization: "", stage: "created", reason: "", subject: "", email: "", name: "", created: true, emailVerified: false })))
-          (do
-            (set @entity.asks (array/map @entity.asks (fn x (if (= @x.requestId @a.requestId) (object/merge @x { stage: "verifying" }) @x))))
-            (emit BEARER_VERIFY { requestId: @a.requestId, authorization: @a.authorization, attempt: 2 })
-            (emit REVERIFY_NEXT { })))
-      REVERIFY_DRAIN -> idle when (not (array/some @entity.asks (fn x (= @x.stage "created"))))
-      REVERIFY_NEXT -> idle
-        (emit REVERIFY_DRAIN { })
+      IDENTITY_CREATED -> idle when (= @entity.stage "creating")
+        (do
+          (set @entity.stage "verifying")
+          (set @entity.created true)
+          (set @entity.emailVerified false)
+          (emit BEARER_VERIFY { requestId: @entity.requestId, authorization: @entity.authorization, attempt: 2 }))
+      IDENTITY_CREATE_FAILED -> idle when (= @entity.stage "creating")
+        (do
+          (set @entity.stage "verifying")
+          (set @entity.created true)
+          (emit BEARER_VERIFY { requestId: @entity.requestId, authorization: @entity.authorization, attempt: 2 }))
     }
 
     emits {
@@ -194,12 +236,6 @@ orbital IdentityBindingOrbital {
         error : string
       }
         @description "Internal: the first identity row could not be written."
-        @tier "internal"
-      REVERIFY_DRAIN { }
-        @description "Internal: verify again, one at a time, every ask whose subject's first row was just written."
-        @tier "internal"
-      REVERIFY_NEXT { }
-        @description "Internal: the next turn of REVERIFY_DRAIN."
         @tier "internal"
     }
 

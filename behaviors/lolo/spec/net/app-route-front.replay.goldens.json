@@ -1,0 +1,480 @@
+{
+ "atom": "net/atoms/std-app-route.lolo",
+ "trait": "AppRouteFront",
+ "note": "the front singleton opens one keyed row per request under the prefix with APP_OPEN: the parsed path, method, ticket and client the row needs",
+ "cases": [
+  {
+   "id": "events-path-is-recorded-with-its-app-and-orbital",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 7,
+      "method": "POST",
+      "path": "/apps/shop/api/orbitals/Cart/events",
+      "query": "",
+      "headers": {},
+      "peer": "1.2.3.4:5000"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RESPOND",
+       "APP_REQUEST"
+      ],
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-7",
+         "requestId": 7,
+         "appKey": "7",
+         "valid": true,
+         "app": "shop",
+         "orbital": "Cart",
+         "body": "",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-bad-path-answers-404",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 8,
+      "method": "POST",
+      "path": "/apps/shop/other",
+      "query": "",
+      "headers": {},
+      "peer": "1.2.3.4:5000"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-8",
+         "requestId": 8,
+         "appKey": "8",
+         "valid": false,
+         "app": "",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ticket-path-is-recorded-without-answering",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 11,
+      "method": "POST",
+      "path": "/apps/shop/api/events/ticket",
+      "query": "clientId=c1",
+      "headers": {},
+      "peer": "1.2.3.4:5000"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RESPOND",
+       "APP_REQUEST",
+       "APP_TICKET_MINT"
+      ],
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-11",
+         "requestId": 11,
+         "appKey": "11",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "mint",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "c1",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stream-path-is-recorded-without-answering",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 12,
+      "method": "GET",
+      "path": "/apps/shop/api/events",
+      "query": "ticket=tk&clientId=c1",
+      "headers": {},
+      "peer": "1.2.3.4:5000"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RESPOND",
+       "APP_REQUEST",
+       "APP_STREAM_TAKE"
+      ],
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-12",
+         "requestId": 12,
+         "appKey": "12",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "stream",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "tk",
+         "clientId": "c1",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-wrong-method-on-the-stream-path-answers-404",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 13,
+      "method": "POST",
+      "path": "/apps/shop/api/events",
+      "query": "",
+      "headers": {},
+      "peer": "1.2.3.4:5000"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-13",
+         "requestId": 13,
+         "appKey": "13",
+         "valid": false,
+         "app": "",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-hook-post-is-delivered-to-the-app-as-an-inbound-address",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 20,
+      "method": "POST",
+      "path": "/apps/shop/api/hooks/ping",
+      "query": "",
+      "headers": {
+       "x-sig": "abc"
+      },
+      "peer": "1.2.3.4:5000",
+      "body": "eyJhIjoxfQ=="
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-20",
+         "requestId": 20,
+         "appKey": "20",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "hook",
+         "hook": "ping",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-hooks-answer-is-written-with-the-handlers-status-and-body",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 21,
+      "method": "POST",
+      "path": "/apps/shop/api/hooks/ping",
+      "query": "",
+      "headers": {
+       "x-sig": "abc"
+      },
+      "peer": "1.2.3.4:5000",
+      "body": "eyJhIjoxfQ=="
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-21",
+         "requestId": 21,
+         "appKey": "21",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "hook",
+         "hook": "ping",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-hook-the-app-fails-answers-502",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 22,
+      "method": "POST",
+      "path": "/apps/shop/api/hooks/ping",
+      "query": "",
+      "headers": {
+       "x-sig": "abc"
+      },
+      "peer": "1.2.3.4:5000",
+      "body": "eyJhIjoxfQ=="
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-22",
+         "requestId": 22,
+         "appKey": "22",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "hook",
+         "hook": "ping",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-get-on-the-hooks-path-answers-404",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 23,
+      "method": "GET",
+      "path": "/apps/shop/api/hooks/ping",
+      "query": "",
+      "headers": {
+       "x-sig": "abc"
+      },
+      "peer": "1.2.3.4:5000",
+      "body": "eyJhIjoxfQ=="
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-23",
+         "requestId": 23,
+         "appKey": "23",
+         "valid": false,
+         "app": "",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "g-cross-853-a-stream-request-keeps-the-frame-its-query-names",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "REQUEST_RECEIVED",
+     "payload": {
+      "requestId": 21,
+      "method": "GET",
+      "path": "/apps/shop/api/events",
+      "query": "clientId=c9&ticket=tk&since=boot1-7",
+      "headers": {}
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-21",
+         "requestId": 21,
+         "appKey": "21",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "stream",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "tk",
+         "clientId": "c9",
+         "since": "boot1-7"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

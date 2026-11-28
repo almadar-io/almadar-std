@@ -1,0 +1,140 @@
+{
+ "atom": "net/atoms/std-app-route.lolo",
+ "trait": "AppRouteTicket",
+ "note": "the one-field forwarding row of a stream request waiting for its ticket (id atkt-<ticket>): TICKET_TAKEN and TICKET_REFUSED name the ticket, the row names the request",
+ "cases": [
+  {
+   "id": "a-stream-request-waits-for-its-ticket",
+   "entity": {
+    "id": "atkt-T1",
+    "requestId": 0
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "TICKET_WAIT",
+     "payload": {
+      "key": "atkt-T1",
+      "requestId": 5
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "requestId": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-closed-stream-request-drops-its-wait",
+   "entity": {
+    "id": "atkt-T1",
+    "requestId": 5
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "TICKET_WAIT_DROP",
+     "payload": {
+      "key": "atkt-T1"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "requestId": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-spent-ticket-tells-its-request-row",
+   "entity": {
+    "id": "atkt-T1",
+    "requestId": 5
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "TICKET_TAKEN",
+     "payload": {
+      "ticket": "T1",
+      "clientId": "tab-1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TICKET_SPENT",
+        "payload": {
+         "key": "app-5",
+         "ticket": "T1",
+         "clientId": "tab-1"
+        }
+       }
+      ],
+      "entity": {
+       "requestId": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-ticket-tells-its-request-row",
+   "entity": {
+    "id": "atkt-T1",
+    "requestId": 5
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "TICKET_REFUSED",
+     "payload": {
+      "message": "no",
+      "ticket": "T1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TICKET_DENIED",
+        "payload": {
+         "key": "app-5"
+        }
+       }
+      ],
+      "entity": {
+       "requestId": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-ticket-nobody-waits-for-tells-nobody",
+   "entity": {
+    "id": "atkt-T2",
+    "requestId": 0
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "TICKET_TAKEN",
+     "payload": {
+      "ticket": "T2",
+      "clientId": "tab-1"
+     },
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "TICKET_SPENT",
+       "TICKET_DENIED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

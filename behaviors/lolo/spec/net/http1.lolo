@@ -5,17 +5,38 @@ app http1-spec [
 
 type Http1Header = { name : string!, value : string! }
 type Http1Reason = { status : number!, text : string! }
-type Http1Conn = { sock : number!, key : string!, peer : string!, buf : bytes!, headLen : number!, need : number!, refuse : number!, method : string!, path : string!, query : string!, headers : [Http1Header]!, te : boolean!, dec : bytes!, dstate : string!, phase : string!, keepAlive : boolean!, http10 : boolean!, chunked : boolean!, served : number!, idle : number!, sends : number! }
 
 orbital Http1Spec {
   expects entity Http1Server [runtime] {
     id : string!
     host : string
     port : number
-    conns : [Http1Conn]
     @invariant (>= @entity.port 0)
   }
-  expects trait Http1 {
+  expects entity Http1Connection [runtime] {
+    id : string!
+    sock : number
+    peer : string
+    buf : bytes
+    headLen : number
+    need : number
+    refuse : number
+    method : string
+    path : string
+    query : string
+    headers : [Http1Header]
+    te : boolean
+    dec : bytes
+    dstate : string
+    phase : string
+    keepAlive : boolean
+    http10 : boolean
+    chunked : boolean
+    served : number
+    idle : number
+    sends : number
+  }
+  expects trait Http1Listener {
     state booting {
       LISTEN -> booting
       LISTENING -> serving
@@ -23,29 +44,38 @@ orbital Http1Spec {
     }
     state serving {
       CONN_ACCEPTED -> serving
-      CHUNK_READ -> serving
-      CONN_FAILED -> serving
-      CONN_ADVANCE -> serving
-      HEAD_SEARCHED -> serving
-      HEAD_PARSED -> serving
-      BODY_CHECK -> serving
-      BODY_DECODE -> serving
-      BODY_DECODED -> serving
-      WANT_MORE -> serving
-      DELIVER -> serving
-      SEND_RESPONSE -> serving
-      RESPONSE_SENT -> serving
-      RESPONSE_FAILED -> serving
-      RESPOND_HEAD -> serving
-      RESPOND_CHUNK -> serving
-      RESPOND_END -> serving
-      HEAD_SENT -> serving
-      SEND_DONE -> serving
-      SEND_FAILED -> serving
     }
     emits {
       HTTP1_LISTENING { host : string!  port : number! }
       HTTP1_LISTEN_FAILED { error : string!  kind : string! }
+    }
+  }
+  expects trait Http1 {
+    state free {
+      CONN_OPEN -> open
+    }
+    state open {
+      CHUNK_READ -> open
+      CONN_FAILED -> free
+      CONN_ADVANCE -> open
+      HEAD_SEARCHED -> open
+      HEAD_PARSED -> open
+      BODY_CHECK -> open
+      BODY_DECODE -> open
+      BODY_DECODED -> open
+      WANT_MORE -> open
+      DELIVER -> open
+      SEND_RESPONSE -> open
+      RESPONSE_SENT -> open
+      RESPONSE_FAILED -> free
+      RESPOND_HEAD -> open
+      RESPOND_CHUNK -> open
+      RESPOND_END -> open
+      HEAD_SENT -> open
+      SEND_DONE -> open
+      SEND_FAILED -> free
+    }
+    emits {
       REQUEST_RECEIVED { requestId : number!  method : string!  path : string!  query : string!  headers : Map string string  body : bytes!  peer : string! }
       RESPONDED { requestId : number!  bytes : number! }
       RESPOND_REFUSED { requestId : number!  kind : string!  error : string! }
@@ -55,5 +85,5 @@ orbital Http1Spec {
       STREAM_IDLE { requestId : number!  idle : number! }
     }
   }
-  expects page http -> Http1
+  expects page http -> Http1Listener, Http1
 }

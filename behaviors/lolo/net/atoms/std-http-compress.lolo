@@ -1,79 +1,223 @@
 app std-http-compress [
-  version: "1.0.0",
-  description: "std-http-compress — response compression for an HTTP server program, between the answer emitters (router, dispatch, static-files) and std-http1, bound to spec/net/http-compress.lolo. It records REQUEST_RECEIVED { requestId, method, path, headers } per request and hears each answer as ANSWER { requestId, status, headers, body } (the organism renames the emitters' RESPOND to ANSWER); it re-emits RESPOND { requestId, status, headers, body } for std-http1 to write. An answer passes through untouched when it has no recorded request, a 204 or 304 status, an empty body, or a content-encoding of its own. Any other answer asks the policy (HTTP_DECIDE with the real responseSize and responseType, answered HTTP_DECIDED { compress }): none, a preflight, an event stream and a body under the policy minimum send the identity body; br tries BROTLI and gzip tries GZIP, one encoder run at a time since neither answer carries a request id. An encoding is applied only when the encoded body is strictly smaller than the original, then the answer carries content-encoding and vary: accept-encoding; anything that does not shrink, br included, sends identity, so serving never grows a body. A refused GZIP sends identity. Server-sent events do not pass through this atom: std-sse writes RESPOND_HEAD, RESPOND_CHUNK and RESPOND_END to std-http1 directly, and STREAM_CLOSED drops the request record of a stream."
+  version: "1.1.0",
+  description: "std-http-compress — response compression for an HTTP server program, between the answer emitters (router, dispatch, static-files) and std-http1, bound to spec/net/http-compress.lolo. Each request is its own keyed row (entity CompressRequest, id cmp-<requestId>, trait HttpCompress): REQUEST_RECEIVED { requestId, method, path, headers } opens it with the request's method, path and headers, and ANSWER { requestId, status, headers, body } (the organism renames the emitters' RESPOND to ANSWER) and HTTP_DECIDED { requestId, compress } step the same row by a per clause on the request id, so no step scans or rewrites a list of requests. The row re-emits RESPOND { requestId, status, headers, body } for std-http1 to write. An answer passes through untouched when it has no recorded request, a 204 or 304 status, an empty body, or a content-encoding of its own. Any other answer asks the policy (HTTP_DECIDE with the real responseSize and responseType, answered HTTP_DECIDED { compress }): none, a preflight, an event stream and a body under the policy minimum send the identity body; br tries BROTLI and gzip tries GZIP. Neither encoder answer carries a request id, so the singleton HttpCompressFront (entity CompressRun) keeps only the key of the row whose encoder run is in flight and the key of the last row queued behind it: a queued row is linked to the one before it (ENCODE_LINK) and handed the encoder when that one ends (ENCODE_PASS, ENCODE_HANDOFF), one encoder run at a time in arrival order, and the front routes GZIP_ANSWERED, GZIP_REFUSED and BROTLI_ANSWERED to the running row as CANDIDATE and ENCODE_REFUSED. An encoding is applied only when the encoded body is strictly smaller than the original, then the answer carries content-encoding and vary: accept-encoding; anything that does not shrink, br included, sends identity, so serving never grows a body. A refused GZIP sends identity. Server-sent events do not pass through this atom: std-sse writes RESPOND_HEAD, RESPOND_CHUNK and RESPOND_END to std-http1 directly, and STREAM_CLOSED drops the request row of a stream."
 ]
 uses Spec from "almadar-std/http-compress"
 type CompressHeader = { name : string!, value : string! }
-type CompressReq = { requestId : number!, method : string!, path : string!, headers : [CompressHeader]! }
-type CompressJob = { requestId : number!, status : number!, headers : [CompressHeader]!, body : bytes!, accept : string!, encoding : string!, stage : string! }
 
 orbital HttpCompressOrbital {
   entity CompressRun [runtime] {
     id : string!
-    reqs : [CompressReq] @description "Requests received and not yet answered, each with the method, path and headers the policy is asked about." = []
-    jobs : [CompressJob] @description "Answers held for a policy verdict or an encoder, oldest first; stage is deciding, queued or encoding." = []
+    running : string @description "The key of the request row whose encoder run is in flight; empty when the encoders are idle." = ""
+    tail : string @description "The key of the last request row queued for an encoder; empty when none waits or runs." = ""
   }
 
-  trait HttpCompress -> CompressRun [client] {
+  entity CompressRequest [runtime] {
+    id : string!
+    requestId : number @description "The request this row serves; 0 while the row is idle." = 0
+    known : boolean @description "True from REQUEST_RECEIVED until the request is answered or its stream closes." = false
+    method : string @description "The request method, asked of the policy." = ""
+    path : string @description "The request path, asked of the policy." = ""
+    reqHeaders : [CompressHeader] @description "The request headers, asked of the policy." = []
+    status : number @description "The status of the answer held for a verdict or an encoder; 0 when none is held." = 0
+    headers : [CompressHeader] @description "The headers of the held answer." = []
+    body : bytes @description "The body of the held answer." = ""
+    encoding : string @description "The encoding the policy chose for the held answer: gzip or br." = ""
+    stage : string @description "deciding, queued, encoding or finishing (the encoder run ended and the row waits for the front's hand-off); empty when no answer is held." = ""
+    next : string @description "The key of the row queued behind this one for an encoder; empty when none." = ""
+  }
+
+  trait HttpCompressFront -> CompressRun [optimistic] {
+    initial: serving
+
+    state serving {
+      INIT -> serving
+
+      ENCODE_QUEUE -> serving when (= @entity.running "")
+        (set @entity.running @payload.key)
+        (set @entity.tail @payload.key)
+        (emit ENCODE_GO { key: @payload.key })
+      ENCODE_QUEUE -> serving when (!= @entity.running "")
+        (emit ENCODE_LINK { key: @entity.tail, next: @payload.key })
+        (set @entity.tail @payload.key)
+
+      ENCODE_END -> serving when (= @payload.key @entity.tail)
+        (set @entity.running "")
+        (set @entity.tail "")
+        (emit ENCODE_RELEASE { key: @payload.key })
+      ENCODE_END -> serving when (!= @payload.key @entity.tail)
+        (emit ENCODE_PASS { key: @payload.key })
+
+      ENCODE_HANDOFF -> serving
+        (set @entity.running @payload.key)
+        (emit ENCODE_GO { key: @payload.key })
+
+      GZIP_ANSWERED -> serving when (!= @entity.running "")
+        (emit CANDIDATE { key: @entity.running, encoding: "gzip", data: @payload.data })
+      GZIP_REFUSED -> serving when (!= @entity.running "")
+        (emit ENCODE_REFUSED { key: @entity.running })
+      BROTLI_ANSWERED -> serving when (!= @entity.running "")
+        (emit CANDIDATE { key: @entity.running, encoding: "br", data: @payload.data })
+    }
+
+    emits {
+      ENCODE_GO -> internal {
+        key : string!
+      }
+        @description "Internal: the row of this key owns the encoders and runs its encoder."
+        @tier "internal"
+      ENCODE_LINK -> internal {
+        key : string!
+        next : string!
+      }
+        @description "Internal: the row of this key is told which row queued behind it."
+        @tier "internal"
+      ENCODE_PASS -> internal {
+        key : string!
+      }
+        @description "Internal: the row of this key ended its run and hands the encoders to the row queued behind it."
+        @tier "internal"
+      ENCODE_RELEASE -> internal {
+        key : string!
+      }
+        @description "Internal: the row of this key ended its run with nobody behind it and is released."
+        @tier "internal"
+      CANDIDATE -> internal {
+        key : string!
+        encoding : string!
+        data : bytes!
+      }
+        @description "Internal: an encoder answered for the running row of this key."
+        @tier "internal"
+      ENCODE_REFUSED -> internal {
+        key : string!
+      }
+        @description "Internal: the gzip encoder refused the running row of this key."
+        @tier "internal"
+    }
+
+    listens {
+      HttpCompress.ENCODE_QUEUE -> ENCODE_QUEUE
+      HttpCompress.ENCODE_END -> ENCODE_END
+      HttpCompress.ENCODE_HANDOFF -> ENCODE_HANDOFF
+      ENCODE_QUEUE {
+        key : string!
+      }
+      ENCODE_END {
+        key : string!
+      }
+      ENCODE_HANDOFF {
+        key : string!
+      }
+      GZIP_ANSWERED {
+        data : bytes!
+      }
+      GZIP_REFUSED {
+        reason : string!
+      }
+      BROTLI_ANSWERED {
+        data : bytes!
+      }
+    }
+  }
+
+  trait HttpCompress -> CompressRequest [optimistic] {
     initial: serving
 
     state serving {
       INIT -> serving
 
       REQUEST_RECEIVED -> serving
-        (set @entity.reqs (array/append (array/filter @entity.reqs (fn r (!= @r.requestId @payload.requestId))) { requestId: @payload.requestId, method: @payload.method, path: @payload.path, headers: (array/map (object/keys (default @payload.headers {})) (fn k { name: @k, value: (default (object/get (default @payload.headers {}) @k) "") })) }))
+        (set @entity.requestId @payload.requestId)
+        (set @entity.known true)
+        (set @entity.method @payload.method)
+        (set @entity.path @payload.path)
+        (set @entity.reqHeaders (array/map (object/keys (default @payload.headers {})) (fn k { name: @k, value: (default (object/get (default @payload.headers {}) @k) "") })))
 
       STREAM_CLOSED -> serving
-        (set @entity.reqs (array/filter @entity.reqs (fn r (!= @r.requestId @payload.requestId))))
+        (set @entity.requestId 0)
+        (set @entity.known false)
+        (set @entity.method "")
+        (set @entity.path "")
+        (set @entity.reqHeaders [])
 
-      ANSWER -> serving when (let ((req (array/find @entity.reqs (fn r (= @r.requestId @payload.requestId))))) (or (== @req null) (array/includes [204, 304] @payload.status) (= (bytes/length @payload.body) 0) (array/some @payload.headers (fn h (= (str/lower @h.name) "content-encoding")))))
+      ANSWER -> serving when (or (not @entity.known) (array/includes [204, 304] @payload.status) (= (bytes/length @payload.body) 0) (array/some @payload.headers (fn h (= (str/lower @h.name) "content-encoding"))))
         (emit RESPOND { requestId: @payload.requestId, status: @payload.status, headers: @payload.headers, body: @payload.body })
-        (set @entity.reqs (array/filter @entity.reqs (fn r (!= @r.requestId @payload.requestId))))
-      ANSWER -> serving when (let ((req (array/find @entity.reqs (fn r (= @r.requestId @payload.requestId))))) (not (or (== @req null) (array/includes [204, 304] @payload.status) (= (bytes/length @payload.body) 0) (array/some @payload.headers (fn h (= (str/lower @h.name) "content-encoding"))))))
-        (let ((req (array/find @entity.reqs (fn r (= @r.requestId @payload.requestId))))
-              (accept (array/find (object/get (array/find @entity.reqs (fn r (= @r.requestId @payload.requestId))) "headers") (fn h (= (str/lower @h.name) "accept-encoding"))))
-              (ctype (array/find @payload.headers (fn h (= (str/lower @h.name) "content-type")))))
-          (do
-            (set @entity.jobs (array/append @entity.jobs { requestId: @payload.requestId, status: @payload.status, headers: @payload.headers, body: @payload.body, accept: (if (== @accept null) "" (str/lower @accept.value)), encoding: "", stage: "deciding" }))
-            (set @entity.reqs (array/filter @entity.reqs (fn r (!= @r.requestId @payload.requestId))))
-            (emit HTTP_DECIDE { requestId: @payload.requestId, method: @req.method, path: @req.path, headers: @req.headers, responseSize: (bytes/length @payload.body), responseType: (if (== @ctype null) "" @ctype.value) })))
+        (set @entity.requestId 0)
+        (set @entity.known false)
+        (set @entity.method "")
+        (set @entity.path "")
+        (set @entity.reqHeaders [])
+      ANSWER -> serving when (not (or (not @entity.known) (array/includes [204, 304] @payload.status) (= (bytes/length @payload.body) 0) (array/some @payload.headers (fn h (= (str/lower @h.name) "content-encoding")))))
+        (let ((ctype (array/find @payload.headers (fn h (= (str/lower @h.name) "content-type")))))
+          (emit HTTP_DECIDE { requestId: @payload.requestId, method: @entity.method, path: @entity.path, headers: @entity.reqHeaders, responseSize: (bytes/length @payload.body), responseType: (if (== @ctype null) "" @ctype.value) }))
+        (set @entity.requestId @payload.requestId)
+        (set @entity.status @payload.status)
+        (set @entity.headers @payload.headers)
+        (set @entity.body @payload.body)
+        (set @entity.stage "deciding")
+        (set @entity.known false)
+        (set @entity.method "")
+        (set @entity.path "")
+        (set @entity.reqHeaders [])
 
-      HTTP_DECIDED -> serving when (and (array/some @entity.jobs (fn j (and (= @j.requestId @payload.requestId) (= @j.stage "deciding")))) (= @payload.compress "none"))
-        (let ((job (array/find @entity.jobs (fn j (= @j.requestId @payload.requestId)))))
-          (emit RESPOND { requestId: @payload.requestId, status: @job.status, headers: @job.headers, body: @job.body }))
-        (set @entity.jobs (array/filter @entity.jobs (fn j (!= @j.requestId @payload.requestId))))
-      HTTP_DECIDED -> serving when (and (array/some @entity.jobs (fn j (and (= @j.requestId @payload.requestId) (= @j.stage "deciding")))) (!= @payload.compress "none"))
-        (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.requestId @payload.requestId) (object/merge @j { encoding: @payload.compress, stage: "queued" }) @j))))
-        (emit ENCODE_NEXT {})
+      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (= @payload.compress "none"))
+        (emit RESPOND { requestId: @payload.requestId, status: @entity.status, headers: @entity.headers, body: @entity.body })
+        (set @entity.status 0)
+        (set @entity.headers [])
+        (set @entity.body (bytes/from-string ""))
+        (set @entity.requestId 0)
+        (set @entity.stage "")
+      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (!= @payload.compress "none"))
+        (set @entity.encoding @payload.compress)
+        (set @entity.stage "queued")
+        (emit ENCODE_QUEUE { key: @entity.id })
 
-      ENCODE_NEXT -> serving when (and (not (array/some @entity.jobs (fn j (= @j.stage "encoding")))) (let ((q (array/find @entity.jobs (fn j (= @j.stage "queued"))))) (and (!= @q null) (= @q.encoding "gzip"))))
-        (let ((q (array/find @entity.jobs (fn j (= @j.stage "queued")))))
-          (do
-            (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.requestId @q.requestId) (object/merge @j { stage: "encoding" }) @j))))
-            (emit GZIP { data: @q.body })))
-      ENCODE_NEXT -> serving when (and (not (array/some @entity.jobs (fn j (= @j.stage "encoding")))) (let ((q (array/find @entity.jobs (fn j (= @j.stage "queued"))))) (and (!= @q null) (= @q.encoding "br"))))
-        (let ((q (array/find @entity.jobs (fn j (= @j.stage "queued")))))
-          (do
-            (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.requestId @q.requestId) (object/merge @j { stage: "encoding" }) @j))))
-            (emit BROTLI { data: @q.body })))
+      ENCODE_GO -> serving when (and (= @entity.stage "queued") (= @entity.encoding "gzip"))
+        (set @entity.stage "encoding")
+        (emit GZIP { data: @entity.body })
+      ENCODE_GO -> serving when (and (= @entity.stage "queued") (= @entity.encoding "br"))
+        (set @entity.stage "encoding")
+        (emit BROTLI { data: @entity.body })
 
-      GZIP_ANSWERED -> serving when (array/some @entity.jobs (fn j (= @j.stage "encoding")))
-        (emit CANDIDATE { requestId: (object/get (default (array/find @entity.jobs (fn j (= @j.stage "encoding"))) { requestId: -1, status: 0, headers: [], body: (bytes/from-string ""), accept: "", encoding: "", stage: "" }) "requestId"), encoding: "gzip", data: @payload.data })
-      GZIP_REFUSED -> serving when (array/some @entity.jobs (fn j (= @j.stage "encoding")))
-        (emit CANDIDATE { requestId: (object/get (default (array/find @entity.jobs (fn j (= @j.stage "encoding"))) { requestId: -1, status: 0, headers: [], body: (bytes/from-string ""), accept: "", encoding: "", stage: "" }) "requestId"), encoding: "gzip", data: (object/get (default (array/find @entity.jobs (fn j (= @j.stage "encoding"))) { requestId: -1, status: 0, headers: [], body: (bytes/from-string ""), accept: "", encoding: "", stage: "" }) "body") })
-      BROTLI_ANSWERED -> serving when (array/some @entity.jobs (fn j (= @j.stage "encoding")))
-        (emit CANDIDATE { requestId: (object/get (default (array/find @entity.jobs (fn j (= @j.stage "encoding"))) { requestId: -1, status: 0, headers: [], body: (bytes/from-string ""), accept: "", encoding: "", stage: "" }) "requestId"), encoding: "br", data: @payload.data })
+      ENCODE_LINK -> serving
+        (set @entity.next @payload.next)
 
-      CANDIDATE -> serving when (< (bytes/length @payload.data) (bytes/length (default (object/get (default (array/find @entity.jobs (fn j (= @j.requestId @payload.requestId))) { requestId: -1, status: 0, headers: [], body: (bytes/from-string ""), accept: "", encoding: "", stage: "" }) "body") (bytes/from-string ""))))
-        (let ((job (array/find @entity.jobs (fn j (= @j.requestId @payload.requestId)))))
-          (emit RESPOND { requestId: @payload.requestId, status: @job.status, headers: (array/concat @job.headers [{ name: "content-encoding", value: @payload.encoding }, { name: "vary", value: "accept-encoding" }]), body: @payload.data }))
-        (set @entity.jobs (array/filter @entity.jobs (fn j (!= @j.requestId @payload.requestId))))
-        (emit ENCODE_NEXT {})
-      CANDIDATE -> serving when (>= (bytes/length @payload.data) (bytes/length (default (object/get (default (array/find @entity.jobs (fn j (= @j.requestId @payload.requestId))) { requestId: -1, status: 0, headers: [], body: (bytes/from-string ""), accept: "", encoding: "", stage: "" }) "body") (bytes/from-string ""))))
-        (let ((job (array/find @entity.jobs (fn j (= @j.requestId @payload.requestId)))))
-          (emit RESPOND { requestId: @payload.requestId, status: @job.status, headers: @job.headers, body: @job.body }))
-        (set @entity.jobs (array/filter @entity.jobs (fn j (!= @j.requestId @payload.requestId))))
-        (emit ENCODE_NEXT {})
+      CANDIDATE -> serving when (and (= @entity.stage "encoding") (< (bytes/length @payload.data) (bytes/length @entity.body)))
+        (emit RESPOND { requestId: @entity.requestId, status: @entity.status, headers: (array/concat @entity.headers [{ name: "content-encoding", value: @payload.encoding }, { name: "vary", value: "accept-encoding" }]), body: @payload.data })
+        (emit ENCODE_END { key: @entity.id })
+        (set @entity.status 0)
+        (set @entity.headers [])
+        (set @entity.body (bytes/from-string ""))
+        (set @entity.encoding "")
+        (set @entity.requestId 0)
+        (set @entity.stage "finishing")
+      CANDIDATE -> serving when (and (= @entity.stage "encoding") (>= (bytes/length @payload.data) (bytes/length @entity.body)))
+        (emit RESPOND { requestId: @entity.requestId, status: @entity.status, headers: @entity.headers, body: @entity.body })
+        (emit ENCODE_END { key: @entity.id })
+        (set @entity.status 0)
+        (set @entity.headers [])
+        (set @entity.body (bytes/from-string ""))
+        (set @entity.encoding "")
+        (set @entity.requestId 0)
+        (set @entity.stage "finishing")
+      ENCODE_REFUSED -> serving when (= @entity.stage "encoding")
+        (emit RESPOND { requestId: @entity.requestId, status: @entity.status, headers: @entity.headers, body: @entity.body })
+        (emit ENCODE_END { key: @entity.id })
+        (set @entity.status 0)
+        (set @entity.headers [])
+        (set @entity.body (bytes/from-string ""))
+        (set @entity.encoding "")
+        (set @entity.requestId 0)
+        (set @entity.stage "finishing")
+
+      ENCODE_PASS -> serving when (= @entity.stage "finishing")
+        (emit ENCODE_HANDOFF { key: @entity.next })
+        (set @entity.next "")
+        (set @entity.stage "")
+      ENCODE_RELEASE -> serving when (= @entity.stage "finishing")
+        (set @entity.next "")
+        (set @entity.stage "")
     }
 
     emits {
@@ -97,16 +241,30 @@ orbital HttpCompressOrbital {
       BROTLI -> external {
         data : bytes!
       }
-      ENCODE_NEXT -> internal {
+      ENCODE_QUEUE -> internal {
+        key : string!
       }
-      CANDIDATE -> internal {
-        requestId : number!
-        encoding : string!
-        data : bytes!
+        @description "Internal: this row holds an answer that waits for an encoder."
+        @tier "internal"
+      ENCODE_END -> internal {
+        key : string!
       }
+        @description "Internal: this row's encoder run ended."
+        @tier "internal"
+      ENCODE_HANDOFF -> internal {
+        key : string!
+      }
+        @description "Internal: this row hands the encoders to the row queued behind it."
+        @tier "internal"
     }
 
     listens {
+      HttpCompressFront.ENCODE_GO -> ENCODE_GO per @payload.key
+      HttpCompressFront.ENCODE_LINK -> ENCODE_LINK per @payload.key
+      HttpCompressFront.ENCODE_PASS -> ENCODE_PASS per @payload.key
+      HttpCompressFront.ENCODE_RELEASE -> ENCODE_RELEASE per @payload.key
+      HttpCompressFront.CANDIDATE -> CANDIDATE per @payload.key
+      HttpCompressFront.ENCODE_REFUSED -> ENCODE_REFUSED per @payload.key
       REQUEST_RECEIVED {
         requestId : number!
         method : string!
@@ -126,17 +284,29 @@ orbital HttpCompressOrbital {
         requestId : number!
         compress : string!
       }
-      GZIP_ANSWERED {
+      ENCODE_GO {
+        key : string!
+      }
+      ENCODE_LINK {
+        key : string!
+        next : string!
+      }
+      ENCODE_PASS {
+        key : string!
+      }
+      ENCODE_RELEASE {
+        key : string!
+      }
+      CANDIDATE {
+        key : string!
+        encoding : string!
         data : bytes!
       }
-      GZIP_REFUSED {
-        reason : string!
-      }
-      BROTLI_ANSWERED {
-        data : bytes!
+      ENCODE_REFUSED {
+        key : string!
       }
     }
   }
 
-  page boot as HttpCompressOrbitalStart -> HttpCompress
+  page boot as HttpCompressOrbitalStart -> HttpCompressFront, HttpCompress
 }

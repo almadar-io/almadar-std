@@ -2,18 +2,16 @@ app std-http1 [
   version: "1.0.0",
   env: ["PORT"],
   net: { "127.0.0.1:3000": [listen], "127.0.0.1", env PORT: [listen] },
-  description: "std-http1 — HTTP/1.1 over a raw TCP listener, in .lolo over os/tcp-listen, os/recv, os/send, os/close, bytes/* and str/*. LISTEN binds the host and port knobs as one keyed stream; each accepted connection is read until its head ends in CRLF CRLF (the end found by bytes/index-of), then until content-length body bytes have arrived (a transfer-encoding: chunked body is decoded per RFC 7230 section 4.1: hex size lines, chunk extensions ignored, CRLF framing, the 0 last chunk, trailer fields read and discarded), and is delivered once as REQUEST_RECEIVED { requestId (the connection's socket id), method, path, query, headers (names lower-cased, repeats joined with a comma and a space), body (bytes, delivered intact), peer }. The atom never routes. It answers a connection it cannot deliver: 400 for a head with any byte of 0x80 or above (checked on the bytes, never decoded) and for a head that is not an HTTP/1.0 or 1.1 request line followed by name: value lines and for a content-length that is not a number or repeats with another value, 400 for a request with both content-length and transfer-encoding and for malformed chunk framing, 501 for a transfer-encoding other than chunked, 431 for a head with no end after maxHead bytes or more than maxHeaders headers, 413 for a content-length or a decoded chunked body over maxBody. SEND_RESPONSE { requestId, status, headers, body (bytes) } answers a delivered request once: the status line with the standard reason phrase, the given headers, content-length (not for 204 and 304) and a connection header, then the body; RESPONDED { requestId, bytes } follows. Connections are kept alive by HTTP/1.1 rules: the connection stays open for the next request unless the request said connection: close, was HTTP/1.0 without keep-alive, or maxRequestsPerConn requests have been served on it, in which case it is closed after the response. A response can also be streamed: RESPOND_HEAD { requestId, status, headers } sends the head (chunked transfer-encoding on HTTP/1.1) and HEAD_SENT follows, each RESPOND_CHUNK { requestId, body } sends a piece and CHUNK_SENT follows, and RESPOND_END { requestId } finishes it. Every send carries its own key, so concurrent sends on one connection never collide. A client that disconnects mid-stream, or stays silent past a read timeout, surfaces as STREAM_IDLE and STREAM_CLOSED { requestId, reason }. RESPOND_REFUSED { requestId, kind, error } refuses a response and leaves the request pending: invalid for a status outside 200-599, a header name that is not a token, a value with a control character, a content-length, transfer-encoding or connection header (the atom writes the framing), or a body on 204 and 304; closed when no pending request has the id. Parity with the native listener is gated by http1_listen_parity."
+  description: "std-http1 — HTTP/1.1 over a raw TCP listener, in .lolo over os/tcp-listen, os/recv, os/send, os/close, bytes/* and str/*. LISTEN binds the host and port knobs as one keyed stream; each accepted connection is read until its head ends in CRLF CRLF (the end found by bytes/index-of), then until content-length body bytes have arrived (a transfer-encoding: chunked body is decoded per RFC 7230 section 4.1: hex size lines, chunk extensions ignored, CRLF framing, the 0 last chunk, trailer fields read and discarded), and is delivered once as REQUEST_RECEIVED { requestId (the connection's socket id), method, path, query, headers (names lower-cased, repeats joined with a comma and a space), body (bytes, delivered intact), peer }. The atom never routes. It answers a connection it cannot deliver: 400 for a head with any byte of 0x80 or above (checked on the bytes, never decoded) and for a head that is not an HTTP/1.0 or 1.1 request line followed by name: value lines and for a content-length that is not a number or repeats with another value, 400 for a request with both content-length and transfer-encoding and for malformed chunk framing, 501 for a transfer-encoding other than chunked, 431 for a head with no end after maxHead bytes or more than maxHeaders headers, 413 for a content-length or a decoded chunked body over maxBody. SEND_RESPONSE { requestId, status, headers, body (bytes) } answers a delivered request once: the status line with the standard reason phrase, the given headers, content-length (not for 204 and 304) and a connection header, then the body; RESPONDED { requestId, bytes } follows. Connections are kept alive by HTTP/1.1 rules: the connection stays open for the next request unless the request said connection: close, was HTTP/1.0 without keep-alive, or maxRequestsPerConn requests have been served on it, in which case it is closed after the response. A response can also be streamed: RESPOND_HEAD { requestId, status, headers } sends the head (chunked transfer-encoding on HTTP/1.1) and HEAD_SENT follows, each RESPOND_CHUNK { requestId, body } sends a piece and CHUNK_SENT follows, and RESPOND_END { requestId } finishes it. Every send carries its own key, so concurrent sends on one connection never collide. A client that disconnects mid-stream, or stays silent past a read timeout, surfaces as STREAM_IDLE and STREAM_CLOSED { requestId, reason }. RESPOND_REFUSED { requestId, kind, error } refuses a response and leaves the request pending: invalid for a status outside 200-599, a header name that is not a token, a value with a control character, a content-length, transfer-encoding or connection header (the atom writes the framing), or a body on 204 and 304; closed when no pending request has the id. Connections are keyed rows: the Http1Listener trait owns the listener stream and hands each accepted connection to its row, one row of Http1 per connection (id conn-<socket id>) holding that connection's bytes read so far and what its head said, so no step reads or rewrites a list of connections; each row also holds its own read timer (waitUntil, the idle timeout or the stream heartbeat) as a deadline tick on the row (EXEC-TICK-9), so there is no shared timer list; a finished connection returns its row to its defaults and the kernel drops it. SEND_RESPONSE and RESPOND_* reach the row by a per clause on requestId, and the connection timer by a per clause on its key. Parity with the native listener is gated by http1_listen_parity."
 ]
 uses Spec from "almadar-std/http1"
-uses Delay from "std/behaviors/std-delay"
 type Http1Header = { name : string!, value : string! }
 type Http1Reason = { status : number!, text : string! }
-type Http1Conn = { sock : number!, key : string!, peer : string!, buf : bytes!, headLen : number!, need : number!, refuse : number!, method : string!, path : string!, query : string!, headers : [Http1Header]!, te : boolean!, dec : bytes!, dstate : string!, phase : string!, keepAlive : boolean!, http10 : boolean!, chunked : boolean!, served : number!, idle : number!, sends : number! }
 
 orbital Http1Orbital {
   config {
     listenHost : string = "127.0.0.1"
-      @description "The address the HTTP endpoint binds; the Http1 trait's host knob follows it."
+      @description "The address the HTTP endpoint binds; the Http1Listener trait's host knob follows it."
     listenPort : number = 3000
       @description "The port the HTTP endpoint binds."
   }
@@ -22,18 +20,36 @@ orbital Http1Orbital {
     id : string!
     host : string @description "The address the stream is bound to." = ""
     port : number @description "The port the stream is bound to." = 0
-    conns : [Http1Conn] @description "Connections accepted and not yet answered, each with the bytes read so far and what the head said." = []
     @invariant (>= @entity.port 0)
   }
 
-  trait ConnTimer = Delay.traits.Delay {
-    listens {
-      Http1.CONN_WAIT -> START
-      Http1.CONN_WAIT_DONE -> CANCEL
-    }
+  entity Http1Connection [runtime] {
+    id : string!
+    sock : number @description "The connection's socket id; -1 while the row is free." = -1
+    peer : string @description "The client address." = ""
+    buf : bytes @description "The bytes read and not yet answered." = ""
+    headLen : number @description "The length of the head with its CRLF CRLF, 0 until the head has arrived." = 0
+    need : number @description "The body bytes the request declared, or for a chunked body the bytes its framing used." = 0
+    refuse : number @description "The status the atom answers the request with itself, 0 when it is deliverable." = 0
+    method : string @description "The request method." = ""
+    path : string @description "The request path." = ""
+    query : string @description "The raw text after the first ? of the target." = ""
+    headers : [Http1Header] @description "The request headers, names lower-cased." = []
+    te : boolean @description "Whether the request has a transfer-encoding header." = false
+    dec : bytes @description "The decoded chunked body." = ""
+    dstate : string @description "Where the chunked decode stands: more, done, or the status that refuses it." = ""
+    phase : string @description "reading, pending (delivered, awaiting its answer) or streaming (a streamed reply is open)." = ""
+    keepAlive : boolean @description "Whether the connection stays open after its reply." = false
+    http10 : boolean @description "Whether the request line said HTTP/1.0." = false
+    chunked : boolean @description "Whether the open streamed reply is chunk-framed." = false
+    served : number @description "The requests answered on this connection." = 0
+    idle : number @description "The heartbeats an open stream has waited through." = 0
+    sends : number @description "The writes made, so each carries its own key." = 0
+    waitUntil : instant? @description "The instant the connection's read timer is due (idle timeout, or the stream heartbeat); null while no read is pending." = null
+    waitMs : number @description "The milliseconds the armed read timer was set to." = 0
   }
 
-  trait Http1 -> Http1Server [optimistic] {
+  trait Http1Listener -> Http1Server [optimistic] {
     initial: booting
 
     config {
@@ -50,6 +66,108 @@ orbital Http1Orbital {
         @description "At LISTEN, read the PORT environment variable and bind it on the host knob (granted by the env PORT listen grant); the port knob when PORT is blank or unset."
         @synonyms "port env, PORT variable"
         @tier "infra"
+    }
+
+    state booting {
+      INIT -> booting
+      LISTEN -> booting when (not @config.portFromEnv)
+        (os/tcp-listen @config.host @config.port { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
+      LISTEN -> booting when @config.portFromEnv
+        (os/getenv "PORT" { emit: { success: PORT_READ failure: PORT_UNREAD } })
+      PORT_READ -> booting when (or (= @payload.value null) (= (str/trim @payload.value) ""))
+        (os/tcp-listen @config.host @config.port { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
+      PORT_READ -> booting when (and (!= @payload.value null) (!= (str/trim @payload.value) ""))
+        (os/tcp-listen @config.host { anchor: { env: "PORT" } } { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
+      PORT_UNREAD -> booting
+        (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
+      LISTENING -> serving when (and (validate/required @payload.port) (>= @payload.port 0))
+        (set @entity.host @payload.address)
+        (set @entity.port @payload.port)
+        (emit HTTP1_LISTENING { host: @payload.address, port: @payload.port })
+      LISTENING -> booting when (not (and (validate/required @payload.port) (>= @payload.port 0)))
+        (emit HTTP1_LISTEN_FAILED { error: "listener reported a missing or negative port", kind: "invalid-port" })
+      LISTEN_FAILED -> booting
+        (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
+    }
+
+
+    state serving {
+      INIT -> serving
+      LISTEN -> serving
+      CONN_ACCEPTED -> serving
+        (emit CONN_OPEN { key: (str/concat "conn-" @payload.sock), sock: @payload.sock, peer: @payload.peer })
+      LISTEN_CLOSED -> booting
+    }
+
+    emits {
+      HTTP1_LISTENING -> external {
+        host : string!
+        port : number!
+      }
+        @description "The stream is bound and accepting connections on host and port."
+        @tier "primary"
+      HTTP1_LISTEN_FAILED -> external {
+        error : string!
+        kind : string!
+      }
+        @description "The bind failed."
+        @tier "primary"
+      CONN_OPEN -> internal {
+        key : string!
+        sock : number!
+        peer : string!
+      }
+        @description "Internal: one accepted connection, for the row of its key."
+        @tier "internal"
+      LISTEN_FAILED {
+        error : string
+        kind : string
+      }
+        @description "Internal: the bind failed."
+        @tier "internal"
+      PORT_READ {
+        value : string?
+      }
+        @description "Internal: the os/getenv answer for PORT."
+        @tier "internal"
+      PORT_UNREAD {
+        error : string
+        kind : string
+      }
+        @description "Internal: the os/getenv for PORT failed."
+        @tier "internal"
+      LISTENING {
+        sock : number
+        address : string
+        port : number
+      }
+        @description "Internal: the os/tcp-listen bind answer."
+        @tier "internal"
+      CONN_ACCEPTED {
+        sock : number!
+        peer : string!
+      }
+        @description "Internal: one accepted connection."
+        @tier "internal"
+    }
+
+    listens {
+      LISTEN {
+      }
+      LISTEN_CLOSED {
+      }
+      CONN_ACCEPTED {
+        sock : number!
+        peer : string!
+        key : string!
+      }
+    }
+  }
+
+  trait Http1 -> Http1Connection [optimistic] {
+    initial: free
+
+    config {
       recvBytes : number = 8192
         @label "Read size"
         @description "The most bytes one os/recv takes while reading a head or a chunked body; a content-length body is asked for whole, the remaining bytes up to maxBody."
@@ -142,91 +260,124 @@ orbital Http1Orbital {
         @tier "domain"
     }
 
-    state booting {
-      INIT -> booting
-      LISTEN -> booting when (not @config.portFromEnv)
-        (os/tcp-listen @config.host @config.port { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
-      LISTEN -> booting when @config.portFromEnv
-        (os/getenv "PORT" { emit: { success: PORT_READ failure: PORT_UNREAD } })
-      PORT_READ -> booting when (or (= @payload.value null) (= (str/trim @payload.value) ""))
-        (os/tcp-listen @config.host @config.port { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
-      PORT_READ -> booting when (and (!= @payload.value null) (!= (str/trim @payload.value) ""))
-        (os/tcp-listen @config.host { anchor: { env: "PORT" } } { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
-      PORT_UNREAD -> booting
-        (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
-      LISTENING -> serving when (and (validate/required @payload.port) (>= @payload.port 0))
-        (set @entity.host @payload.address)
-        (set @entity.port @payload.port)
-        (emit HTTP1_LISTENING { host: @payload.address, port: @payload.port })
-      LISTENING -> booting when (not (and (validate/required @payload.port) (>= @payload.port 0)))
-        (emit HTTP1_LISTEN_FAILED { error: "listener reported a missing or negative port", kind: "invalid-port" })
-      LISTEN_FAILED -> booting
-        (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
+    state free {
+      INIT -> free
+      CONN_OPEN -> open
+        (set @entity.sock @payload.sock)
+        (set @entity.peer @payload.peer)
+        (set @entity.phase "reading")
+        (os/recv @payload.sock @config.recvBytes { key: "recv" emit: { success: CHUNK_READ failure: CONN_FAILED } })
+        (set @entity.waitMs @config.idleTimeoutMs)
+        (set @entity.waitUntil (time/add @now @entity.waitMs "ms"))
+        (emit CONN_WAIT { key: @entity.id, delayMs: @config.idleTimeoutMs })
+      CONN_DONE -> free
+        (set @entity.sock -1)
+        (set @entity.peer "")
+        (set @entity.buf (bytes/from-string ""))
+        (set @entity.headLen 0)
+        (set @entity.need 0)
+        (set @entity.refuse 0)
+        (set @entity.method "")
+        (set @entity.path "")
+        (set @entity.query "")
+        (set @entity.headers [])
+        (set @entity.te false)
+        (set @entity.dec (bytes/from-string ""))
+        (set @entity.dstate "")
+        (set @entity.phase "")
+        (set @entity.keepAlive false)
+        (set @entity.http10 false)
+        (set @entity.chunked false)
+        (set @entity.served 0)
+        (set @entity.idle 0)
+        (set @entity.sends 0)
+        (set @entity.waitUntil null)
+        (set @entity.waitMs 0)
+      CONN_TIMER_ELAPSED -> free
+      CHUNK_READ -> free
+      CONN_FAILED -> free
+      CONN_SHUT -> free
+      RESPONSE_SENT -> free
+      RESPONSE_FAILED -> free
+      HEAD_SENT -> free
+      SEND_DONE -> free
+      SEND_FAILED -> free
+      SEND_RESPONSE -> free
+        (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no pending request has this id" })
+      RESPOND_HEAD -> free
+        (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no pending request has this id" })
+      RESPOND_CHUNK -> free
+        (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no open stream has this id" })
+      RESPOND_END -> free
+        (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no open stream has this id" })
     }
 
-    state serving {
-      INIT -> serving
-      LISTEN -> serving
+    state open {
+      INIT -> open
+      CONN_OPEN -> open
 
-      CONN_ACCEPTED -> serving
-        (set @entity.conns (array/append @entity.conns { sock: @payload.sock, key: (str/concat "conn-" @payload.sock), peer: @payload.peer, buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "reading", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }))
-        (os/recv @payload.sock @config.recvBytes { key: (str/concat "conn-" @payload.sock) emit: { success: CHUNK_READ failure: CONN_FAILED } })
-        (emit CONN_WAIT { key: (str/concat "conn-" @payload.sock), delayMs: (if (= (object/get (default (array/find @entity.conns (fn c (= @c.key (str/concat "conn-" @payload.sock)))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") @config.streamHeartbeatMs @config.idleTimeoutMs) })
+      CHUNK_READ -> free when (and (!= @entity.phase "streaming") @payload.eof)
+        (set @entity.waitUntil null)
+        (emit CONN_WAIT_DONE { key: @entity.id })
+        (os/close @entity.sock)
+        (emit CONN_DONE { key: @entity.id })
+      CHUNK_READ -> open when (and (!= @entity.phase "streaming") (not @payload.eof))
+        (set @entity.waitUntil null)
+        (emit CONN_WAIT_DONE { key: @entity.id })
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
+        (emit CONN_ADVANCE { sock: @entity.sock })
+      CHUNK_READ -> free when (and (= @entity.phase "streaming") @payload.eof)
+        (set @entity.waitUntil null)
+        (emit CONN_WAIT_DONE { key: @entity.id })
+        (emit STREAM_CLOSED { requestId: @entity.sock, reason: "client" })
+        (os/close @entity.sock)
+        (emit CONN_DONE { key: @entity.id })
+      CHUNK_READ -> open when (and (= @entity.phase "streaming") (not @payload.eof))
+        (set @entity.waitUntil null)
+        (emit CONN_WAIT_DONE { key: @entity.id })
+        (os/recv @entity.sock @config.recvBytes { key: "recv" emit: { success: CHUNK_READ failure: CONN_FAILED } })
+        (set @entity.waitMs @config.streamHeartbeatMs)
+        (set @entity.waitUntil (time/add @now @entity.waitMs "ms"))
+        (emit CONN_WAIT { key: @entity.id, delayMs: @config.streamHeartbeatMs })
 
-      CHUNK_READ -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (!= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") @payload.eof)
-        (emit CONN_WAIT_DONE { key: @payload.key })
-        (os/close (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (set @entity.conns (array/filter @entity.conns (fn c (not (= @c.key @payload.key)))))
-      CHUNK_READ -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (!= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") (not @payload.eof))
-        (emit CONN_WAIT_DONE { key: @payload.key })
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.key @payload.key) (object/merge @c { buf: (bytes/concat [@c.buf, @payload.data]) }) @c))))
-        (emit CONN_ADVANCE { sock: (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock") })
+      CONN_TIMER_ELAPSED -> open when (= @entity.phase "streaming")
+        (emit STREAM_IDLE { requestId: @entity.sock, idle: (+ @entity.idle 1) })
+        (set @entity.idle (+ @entity.idle 1))
+        (set @entity.waitMs @config.streamHeartbeatMs)
+        (set @entity.waitUntil (time/add @now @entity.waitMs "ms"))
+        (emit CONN_WAIT { key: @entity.id, delayMs: @config.streamHeartbeatMs })
+      CONN_TIMER_ELAPSED -> open when (!= @entity.phase "streaming")
+        (set @entity.waitUntil null)
+        (os/shutdown @entity.sock { key: "shut" emit: { success: CONN_SHUT failure: CONN_SHUT } })
+      CONN_SHUT -> open
 
-      CHUNK_READ -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") @payload.eof)
-        (emit CONN_WAIT_DONE { key: @payload.key })
-        (emit STREAM_CLOSED { requestId: (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), reason: "client" })
-        (os/close (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (set @entity.conns (array/filter @entity.conns (fn c (not (= @c.key @payload.key)))))
-      CHUNK_READ -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") (not @payload.eof))
-        (emit CONN_WAIT_DONE { key: @payload.key })
-        (os/recv (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock") @config.recvBytes { key: @payload.key emit: { success: CHUNK_READ failure: CONN_FAILED } })
-        (emit CONN_WAIT { key: @payload.key, delayMs: (if (= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") @config.streamHeartbeatMs @config.idleTimeoutMs) })
+      CONN_FAILED -> free when (= @entity.phase "streaming")
+        (set @entity.waitUntil null)
+        (emit CONN_WAIT_DONE { key: @entity.id })
+        (emit STREAM_CLOSED { requestId: @entity.sock, reason: "client" })
+        (os/close @entity.sock)
+        (emit CONN_DONE { key: @entity.id })
+      CONN_FAILED -> free when (!= @entity.phase "streaming")
+        (set @entity.waitUntil null)
+        (emit CONN_WAIT_DONE { key: @entity.id })
+        (os/close @entity.sock)
+        (emit CONN_DONE { key: @entity.id })
 
-      CONN_TIMER_ELAPSED -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming"))
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.key @payload.key) (object/merge @c { idle: (+ @c.idle 1) }) @c))))
-        (emit STREAM_IDLE { requestId: (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), idle: (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "idle") })
-        (emit CONN_WAIT { key: @payload.key, delayMs: @config.streamHeartbeatMs })
-      CONN_TIMER_ELAPSED -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (!= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming"))
-        (os/shutdown (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock") { key: (str/concat "shut-" (default @payload.key "")) emit: { success: CONN_SHUT failure: CONN_SHUT } })
-      CONN_TIMER_ELAPSED -> serving when (= (array/find @entity.conns (fn c (= @c.key @payload.key))) null)
-      CONN_SHUT -> serving
-      CONN_FAILED -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming"))
-        (emit CONN_WAIT_DONE { key: @payload.key })
-        (emit STREAM_CLOSED { requestId: (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), reason: "client" })
-        (os/close (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (set @entity.conns (array/filter @entity.conns (fn c (not (= @c.key @payload.key)))))
-
-      CONN_FAILED -> serving when (and (!= (array/find @entity.conns (fn c (= @c.key @payload.key))) null) (!= (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming"))
-        (emit CONN_WAIT_DONE { key: @payload.key })
-        (os/close (object/get (default (array/find @entity.conns (fn c (= @c.key @payload.key))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (set @entity.conns (array/filter @entity.conns (fn c (not (= @c.key @payload.key)))))
-
-      CONN_ADVANCE -> serving when (let ((conn (array/find @entity.conns (fn c (= @c.sock @payload.sock))))) (and (!= @conn null) (= (object/get @conn "headLen") 0) (>= (bytes/length (object/get @conn "buf")) 4)))
-        (emit HEAD_SEARCHED { sock: @payload.sock, value: (bytes/index-of (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "buf") (bytes/from-string "")) (default (bytes/from-base64 @config.headEnd) (bytes/from-string "")) 0) })
-      CONN_ADVANCE -> serving when (let ((conn (array/find @entity.conns (fn c (= @c.sock @payload.sock))))) (and (!= @conn null) (= (object/get @conn "headLen") 0) (< (bytes/length (object/get @conn "buf")) 4)))
+      CONN_ADVANCE -> open when (and (= @entity.headLen 0) (>= (bytes/length @entity.buf) 4))
+        (emit HEAD_SEARCHED { sock: @payload.sock, value: (bytes/index-of @entity.buf (default (bytes/from-base64 @config.headEnd) (bytes/from-string "")) 0) })
+      CONN_ADVANCE -> open when (and (= @entity.headLen 0) (< (bytes/length @entity.buf) 4))
         (emit WANT_MORE { sock: @payload.sock })
-      CONN_ADVANCE -> serving when (let ((conn (array/find @entity.conns (fn c (= @c.sock @payload.sock))))) (and (!= @conn null) (> (object/get @conn "headLen") 0)))
+      CONN_ADVANCE -> open when (> @entity.headLen 0)
         (emit BODY_CHECK { sock: @payload.sock })
 
-      HEAD_SEARCHED -> serving when (and (= @payload.value -1) (> (bytes/length (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "buf") (bytes/from-string ""))) @config.maxHead))
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock) (object/merge @c { phase: "pending" }) @c))))
+      HEAD_SEARCHED -> open when (and (= @payload.value -1) (> (bytes/length @entity.buf) @config.maxHead))
+        (set @entity.phase "pending")
         (emit SEND_RESPONSE { requestId: @payload.sock, status: 431, headers: [], body: (bytes/from-string "") })
-      HEAD_SEARCHED -> serving when (and (= @payload.value -1) (<= (bytes/length (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "buf") (bytes/from-string ""))) @config.maxHead))
+      HEAD_SEARCHED -> open when (and (= @payload.value -1) (<= (bytes/length @entity.buf) @config.maxHead))
         (emit WANT_MORE { sock: @payload.sock })
-      HEAD_SEARCHED -> serving when (>= @payload.value 0)
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock)
-          (let ((ascii (validate/pattern (str/template "{{value}}" { value: (bytes/slice @c.buf 0 @payload.value) }) @config.asciiPattern))
-                (head (bytes/to-string (bytes/slice @c.buf 0 @payload.value)))
+      HEAD_SEARCHED -> open when (>= @payload.value 0)
+        (let ((ascii (validate/pattern (str/template "{{value}}" { value: (bytes/slice @entity.buf 0 @payload.value) }) @config.asciiPattern))
+              (head (bytes/to-string (bytes/slice @entity.buf 0 @payload.value)))
                 (lines (if (not @ascii) [""] (if (== @head null) [""] (str/split @head "\r\n"))))
                 (parts (str/split (default (array/first @lines) "") " "))
                 (rows (array/drop @lines 1))
@@ -235,45 +386,43 @@ orbital Http1Orbital {
                 (tokens (array/flatten (array/map (array/filter @fields (fn h (= @h.name "connection"))) (fn h (array/map (str/split (str/lower @h.value) ",") (fn t (str/trim @t)))))))
                 (codings (array/flatten (array/map (array/filter @fields (fn h (= @h.name "transfer-encoding"))) (fn h (array/map (str/split (str/lower @h.value) ",") (fn t (str/trim @t)))))))
                 (v10 (str/endsWith (default (array/first @lines) "") "HTTP/1.0")))
-            (object/merge @c {
-              keepAlive: (and (not (array/includes @tokens "close")) (or (not @v10) (array/includes @tokens "keep-alive")) (< (+ @c.served 1) @config.maxRequestsPerConn)),
-              http10: @v10,
-              te: (array/some @fields (fn h (= @h.name "transfer-encoding"))),
-              headLen: (+ @payload.value 4),
-              method: (default (array/first @parts) ""),
-              path: (default (array/first (str/split (default (array/nth @parts 1) "") "?")) ""),
-              query: (str/join (array/drop (str/split (default (array/nth @parts 1) "") "?") 1) "?"),
-              headers: @fields,
-              refuse: (if (not @ascii) 400 (if (> (array/len @rows) @config.maxHeaders) 431
+          (do
+            (set @entity.keepAlive (and (not (array/includes @tokens "close")) (or (not @v10) (array/includes @tokens "keep-alive")) (< (+ @entity.served 1) @config.maxRequestsPerConn)))
+            (set @entity.http10 @v10)
+            (set @entity.te (array/some @fields (fn h (= @h.name "transfer-encoding"))))
+            (set @entity.headLen (+ @payload.value 4))
+            (set @entity.method (default (array/first @parts) ""))
+            (set @entity.path (default (array/first (str/split (default (array/nth @parts 1) "") "?")) ""))
+            (set @entity.query (str/join (array/drop (str/split (default (array/nth @parts 1) "") "?") 1) "?"))
+            (set @entity.headers @fields)
+            (set @entity.refuse (if (not @ascii) 400 (if (> (array/len @rows) @config.maxHeaders) 431
                 (if (not (and (validate/pattern (default (array/first @lines) "") @config.requestLinePattern) (array/every @rows (fn l (validate/pattern @l @config.headerLinePattern))))) 400
                   (if (array/some @fields (fn h (= @h.name "transfer-encoding")))
                     (if (or (> (array/len @lengths) 0) @v10) 400
                       (if (array/some @codings (fn t (!= @t "chunked"))) 501
                         (if (> (array/len @codings) 1) 400 0)))
                     (if (not (and (array/every @lengths (fn v (validate/pattern @v @config.lengthPattern))) (array/every @lengths (fn v (= @v (default (array/first @lengths) "")))))) 400
-                      (if (> (array/len @lengths) 0) (let ((declared (str/to-number (str/replace (default (array/first @lengths) "") "+" "")))) (if (== @declared null) 400 (if (> @declared @config.maxBody) 413 0))) 0))))))
-              need: (if (and (> (array/len @lengths) 0) (validate/pattern (default (array/first @lengths) "") @config.lengthPattern)) (default (str/to-number (str/replace (default (array/first @lengths) "") "+" "")) 0) 0)
-            }))
-          @c))))
+                      (if (> (array/len @lengths) 0) (let ((declared (str/to-number (str/replace (default (array/first @lengths) "") "+" "")))) (if (== @declared null) 400 (if (> @declared @config.maxBody) 413 0))) 0)))))))
+            (set @entity.need (if (and (> (array/len @lengths) 0) (validate/pattern (default (array/first @lengths) "") @config.lengthPattern)) (default (str/to-number (str/replace (default (array/first @lengths) "") "+" "")) 0) 0))
+          ))
         (emit HEAD_PARSED { sock: @payload.sock })
 
-      HEAD_PARSED -> serving when (> (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "refuse") 0) 0)
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock) (object/merge @c { phase: "pending", keepAlive: false }) @c))))
-        (emit SEND_RESPONSE { requestId: @payload.sock, status: (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "refuse") 0), headers: [], body: (bytes/from-string "") })
-      HEAD_PARSED -> serving when (= (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "refuse") 0) 0)
+      HEAD_PARSED -> open when (> @entity.refuse 0)
+        (set @entity.phase "pending")
+        (set @entity.keepAlive false)
+        (emit SEND_RESPONSE { requestId: @payload.sock, status: @entity.refuse, headers: [], body: (bytes/from-string "") })
+      HEAD_PARSED -> open when (= @entity.refuse 0)
         (emit BODY_CHECK { sock: @payload.sock })
 
-      BODY_CHECK -> serving when (let ((conn (array/find @entity.conns (fn c (= @c.sock @payload.sock))))) (and (!= @conn null) (and (not (object/get @conn "te")) (>= (- (bytes/length (object/get @conn "buf")) (object/get @conn "headLen")) (object/get @conn "need")))))
+      BODY_CHECK -> open when (and (not @entity.te) (>= (- (bytes/length @entity.buf) @entity.headLen) @entity.need))
         (emit DELIVER { sock: @payload.sock })
-      BODY_CHECK -> serving when (let ((conn (array/find @entity.conns (fn c (= @c.sock @payload.sock))))) (and (!= @conn null) (and (not (object/get @conn "te")) (< (- (bytes/length (object/get @conn "buf")) (object/get @conn "headLen")) (object/get @conn "need")))))
+      BODY_CHECK -> open when (and (not @entity.te) (< (- (bytes/length @entity.buf) @entity.headLen) @entity.need))
         (emit WANT_MORE { sock: @payload.sock })
-
-      BODY_CHECK -> serving when (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "te") false)
+      BODY_CHECK -> open when @entity.te
         (emit BODY_DECODE { sock: @payload.sock })
 
-      BODY_DECODE -> serving
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock)
-          (let ((rest (bytes/slice @c.buf @c.headLen (bytes/length @c.buf)))
+      BODY_DECODE -> open
+          (let ((rest (bytes/slice @entity.buf @entity.headLen (bytes/length @entity.buf)))
                 (len (bytes/length @rest))
                 (r (array/reduce (array/range @config.maxChunks) { pos: 0, mode: "size", total: 0, parts: [], st: "run" }
                   (fn (acc i)
@@ -294,131 +443,147 @@ orbital Http1Orbital {
                                         (object/merge @acc { pos: (+ @idx 4 @n), total: (+ @acc.total @n), parts: (array/append @acc.parts (bytes/slice @rest (+ @idx 2) (+ @idx 2 @n))) })))))))))
                             (if (= @idx @acc.pos) (object/merge @acc { st: "done", pos: (+ @idx 2) })
                               (let ((trailerLine (bytes/to-string (bytes/slice @rest @acc.pos @idx)))) (if (== @trailerLine null) (object/merge @acc { st: "400" }) (if (validate/pattern @trailerLine @config.headerLinePattern) (object/merge @acc { pos: (+ @idx 2) }) (object/merge @acc { st: "400" })))))))))))))
-            (object/merge @c { dec: (bytes/concat (array/prepend @r.parts (bytes/from-string ""))), need: @r.pos, dstate: (if (= @r.st "run") "400" @r.st) }))
-          @c))))
+          (do
+            (set @entity.dec (bytes/concat (array/prepend @r.parts (bytes/from-string ""))))
+            (set @entity.need @r.pos)
+            (set @entity.dstate (if (= @r.st "run") "400" @r.st))))
         (emit BODY_DECODED { sock: @payload.sock })
 
-      BODY_DECODED -> serving when (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "dstate") "more")
+      BODY_DECODED -> open when (= @entity.dstate "more")
         (emit WANT_MORE { sock: @payload.sock })
-      BODY_DECODED -> serving when (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "dstate") "done")
+      BODY_DECODED -> open when (= @entity.dstate "done")
         (emit DELIVER { sock: @payload.sock })
-      BODY_DECODED -> serving when (not (array/includes ["more", "done"] (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "dstate")))
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock) (object/merge @c { phase: "pending", keepAlive: false }) @c))))
-        (emit SEND_RESPONSE { requestId: @payload.sock, status: (default (str/to-number (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "dstate")) 400), headers: [], body: (bytes/from-string "") })
+      BODY_DECODED -> open when (not (array/includes ["more", "done"] @entity.dstate))
+        (set @entity.phase "pending")
+        (set @entity.keepAlive false)
+        (emit SEND_RESPONSE { requestId: @payload.sock, status: (default (str/to-number @entity.dstate) 400), headers: [], body: (bytes/from-string "") })
 
-      WANT_MORE -> serving when (!= (array/find @entity.conns (fn c (= @c.sock @payload.sock))) null)
-        (os/recv @payload.sock (let ((conn (array/find @entity.conns (fn c (= @c.sock @payload.sock))))) (if (and (> (object/get @conn "headLen") 0) (not (object/get @conn "te")) (> (object/get @conn "need") (- (bytes/length (object/get @conn "buf")) (object/get @conn "headLen")))) (if (> (- (object/get @conn "need") (- (bytes/length (object/get @conn "buf")) (object/get @conn "headLen"))) @config.maxBody) @config.maxBody (- (object/get @conn "need") (- (bytes/length (object/get @conn "buf")) (object/get @conn "headLen")))) @config.recvBytes)) { key: (str/concat "conn-" @payload.sock) emit: { success: CHUNK_READ failure: CONN_FAILED } })
-        (emit CONN_WAIT { key: (str/concat "conn-" @payload.sock), delayMs: (if (= (object/get (default (array/find @entity.conns (fn c (= @c.key (str/concat "conn-" @payload.sock)))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") @config.streamHeartbeatMs @config.idleTimeoutMs) })
+      WANT_MORE -> open
+        (os/recv @payload.sock (if (and (> @entity.headLen 0) (not @entity.te) (> @entity.need (- (bytes/length @entity.buf) @entity.headLen))) (if (> (- @entity.need (- (bytes/length @entity.buf) @entity.headLen)) @config.maxBody) @config.maxBody (- @entity.need (- (bytes/length @entity.buf) @entity.headLen))) @config.recvBytes) { key: "recv" emit: { success: CHUNK_READ failure: CONN_FAILED } })
+        (set @entity.waitMs (if (= @entity.phase "streaming") @config.streamHeartbeatMs @config.idleTimeoutMs))
+        (set @entity.waitUntil (time/add @now @entity.waitMs "ms"))
+        (emit CONN_WAIT { key: @entity.id, delayMs: (if (= @entity.phase "streaming") @config.streamHeartbeatMs @config.idleTimeoutMs) })
 
-      DELIVER -> serving
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock) (object/merge @c { phase: "pending" }) @c))))
-        (let ((hdrs (object/fromEntries (array/map (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "headers") []) (fn h [@h.name, (str/join (array/map (array/filter (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "headers") []) (fn g (= @g.name @h.name))) (fn g @g.value)) ", ")])))))
+      DELIVER -> open
+        (set @entity.phase "pending")
+        (let ((hdrs (object/fromEntries (array/map @entity.headers (fn h [@h.name, (str/join (array/map (array/filter @entity.headers (fn g (= @g.name @h.name))) (fn g @g.value)) ", ")])))))
           (if (== @hdrs null)
             (do
-              (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.sock) (object/merge @c { phase: "pending", keepAlive: false }) @c))))
+              (set @entity.keepAlive false)
               (emit SEND_RESPONSE { requestId: @payload.sock, status: 400, headers: [], body: (bytes/from-string "") }))
             (emit REQUEST_RECEIVED {
               requestId: @payload.sock,
-              method: (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "method"),
-              path: (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "path"),
-              query: (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "query"),
+              method: @entity.method,
+              path: @entity.path,
+              query: @entity.query,
               headers: (default @hdrs {}),
-              body: (if (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "te") false) (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "dec") (bytes/from-string "")) (bytes/slice (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "buf") (bytes/from-string "")) (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "headLen") 0) (+ (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "headLen") 0) (default (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "need") 0)))),
-              peer: (object/get (default (array/find @entity.conns (fn k (= @k.sock @payload.sock))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "peer")
+              body: (if @entity.te @entity.dec (bytes/slice @entity.buf @entity.headLen (+ @entity.headLen @entity.need))),
+              peer: @entity.peer
             })))
 
-      SEND_RESPONSE -> serving when (!= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending")
+      SEND_RESPONSE -> open when (!= @entity.phase "pending")
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no pending request has this id" })
-      SEND_RESPONSE -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending") (not (and (>= @payload.status 200) (<= @payload.status 599))))
+      SEND_RESPONSE -> open when (and (= @entity.phase "pending") (not (and (>= @payload.status 200) (<= @payload.status 599))))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "invalid", error: "the status must be 200 to 599" })
-      SEND_RESPONSE -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending") (>= @payload.status 200) (<= @payload.status 599) (not (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))))))))
+      SEND_RESPONSE -> open when (and (= @entity.phase "pending") (>= @payload.status 200) (<= @payload.status 599) (not (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))))))))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "invalid", error: "a header name or value is not allowed, or names framing the atom writes" })
-      SEND_RESPONSE -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending") (array/includes [204, 304] @payload.status) (> (bytes/length @payload.body) 0))
+      SEND_RESPONSE -> open when (and (= @entity.phase "pending") (array/includes [204, 304] @payload.status) (> (bytes/length @payload.body) 0))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "invalid", error: "a 204 or 304 reply has no body" })
-      SEND_RESPONSE -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending") (>= @payload.status 200) (<= @payload.status 599) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name)))))) (or (not (array/includes [204, 304] @payload.status)) (= (bytes/length @payload.body) 0)))
-        (os/send @payload.requestId
+      SEND_RESPONSE -> open when (and (= @entity.phase "pending") (>= @payload.status 200) (<= @payload.status 599) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name)))))) (or (not (array/includes [204, 304] @payload.status)) (= (bytes/length @payload.body) 0)))
+        (os/send @entity.sock
           (bytes/concat [
             (bytes/from-string (str/concat "HTTP/1.1 " @payload.status " " (default (object/get (default (array/find @config.reasons (fn r (= @r.status @payload.status))) { status: 0, text: "" }) "text") "") "\r\n"
               (str/join (array/map @payload.headers (fn h (str/concat (str/lower @h.name) ": " @h.value "\r\n"))) "")
               (if (array/includes [204, 304] @payload.status) "" (str/concat "content-length: " (bytes/length @payload.body) "\r\n"))
-              (if (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "keepAlive") false) "connection: keep-alive\r\n\r\n" "connection: close\r\n\r\n"))),
+              (if @entity.keepAlive "connection: keep-alive\r\n\r\n" "connection: close\r\n\r\n"))),
             @payload.body
           ])
-          { key: (str/concat "send-" @payload.requestId "-" (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sends") 0)) emit: { success: RESPONSE_SENT failure: RESPONSE_FAILED } })
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.requestId) (object/merge @c { sends: (+ @c.sends 1) }) @c))))
+          { key: (str/concat "send-" @entity.sends) emit: { success: RESPONSE_SENT failure: RESPONSE_FAILED } })
+        (set @entity.sends (+ @entity.sends 1))
 
-      RESPONSE_SENT -> serving when (and (!= (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) null) (not (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "keepAlive")))
-        (os/close (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (emit RESPONDED { requestId: (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), bytes: @payload.bytes })
-        (set @entity.conns (array/filter @entity.conns (fn c (not (str/startsWith @payload.key (str/concat "send-" @c.sock "-"))))))
-      RESPONSE_SENT -> serving when (and (!= (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) null) (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "keepAlive"))
-        (emit RESPONDED { requestId: (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), bytes: @payload.bytes })
-        (set @entity.conns (array/map @entity.conns (fn c (if (str/startsWith @payload.key (str/concat "send-" @c.sock "-")) (object/merge @c { buf: (bytes/slice @c.buf (+ @c.headLen @c.need) (bytes/length @c.buf)), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "reading", keepAlive: false, http10: false, chunked: false, served: (+ @c.served 1), idle: 0 }) @c))))
-        (emit CONN_ADVANCE { sock: (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock") })
-      RESPONSE_FAILED -> serving when (!= (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) null)
-        (os/close (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (set @entity.conns (array/filter @entity.conns (fn c (not (str/startsWith @payload.key (str/concat "send-" @c.sock "-"))))))
-      RESPOND_HEAD -> serving when (not (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending"))
+      RESPONSE_SENT -> free when (not @entity.keepAlive)
+        (os/close @entity.sock)
+        (emit RESPONDED { requestId: @entity.sock, bytes: @payload.bytes })
+        (emit CONN_DONE { key: @entity.id })
+      RESPONSE_SENT -> open when @entity.keepAlive
+        (emit RESPONDED { requestId: @entity.sock, bytes: @payload.bytes })
+        (set @entity.buf (bytes/slice @entity.buf (+ @entity.headLen @entity.need) (bytes/length @entity.buf)))
+        (set @entity.headLen 0)
+        (set @entity.need 0)
+        (set @entity.refuse 0)
+        (set @entity.method "")
+        (set @entity.path "")
+        (set @entity.query "")
+        (set @entity.headers [])
+        (set @entity.te false)
+        (set @entity.dec (bytes/from-string ""))
+        (set @entity.dstate "")
+        (set @entity.phase "reading")
+        (set @entity.keepAlive false)
+        (set @entity.http10 false)
+        (set @entity.chunked false)
+        (set @entity.served (+ @entity.served 1))
+        (set @entity.idle 0)
+        (emit CONN_ADVANCE { sock: @entity.sock })
+      RESPONSE_FAILED -> free
+        (os/close @entity.sock)
+        (emit CONN_DONE { key: @entity.id })
+
+      RESPOND_HEAD -> open when (not (= @entity.phase "pending"))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no pending request has this id" })
-      RESPOND_HEAD -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending") (not (and (>= @payload.status 200) (<= @payload.status 599) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name)))))))))
+      RESPOND_HEAD -> open when (and (= @entity.phase "pending") (not (and (>= @payload.status 200) (<= @payload.status 599) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name)))))))))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "invalid", error: "the status must be 200 to 599 and every header a token name with a clean value that is not framing" })
-      RESPOND_HEAD -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "pending") (and (>= @payload.status 200) (<= @payload.status 599) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))))))))
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.requestId) (object/merge @c { phase: "streaming", keepAlive: false, idle: 0, chunked: (and (not @c.http10) (not (str/startsWith (str/lower (default (object/get (default (array/find @payload.headers (fn h (= (str/lower @h.name) "content-type"))) { name: "", value: "" }) "value") "")) "text/event-stream"))) }) @c))))
-        (os/send @payload.requestId
-          (bytes/from-string (str/concat (if (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "http10") false) "HTTP/1.0 " "HTTP/1.1 ") @payload.status " " (default (object/get (default (array/find @config.reasons (fn r (= @r.status @payload.status))) { status: 0, text: "" }) "text") "") "\r\n"
+      RESPOND_HEAD -> open when (and (= @entity.phase "pending") (and (>= @payload.status 200) (<= @payload.status 599) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))))))))
+        (os/send @entity.sock
+          (bytes/from-string (str/concat (if @entity.http10 "HTTP/1.0 " "HTTP/1.1 ") @payload.status " " (default (object/get (default (array/find @config.reasons (fn r (= @r.status @payload.status))) { status: 0, text: "" }) "text") "") "\r\n"
             (str/join (array/map @payload.headers (fn h (str/concat (str/lower @h.name) ": " @h.value "\r\n"))) "")
-            (if (or (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "http10") false) (str/startsWith (str/lower (default (object/get (default (array/find @payload.headers (fn h (= (str/lower @h.name) "content-type"))) { name: "", value: "" }) "value") "")) "text/event-stream")) "" "transfer-encoding: chunked\r\n")
+            (if (or @entity.http10 (str/startsWith (str/lower (default (object/get (default (array/find @payload.headers (fn h (= (str/lower @h.name) "content-type"))) { name: "", value: "" }) "value") "")) "text/event-stream")) "" "transfer-encoding: chunked\r\n")
             "connection: close\r\n\r\n"))
-          { key: (str/concat "send-" @payload.requestId "-" (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sends") 0)) emit: { success: HEAD_SENT failure: SEND_FAILED } })
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.requestId) (object/merge @c { sends: (+ @c.sends 1) }) @c))))
-        (os/recv @payload.requestId @config.recvBytes { key: (str/concat "conn-" @payload.requestId) emit: { success: CHUNK_READ failure: CONN_FAILED } })
-        (emit CONN_WAIT { key: (str/concat "conn-" @payload.requestId), delayMs: (if (= (object/get (default (array/find @entity.conns (fn c (= @c.key (str/concat "conn-" @payload.requestId)))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") @config.streamHeartbeatMs @config.idleTimeoutMs) })
+          { key: (str/concat "send-" @entity.sends) emit: { success: HEAD_SENT failure: SEND_FAILED } })
+        (set @entity.chunked (and (not @entity.http10) (not (str/startsWith (str/lower (default (object/get (default (array/find @payload.headers (fn h (= (str/lower @h.name) "content-type"))) { name: "", value: "" }) "value") "")) "text/event-stream"))))
+        (set @entity.phase "streaming")
+        (set @entity.keepAlive false)
+        (set @entity.idle 0)
+        (set @entity.sends (+ @entity.sends 1))
+        (os/recv @entity.sock @config.recvBytes { key: "recv" emit: { success: CHUNK_READ failure: CONN_FAILED } })
+        (set @entity.waitMs @config.streamHeartbeatMs)
+        (set @entity.waitUntil (time/add @now @entity.waitMs "ms"))
+        (emit CONN_WAIT { key: @entity.id, delayMs: @config.streamHeartbeatMs })
 
-      RESPOND_CHUNK -> serving when (not (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming"))
+      RESPOND_CHUNK -> open when (not (= @entity.phase "streaming"))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no open stream has this id" })
-      RESPOND_CHUNK -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") (= (bytes/length @payload.body) 0))
+      RESPOND_CHUNK -> open when (and (= @entity.phase "streaming") (= (bytes/length @payload.body) 0))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "invalid", error: "a chunk has at least one byte" })
-      RESPOND_CHUNK -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") (> (bytes/length @payload.body) 0))
-        (os/send @payload.requestId
-          (if (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "chunked") false)
+      RESPOND_CHUNK -> open when (and (= @entity.phase "streaming") (> (bytes/length @payload.body) 0))
+        (os/send @entity.sock
+          (if @entity.chunked
             (bytes/concat [(bytes/from-string (str/concat (let ((n (bytes/length @payload.body))) (str/join (array/map (array/filter (array/map (array/range 8) (fn i (- 7 @i))) (fn p (or (= @p 0) (>= @n (default (if (>= @p 0) (array/nth @config.hexPowers @p) null) 1))))) (fn p (let ((d (math/mod (math/floor (default (/ @n (default (if (>= @p 0) (array/nth @config.hexPowers @p) null) 1)) 0)) 16))) (str/slice @config.hexDigits @d (+ @d 1))))) "")) "\r\n")), @payload.body, (bytes/from-string "\r\n")])
             @payload.body)
-          { key: (str/concat "send-" @payload.requestId "-" (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sends") 0)) emit: { success: SEND_DONE failure: SEND_FAILED } })
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.requestId) (object/merge @c { sends: (+ @c.sends 1) }) @c))))
+          { key: (str/concat "send-" @entity.sends) emit: { success: SEND_DONE failure: SEND_FAILED } })
+        (set @entity.sends (+ @entity.sends 1))
 
-      RESPOND_END -> serving when (not (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming"))
+      RESPOND_END -> open when (not (= @entity.phase "streaming"))
         (emit RESPOND_REFUSED { requestId: @payload.requestId, kind: "closed", error: "no open stream has this id" })
-      RESPOND_END -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "chunked") false))
-        (os/send @payload.requestId (bytes/from-string "0\r\n\r\n")
-          { key: (str/concat "send-" @payload.requestId "-" (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sends") 0)) emit: { success: RESPONSE_SENT failure: RESPONSE_FAILED } })
-        (set @entity.conns (array/map @entity.conns (fn c (if (= @c.sock @payload.requestId) (object/merge @c { sends: (+ @c.sends 1) }) @c))))
-      RESPOND_END -> serving when (and (= (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "phase") "streaming") (not (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "chunked") false)))
-        (emit RESPONSE_SENT { key: (str/concat "send-" @payload.requestId "-" (default (object/get (default (array/find @entity.conns (fn c (= @c.sock @payload.requestId))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sends") 0)), bytes: 0 })
+      RESPOND_END -> open when (and (= @entity.phase "streaming") @entity.chunked)
+        (os/send @entity.sock (bytes/from-string "0\r\n\r\n")
+          { key: (str/concat "send-" @entity.sends) emit: { success: RESPONSE_SENT failure: RESPONSE_FAILED } })
+        (set @entity.sends (+ @entity.sends 1))
+      RESPOND_END -> free when (and (= @entity.phase "streaming") (not @entity.chunked))
+        (os/close @entity.sock)
+        (emit RESPONDED { requestId: @entity.sock, bytes: 0 })
+        (emit CONN_DONE { key: @entity.id })
 
-      HEAD_SENT -> serving when (!= (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) null)
-        (emit STREAM_OPENED { requestId: (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock") })
-      SEND_DONE -> serving when (!= (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) null)
-        (emit CHUNK_SENT { requestId: (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), bytes: @payload.bytes })
-      SEND_FAILED -> serving when (!= (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) null)
-        (emit STREAM_CLOSED { requestId: (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"), reason: "client" })
-        (os/close (object/get (default (array/find @entity.conns (fn c (str/startsWith @payload.key (str/concat "send-" @c.sock "-")))) { sock: -1, key: "", peer: "", buf: (bytes/from-string ""), headLen: 0, need: 0, refuse: 0, method: "", path: "", query: "", headers: [], te: false, dec: (bytes/from-string ""), dstate: "", phase: "", keepAlive: false, http10: false, chunked: false, served: 0, idle: 0, sends: 0 }) "sock"))
-        (set @entity.conns (array/filter @entity.conns (fn c (not (str/startsWith @payload.key (str/concat "send-" @c.sock "-"))))))
-      LISTEN_CLOSED -> booting
+      HEAD_SENT -> open
+        (emit STREAM_OPENED { requestId: @entity.sock })
+      SEND_DONE -> open
+        (emit CHUNK_SENT { requestId: @entity.sock, bytes: @payload.bytes })
+      SEND_FAILED -> free
+        (emit STREAM_CLOSED { requestId: @entity.sock, reason: "client" })
+        (os/close @entity.sock)
+        (emit CONN_DONE { key: @entity.id })
     }
 
     emits {
-      HTTP1_LISTENING -> external {
-        host : string!
-        port : number!
-      }
-        @description "The stream is bound and accepting connections on host and port."
-        @tier "primary"
-      HTTP1_LISTEN_FAILED -> external {
-        error : string!
-        kind : string!
-      }
-        @description "The bind failed."
-        @tier "primary"
       REQUEST_RECEIVED -> external {
         requestId : number!
         method : string!
@@ -535,46 +700,16 @@ orbital Http1Orbital {
         key : string!
         delayMs : number!
       }
-        @description "A connection's read is pending: arm its keyed timer (std-delay START) for idleTimeoutMs, or streamHeartbeatMs on an open stream."
+        @description "A connection's read is pending: the row's own deadline tick (waitUntil) is armed for idleTimeoutMs, or streamHeartbeatMs on an open stream."
         @tier "secondary"
       CONN_WAIT_DONE -> external {
         key : string!
       }
-        @description "A connection's read completed: disarm its keyed timer (std-delay CANCEL)."
+        @description "A connection's read completed: the row's deadline tick is disarmed."
         @tier "secondary"
       CONN_SHUT {
       }
         @description "Internal: an idle connection was shut down; its pending read now fails and closes it."
-        @tier "internal"
-      LISTEN_FAILED {
-        error : string
-        kind : string
-      }
-        @description "Internal: the bind failed."
-        @tier "internal"
-      PORT_READ {
-        value : string?
-      }
-        @description "Internal: the os/getenv answer for PORT."
-        @tier "internal"
-      PORT_UNREAD {
-        error : string
-        kind : string
-      }
-        @description "Internal: the os/getenv for PORT failed."
-        @tier "internal"
-      LISTENING {
-        sock : number
-        address : string
-        port : number
-      }
-        @description "Internal: the os/tcp-listen bind answer."
-        @tier "internal"
-      CONN_ACCEPTED {
-        sock : number!
-        peer : string!
-      }
-        @description "Internal: one accepted connection."
         @tier "internal"
       CHUNK_READ {
         data : bytes!
@@ -600,24 +735,37 @@ orbital Http1Orbital {
       }
         @description "Internal: the reply could not be written."
         @tier "internal"
+      CONN_TIMER_ELAPSED -> internal {
+        key : string!
+        waitedMs : number!
+      }
+        @description "Internal: a connection's own deadline tick (waitUntil) passed: beat an open stream, or shut an idle connection down."
+        @tier "internal"
+      CONN_DONE -> internal {
+        key : string!
+      }
+        @description "Internal: this connection is finished; its row returns to its defaults."
+        @tier "internal"
+    }
+
+    ticks {
+      connTimer at @entity.waitUntil in open [background]
+        (emit CONN_TIMER_ELAPSED { key: @entity.id, waitedMs: @entity.waitMs })
     }
 
     listens {
-      ConnTimer.ELAPSED -> CONN_TIMER_ELAPSED
-      CONN_TIMER_ELAPSED {
-        key : string
-        waitedMs : number!
+      Http1Listener.CONN_OPEN -> CONN_OPEN per @payload.key
+      CONN_OPEN {
+        key : string!
+        sock : number!
+        peer : string!
       }
-        @description "A connection's keyed timer passed: beat an open stream, or shut an idle connection down."
-      LISTEN {
-      }
+        @description "Internal: the listener accepted this connection; its row starts reading."
       SEND_RESPONSE {
         requestId : number!
         status : number!
         headers : [Http1Header]!
         body : bytes!
-      }
-      LISTEN_CLOSED {
       }
       RESPOND_HEAD {
         requestId : number!
@@ -663,13 +811,8 @@ orbital Http1Orbital {
         kind : string
         key : string!
       }
-      CONN_ACCEPTED {
-        sock : number!
-        peer : string!
-        key : string!
-      }
     }
   }
 
-  page http { host: @config.listenHost, port: @config.listenPort, path: "/" } as Http1Endpoint -> Http1, ConnTimer
+  page http { host: @config.listenHost, port: @config.listenPort, path: "/" } as Http1Endpoint -> Http1Listener, Http1
 }

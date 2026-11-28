@@ -1,17 +1,39 @@
 app http-compress-spec [
   version: "1.0.0",
-  description: "Design contract for the response compression of an HTTP server program, bound by net/atoms/std-http-compress. Rust twin: orbital-server http_layers.rs CompressionLayer (br and gzip above 1024 bytes, every content type except text/event-stream, a preflight untouched). An answer ANSWER { requestId, status, headers, body } leaves as RESPOND { requestId, status, headers, body }: untouched without a recorded request, for a 204 or 304, an empty body or a content-encoding of its own; otherwise the policy verdict decides, and an encoding is applied only when the encoded body is strictly smaller (content-encoding and vary: accept-encoding added), else identity."
+  description: "Design contract for the response compression of an HTTP server program, bound by net/atoms/std-http-compress. Each request is a keyed row (CompressRequest, id cmp-<requestId>) and the singleton HttpCompressFront serialises the encoders. Rust twin: orbital-server http_layers.rs CompressionLayer (br and gzip above 1024 bytes, every content type except text/event-stream, a preflight untouched). An answer ANSWER { requestId, status, headers, body } leaves as RESPOND { requestId, status, headers, body }: untouched without a recorded request, for a 204 or 304, an empty body or a content-encoding of its own; otherwise the policy verdict decides, and an encoding is applied only when the encoded body is strictly smaller (content-encoding and vary: accept-encoding added), else identity."
 ]
 
 type CompressHeader = { name : string!, value : string! }
-type CompressReq = { requestId : number!, method : string!, path : string!, headers : [CompressHeader]! }
-type CompressJob = { requestId : number!, status : number!, headers : [CompressHeader]!, body : bytes!, accept : string!, encoding : string!, stage : string! }
 
 orbital HttpCompressSpec {
   expects entity CompressRun [runtime] {
     id : string!
-    reqs : [CompressReq]
-    jobs : [CompressJob]
+    running : string
+    tail : string
+  }
+  expects entity CompressRequest [runtime] {
+    id : string!
+    requestId : number
+    known : boolean
+    method : string
+    path : string
+    reqHeaders : [CompressHeader]
+    status : number
+    headers : [CompressHeader]
+    body : bytes
+    encoding : string
+    stage : string
+    next : string
+  }
+  expects trait HttpCompressFront {
+    state serving {
+      ENCODE_QUEUE -> serving
+      ENCODE_END -> serving
+      ENCODE_HANDOFF -> serving
+      GZIP_ANSWERED -> serving
+      GZIP_REFUSED -> serving
+      BROTLI_ANSWERED -> serving
+    }
   }
   expects trait HttpCompress {
     state serving {
@@ -19,11 +41,12 @@ orbital HttpCompressSpec {
       STREAM_CLOSED -> serving
       ANSWER -> serving
       HTTP_DECIDED -> serving
-      ENCODE_NEXT -> serving
-      GZIP_ANSWERED -> serving
-      GZIP_REFUSED -> serving
-      BROTLI_ANSWERED -> serving
+      ENCODE_GO -> serving
+      ENCODE_LINK -> serving
+      ENCODE_PASS -> serving
+      ENCODE_RELEASE -> serving
       CANDIDATE -> serving
+      ENCODE_REFUSED -> serving
     }
     emits {
       RESPOND { requestId : number!  status : number!  headers : [CompressHeader]!  body : bytes! }
@@ -32,5 +55,5 @@ orbital HttpCompressSpec {
       BROTLI { data : bytes! }
     }
   }
-  expects page boot -> HttpCompress
+  expects page boot -> HttpCompressFront, HttpCompress
 }

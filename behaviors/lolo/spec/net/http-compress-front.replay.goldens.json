@@ -1,0 +1,279 @@
+{
+  "atom": "net/atoms/std-http-compress.lolo",
+  "trait": "HttpCompressFront",
+  "note": "the front singleton (entity CompressRun) keeps only the key of the row whose encoder run is in flight and the key of the last row queued; rows are chained by ENCODE_LINK so a step never scans a list",
+  "cases": [
+    {
+      "id": "queue-on-idle-encoders-starts-the-row",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODE_QUEUE",
+          "payload": {
+            "key": "cmp-7"
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "",
+            "tail": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODE_GO",
+                "payload": {
+                  "key": "cmp-7"
+                }
+              }
+            ],
+            "entity": {
+              "running": "cmp-7",
+              "tail": "cmp-7"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "queue-behind-a-running-row-links-it-to-the-tail",
+      "note": "one encoder run at a time, in arrival order",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODE_QUEUE",
+          "payload": {
+            "key": "cmp-8"
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-7"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODE_LINK",
+                "payload": {
+                  "key": "cmp-7",
+                  "next": "cmp-8"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ENCODE_GO"
+            ],
+            "entity": {
+              "running": "cmp-7",
+              "tail": "cmp-8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "end-of-the-tail-releases-the-row",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODE_END",
+          "payload": {
+            "key": "cmp-7"
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-7"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODE_RELEASE",
+                "payload": {
+                  "key": "cmp-7"
+                }
+              }
+            ],
+            "entity": {
+              "running": "",
+              "tail": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "end-with-a-row-behind-passes",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODE_END",
+          "payload": {
+            "key": "cmp-7"
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-8"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODE_PASS",
+                "payload": {
+                  "key": "cmp-7"
+                }
+              }
+            ],
+            "entity": {
+              "running": "cmp-7",
+              "tail": "cmp-8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "handoff-starts-the-next-row",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODE_HANDOFF",
+          "payload": {
+            "key": "cmp-8"
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-8"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODE_GO",
+                "payload": {
+                  "key": "cmp-8"
+                }
+              }
+            ],
+            "entity": {
+              "running": "cmp-8",
+              "tail": "cmp-8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "gzip-answer-reaches-the-running-row",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "GZIP_ANSWERED",
+          "payload": {
+            "data": "Z3o=",
+            "size": 2000,
+            "crc": 1
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-7"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CANDIDATE",
+                "payload": {
+                  "key": "cmp-7",
+                  "encoding": "gzip",
+                  "data": "Z3o="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "gzip-refusal-reaches-the-running-row",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "GZIP_REFUSED",
+          "payload": {
+            "reason": "block"
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-7"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODE_REFUSED",
+                "payload": {
+                  "key": "cmp-7"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "brotli-answer-reaches-the-running-row",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "BROTLI_ANSWERED",
+          "payload": {
+            "data": "Z3o=",
+            "size": 2000,
+            "packed": 2
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "cmp-7",
+            "tail": "cmp-7"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CANDIDATE",
+                "payload": {
+                  "key": "cmp-7",
+                  "encoding": "br",
+                  "data": "Z3o="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-encoder-answer-with-no-running-row-is-ignored",
+      "note": "control: nothing runs, nothing is routed",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "GZIP_ANSWERED",
+          "payload": {
+            "data": "Z3o=",
+            "size": 2000,
+            "crc": 1
+          },
+          "entity": {
+            "id": "singleton",
+            "running": "",
+            "tail": ""
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    }
+  ]
+}

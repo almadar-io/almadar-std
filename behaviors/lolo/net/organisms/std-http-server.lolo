@@ -134,7 +134,7 @@ orbital HttpServerOrbital {
       @tier "policy"
   }
 
-  trait Http1 = H1.traits.Http1 {
+  trait Http1Listener = H1.traits.Http1Listener {
     config {
       host: @config.host
       port: @config.port
@@ -142,29 +142,41 @@ orbital HttpServerOrbital {
     }
     listens {
       BootGuard.BOOT_CLEARED -> LISTEN
-      ServerCompress.RESPOND -> SEND_RESPONSE
-      ServerSse.RESPOND_HEAD -> RESPOND_HEAD
-      ServerSse.RESPOND_CHUNK -> RESPOND_CHUNK
-      ServerSse.RESPOND_END -> RESPOND_END
-      Http1Timer.ELAPSED -> CONN_TIMER_ELAPSED
     }
   }
 
-  trait Http1Timer = H1.traits.ConnTimer {
+  trait Http1 = H1.traits.Http1 {
     listens {
-      Http1.CONN_WAIT -> START
-      Http1.CONN_WAIT_DONE -> CANCEL
+      Http1Listener.CONN_OPEN -> CONN_OPEN per @payload.key
+      ServerCompress.RESPOND -> SEND_RESPONSE per (str/concat "conn-" @payload.requestId)
+      ServerSse.RESPOND_HEAD -> RESPOND_HEAD per (str/concat "conn-" @payload.requestId)
+      ServerSse.RESPOND_CHUNK -> RESPOND_CHUNK per (str/concat "conn-" @payload.requestId)
+      ServerSse.RESPOND_END -> RESPOND_END per (str/concat "conn-" @payload.requestId)
     }
   }
 
   trait ServerCompress = Compress.traits.HttpCompress {
     listens {
-      Http1.REQUEST_RECEIVED -> REQUEST_RECEIVED
-      Http1.STREAM_CLOSED -> STREAM_CLOSED
-      ServerRouter.RESPOND -> ANSWER
-      ServerStatic.RESPOND -> ANSWER
-      ServerDispatch.RESPOND -> ANSWER
-      CompressPolicy.HTTP_DECIDED -> HTTP_DECIDED
+      Http1.REQUEST_RECEIVED -> REQUEST_RECEIVED per (str/concat "cmp-" @payload.requestId)
+      Http1.STREAM_CLOSED -> STREAM_CLOSED per (str/concat "cmp-" @payload.requestId)
+      ServerRouter.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+      ServerStatic.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+      ServerDispatch.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+      CompressPolicy.HTTP_DECIDED -> HTTP_DECIDED per (str/concat "cmp-" @payload.requestId)
+      ServerCompressFront.ENCODE_GO -> ENCODE_GO per @payload.key
+      ServerCompressFront.ENCODE_LINK -> ENCODE_LINK per @payload.key
+      ServerCompressFront.ENCODE_PASS -> ENCODE_PASS per @payload.key
+      ServerCompressFront.ENCODE_RELEASE -> ENCODE_RELEASE per @payload.key
+      ServerCompressFront.CANDIDATE -> CANDIDATE per @payload.key
+      ServerCompressFront.ENCODE_REFUSED -> ENCODE_REFUSED per @payload.key
+    }
+  }
+
+  trait ServerCompressFront = Compress.traits.HttpCompressFront {
+    listens {
+      ServerCompress.ENCODE_QUEUE -> ENCODE_QUEUE
+      ServerCompress.ENCODE_END -> ENCODE_END
+      ServerCompress.ENCODE_HANDOFF -> ENCODE_HANDOFF
       CompressGzip.GZIP_ANSWERED -> GZIP_ANSWERED
       CompressGzip.GZIP_REFUSED -> GZIP_REFUSED
       CompressBrotli.BROTLI_ANSWERED -> BROTLI_ANSWERED
@@ -237,27 +249,45 @@ orbital HttpServerOrbital {
     }
   }
 
-  trait ServerRouter = Router.traits.HttpRouter {
+  trait ServerRouterFront = Router.traits.HttpRouterFront {
     config {
-      clientFallback: true
-      externalPrefixes: ["/api/orbitals", "/api/hooks/"]
       trustedProxyHops: @config.trustedProxyHops
     }
     listens {
       Http1.REQUEST_RECEIVED -> REQUEST_RECEIVED
-      ServerPolicy.HTTP_DECIDED -> HTTP_DECIDED
-      ServerRateLimiter.ADMITTED -> ADMITTED
-      ServerRateLimiter.THROTTLED -> THROTTLED
-      StreamTicketer.TICKET_MINTED -> TICKET_MINTED
-      Http1.STREAM_CLOSED -> STREAM_CLOSED
-      StreamTicketer.TICKET_TAKEN -> TICKET_TAKEN
-      StreamTicketer.TICKET_REFUSED -> TICKET_REFUSED
-      ServerBearer.BEARER_VERIFIED -> BEARER_VERIFIED
-      ServerBearer.BEARER_ANONYMOUS -> BEARER_ANONYMOUS
-      ServerBearer.BEARER_REFUSED -> BEARER_REFUSED
-      ServerBinding.IDENTITY_BOUND -> IDENTITY_BOUND
-      ServerBinding.IDENTITY_ANONYMOUS -> IDENTITY_ANONYMOUS
-      ServerBinding.IDENTITY_REFUSED -> IDENTITY_REFUSED
+    }
+  }
+
+  trait ServerRouter = Router.traits.HttpRouter {
+    config {
+      clientFallback: true
+      externalPrefixes: ["/api/orbitals", "/api/hooks/"]
+    }
+    listens {
+      ServerRouterFront.ROUTE_OPEN -> ROUTE_OPEN per @payload.key
+      ServerPolicy.HTTP_DECIDED -> HTTP_DECIDED per (str/concat "req-" @payload.requestId)
+      ServerRateLimiter.ADMITTED -> ADMITTED per (str/concat "req-" @payload.requestId)
+      ServerRateLimiter.THROTTLED -> THROTTLED per (str/concat "req-" @payload.requestId)
+      StreamTicketer.TICKET_MINTED -> TICKET_MINTED per (str/concat "req-" (default @payload.requestId 0))
+      StreamTicketer.TICKET_REFUSED -> TICKET_REFUSED per (str/concat "req-" (default @payload.requestId 0))
+      Http1.STREAM_CLOSED -> STREAM_CLOSED per (str/concat "req-" @payload.requestId)
+      ServerRouterTicket.STREAM_TAKEN -> STREAM_TAKEN per @payload.key
+      ServerRouterTicket.STREAM_REFUSED -> STREAM_REFUSED per @payload.key
+      ServerBearer.BEARER_VERIFIED -> BEARER_VERIFIED per (str/concat "req-" (default @payload.requestId 0))
+      ServerBearer.BEARER_ANONYMOUS -> BEARER_ANONYMOUS per (str/concat "req-" (default @payload.requestId 0))
+      ServerBearer.BEARER_REFUSED -> BEARER_REFUSED per (str/concat "req-" (default @payload.requestId 0))
+      ServerBinding.IDENTITY_BOUND -> IDENTITY_BOUND per (str/concat "req-" (default @payload.requestId 0))
+      ServerBinding.IDENTITY_ANONYMOUS -> IDENTITY_ANONYMOUS per (str/concat "req-" (default @payload.requestId 0))
+      ServerBinding.IDENTITY_REFUSED -> IDENTITY_REFUSED per (str/concat "req-" (default @payload.requestId 0))
+    }
+  }
+
+  trait ServerRouterTicket = Router.traits.HttpRouterTicket {
+    listens {
+      ServerRouter.STREAM_WAIT -> STREAM_WAIT per @payload.key
+      ServerRouter.STREAM_WAIT_DROP -> STREAM_WAIT_DROP per @payload.key
+      StreamTicketer.TICKET_TAKEN -> TICKET_TAKEN per (str/concat "tkt-" @payload.ticket)
+      StreamTicketer.TICKET_REFUSED -> TICKET_REFUSED per (str/concat "tkt-" (default @payload.ticket ""))
     }
   }
 
@@ -266,13 +296,13 @@ orbital HttpServerOrbital {
       BEARER_VERIFY: IDENTITY_REQUIRED
     }
     listens {
-      Http1.REQUEST_RECEIVED -> REQUEST_RECEIVED
-      ServerRouter.ROUTE_EXTERNAL -> ROUTE_EXTERNAL
-      ServerRouter.REQUEST_ANSWERED -> REQUEST_ANSWERED
-      ServerStatic.REQUEST_ANSWERED -> REQUEST_ANSWERED
-      ServerBinding.IDENTITY_BOUND -> IDENTITY_BOUND
-      ServerBinding.IDENTITY_ANONYMOUS -> IDENTITY_ANONYMOUS
-      ServerBinding.IDENTITY_REFUSED -> IDENTITY_REFUSED
+      Http1.REQUEST_RECEIVED -> REQUEST_RECEIVED per (str/concat "req-" @payload.requestId)
+      ServerRouter.ROUTE_EXTERNAL -> ROUTE_EXTERNAL per (str/concat "req-" @payload.requestId)
+      ServerRouter.REQUEST_ANSWERED -> REQUEST_ANSWERED per (str/concat "req-" @payload.requestId)
+      ServerStatic.REQUEST_ANSWERED -> REQUEST_ANSWERED per (str/concat "req-" @payload.requestId)
+      ServerBinding.IDENTITY_BOUND -> IDENTITY_BOUND per (str/concat "req-" (default @payload.requestId 0))
+      ServerBinding.IDENTITY_ANONYMOUS -> IDENTITY_ANONYMOUS per (str/concat "req-" (default @payload.requestId 0))
+      ServerBinding.IDENTITY_REFUSED -> IDENTITY_REFUSED per (str/concat "req-" (default @payload.requestId 0))
     }
   }
 
@@ -282,7 +312,7 @@ orbital HttpServerOrbital {
       clientAnchor: @config.clientAnchor
     }
     listens {
-      ServerRouter.ROUTE_CLIENT -> ROUTE_CLIENT
+      ServerRouter.ROUTE_CLIENT -> ROUTE_CLIENT per (str/concat "static-" @payload.requestId)
     }
   }
 
@@ -294,12 +324,12 @@ orbital HttpServerOrbital {
       createRoles: @config.createRoles
     }
     listens {
-      ServerDispatch.IDENTITY_REQUIRED -> BEARER_PRESENT
-      ServerRouter.MINT_IDENTITY_REQUIRED -> BEARER_PRESENT
-      ServerBearer.BEARER_VERIFIED -> BEARER_VERIFIED
-      ServerBearer.BEARER_KEY_VERIFIED -> KEY_SEEN with { requestId: ?requestId }
-      ServerBearer.BEARER_ANONYMOUS -> ANONYMOUS_SEEN
-      ServerBearer.BEARER_REFUSED -> REFUSED_SEEN
+      ServerDispatch.IDENTITY_REQUIRED -> BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
+      ServerRouter.MINT_IDENTITY_REQUIRED -> BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
+      ServerBearer.BEARER_VERIFIED -> BEARER_VERIFIED per (str/concat "bind-" @payload.requestId)
+      ServerBearer.BEARER_KEY_VERIFIED -> KEY_SEEN with { requestId: ?requestId } per (str/concat "bind-" @payload.requestId)
+      ServerBearer.BEARER_ANONYMOUS -> ANONYMOUS_SEEN per (str/concat "bind-" @payload.requestId)
+      ServerBearer.BEARER_REFUSED -> REFUSED_SEEN per (str/concat "bind-" @payload.requestId)
     }
   }
 
@@ -370,23 +400,23 @@ orbital HttpServerOrbital {
 
   trait ServerSse = Sse.traits.Sse {
     listens {
-      ServerRouter.SSE_OPEN -> SSE_OPEN
-      ServerDispatch.SSE_OPEN -> SSE_OPEN
-      ServerDispatch.SSE_SEND -> SSE_SEND
-      ServerDispatch.SSE_CLOSE -> SSE_CLOSE
-      ServerLiveFeed.SSE_SEND -> SSE_SEND
-      ServerLiveFeed.SSE_CLOSE -> SSE_CLOSE
-      Http1.STREAM_IDLE -> STREAM_IDLE
-      Http1.STREAM_CLOSED -> STREAM_CLOSED
+      ServerRouter.SSE_OPEN -> SSE_OPEN per (str/concat "sse-" @payload.requestId)
+      ServerDispatch.SSE_OPEN -> SSE_OPEN per (str/concat "sse-" @payload.requestId)
+      ServerDispatch.SSE_SEND -> SSE_SEND per (str/concat "sse-" @payload.requestId)
+      ServerDispatch.SSE_CLOSE -> SSE_CLOSE per (str/concat "sse-" @payload.requestId)
+      ServerLiveFeed.SSE_SEND -> SSE_SEND per (str/concat "sse-" @payload.requestId)
+      ServerLiveFeed.SSE_CLOSE -> SSE_CLOSE per (str/concat "sse-" @payload.requestId)
+      Http1.STREAM_IDLE -> STREAM_IDLE per (str/concat "sse-" @payload.requestId)
+      Http1.STREAM_CLOSED -> STREAM_CLOSED per (str/concat "sse-" @payload.requestId)
     }
   }
 
   trait ServerLiveFeed = Feed.traits.LiveFeed {
     listens {
-      ServerRouter.STREAM_AUTHORIZED -> STREAM_AUTHORIZED
-      ServerSse.SSE_CLOSED -> SSE_CLOSED
+      ServerRouter.STREAM_AUTHORIZED -> STREAM_AUTHORIZED per (str/concat "live-" @payload.requestId)
+      ServerSse.SSE_CLOSED -> SSE_CLOSED per (str/concat "live-" @payload.requestId)
     }
   }
 
-  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1, Http1Timer, ServerPolicy, ServerRateLimiter, ServerRouter, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
+  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, ServerCompressFront, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
 }

@@ -3358,7 +3358,7 @@
       ]
     },
     {
-      "id": "an answered dispatch is no longer in flight",
+      "id": "an answered dispatch releases its own row and is answered",
       "now": 1000,
       "config": {
         "appsDir": "/apps"
@@ -3386,28 +3386,96 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k7",
-                "app": "a"
-              },
-              {
-                "key": "k8",
-                "app": "b"
-              }
-            ],
             "downApps": []
           },
           "expect": {
             "fired": true,
-            "entity": {
-              "dispatching": [
-                {
-                  "key": "k8",
-                  "app": "b"
+            "emits": [
+              {
+                "event": "DISPATCH_DONE",
+                "payload": {
+                  "key": "k7"
                 }
-              ]
+              },
+              {
+                "event": "APP_ANSWERED",
+                "payload": {
+                  "key": "k7",
+                  "result": "ok"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_DONE",
+          "from": "held",
+          "payload": {
+            "key": "k7"
+          },
+          "entity": {
+            "id": "k7",
+            "app": "a"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "app": ""
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a dispatch sent to an app is held by the row of its key",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_HELD",
+          "from": "idle",
+          "payload": {
+            "key": "k7",
+            "app": "a"
+          },
+          "entity": {
+            "id": "k7"
+          },
+          "expect": {
+            "fired": true,
+            "state": "held",
+            "entity": {
+              "app": "a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: an answer for a key no row holds drops nothing and stays idle",
+      "now": 1000,
+      "config": {
+        "appsDir": "/apps"
+      },
+      "steps": [
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_DONE",
+          "from": "idle",
+          "payload": {
+            "key": "k7"
+          },
+          "entity": {
+            "id": "k7"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
           }
         }
       ]
@@ -3442,18 +3510,18 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k1",
-                "app": "a"
-              }
-            ],
             "downApps": []
           },
           "expect": {
             "fired": true,
             "state": "serving",
             "emits": [
+              {
+                "event": "DISPATCH_CRASHED",
+                "payload": {
+                  "key": "k1"
+                }
+              },
               {
                 "event": "APP_FAILED",
                 "payload": {
@@ -3462,17 +3530,70 @@
                   "status": null,
                   "code": null
                 }
-              },
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_CRASHED",
+          "from": "held",
+          "payload": {
+            "key": "k1"
+          },
+          "entity": {
+            "id": "k1",
+            "app": "a"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_CRASHED",
+                "payload": {
+                  "app": "a"
+                }
+              }
+            ],
+            "entity": {
+              "app": ""
+            }
+          }
+        },
+        {
+          "event": "APP_CRASHED",
+          "from": "serving",
+          "payload": {
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
               {
                 "event": "RESTART_ASKED",
                 "payload": {
                   "key": "a"
                 }
               }
-            ],
-            "entity": {
-              "dispatching": []
-            }
+            ]
           }
         }
       ],
@@ -3509,7 +3630,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -3552,7 +3672,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -3596,7 +3715,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -3633,7 +3751,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -3692,7 +3809,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -3746,7 +3862,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -3796,7 +3911,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -3857,17 +3971,17 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k1",
-                "app": "a"
-              }
-            ],
             "downApps": []
           },
           "expect": {
             "fired": true,
             "emits": [
+              {
+                "event": "DISPATCH_CRASHED",
+                "payload": {
+                  "key": "k1"
+                }
+              },
               {
                 "event": "APP_FAILED",
                 "payload": {
@@ -3876,7 +3990,63 @@
                   "status": null,
                   "code": null
                 }
-              },
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_CRASHED",
+          "from": "held",
+          "payload": {
+            "key": "k1"
+          },
+          "entity": {
+            "id": "k1",
+            "app": "a"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_CRASHED",
+                "payload": {
+                  "app": "a"
+                }
+              }
+            ],
+            "entity": {
+              "app": ""
+            }
+          }
+        },
+        {
+          "event": "APP_CRASHED",
+          "from": "serving",
+          "payload": {
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
               {
                 "event": "RESTART_ASKED",
                 "payload": {
@@ -3936,7 +4106,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -3993,17 +4162,17 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k1",
-                "app": "a"
-              }
-            ],
             "downApps": []
           },
           "expect": {
             "fired": true,
             "emits": [
+              {
+                "event": "DISPATCH_CRASHED",
+                "payload": {
+                  "key": "k1"
+                }
+              },
               {
                 "event": "APP_FAILED",
                 "payload": {
@@ -4012,7 +4181,63 @@
                   "status": null,
                   "code": null
                 }
-              },
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_CRASHED",
+          "from": "held",
+          "payload": {
+            "key": "k1"
+          },
+          "entity": {
+            "id": "k1",
+            "app": "a"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_CRASHED",
+                "payload": {
+                  "app": "a"
+                }
+              }
+            ],
+            "entity": {
+              "app": ""
+            }
+          }
+        },
+        {
+          "event": "APP_CRASHED",
+          "from": "serving",
+          "payload": {
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              {
+                "name": "a",
+                "guest": "g1",
+                "lastUsedMs": "1970-01-01T00:00:00.000Z",
+                "loading": false,
+                "current": true,
+                "release": "releases/3"
+              }
+            ],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "downApps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
               {
                 "event": "RESTART_ASKED",
                 "payload": {
@@ -4084,7 +4309,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4135,7 +4359,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4188,7 +4411,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4231,7 +4453,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4272,7 +4493,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": []
           },
           "expect": {
@@ -4309,7 +4529,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4353,7 +4572,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4410,7 +4628,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4468,7 +4685,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",
@@ -4519,17 +4735,17 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k1",
-                "app": "a"
-              }
-            ],
             "downApps": []
           },
           "expect": {
             "fired": true,
             "emits": [
+              {
+                "event": "DISPATCH_DONE",
+                "payload": {
+                  "key": "k1"
+                }
+              },
               {
                 "event": "APP_FAILED",
                 "payload": {
@@ -4542,16 +4758,32 @@
             ],
             "emitCounts": {
               "RESTART_ASKED": 0
-            },
+            }
+          }
+        },
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_DONE",
+          "from": "held",
+          "payload": {
+            "key": "k1"
+          },
+          "entity": {
+            "id": "k1",
+            "app": "a"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
             "entity": {
-              "dispatching": []
+              "app": ""
             }
           }
         }
       ]
     },
     {
-      "id": "control: a crash for a request nothing recorded as in flight asks for no restart",
+      "id": "control: a crash for a request whose row is not held asks for no restart",
       "now": 1000,
       "config": {
         "appsDir": "/apps"
@@ -4580,17 +4812,17 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k1",
-                "app": "a"
-              }
-            ],
             "downApps": []
           },
           "expect": {
             "fired": true,
             "emits": [
+              {
+                "event": "DISPATCH_CRASHED",
+                "payload": {
+                  "key": "k3"
+                }
+              },
               {
                 "event": "APP_FAILED",
                 "payload": {
@@ -4600,20 +4832,30 @@
                   "code": null
                 }
               }
-            ],
+            ]
+          }
+        },
+        {
+          "trait": "DispatchRow",
+          "event": "ROW_CRASHED",
+          "from": "idle",
+          "payload": {
+            "key": "k3"
+          },
+          "entity": {
+            "id": "k3"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
             "emitCounts": {
-              "RESTART_ASKED": 0
-            },
-            "entity": {
-              "dispatching": [
-                {
-                  "key": "k1",
-                  "app": "a"
-                }
-              ]
+              "APP_CRASHED": 0
             }
           }
         }
+      ],
+      "defaults": [
+        "DispatchRow"
       ]
     },
     {
@@ -4637,12 +4879,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [
-              {
-                "key": "k1",
-                "app": "a"
-              }
-            ],
             "downApps": [
               {
                 "app": "a",
@@ -4655,8 +4891,37 @@
           "expect": {
             "fired": true,
             "emitCounts": {
-              "RESTART_ASKED": 0,
-              "APP_FAILED": 1
+              "DISPATCH_CRASHED": 1,
+              "APP_FAILED": 1,
+              "RESTART_ASKED": 0
+            }
+          }
+        },
+        {
+          "event": "APP_CRASHED",
+          "from": "serving",
+          "payload": {
+            "app": "a"
+          },
+          "entity": {
+            "id": "h",
+            "apps": [],
+            "waiting": [],
+            "lastSweepMs": "1970-01-01T00:00:00.000Z",
+            "pins": [],
+            "downApps": [
+              {
+                "app": "a",
+                "restarts": 3,
+                "sinceMs": "1970-01-01T00:00:00.000Z",
+                "release": "releases/3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emitCounts": {
+              "RESTART_ASKED": 0
             }
           }
         }
@@ -4690,7 +4955,6 @@
             "waiting": [],
             "lastSweepMs": "1970-01-01T00:00:00.000Z",
             "pins": [],
-            "dispatching": [],
             "downApps": [
               {
                 "app": "a",

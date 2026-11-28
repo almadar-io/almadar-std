@@ -12,9 +12,13 @@ orbital ServerSpec {
   expects entity HttpServerProgram [runtime] {
     id : string!
   }
-  expects trait Http1 {
+  expects trait Http1Listener {
     emits {
       HTTP1_LISTENING { host : string!  port : number! }
+    }
+  }
+  expects trait Http1 {
+    emits {
       REQUEST_RECEIVED { requestId : number!  method : string!  path : string!  query : string!  headers : Map string string  body : bytes!  peer : string! }
       RESPONDED { requestId : number!  bytes : number! }
       RESPOND_REFUSED { requestId : number!  kind : string!  error : string! }
@@ -102,5 +106,5 @@ orbital ServerSpec {
       SSE_REFUSED { requestId : number!  kind : string!  error : string! }
     }
   }
-  expects page http -> BootGuard, BootCheck, Http1, ServerPolicy, ServerRateLimiter, ServerRouter, StreamTicketer, ServerSse, ServerBearer, ServerBinding, ApiKeys
+  expects page http -> BootGuard, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouter, StreamTicketer, ServerSse, ServerBearer, ServerBinding, ApiKeys
 }

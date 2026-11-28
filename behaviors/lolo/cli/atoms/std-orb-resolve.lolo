@@ -1,19 +1,27 @@
 app std-orb-resolve [
   version: "1.0.0",
   inbound: ["cli-resolve"],
+  fs: { cwd: "**": [read, write, create], "/**": [read, write, create] },
   description: "std-orb-resolve — the `orb resolve <file> [-o|--output FILE]` command (spec/cli/orb-resolve.lolo; port of orbital-cli commands/parse.rs resolve_schema_cli). The file is joined to the directory the command runs in when it is relative, then resolved by program/read { resolve: true, path, output? } on the host, which answers { program, text }: text is exactly what the Rust command printed (the resolved program as sorted-key pretty JSON), printed on stdout. With --output the host also writes the file (it carries its own messages) and its lazy behaviors, and nothing is printed. A program with lazy behaviors or locales is refused without --output, by the host, with the Rust message. A missing file, a program that does not lower or resolve, or a failed write answers status 500 on stderr `Error: <reason>` (exit 1), the reason carrying the host's `program/read:` prefix; no file, a second file, an unknown flag or a repeated or valueless --output answers the usage (status 400, exit 2)."
 ]
 uses Spec from "almadar-std/orb-resolve"
 uses Args from "std/behaviors/std-args"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
-type ResolvedAnswer = { text : string! }
+type ResolvedLazyPage = { orbRef : string! }
+type ResolvedProgram = { lazyPages : [ResolvedLazyPage]? }
+type ResolvedAnswer = { text : string!, loadedResolved : boolean?, programPath : string?, program : ResolvedProgram? }
 
 orbital OrbResolveOrbital {
   entity ResolveRun [runtime] {
     id : string!
     cwd : string = ""
     written : boolean = false
+    output : string @description "The -o path asked for; empty without one." = ""
+    fromDir : string @description "The folder of an already resolved source, whose lazy programs are copied." = ""
+    toDir : string @description "The folder of the output the lazy programs are copied into." = ""
+    lazyRefs : [string] @description "The lazy programs the resolved source names, relative to its folder." = []
+    copyIndex : number @description "The next lazy program to copy." = 0
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -39,7 +47,7 @@ orbital OrbResolveOrbital {
       RESOLVE_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1))
         (emit RESOLVE_ANSWERED { status: 400, body: "", stderr: "usage: orb resolve <FILE> [-o|--output FILE]" })
       RESOLVE_ARGS_DONE -> working when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1))
-        (let ((f (default (array/first @payload.positionals) ""))) (emit RESOLVE_START { path: (if (os/path-is-absolute @f) @f (os/path-join @entity.cwd @f)), output: (default (array/first (default (object/get @payload.flags "output") [""])) ""), hasOutput: (object/has @payload.flags "output") }))
+        (let ((f (default (array/first @payload.positionals) ""))) (emit RESOLVE_START { path: (if (os/path-is-absolute @f) @f (os/path-join @entity.cwd @f)), output: (default (array/first (default (object/get @payload.flags "output") [""])) ""), outputPath: (let ((o (default (array/first (default (object/get @payload.flags "output") [""])) ""))) (if (or (= @o "") (os/path-is-absolute @o)) @o (os/path-join @entity.cwd @o))), hasOutput: (object/has @payload.flags "output") }))
     }
 
     state working {
@@ -66,6 +74,7 @@ orbital OrbResolveOrbital {
       RESOLVE_START {
         path : string!
         output : string!
+        outputPath : string
         hasOutput : boolean!
       }
         @description "Internal: resolve the program at the absolute path."
@@ -102,6 +111,7 @@ orbital OrbResolveOrbital {
       INIT -> idle
       RESOLVE_START -> resolving when @payload.hasOutput
         (set @entity.written true)
+        (set @entity.output (default @payload.outputPath ""))
         (program/read "" { resolve: true path: @payload.path output: @payload.output } { key: "resolve" emit: { success: RESOLVE_RESOLVED, failure: RESOLVE_REFUSED } })
       RESOLVE_START -> resolving when (not @payload.hasOutput)
         (set @entity.written false)
@@ -110,10 +120,29 @@ orbital OrbResolveOrbital {
 
     state resolving {
       INIT -> resolving
-      RESOLVE_RESOLVED -> idle when @entity.written
+      RESOLVE_RESOLVED -> idle when (and @entity.written (not (and (default @payload.result.loadedResolved false) (!= (default @payload.result.programPath "") @entity.output))))
         (emit RESOLVE_ANSWERED { status: 200, body: "" })
+      RESOLVE_RESOLVED -> copying when (and @entity.written (default @payload.result.loadedResolved false) (!= (default @payload.result.programPath "") @entity.output))
+        (set @entity.fromDir (os/path-dir (default @payload.result.programPath "")))
+        (set @entity.toDir (os/path-dir @entity.output))
+        (set @entity.lazyRefs (array/map (default (object/get (default @payload.result.program { lazyPages: [] }) "lazyPages") []) (fn p @p.orbRef)))
+        (set @entity.copyIndex 0)
+        (os/copy (str/concat "/" (str/slice (default @payload.result.programPath "") 1 (str/len (default @payload.result.programPath "")))) (str/concat "/" (str/slice @entity.output 1 (str/len @entity.output))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
       RESOLVE_RESOLVED -> idle when (not @entity.written)
         (emit RESOLVE_ANSWERED { status: 200, body: (object/get @payload.result "text") })
+      RESOLVE_REFUSED -> idle
+        (emit RESOLVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
+    }
+
+    state copying {
+      INIT -> copying
+      RESOLVE_COPIED -> copying when (< @entity.copyIndex (array/len @entity.lazyRefs))
+        (os/mkdir (str/concat "/" (str/slice (os/path-dir (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))) 1 (str/len (os/path-dir (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")))))) true { key: "copy" emit: { success: RESOLVE_DIR_MADE, failure: RESOLVE_REFUSED } })
+      RESOLVE_COPIED -> idle when (>= @entity.copyIndex (array/len @entity.lazyRefs))
+        (emit RESOLVE_ANSWERED { status: 200, body: "" })
+      RESOLVE_DIR_MADE -> copying
+        (os/copy (str/concat "/" (str/slice (os/path-join @entity.fromDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")) 1 (str/len (os/path-join @entity.fromDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))))) (str/concat "/" (str/slice (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")) 1 (str/len (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
+        (set @entity.copyIndex (+ @entity.copyIndex 1))
       RESOLVE_REFUSED -> idle
         (emit RESOLVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
     }
@@ -136,12 +165,19 @@ orbital OrbResolveOrbital {
       }
         @description "program/read: the resolved program's text."
         @tier "internal"
+      RESOLVE_COPIED { }
+        @description "A file of an already resolved source was copied to the output."
+        @tier "internal"
+      RESOLVE_DIR_MADE { }
+        @description "program/read: the resolved program's text."
+        @tier "internal"
     }
 
     listens {
       RESOLVE_START {
         path : string!
         output : string!
+        outputPath : string
         hasOutput : boolean!
       }
         @description "Resolve the program at the absolute path."

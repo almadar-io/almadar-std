@@ -790,6 +790,187 @@
      }
     }
    ]
+  },
+  {
+    "id": "an already resolved source given an output is copied there with each lazy program it names",
+    "steps": [
+      {
+        "trait": "ResolveEngine",
+        "from": "idle",
+        "event": "RESOLVE_START",
+        "payload": {
+          "path": "/w/stage/app.orb",
+          "output": "/w/release/app.orb",
+          "outputPath": "/w/release/app.orb",
+          "hasOutput": true
+        },
+        "expect": {
+          "state": "resolving"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "resolving",
+        "event": "RESOLVE_RESOLVED",
+        "payload": {
+          "result": {
+            "text": "{}",
+            "loadedResolved": true,
+            "programPath": "/w/stage/app.orb",
+            "program": {
+              "lazyPages": [
+                {
+                  "orbRef": "lazy/Kid.orb"
+                }
+              ]
+            }
+          }
+        },
+        "expect": {
+          "state": "copying"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "copying",
+        "event": "RESOLVE_COPIED",
+        "payload": {},
+        "expect": {
+          "state": "copying"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "copying",
+        "event": "RESOLVE_DIR_MADE",
+        "payload": {},
+        "expect": {
+          "state": "copying"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "copying",
+        "event": "RESOLVE_COPIED",
+        "payload": {},
+        "expect": {
+          "state": "idle",
+          "emits": [
+            {
+              "event": "RESOLVE_ANSWERED",
+              "payload": {
+                "status": 200,
+                "body": ""
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "control: an already resolved source whose output is itself is not copied",
+    "steps": [
+      {
+        "trait": "ResolveEngine",
+        "from": "idle",
+        "event": "RESOLVE_START",
+        "payload": {
+          "path": "/w/stage/app.orb",
+          "output": "/w/stage/app.orb",
+          "outputPath": "/w/stage/app.orb",
+          "hasOutput": true
+        },
+        "expect": {
+          "state": "resolving"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "resolving",
+        "event": "RESOLVE_RESOLVED",
+        "payload": {
+          "result": {
+            "text": "{}",
+            "loadedResolved": true,
+            "programPath": "/w/stage/app.orb",
+            "program": {
+              "lazyPages": []
+            }
+          }
+        },
+        "expect": {
+          "state": "idle",
+          "emits": [
+            {
+              "event": "RESOLVE_ANSWERED",
+              "payload": {
+                "status": 200,
+                "body": ""
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "edge: a copy that fails answers 500 with why",
+    "steps": [
+      {
+        "trait": "ResolveEngine",
+        "from": "idle",
+        "event": "RESOLVE_START",
+        "payload": {
+          "path": "/w/stage/app.orb",
+          "output": "/w/release/app.orb",
+          "outputPath": "/w/release/app.orb",
+          "hasOutput": true
+        },
+        "expect": {
+          "state": "resolving"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "resolving",
+        "event": "RESOLVE_RESOLVED",
+        "payload": {
+          "result": {
+            "text": "{}",
+            "loadedResolved": true,
+            "programPath": "/w/stage/app.orb",
+            "program": {
+              "lazyPages": []
+            }
+          }
+        },
+        "expect": {
+          "state": "copying"
+        }
+      },
+      {
+        "trait": "ResolveEngine",
+        "from": "copying",
+        "event": "RESOLVE_REFUSED",
+        "payload": {
+          "error": "os/copy: not found"
+        },
+        "expect": {
+          "state": "idle",
+          "emits": [
+            {
+              "event": "RESOLVE_ANSWERED",
+              "payload": {
+                "status": 500,
+                "body": "",
+                "stderr": "Error: os/copy: not found"
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
- ]
+]
 }
