@@ -3,7 +3,7 @@ app std-program-host [
   inbound: ["cli-host"],
   fs: { cwd: "**/*.lolo": [read], "/**/*.orb": [read], "/**/app.env": [read], "/srv/orb/apps/**": [read] },
   kernel: { "guest": [spawn] },
-  description: "std-program-host — the runtime as a .lolo program (`orb host <shell> <program>`). The cli-host command takes argv: the guest program path, then optional `--grant=<kind>` flags (a kind the guestGrants knob holds: fs, exec, net, credentials) that narrow the guestGrants knob to those kinds; with no flag the guest gets the whole knob, and the knob defaults to no grants at all, so the guest never inherits the host's own. It resolves the program (program/read { resolve }, EXEC-LOAD-1) and opens it as a guest session with program/open, passing the grants at open and only there (EXEC-CONC-7); the host holds the grant `kernel: { guest: [spawn] }` and the kernel refuses an open whose grants the host does not hold, naming them. It emits HOST_LOADED { path } once the guest is open, or HOST_REFUSED { reason } when argv names no program, the file cannot be read, resolved or opened, or a flag names a kind the knob does not hold; the command is answered with a status and body (200 loaded, 400 usage or refused grants, 500 unreadable or refused at open). Once loaded, each HOST_EVENT { key, orbital, trait, event, payload } (payload as JSON text) is forwarded to the guest by a keyed program/dispatch { guest } to Orbital.Trait.EVENT, run on the guest's own lane, and each guest answer is relayed as HOST_ANSWERED { key, result }; a failed dispatch is answered under the key it was sent with. With `--route <path>` the host navigates the guest to that route right after it opens, keyed by the route string, and the answer comes back as HOST_ANSWERED. A guest's lazy pages are carried: each `uses lazy` program the resolve answers rides the opened value in `lazyPrograms`, keyed by the `orbRef` of its page, so program/navigate can load it; a HOST_NAVIGATE { key, route } is forwarded to the guest as a keyed program/navigate and answered as HOST_ANSWERED like an event. A second trait, ProgramApps, lets one running orb host many apps loaded on demand. The appsDir knob names a folder holding one subfolder per app, each with its resolved program at <appsDir>/<app>/current/app.orb (current: the release std-deploy-host made active); idleMs (default 600000) closes an app unused that long and idleCheckMs (default 60000) sets how often that is checked (the check runs on a one second tick and acts once idleCheckMs has passed since the last one). APP_REQUEST { key, app, address, payload, options } runs the event address on the app (an app is opened with program/open { log: { app, release } }, so every log line of its guest work carries its name and release, and with the env its <appsDir>/<app>/current/app.env lists, and with the opener's program port when its own declared grants ask for it (kernel: { guest: [program] }), one NAME=value per line, blank lines and # comments skipped, values taken literally, no file meaning no env of its own; any other read failure fails the load) (an address that is an inbound record { inbound, body, headers } delivers that hook to the app instead, answered with its handler's { status, body }): a loaded app has its lastUsedMs updated and gets a keyed program/dispatch (options merged with its guest and the key); an app not loaded is marked loading, the request is queued, its file is read with program/read and opened with program/open with no grants, and every queued request for it is replayed when it opens; a request for an app that is loading is only queued. APP_GUEST { key, app } answers APP_GUEST_ANSWERED { key, guest } with the app guest handle, loading the app first the same way (queued while it loads, APP_FAILED { key, error } when the load fails). Each answer is emitted as APP_ANSWERED { key, result } or APP_FAILED { key, error }; an empty app name or appsDir, an unreadable or refused file, or a failed dispatch answers APP_FAILED, and a failed load answers every queued request of that app and forgets the app. APP_UNLOAD { app } closes the app guest, forgets it and emits APP_UNLOADED { app }; the idle tick does the same for each loaded app unused longer than idleMs, and the release check does it for a loaded app whose current no longer exists (readlink answers not-found: the app folder was removed). Each keyed dispatch is held by its own row of the AppDispatch entity (one row per key, the app it was sent to, dropped when it answers; the DispatchRow trait), never in a list the host scans. A dispatch that fails with kind crashed (the app's guest kernel crashed) is answered as APP_FAILED as any failure is, and asks that row for its app and then the composed std-restart-intensity (CrashWindow, one row per app, crashRestarts inside crashPeriodMs) whether the app may restart: allowed, the app is closed and forgotten exactly as APP_UNLOAD does, so the next request opens a fresh guest, and APP_RESTARTED { app, restarts } is emitted; refused, the guest is closed, the app is kept in the downApps field, APP_DOWN { app, restarts } is emitted and every APP_REQUEST or APP_GUEST for it answers APP_FAILED { key, error, status: 503 } without loading it. APP_UNLOAD of a down app, or a new release seen by the release check on its current link, clears it and empties its crash window; any other failure neither restarts nor counts. APPS_LIST { key } answers APPS_LISTED { key, apps } with every guest held (name, guest, release, current, loading, lastUsedMs, down); a down app is listed once with no guest and down true. The loaded apps are the apps field of the AppHost entity (name, guest, lastUsedMs, loading) and the waiting requests its waiting field."
+  description: "std-program-host — the runtime as a .lolo program (`orb host <shell> <program>`). The cli-host command takes argv: the guest program path, then optional `--grant=<kind>` flags (a kind the guestGrants knob holds: fs, exec, net, credentials) that narrow the guestGrants knob to those kinds; with no flag the guest gets the whole knob, and the knob defaults to no grants at all, so the guest never inherits the host's own. It resolves the program (program/read { resolve }, EXEC-LOAD-1) and opens it as a guest session with program/open, passing the grants at open and only there (EXEC-CONC-7); the host holds the grant `kernel: { guest: [spawn] }` and the kernel refuses an open whose grants the host does not hold, naming them. It emits HOST_LOADED { path } once the guest is open, or HOST_REFUSED { reason } when argv names no program, the file cannot be read, resolved or opened, or a flag names a kind the knob does not hold; the command is answered with a status and body (200 loaded, 400 usage or refused grants, 500 unreadable or refused at open). Once loaded, each HOST_EVENT { key, orbital, trait, event, payload } (payload as JSON text) is forwarded to the guest by a keyed program/dispatch { guest } to Orbital.Trait.EVENT, run on the guest's own lane, and each guest answer is relayed as HOST_ANSWERED { key, result }; a failed dispatch is answered under the key it was sent with. With `--route <path>` the host navigates the guest to that route right after it opens, keyed by the route string, and the answer comes back as HOST_ANSWERED. A guest's lazy pages are carried: each `uses lazy` program the resolve answers rides the opened value in `lazyPrograms`, keyed by the `orbRef` of its page, so program/navigate can load it; a HOST_NAVIGATE { key, route } is forwarded to the guest as a keyed program/navigate and answered as HOST_ANSWERED like an event. A second trait, ProgramApps, lets one running orb host many apps loaded on demand. The appsDir knob names a folder holding one subfolder per app, each with its resolved program at <appsDir>/<app>/current/app.orb (current: the release std-deploy-host made active); idleMs (default 600000) closes an app unused that long and idleCheckMs (default 60000) sets how often that is checked (the check runs on a one second tick and acts once idleCheckMs has passed since the last one). APP_REQUEST { key, app, address, payload, options } runs the event address on the app (an app is opened with program/open { log: { app, release } }, so every log line of its guest work carries its name and release, and with the env its <appsDir>/<app>/current/app.env lists, and with the opener's program port when its own declared grants ask for it (kernel: { guest: [program] }), one NAME=value per line, blank lines and # comments skipped, values taken literally, no file meaning no env of its own; any other read failure fails the load) (an address that is an inbound record { inbound, body, headers } delivers that hook to the app instead, answered with its handler's { status, body }): a loaded app has its lastUsedMs updated, and the request is handed to the row of its key as DISPATCH_RUN { key, app, guest, address, payload, options }: that row makes the keyed program/dispatch (options merged with its guest and the key), so the app's answer returns to the row and never passes through ProgramApps; an app not loaded is marked loading, the request is queued, its file is read with program/read and opened with program/open with no grants, and every queued request for it is replayed when it opens; a request for an app that is loading is only queued. APP_GUEST { key, app } answers APP_GUEST_ANSWERED { key, guest } with the app guest handle, loading the app first the same way (queued while it loads, APP_FAILED { key, error } when the load fails). Each dispatch answer is emitted by its own row as APP_ANSWERED { key, result } or APP_FAILED { key, error, status, code }, and ProgramApps emits APP_FAILED for the rest; an empty app name or appsDir, an unreadable or refused file, or a failed dispatch answers APP_FAILED, and a failed load answers every queued request of that app and forgets the app. APP_UNLOAD { app } closes the app guest, forgets it and emits APP_UNLOADED { app }; the idle tick does the same for each loaded app unused longer than idleMs, and the release check does it for a loaded app whose current no longer exists (readlink answers not-found: the app folder was removed). Each keyed dispatch is made, held and answered by its own row of the AppDispatch entity (one row per key, the app it was sent to, dropped when it answers; the DispatchRow trait), never in a list the host scans. A dispatch that fails with kind crashed (the app's guest kernel crashed) is answered as APP_FAILED by its row as any failure is, and the row emits APP_CRASHED { app } to ProgramApps, which asks the composed std-restart-intensity (CrashWindow, one row per app, crashRestarts inside crashPeriodMs) whether the app may restart: allowed, the app is closed and forgotten exactly as APP_UNLOAD does, so the next request opens a fresh guest, and APP_RESTARTED { app, restarts } is emitted; refused, the guest is closed, the app is kept in the downApps field, APP_DOWN { app, restarts } is emitted and every APP_REQUEST or APP_GUEST for it answers APP_FAILED { key, error, status: 503 } without loading it. APP_UNLOAD of a down app, or a new release seen by the release check on its current link, clears it and empties its crash window; any other failure neither restarts nor counts. APPS_LIST { key } answers APPS_LISTED { key, apps } with every guest held (name, guest, release, current, loading, lastUsedMs, down); a down app is listed once with no guest and down true. The loaded apps are the apps field of the AppHost entity (name, guest, lastUsedMs, loading) and the waiting requests its waiting field."
 ]
 uses Spec from "almadar-std/program-host"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -27,7 +27,7 @@ type AppDown = { app : string!, restarts : number!, sinceMs : instant!, release 
 type AppPin = { clientId : string!, app : string!, guest : string! }
 type AppHook = { inbound : string!, body : string!, headers : Map string string }
 type AppAddress = string | AppHook
-type AppWaiting = { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue, guestOnly : boolean, clientId : string, mounting : boolean }
+type AppWaiting = { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, guestOnly : boolean, clientId : string, mounting : boolean }
 type HostGrants = { fs : [HostFsGrant]?, exec : [string]?, net : [HostNetGrant]?, credentials : [string]? }
 
 orbital ProgramHostOrbital {
@@ -218,42 +218,57 @@ orbital ProgramHostOrbital {
 
     state idle {
       INIT -> idle
-      ROW_HELD -> held
+      ROW_RUN -> held
         (set @entity.app @payload.app)
-      ROW_DONE -> idle
-      ROW_CRASHED -> idle
+        (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @payload.guest }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
+      APP_ANSWERED_IN -> idle
+        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
+      APP_FAILED_IN -> idle
+        (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
+          (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) }))
     }
 
     state held {
       INIT -> held
-      ROW_HELD -> held
+      ROW_RUN -> held
         (set @entity.app @payload.app)
-      ROW_DONE -> idle
+        (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @payload.guest }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
+      APP_ANSWERED_IN -> idle
+        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
         (set @entity.app "")
-      ROW_CRASHED -> idle
-        (emit APP_CRASHED { app: @entity.app })
+      APP_FAILED_IN -> idle when (= (default @payload.kind "") "crashed")
+        (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
+          (do
+            (emit APP_CRASHED { app: @entity.app })
+            (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) })))
+        (set @entity.app "")
+      APP_FAILED_IN -> idle when (!= (default @payload.kind "") "crashed")
+        (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
+          (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) }))
         (set @entity.app "")
     }
 
     emits {
+      APP_ANSWERED -> external { key : string!  result : AppValue }
+        @description "A hosted app's answer to an APP_REQUEST, under the request's key."
+      APP_FAILED -> external { key : string!  error : string!  status : number?  code : string? }
+        @description "An APP_REQUEST whose keyed dispatch to the app failed, under the request's key; a coded failure carries its status and code."
       APP_CRASHED { app : string! }
         @description "Internal: the dispatch of this row crashed its app."
         @tier "internal"
     }
 
     listens {
-      ROW_HELD { key : string!, app : string! }
-        @description "Internal: a keyed dispatch was sent to the app."
+      ROW_RUN { key : string!, app : string!, guest : string!, address : AppAddress!, payload : AppValue?, options : Map string AppValue? }
+        @description "Internal: run the keyed dispatch of this row on the app guest."
         @tier "internal"
-      ROW_DONE { key : string! }
-        @description "Internal: this dispatch answered."
+      APP_ANSWERED_IN { key : string!, result : AppValue }
+        @description "The keyed dispatch to an app completed."
         @tier "internal"
-      ROW_CRASHED { key : string! }
-        @description "Internal: this dispatch crashed its app."
+      APP_FAILED_IN { key : string!, error : string, kind : string?, errors : [AppDispatchError]? }
+        @description "The keyed dispatch to an app failed; kind crashed means the app's guest kernel crashed."
         @tier "internal"
-      ProgramApps.DISPATCH_HELD -> ROW_HELD per @payload.key
-      ProgramApps.DISPATCH_DONE -> ROW_DONE per @payload.key
-      ProgramApps.DISPATCH_CRASHED -> ROW_CRASHED per @payload.key
+      ProgramApps.DISPATCH_RUN -> ROW_RUN per @payload.key
     }
   }
 
@@ -289,8 +304,7 @@ orbital ProgramHostOrbital {
                 (set @entity.apps (array/map @entity.apps (fn x (if (= @x.guest @g) (object/set @x "lastUsedMs" (time/now)) @x))))
                 (when (and (!= @cid "") (= @pin null))
                   (set @entity.pins (array/append @entity.pins { clientId: @cid app: @payload.app guest: @g })))
-                (emit DISPATCH_HELD { key: @payload.key, app: @payload.app })
-                (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @g }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })))))
+                (emit DISPATCH_RUN { key: @payload.key, app: @payload.app, guest: @g, address: @payload.address, payload: @payload.payload, options: (default @payload.options {}) })))))
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") mounting: (default @payload.mounting false) }))
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true))))))
@@ -358,8 +372,7 @@ orbital ProgramHostOrbital {
           (do
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
             (when (and (!= (default (object/get @w "clientId") "") "") (not (array/some @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId (default (object/get @w "clientId") ""))))))) (set @entity.pins (array/append @entity.pins { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest })))
-            (emit DISPATCH_HELD { key: @w.key, app: @payload.app })
-            (program/dispatch @w.address @w.payload (object/merge (default @w.options {}) { guest: @payload.guest }) { key: @w.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
+            (emit DISPATCH_RUN { key: @w.key, app: @payload.app, guest: @payload.guest, address: @w.address, payload: @w.payload, options: (default @w.options {}) })
             (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })))
       APP_LOAD_FAILED -> serving when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
         (emit APP_RELEASE_FAILED { app: @payload.key, release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") ""), error: (default @payload.error "") })
@@ -374,14 +387,6 @@ orbital ProgramHostOrbital {
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
             (emit APP_FAILED { key: @w.key, error: @payload.error })
             (emit APP_FAIL_DRAIN { app: @payload.app, error: @payload.error })))
-      APP_ANSWERED_IN -> serving
-        (emit DISPATCH_DONE { key: @payload.key })
-        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
-      APP_FAILED_IN -> serving when (= (default @payload.kind "") "crashed")
-        (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
-          (do
-            (emit DISPATCH_CRASHED { key: @payload.key })
-            (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) })))
       APP_CRASHED -> serving when (not (array/some @entity.downApps (fn d (= @d.app @payload.app))))
         (emit RESTART_ASKED { key: @payload.app })
       APP_CRASHED -> serving when (array/some @entity.downApps (fn d (= @d.app @payload.app)))
@@ -395,10 +400,6 @@ orbital ProgramHostOrbital {
             (emit APP_DOWN { app: @payload.key, restarts: @payload.restarts })
             (when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
               (emit APP_UNLOAD { app: @payload.key }))))
-      APP_FAILED_IN -> serving when (!= (default @payload.kind "") "crashed")
-        (emit DISPATCH_DONE { key: @payload.key })
-        (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
-          (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) }))
 
       APP_RELEASE_CHECK -> serving when (< @payload.index (array/len (array/filter @entity.apps (fn a (and (default @a.current true) (not @a.loading))))))
         (let ((a (array/nth (array/filter @entity.apps (fn x (and (default @x.current true) (not @x.loading)))) @payload.index)))
@@ -468,8 +469,6 @@ orbital ProgramHostOrbital {
     }
 
     emits {
-      APP_ANSWERED -> external { key : string!  result : AppValue }
-        @description "A hosted app's answer to an APP_REQUEST, under the request's key."
       APP_GUEST_ANSWERED -> external { key : string!  guest : string! }
         @description "The guest handle of a hosted app, answering an APP_GUEST under its key."
       APP_FAILED -> external { key : string!  error : string!  status : number?  code : string? }
@@ -514,12 +513,6 @@ orbital ProgramHostOrbital {
       APP_FAIL_DRAIN { app : string!, error : string! }
         @description "Answer the next request queued for an app that failed to load."
         @tier "internal"
-      APP_ANSWERED_IN { key : string!, result : AppValue }
-        @description "The keyed dispatch to an app completed."
-        @tier "internal"
-      APP_FAILED_IN { key : string!, error : string, kind : string?, errors : [AppDispatchError]? }
-        @description "The keyed dispatch to an app failed; kind crashed means the app's guest kernel crashed."
-        @tier "internal"
       APP_IDLE_SWEEP { swept : number! }
         @description "Close the next guest unused past idleMs, or retired past drainMs."
         @tier "internal"
@@ -538,14 +531,8 @@ orbital ProgramHostOrbital {
       APP_UNLOAD { app : string! }
         @description "Close the next guest of an app being unloaded."
         @tier "internal"
-      DISPATCH_HELD { key : string!, app : string! }
-        @description "A keyed dispatch was sent to an app: the row of its key holds the app until the answer."
-        @tier "internal"
-      DISPATCH_DONE { key : string! }
-        @description "A keyed dispatch answered: the row of its key is dropped."
-        @tier "internal"
-      DISPATCH_CRASHED { key : string! }
-        @description "A keyed dispatch failed with kind crashed: ask the row of its key which app it was sent to."
+      DISPATCH_RUN { key : string!, app : string!, guest : string!, address : AppAddress!, payload : AppValue?, options : Map string AppValue? }
+        @description "A request's app is loaded: hand the row of its key the call, and the row makes the keyed dispatch to the guest and answers it."
         @tier "internal"
       RESTART_ASKED { key : string! }
         @description "Ask the crash window whether the app named key may be restarted."
@@ -556,7 +543,7 @@ orbital ProgramHostOrbital {
     }
 
     listens {
-      APP_REQUEST { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue, clientId : string?, mounting : boolean? }
+      APP_REQUEST { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, clientId : string?, mounting : boolean? }
         @description "Run an event on a hosted app, loading the app from appsDir when it is not open; a request naming a clientId stays on the release that client first used."
       APP_GUEST { key : string!, app : string!, clientId : string? }
         @description "Ask for the guest handle of a hosted app (the release the clientId is pinned to, else the current one), loading the app from appsDir when it is not open; answered as APP_GUEST_ANSWERED, or APP_FAILED under the key."
