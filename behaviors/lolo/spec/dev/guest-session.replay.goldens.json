@@ -10460,7 +10460,7 @@
            "type": "drawer",
            "isOpen": true,
            "modal": false,
-           "title": "Trace \u00b7 this behavior",
+           "title": "Trace · this behavior",
            "position": "right",
            "width": "min(520px, 92vw)",
            "closeEvent": "GUEST_TRACE_CLOSED",
@@ -10705,7 +10705,7 @@
                    "variant": "caption",
                    "color": "muted",
                    "className": "break-all",
-                   "content": "\u2022\u2022\u2022\u20221234"
+                   "content": "••••1234"
                   },
                   {
                    "type": "button",
@@ -10831,7 +10831,7 @@
                    "variant": "caption",
                    "color": "muted",
                    "className": "break-all",
-                   "content": "\u2022\u2022\u2022\u2022abcd"
+                   "content": "••••abcd"
                   },
                   {
                    "type": "button",
@@ -10885,7 +10885,7 @@
                  "type": "typography",
                  "variant": "caption",
                  "color": "muted",
-                 "content": "slot-x \u2014 its name is only known at run time"
+                 "content": "slot-x — its name is only known at run time"
                 }
                ]
               },
@@ -11044,7 +11044,7 @@
                      "type": "badge",
                      "variant": "neutral",
                      "size": "sm",
-                     "label": "\u00d73"
+                     "label": "×3"
                     }
                    ]
                   },
@@ -11244,7 +11244,7 @@
            "type": "drawer",
            "isOpen": true,
            "modal": false,
-           "title": "Trace \u00b7 this behavior",
+           "title": "Trace · this behavior",
            "position": "right",
            "width": "min(520px, 92vw)",
            "closeEvent": "GUEST_TRACE_CLOSED",
@@ -11489,7 +11489,7 @@
                    "variant": "caption",
                    "color": "muted",
                    "className": "break-all",
-                   "content": "\u2022\u2022\u2022\u20221234"
+                   "content": "••••1234"
                   },
                   null
                  ]
@@ -11725,7 +11725,7 @@
            "type": "drawer",
            "isOpen": true,
            "modal": false,
-           "title": "Trace \u00b7 this behavior",
+           "title": "Trace · this behavior",
            "position": "right",
            "width": "min(520px, 92vw)",
            "closeEvent": "GUEST_TRACE_CLOSED",
@@ -14460,7 +14460,179 @@
         "nested": [
          {
           "type": "program/dispatch",
-          "arg0": "BEARER_PRESENT"
+          "arg0": "BEARER_PRESENT",
+          "arg2": {
+           "guest": "@payload.guest",
+           "entityId": "bind-0",
+           "emit": {
+            "success": "GUEST_VIEWER_CREDENTIAL_ANSWERED",
+            "failure": "GUEST_CREDENTIAL_FAILED"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "now": 1760531445678,
+   "note": "The ask names the binding's row bind-<requestId> (G-CROSS-875): a bare guest dispatch otherwise steps the binder's default row, and the verdict, routed per bind-<requestId>, finds no ask."
+  },
+  {
+   "id": "a-credential-for-the-guests-own-session-names-the-bindings-row",
+   "config": {
+    "split": false
+   },
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_CREDENTIAL",
+     "payload": {
+      "guest": "guest-1",
+      "token": "t"
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestError": ""
+     },
+     "from": "live",
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "if",
+        "nested": [
+         {
+          "type": "program/dispatch",
+          "arg0": "BEARER_PRESENT",
+          "arg2": {
+           "guest": "@payload.guest",
+           "entityId": "bind-0",
+           "emit": {
+            "success": "GUEST_CREDENTIAL_ANSWERED",
+            "failure": "GUEST_CREDENTIAL_FAILED"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "a-lolo-kernel-credential-queues-plain-work-that-names-the-bindings-row",
+   "config": {
+    "split": false
+   },
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_CREDENTIAL",
+     "payload": {
+      "guest": "guest-1",
+      "token": "t"
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestError": "",
+      "guestKernel": "lolo"
+     },
+     "from": "live",
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "emits": [
+       {
+        "event": "GUEST_KERNEL_WORK",
+        "payload": {
+         "work": {
+          "kind": "plain",
+          "then": "credential",
+          "address": "BEARER_PRESENT",
+          "row": "bind-0",
+          "payload": {
+           "requestId": 0,
+           "authorization": "Bearer t",
+           "clientId": "",
+           "self": true
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "plain-work-that-names-a-row-begins-its-leg-on-that-row",
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_KERNEL_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestError": "",
+      "guestKernel": "lolo",
+      "guestKernelThen": "",
+      "guestKernelQueue": [
+       {
+        "kind": "plain",
+        "then": "credential",
+        "address": "BEARER_PRESENT",
+        "payload": {
+         "requestId": 0
+        },
+        "row": "bind-0"
+       }
+      ]
+     },
+     "from": "live",
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "effects": [
+       {
+        "type": "let",
+        "nested": [
+         {
+          "type": "do",
+          "nested": [
+           {
+            "type": "when",
+            "nested": [
+             {
+              "type": "program/dispatch",
+              "arg2": {
+               "guest": "@entity.guestHandle",
+               "lolo": "begin",
+               "plain": true,
+               "entityId": [
+                "default",
+                "@w.row",
+                ""
+               ]
+              }
+             }
+            ]
+           }
+          ]
          }
         ]
        }

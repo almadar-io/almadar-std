@@ -1,12 +1,13 @@
 app std-rasm-spy [
   version: "0.1.0",
-  description: "std-rasm-spy — scroll-driven selection of one item among declared items, in one of two modes. Mode toc (the default) is a scroll-spy table of contents. It lists declared items, each a placed anchor id (a section) and the text key that names it, as rows in its own placed rect beside a thin rail, and as the page scrolls it marks the row of the section the reader is in: the last item whose anchor's top has passed the `line` fraction of the view (the first item before any has). The marked row is set in the active text intent and carries a bar on the rail; the others are set in the quiet intent. A row press does not scroll; the table follows the reader, it does not steer. It emits RASM_SPY_ACTIVE { id, index } when the marked row changes; with `headless` it paints nothing and needs no rect, and only reports the section the reader is in. Under reduced motion nothing animates in any case: the mark moves with the scroll. Mode tabs is a pinned feature tour: over the scroll range of its `anchor` (a tall placed track) the items take turns, item i active for the i-th share of the range, and each item paints a progress bar along its reading-start edge in its own placed rect (full for the items already read, partly filled for the active one, empty after). The active item's `shows` paint ids are revealed with RASM_VISIBLE and the other items' are hidden, so a surface transition on this owner cross-fades the visuals, and RASM_SPY_ACTIVE { id, index } says which item became active. From its first moment only the first item's paints are shown, so the items never appear together while the page lays out. Each item also paints one transparent hit region with the tab role over its placed rect: a press, RASM_FOCUS or RASM_ACTIVATE for the region (`<item id>:tab`) picks that item at once, and the pick holds until the page scrolls more than `releasePx` away from where it was made. Outside the breakpoints named in `activeOn` it shows every item's paints and paints nothing of its own."
+  description: "std-rasm-spy — scroll-driven selection of one item among declared items, in one of two modes. Mode toc (the default) is a scroll-spy table of contents. It lists declared items, each a placed anchor id (a section) and the text key that names it, as rows in its own placed rect beside a thin rail, and as the page scrolls it marks the row of the section the reader is in: the last item whose anchor's top has passed the `line` fraction of the view (the first item before any has). The marked row is set in the active text intent and carries a bar on the rail; the others are set in the quiet intent. A row press does not scroll; the table follows the reader, it does not steer. It emits RASM_SPY_ACTIVE { id, index } when the marked row changes; with `headless` it paints nothing and needs no rect, and only reports the section the reader is in; with `rangeLead` it also reports, as RASM_SPY_RANGES, the scroll range leading to each section, for a diagram that draws on the scroll. Under reduced motion nothing animates in any case: the mark moves with the scroll. Mode tabs is a pinned feature tour: over the scroll range of its `anchor` (a tall placed track) the items take turns, item i active for the i-th share of the range, and each item paints a progress bar along its reading-start edge in its own placed rect (full for the items already read, partly filled for the active one, empty after). The active item's `shows` paint ids are revealed with RASM_VISIBLE and the other items' are hidden, so a surface transition on this owner cross-fades the visuals, and RASM_SPY_ACTIVE { id, index } says which item became active. From its first moment only the first item's paints are shown, so the items never appear together while the page lays out. Each item also paints one transparent hit region with the tab role over its placed rect: a press, RASM_FOCUS or RASM_ACTIVATE for the region (`<item id>:tab`) picks that item at once, and the pick holds until the page scrolls more than `releasePx` away from where it was made. Outside the breakpoints named in `activeOn` it shows every item's paints and paints nothing of its own."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmPoint = { x : number!, y : number! }
 type RasmSpyItem = { id : string!, key : MessageKey!, row : number! }
+type RasmSpyRange = { index : number!, from : number!, to : number! }
 type RasmSpyTab = { id : string!, label : string!, shows : [string]! }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -34,6 +35,7 @@ orbital RasmSpyOrbital {
     picked : number @description "Tabs mode: the item a press or the keyboard chose, -1 while the scroll decides." = -1
     pickedAt : number @description "Tabs mode: the scroll offset when the pick was made." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    ranges : [RasmSpyRange] @description "Toc mode with a rangeLead: the scroll range last reported for every item." = []
   }
 
   trait RasmSpy -> RasmSpyRun [client] {
@@ -136,6 +138,12 @@ orbital RasmSpyOrbital {
               (do
                 (set @entity.active @cur)
                 (emit RASM_SPY_ACTIVE { id: @config.id, index: @cur })))))
+        (when (and (> @config.rangeLead 0) (> @entity.viewH 0) (array/every @config.items (fn it (object/has @entity.anchors @it.id))))
+          (let ((rs (array/map @config.items (fn it (let ((a (object/get @entity.anchors @it.id { x: 0, y: 0, w: 0, h: 0 }))) (let ((at (- @a.y (* @entity.viewH @config.line)))) (let ((lo (math/max 0 (- @at (* @entity.viewH @config.rangeLead))))) { index: (array/indexOf @config.items @it), from: @lo, to: (math/max (+ @lo 1) @at) })))))))
+            (when (!= @rs @entity.ranges)
+              (do
+                (set @entity.ranges @rs)
+                (emit RASM_SPY_RANGES { id: @config.id, ranges: @rs })))))
       SPY_PAINT -> ready when (and (= @config.mode "toc") (not @config.headless) (!= @entity.rect null))
         (let (
             (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
@@ -186,6 +194,12 @@ orbital RasmSpyOrbital {
         forward : boolean
       }
         @description "Tabs mode: the paint ids of the active item shown and those of the other items hidden; forward when the active item moved to a later one."
+        @tier "domain"
+      RASM_SPY_RANGES -> external {
+        id : string!
+        ranges : [RasmSpyRange]!
+      }
+        @description "Toc mode with a rangeLead: for every item, the page scroll range that leads to it, from when its top is rangeLead of a view below the line to when it reaches the line and the item becomes the marked one; sent again when a range changes."
         @tier "domain"
       RASM_SPY_ACTIVE -> external {
         id : string!
@@ -274,6 +288,10 @@ orbital RasmSpyOrbital {
       line : number = 0.35
         @label "Line"
         @description "Where in the view, as a fraction of its height from the top, a section's top must have passed for its row to be marked."
+        @tier "presentation"
+      rangeLead : number = 0
+        @label "Range lead"
+        @description "Toc mode, headless: above 0, report every item's scroll range (RASM_SPY_RANGES), starting this fraction of a view before the item reaches the line, so a pinned diagram can draw what an item brings on the scroll; 0 reports none."
         @tier "presentation"
       intent : "caption" | "body" | "label" = "caption"
         @label "Intent"

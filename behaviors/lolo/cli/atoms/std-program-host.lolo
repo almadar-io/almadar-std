@@ -65,7 +65,7 @@ orbital ProgramHostOrbital {
     id : string!
     apps : [AppLoaded]! = []
     waiting : [AppWaiting]! = []
-    pins : [AppPin]! = []
+    pins : Map string AppPin! @description "Each viewer's pinned guest, keyed app|clientId, so a request finds its pin directly instead of scanning every viewer's." = {}
     downApps : [AppDown]! = []
     lastSweepMs : instant! = "1970-01-01T00:00:00Z"
     lastReleaseCheckMs : instant! = "1970-01-01T00:00:00Z"
@@ -291,19 +291,19 @@ orbital ProgramHostOrbital {
         (emit APP_FAILED { key: @payload.key, error: "no app or appsDir named for the request" })
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.downApps (fn d (= @d.app @payload.app))))
         (emit APP_FAILED { key: @payload.key, error: "the app is down after repeated crashes", status: 503 })
-      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))) (and (!= (default @payload.clientId "") "") (not (default @payload.mounting false)) (not (array/some @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId (default @payload.clientId ""))))))))
+      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))) (and (!= (default @payload.clientId "") "") (not (default @payload.mounting false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default @payload.clientId ""))))))
         (let ((cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
           (do
-            (set @entity.pins (array/append @entity.pins { clientId: (default @payload.clientId "") app: @payload.app guest: @cur.guest }))
+            (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" (default @payload.clientId "")) { clientId: (default @payload.clientId "") app: @payload.app guest: @cur.guest }))
             (emit APP_FAILED { key: @payload.key, error: "session ended: mount again with the frames the client holds", status: 409, code: @config.codes.sessionEnded.code })))
-      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))) (not (and (!= (default @payload.clientId "") "") (not (default @payload.mounting false)) (not (array/some @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId (default @payload.clientId "")))))))))
+      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))) (not (and (!= (default @payload.clientId "") "") (not (default @payload.mounting false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default @payload.clientId "")))))))
         (let ((cid (default @payload.clientId "")))
-          (let ((pin (array/find @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId @cid) (!= @cid ""))))) (cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
+          (let ((pin (if (= @cid "") null (object/get @entity.pins (str/concat @payload.app "|" @cid) null))) (cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
             (let ((g (if (and (!= @pin null) (array/some @entity.apps (fn a (and (= @a.guest @pin.guest) (not @a.loading))))) @pin.guest @cur.guest)))
               (do
                 (set @entity.apps (array/map @entity.apps (fn x (if (= @x.guest @g) (object/set @x "lastUsedMs" (time/now)) @x))))
                 (when (and (!= @cid "") (= @pin null))
-                  (set @entity.pins (array/append @entity.pins { clientId: @cid app: @payload.app guest: @g })))
+                  (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" @cid) { clientId: @cid app: @payload.app guest: @g })))
                 (emit DISPATCH_RUN { key: @payload.key, app: @payload.app, guest: @g, address: @payload.address, payload: @payload.payload, options: (default @payload.options {}) })))))
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") mounting: (default @payload.mounting false) }))
@@ -317,12 +317,12 @@ orbital ProgramHostOrbital {
         (emit APP_FAILED { key: @payload.key, error: "the app is down after repeated crashes", status: 503 })
       APP_GUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))))
         (let ((cid (default @payload.clientId "")))
-          (let ((pin (array/find @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId @cid) (!= @cid ""))))) (cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
+          (let ((pin (if (= @cid "") null (object/get @entity.pins (str/concat @payload.app "|" @cid) null))) (cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
             (let ((g (if (and (!= @pin null) (array/some @entity.apps (fn a (and (= @a.guest @pin.guest) (not @a.loading))))) @pin.guest @cur.guest)))
               (do
                 (set @entity.apps (array/map @entity.apps (fn x (if (= @x.guest @g) (object/set @x "lastUsedMs" (time/now)) @x))))
                 (when (and (!= @cid "") (= @pin null))
-                  (set @entity.pins (array/append @entity.pins { clientId: @cid app: @payload.app guest: @g })))
+                  (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" @cid) { clientId: @cid app: @payload.app guest: @g })))
                 (emit APP_GUEST_ANSWERED { key: @payload.key, guest: @g })))))
       APP_GUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: "" payload: {} options: {} guestOnly: true }))
@@ -360,18 +360,18 @@ orbital ProgramHostOrbital {
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
             (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })
             (emit APP_GUEST_ANSWERED { key: @w.key, guest: @payload.guest })))
-      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)) (and (!= (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "") "") (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "mounting") false)) (not (array/some @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") ""))))))))
+      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)) (and (!= (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "") "") (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "mounting") false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") ""))))))
         (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} clientId: "" })))
           (do
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
-            (set @entity.pins (array/append @entity.pins { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest }))
+            (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" (default (object/get @w "clientId") "")) { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest }))
             (emit APP_FAILED { key: @w.key, error: "session ended: mount again with the frames the client holds", status: 409, code: @config.codes.sessionEnded.code })
             (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })))
-      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)) (not (and (!= (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "") "") (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "mounting") false)) (not (array/some @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "")))))))))
+      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)) (not (and (!= (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "") "") (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "mounting") false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "")))))))
         (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} })))
           (do
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
-            (when (and (!= (default (object/get @w "clientId") "") "") (not (array/some @entity.pins (fn p (and (= @p.app @payload.app) (= @p.clientId (default (object/get @w "clientId") ""))))))) (set @entity.pins (array/append @entity.pins { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest })))
+            (when (and (!= (default (object/get @w "clientId") "") "") (not (object/has @entity.pins (str/concat @payload.app "|" (default (object/get @w "clientId") ""))))) (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" (default (object/get @w "clientId") "")) { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest })))
             (emit DISPATCH_RUN { key: @w.key, app: @payload.app, guest: @payload.guest, address: @w.address, payload: @w.payload, options: (default @w.options {}) })
             (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })))
       APP_LOAD_FAILED -> serving when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
@@ -432,14 +432,14 @@ orbital ProgramHostOrbital {
         (let ((a (array/find @entity.apps (fn x (and (= @x.name @payload.app) (not @x.loading))))))
           (do
             (set @entity.apps (array/filter @entity.apps (fn x (!= @x.guest @a.guest))))
-            (set @entity.pins (array/filter @entity.pins (fn p (!= @p.guest @a.guest))))
+            (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") @a.guest)))))
             (emit APP_UNLOADED { app: @payload.app })
             (program/close @a.guest)))
       APP_UNLOAD -> serving when (> (array/len (array/filter @entity.apps (fn a (and (= @a.name @payload.app) (not @a.loading))))) 1)
         (let ((a (array/find @entity.apps (fn x (and (= @x.name @payload.app) (not @x.loading) (not (default @x.current true)))))))
           (do
             (set @entity.apps (array/filter @entity.apps (fn x (!= @x.guest @a.guest))))
-            (set @entity.pins (array/filter @entity.pins (fn p (!= @p.guest @a.guest))))
+            (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") @a.guest)))))
             (emit APP_RELEASE_CLOSED { app: @payload.app, release: (default @a.release "") })
             (emit APP_UNLOAD { app: @payload.app })
             (program/close @a.guest)))
@@ -450,7 +450,7 @@ orbital ProgramHostOrbital {
         (let ((a (array/find @entity.apps (fn x (and (not @x.loading) (or (and (default @x.current true) (not (array/includes @config.resident @x.name)) (> (time/diff (time/now) @x.lastUsedMs "ms") @config.idleMs)) (and (not (default @x.current true)) (or (> (time/diff (time/now) @x.lastUsedMs "ms") @config.idleMs) (> (time/diff (time/now) (default @x.retiredMs (time/now)) "ms") @config.drainMs)))))))))
           (do
             (set @entity.apps (array/filter @entity.apps (fn x (!= @x.guest @a.guest))))
-            (set @entity.pins (array/filter @entity.pins (fn p (!= @p.guest @a.guest))))
+            (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") @a.guest)))))
             (when (default @a.current true)
               (emit APP_UNLOADED { app: @a.name }))
             (when (not (default @a.current true))

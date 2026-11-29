@@ -1,6 +1,6 @@
 app std-brotli [
   version: "1.0.0",
-  description: "Pack bytes through the brotli crate. BROTLI { data } answers BROTLI_ANSWERED { data, size, packed }; quality (0–11) and window (10–24) select the encoder parameters."
+  description: "Pack bytes through the brotli crate. BROTLI { data } answers BROTLI_ANSWERED { data, size, packed }; quality (0–11) and window (10–24) select the encoder parameters. A request may carry a key, which each answer echoes (empty when none), and a keyed run's fields return to their defaults once it has answered, so a composer can key each run to its own row (EXEC-STEP-1a) and the row ends quiet (EXEC-STEP-1b); an unkeyed run keeps them, as before."
 ]
 uses Spec from "almadar-std/brotli"
 type BrotliResult = { ok : boolean!, data : bytes, crc : number, code : string }
@@ -11,6 +11,7 @@ orbital BrotliOrbital {
     size : number = 0
     packed : number = 0
     result : BrotliResult?
+    key : string = ""
   }
   trait Brotli -> BrotliRun [client] {
     initial: idle
@@ -26,31 +27,33 @@ orbital BrotliOrbital {
     }
     state idle {
       BROTLI -> idle
+        (set @entity.key (default @payload.key ""))
         (set @entity.size (bytes/length @payload.data))
         (set @entity.result (brotli/compress @payload.data { result: true, quality: @config.quality, window: @config.window }))
         (emit BROTLI_CHECKED {})
       BROTLI_CHECKED -> idle when (= @entity.result null)
-        (emit BROTLI_REFUSED { reason: "the encoder refused the options (quality/window)" })
+        (do (emit BROTLI_REFUSED { reason: "the encoder refused the options (quality/window)", key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.data (bytes/from-string "")) (set @entity.size 0) (set @entity.packed 0) (set @entity.key ""))))
       BROTLI_CHECKED -> idle when (and (!= @entity.result null) (default @entity.result.ok false))
         (when (!= @entity.result.data null)
           (do
             (set @entity.data @entity.result.data)
             (set @entity.packed (bytes/length @entity.data))
-            (emit BROTLI_ANSWERED { data: @entity.data, size: @entity.size, packed: @entity.packed })))
+            (emit BROTLI_ANSWERED { data: @entity.data, size: @entity.size, packed: @entity.packed, key: @entity.key })
+            (when (!= @entity.key "") (do (set @entity.result null) (set @entity.data (bytes/from-string "")) (set @entity.size 0) (set @entity.packed 0) (set @entity.key "")))))
       BROTLI_CHECKED -> idle when (and (!= @entity.result null) (not (default @entity.result.ok false)))
-        (emit BROTLI_REFUSED { reason: (default @entity.result.code "") })
+        (do (emit BROTLI_REFUSED { reason: (default @entity.result.code ""), key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.data (bytes/from-string "")) (set @entity.size 0) (set @entity.packed 0) (set @entity.key ""))))
     }
     emits {
       BROTLI_CHECKED -> internal {}
-      BROTLI_REFUSED -> external { reason : string! }
+      BROTLI_REFUSED -> external { reason : string! key : string! }
         @description "Why the encoder refused the quality or window."
         @tier "primary"
-      BROTLI_ANSWERED -> external { data : bytes! size : number! packed : number! }
+      BROTLI_ANSWERED -> external { data : bytes! size : number! packed : number! key : string! }
         @description "The brotli stream, the input length and the stream length."
         @tier "primary"
     }
     listens {
-      BROTLI -> input { data : bytes! }
+      BROTLI -> input { data : bytes! key : string? }
         @description "Pack these bytes as a brotli stream."
         @synonyms "brotli, compress brotli, br encode"
     }

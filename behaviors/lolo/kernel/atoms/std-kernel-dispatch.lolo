@@ -1,7 +1,7 @@
 app std-kernel-dispatch [
   version: "0.1.0",
   kernel: { "guest": [step] },
-  description: "std-kernel-dispatch — the .lolo kernel's dispatch (P-044): a program's worklist run in .lolo over kernel/step, beside the native kernel and never replacing it. KERNEL_LOAD { program } takes a resolved program (what program/read { resolve } answers), opens it as a guest that only steps (program/open), reads its transition rows and delivery facts from std-machine, and answers KERNEL_OPENED { initial } with each trait's initial state, or KERNEL_FAILED { error }. KERNEL_MOUNT { route } mounts a page: the traits the page at that path lists and those they embed (std-machine mounts; route boot mounts the boot pages) that handle INIT from their current state get INIT in that order as one dispatch (EXEC-SEED-4), and a delivery to a seed whose INIT has not run yet is held and queued again behind it (EXEC-SEED-2). KERNEL_DISPATCH { trait, event, payload } runs one dispatch from that trait; an event other than INIT, LOAD and $MOUNT also runs on each trait that embeds it, innermost first (std-machine hosts, EXEC-SEED-3), and every one of those steps runs before any own emit or listener they queue, own emits first; a listen that would hand the event back to one of those traits as itself is skipped. Both answer KERNEL_DISPATCHED { outcomes, emitted, collapsed, cut } and keep each trait's state and frame. A step that reorders the worklist (kernel/queue-front, kernel/queue-back) answers its directives (kernel/step's queue), and the kernel moves every queued delivery of each named event to the front or the back, in written order, after that step's own emits and listeners are queued; the steps of a dispatch's own scopes hold theirs until the last of them has run and the main queue forms (EXEC-QUEUE-2, EXEC-METAL-5). A dispatch is one fold of at most 2000 deliveries; the queue left after them is reported as cut, never dropped silently. Each delivery is one step, its own round of the kernel's KERNEL_NEXT loop: kernel/step on a guest the kernel only dry-runs, kernel/commit on an attached guest, a leg or \"self\" (a refused step ends the run with KERNEL_FAILED and the reason). the step's own emits that its trait handles from its new state go to the front in written order, and every listener of each emit, and of a dispatch's own seed event, goes to the back (EXEC-QUEUE-2), a listener hearing an emit when its route's source as written matches (any, or the emitting trait in the source orbital, EXEC-QUEUE-6 and 7), in declaration order; a listen's when, per and with run in the guest through kernel/step's delivery (EXEC-QUEUE-3); a delivery whose trait, event, from state, payload and frame were already processed in the dispatch is skipped and reported as collapsed, except a completion (the reply or failure an effect's declared route fired), which is never skipped, and a delivery its listen's guard held back is not counted as processed (EXEC-QUEUE-4). Each outcome is { trait, event, from, to, fired }, as a native guest dispatch reports it. A listen with a per key steps the row it names (EXEC-STEP-1a): the row is made on first use from the trait's initial state and its INIT runs on it first, and its state and frame are kept apart from the trait's own. A guest with no host answers its asks in place, as a native dispatch into it does. KERNEL_TICK { ticks: [{ trait, tick, rows }] } runs ticks the host's clock found due, each as its own run, once per row the host named (program/tick answers them: every row of the trait's entity, once on no row for an empty [runtime] entity; a keyed trait's state held per row, another's on the trait; EXEC-TICK-5); a tick outside its states, or whose guard fails, runs nothing. Not yet carried: a hosted guest's asks, distribution, callsite capture (a mount seed that waits for its composer's paint)."
+  description: "std-kernel-dispatch — the .lolo kernel's dispatch (P-044): a program's worklist run in .lolo over kernel/step, beside the native kernel and never replacing it. KERNEL_LOAD { program } takes a resolved program (what program/read { resolve } answers), opens it as a guest that only steps (program/open), reads its transition rows and delivery facts from std-machine, and answers KERNEL_OPENED { initial } with each trait's initial state, or KERNEL_FAILED { error }. KERNEL_MOUNT { route } mounts a page: the traits the page at that path lists and those they embed (std-machine mounts; route boot mounts the boot pages) that handle INIT from their current state get INIT in that order as one dispatch (EXEC-SEED-4), and a delivery to a seed whose INIT has not run yet is held and queued again behind it (EXEC-SEED-2). KERNEL_DISPATCH { trait, event, payload } runs one dispatch from that trait; an event other than INIT, LOAD and $MOUNT also runs on each trait that embeds it, innermost first (std-machine hosts, EXEC-SEED-3), and every one of those steps runs before any own emit or listener they queue, own emits first; a listen that would hand the event back to one of those traits as itself is skipped. Both answer KERNEL_DISPATCHED { outcomes, emitted, collapsed, cut } and keep each trait's state and frame. A step that reorders the worklist (kernel/queue-front, kernel/queue-back) answers its directives (kernel/step's queue), and the kernel moves every queued delivery of each named event to the front or the back, in written order, after that step's own emits and listeners are queued; the steps of a dispatch's own scopes hold theirs until the last of them has run and the main queue forms (EXEC-QUEUE-2, EXEC-METAL-5). A dispatch is one fold of at most 2000 deliveries; the queue left after them is reported as cut, never dropped silently. Each delivery is one step, its own round of the kernel's KERNEL_NEXT loop: kernel/step on a guest the kernel only dry-runs, kernel/commit on an attached guest, a leg or \"self\" (a refused step ends the run with KERNEL_FAILED and the reason). the step's own emits that its trait handles from its new state go to the front in written order, and every listener of each emit, and of a dispatch's own seed event, goes to the back (EXEC-QUEUE-2), a listener hearing an emit when its route's source as written matches (any, or the emitting trait in the source orbital, EXEC-QUEUE-6 and 7), in declaration order; a listen's when, per and with run in the guest through kernel/step's delivery (EXEC-QUEUE-3); a delivery whose trait, event, from state, payload and frame were already processed in the dispatch is skipped and reported as collapsed, except a completion (the reply or failure an effect's declared route fired), which is never skipped, and a delivery its listen's guard held back is not counted as processed (EXEC-QUEUE-4). Each outcome is { trait, event, from, to, fired, owner, crossing }, as a native guest dispatch reports it: owner is the trait's owner class from the guest's owners fact (program/inputs { owners }, EXEC-CONC-10) and crossing says the step ran on an owner other than the one its dispatch's first step ran on (a session's traits are one owner, a row is its own, a shared trait its own). A listen with a per key steps the row it names (EXEC-STEP-1a): the row is made on first use from the trait's initial state and its INIT runs on it first, and its state and frame are kept apart from the trait's own. A guest with no host answers its asks in place, as a native dispatch into it does. KERNEL_TICK { ticks: [{ trait, tick, rows }] } runs ticks the host's clock found due, each as its own run, once per row the host named (program/tick answers them: every row of the trait's entity, once on no row for an empty [runtime] entity; a keyed trait's state held per row, another's on the trait; EXEC-TICK-5); a tick outside its states, or whose guard fails, runs nothing. Not yet carried: a hosted guest's asks, distribution, callsite capture (a mount seed that waits for its composer's paint)."
 ]
 ;; @capabilities "lolo kernel, dispatch worklist, kernel step fold, parallel kernel"
 
@@ -10,7 +10,10 @@ type KItem = { trait : string!, event : string!, payload : SExpr, at : number!, 
 type KCollapsed = { trait : string!, event : string!, payload : SExpr }
 type KSettledRun = { run : string!, trait : string!, event : string!, payload : SExpr, entityId : string! }
 type KSettled = { runs : [KSettledRun]! }
-type KOutcome = { trait : string!, event : string!, from : string!, to : string!, fired : boolean! }
+type KOwner = { trait : string!, owner : string! }
+type KOwners = { traits : [KOwner]! }
+type KOwnersAnswer = { owners : KOwners! }
+type KOutcome = { trait : string!, event : string!, from : string!, to : string!, fired : boolean!, owner : string!, crossing : boolean!, ownerId : string! }
 type KEmit = { trait : string!, event : string!, payload : SExpr }
 type KRoute = { orbital : string!, trait : string!, at : number!, trigger : string!, event : string!, sourceKind : "any" | "trait" | "orbital", sourceOrbital : string!, sourceTrait : string!, keyed : boolean!, guarded : boolean!, mapped : boolean! }
 type KMountAsk = { route : string! }
@@ -40,7 +43,7 @@ type KStepEmit = { event : string!, payload : SExpr?, completion : boolean?, see
 type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean? }
 type KTickRan = { trait : string!, tick : string!, rows : [string]! }
 type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]! }
-type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean! }
+type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean? }
 type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit] }
 type KNativeOpen = { guest : string!, states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit] }
 type KNativeEmit = { event : string!, payload : SExpr? }
@@ -62,6 +65,7 @@ orbital KernelDispatchOrbital {
     id : string!
     guest : string! = ""
     got : number! = 0
+    owners : Map string string! @description "Each trait's owner class (session, shared or row), read from the guest's owners fact (EXEC-CONC-10)." = {}
     runs : number! = 0
     bootSeeds : [string]! = []
     rows : [KRow]! = []
@@ -145,6 +149,12 @@ orbital KernelDispatchOrbital {
         (set @entity.guest ?result.guest)
         (set @entity.bootSeeds (array/unique (array/map (array/filter ?result.outcomes (fn o (array/includes ["INIT", "LOAD", "$MOUNT"] (default @o.event "")))) (fn o @o.trait))))
         (set @entity.got (+ @entity.got 1))
+        (if (= ?result.guest "self")
+          (program/inputs { owners: true } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } })
+          (program/inputs { owners: true, guest: ?result.guest } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } }))
+      KERNEL_OWNERS -> reading
+        (set @entity.owners (object/fromEntries (array/map ?result.owners.traits (fn t [@t.trait @t.owner]))))
+        (set @entity.got (+ @entity.got 1))
         (emit KERNEL_CHECK { })
       KERNEL_ROWS -> reading
         (set @entity.rows ?rows)
@@ -156,8 +166,8 @@ orbital KernelDispatchOrbital {
         (set @entity.hosts ?hosts)
         (set @entity.got (+ @entity.got 1))
         (emit KERNEL_CHECK { })
-      KERNEL_CHECK -> reading when (< @entity.got 3)
-      KERNEL_CHECK -> ready when (>= @entity.got 3)
+      KERNEL_CHECK -> reading when (< @entity.got 4)
+      KERNEL_CHECK -> ready when (>= @entity.got 4)
         (emit KERNEL_OPENED { initial: @entity.states })
       KERNEL_OPEN_FAILED -> idle
         (emit KERNEL_FAILED { error: (default ?error "the program could not be read or opened") })
@@ -412,7 +422,10 @@ orbital KernelDispatchOrbital {
                                                 (object/set @acc.frames @fslot { row: @r.entity })
                                                 (object/set (object/set @acc.frames @fslot { row: (object/omit (default (as @r.entity KRowMap) {}) @share.intrinsic) }) @oslot { row: (object/pick (default (as @r.entity KRowMap) {}) @share.intrinsic) })))
                                             @acc.frames)),
-                                  outcomes: (if @r.delivered (array/concat @acc.outcomes [{ trait: @it.trait, event: (if (= @it.at -2) "" (if (= @it.event "$MOUNT") (object/get (default (array/find @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at)))) { orbital: "", trait: "", at: -1, trigger: "", event: "", sourceKind: "any", sourceOrbital: "", sourceTrait: "", keyed: false, guarded: false, mapped: false }) "trigger") @it.event)), from: @from, to: @r.to, fired: @r.fired }]) @acc.outcomes),
+                                  outcomes: (if @r.delivered (array/concat @acc.outcomes [{ trait: @it.trait, event: (if (= @it.at -2) "" (if (= @it.event "$MOUNT") (object/get (default (array/find @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at)))) { orbital: "", trait: "", at: -1, trigger: "", event: "", sourceKind: "any", sourceOrbital: "", sourceTrait: "", keyed: false, guarded: false, mapped: false }) "trigger") @it.event)), from: @from, to: @r.to, fired: @r.fired,
+                                    owner: (object/get @entity.owners @it.trait "session"),
+                                    ownerId: (if (= (object/get @entity.owners @it.trait "session") "session") "session" (if (= (object/get @entity.owners @it.trait "session") "row") @slot @it.trait)),
+                                    crossing: (and (> (array/len @acc.outcomes) 0) (!= (object/get (array/first @acc.outcomes) "ownerId" "") (if (= (object/get @entity.owners @it.trait "session") "session") "session" (if (= (object/get @entity.owners @it.trait "session") "row") @slot @it.trait)))) }]) @acc.outcomes),
                                   emitted: (array/concat @acc.emitted (array/map @r.emits (fn e { trait: @it.trait, event: @e.event, payload: (default @e.seen {}) }))),
                                   paints: (array/concat @acc.paints (default @r.rendered [])),
                                   navs: (array/concat @acc.navs (default @r.navigations [])),
@@ -469,6 +482,7 @@ orbital KernelDispatchOrbital {
         @description "Answer KERNEL_FRAMES: the rows the .lolo kernel holds."
       KERNEL_READ { result : KReadAnswer! }
       KERNEL_GUEST { result : KOpenAnswer! }
+      KERNEL_OWNERS { result : KOwnersAnswer! }
       KERNEL_OPEN_FAILED { error : string }
       KERNEL_ROWS { rows : [KRow]! }
       KERNEL_FACTS { routes : [KRoute]!, mounts : [KMount]!, hosts : [KHost]! }
@@ -614,7 +628,7 @@ orbital KernelDispatchOrbital {
       PARITY_LOLO_ROWS -> stepping
         (let ((s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "mount", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} })))
               (statesEqual : boolean (= (value/key (object/fromEntries (array/map (object/keys @entity.nativeStates) (fn k [@k (object/get @entity.loloStates @k "")])))) (value/key @entity.nativeStates)))
-              (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired]))))))
+              (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired (default @o.owner "") (default @o.crossing false)])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired @o.owner @o.crossing]))))))
               (emitsEqual : boolean (= (value/key (array/map @entity.nativeEmitted (fn e (value/key [@e.event (default @e.payload {})]))))
                                        (value/key (array/map @entity.loloEmitted (fn e (value/key [@e.event (default @e.payload {})]))))))
               (rowsOff : [KRowOut] (array/filter ?rows (fn l

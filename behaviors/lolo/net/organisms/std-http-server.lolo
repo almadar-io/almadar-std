@@ -163,23 +163,10 @@ orbital HttpServerOrbital {
       ServerStatic.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
       ServerDispatch.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
       CompressPolicy.HTTP_DECIDED -> HTTP_DECIDED per (str/concat "cmp-" @payload.requestId)
-      ServerCompressFront.ENCODE_GO -> ENCODE_GO per @payload.key
-      ServerCompressFront.ENCODE_LINK -> ENCODE_LINK per @payload.key
-      ServerCompressFront.ENCODE_PASS -> ENCODE_PASS per @payload.key
-      ServerCompressFront.ENCODE_RELEASE -> ENCODE_RELEASE per @payload.key
-      ServerCompressFront.CANDIDATE -> CANDIDATE per @payload.key
-      ServerCompressFront.ENCODE_REFUSED -> ENCODE_REFUSED per @payload.key
-    }
-  }
-
-  trait ServerCompressFront = Compress.traits.HttpCompressFront {
-    listens {
-      ServerCompress.ENCODE_QUEUE -> ENCODE_QUEUE
-      ServerCompress.ENCODE_END -> ENCODE_END
-      ServerCompress.ENCODE_HANDOFF -> ENCODE_HANDOFF
-      CompressGzip.GZIP_ANSWERED -> GZIP_ANSWERED
-      CompressGzip.GZIP_REFUSED -> GZIP_REFUSED
-      CompressBrotli.BROTLI_ANSWERED -> BROTLI_ANSWERED
+      CompressGzip.GZIP_ANSWERED -> GZIP_ANSWERED per @payload.key
+      CompressGzip.GZIP_REFUSED -> GZIP_REFUSED per @payload.key
+      CompressBrotli.BROTLI_ANSWERED -> BROTLI_ANSWERED per @payload.key
+      CompressBrotli.BROTLI_REFUSED -> BROTLI_REFUSED per @payload.key
     }
   }
 
@@ -194,7 +181,7 @@ orbital HttpServerOrbital {
 
   trait CompressGzip = Gzip.traits.Gunzip {
     listens {
-      ServerCompress.GZIP -> GZIP
+      ServerCompress.GZIP -> GZIP per @payload.key
     }
   }
 
@@ -203,7 +190,7 @@ orbital HttpServerOrbital {
       quality: 4
     }
     listens {
-      ServerCompress.BROTLI -> BROTLI
+      ServerCompress.BROTLI -> BROTLI per @payload.key
     }
   }
 
@@ -418,5 +405,5 @@ orbital HttpServerOrbital {
     }
   }
 
-  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, ServerCompressFront, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
+  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
 }

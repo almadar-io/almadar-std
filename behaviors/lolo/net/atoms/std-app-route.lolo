@@ -199,7 +199,7 @@ orbital AppRouteOrbital {
                 (do
                   (set @entity.req @r)
                   (if @r.awaitingAuth
-                    (emit APP_REQUEST { key: (str/concat @r.key "-auth"), app: @r.app, address: "BEARER_PRESENT", mounting: @r.request.mounting, clientId: (object/get @b "clientId" ""), payload: { requestId: @r.requestId, authorization: @r.authorization, clientId: (object/get @b "clientId" "") }, options: { reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
+                    (emit APP_REQUEST { key: (str/concat @r.key "-auth"), app: @r.app, address: "BEARER_PRESENT", mounting: @r.request.mounting, clientId: (object/get @b "clientId" ""), payload: { requestId: @r.requestId, authorization: @r.authorization, clientId: (object/get @b "clientId" "") }, options: { entityId: (str/concat "bind-" @r.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
                     (emit APP_REQUEST { key: @r.request.key, app: @r.request.app, clientId: (default @r.request.clientId ""), mounting: @r.request.mounting, address: @r.request.address, payload: (object/get @r.request "payload" {}), options: (object/get @r.request "options" {}) })))))))
 
       ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (= @entity.req.authorization ""))
@@ -208,7 +208,7 @@ orbital AppRouteOrbital {
 
       ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (!= @entity.req.authorization ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
-        (emit APP_REQUEST { key: (str/concat @entity.req.key "-mintauth"), app: @entity.req.app, address: "BEARER_PRESENT", mounting: false, clientId: @entity.req.clientId, payload: { requestId: @entity.req.requestId, authorization: @entity.req.authorization, clientId: @entity.req.clientId }, options: { reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
+        (emit APP_REQUEST { key: (str/concat @entity.req.key "-mintauth"), app: @entity.req.app, address: "BEARER_PRESENT", mounting: false, clientId: @entity.req.clientId, payload: { requestId: @entity.req.requestId, authorization: @entity.req.authorization, clientId: @entity.req.clientId }, options: { entityId: (str/concat "bind-" @entity.req.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
 
       ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "stream") (= @entity.req.ticket ""))
         (emit RESPOND { requestId: @payload.requestId, status: 401, headers: (array/append @payload.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Unauthorized", code: "UNAUTHORIZED" })) })

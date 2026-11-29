@@ -132,9 +132,9 @@ orbital RasmMachineOrbital {
         (emit LAYOUT_REQUEST {
           nodes: (array/map @entity.states (fn s { id: @s.name, label: @s.name, width: (+ (* 2 @config.statePad) (default (object/get @entity.widths (str/concat @config.id "-m-s-" @s.name)) 0) (if (= (object/get @config.stateIcons @s.name null) null) 0 (+ @config.stateIconSize 8))), height: @config.stateHeight })),
           edges: (array/map @entity.groups (fn g { id: @g.id, source: @g.from, target: @g.to, label: @g.id,
-            labelWidth: (+ (* 2 @config.pillPad) (* (- (array/len @g.segs) 1) @config.segGap)
-              (array/reduce @g.segs 0 (fn (sum sg) (+ @sum (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0) (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))),
-            labelHeight: @config.pillHeight })) })
+            labelWidth: (if @config.stackEvents (+ (* 2 @config.pillPad) (array/reduce @g.segs 0 (fn (m sg) (math/max @m (+ (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0) (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap))))))))) (+ (* 2 @config.pillPad) (* (- (array/len @g.segs) 1) @config.segGap)
+              (array/reduce @g.segs 0 (fn (sum sg) (+ @sum (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0) (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap))))))))),
+            labelHeight: (if @config.stackEvents (* (array/len @g.segs) @config.pillHeight) @config.pillHeight) })) })
       RASM_MEASURED -> measuring when (not (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
           (and (array/every @entity.states (fn s (object/has @wm (str/concat @config.id "-m-s-" @s.name))))
                (array/every @entity.groups (fn g (array/every @g.segs (fn sg (object/has @wm (str/concat @config.id "-m-e-" @sg.event)))))))))
@@ -349,25 +349,28 @@ orbital RasmMachineOrbital {
                                 (let ((sg (array/nth @g.segs @k))
                                       (before (array/reduce (array/take @g.segs @k) 0 (fn (sum q) (+ @sum @config.segGap (if @q.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @q.event)) 0) (if (= (array/len @q.heads) 0) 0 (+ @config.chipGap (* (array/len @q.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))))
                                   (let ((ew (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0))
-                                        (x0 (+ @config.pillPad @before))
+                                        (x0 (if @config.stackEvents @config.pillPad (+ @config.pillPad @before)))
+                                        (ry (if @config.stackEvents (+ @py (* @k @config.pillHeight)) @py))
+                                        (rh (if @config.stackEvents @config.pillHeight @e.labelHeight))
                                         (bid (str/concat @config.id "-ev-" @g.id "-" @sg.event))
                                         (segLit (and @isLit (= @sg.event @entity.fired)))
                                         (segRef (and @isRef (= @sg.event @entity.refused))))
                                     (let ((gx (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0))
+                                          (rcy (+ @ry (/ @rh 2)))
                                           (segW (+ (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) @ew (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))
                                       (do
                                         (array/concat
                                           (if (or (not @isNext) (= @sg.event "INIT")) @nothing
-                                            [{ type: draw-shape, id: (str/concat @bid "-hover"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 @segW)) (+ @px @x0)), y: @py, z: (+ @config.z 1) }, width: @segW, height: @e.labelHeight, fill: (if (= @entity.hovered @bid) @pHov.fill "rgba(0,0,0,0)"), opacity: 1, hit: false }])
+                                            [{ type: draw-shape, id: (str/concat @bid "-hover"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 @segW)) (+ @px @x0)), y: @ry, z: (+ @config.z 1) }, width: @segW, height: @rh, fill: (if (= @entity.hovered @bid) @pHov.fill "rgba(0,0,0,0)"), opacity: 1, hit: false }])
                                           (if (not @sg.guarded) @nothing
-                                            [{ type: draw-shape, id: (str/concat @bid "-guard"), shape: "polygon", sides: 4, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 (* 2 @config.guardRadius))) (+ @px @x0)), y: (- @cy @config.guardRadius), z: (+ @config.z 2) }, width: (* 2 @config.guardRadius), height: (* 2 @config.guardRadius), fill: (if @segRef @gRef.fill @gIdle.fill), stroke: (if @segRef @gRef.stroke @gIdle.stroke), strokeWidth: @gIdle.strokeWidth, opacity: 1, hit: false,
+                                            [{ type: draw-shape, id: (str/concat @bid "-guard"), shape: "polygon", sides: 4, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 (* 2 @config.guardRadius))) (+ @px @x0)), y: (- @rcy @config.guardRadius), z: (+ @config.z 2) }, width: (* 2 @config.guardRadius), height: (* 2 @config.guardRadius), fill: (if @segRef @gRef.fill @gIdle.fill), stroke: (if @segRef @gRef.stroke @gIdle.stroke), strokeWidth: @gIdle.strokeWidth, opacity: 1, hit: false,
                                                animation: (if (and @segRef (not @entity.reduced)) { durationMs: @dur, startMs: @rm, loop: false, keyframes: [{ at: 0, offsetX: 0 }, { at: 0.5, offsetX: 0 }, { at: 0.56, offsetX: 3 }, { at: 0.62, offsetX: -3 }, { at: 0.68, offsetX: 3 }, { at: 0.74, offsetX: 0 }, { at: 1, offsetX: 0 }] } (if (and @segLit (not @entity.reduced)) { durationMs: @dur, startMs: @fm, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 0.45, opacity: 1 }, { at: 0.5, opacity: 0.2 }, { at: 0.6, opacity: 1 }, { at: 1, opacity: 1 }] } null)) }])
-                                          [{ type: draw-text, id: (str/concat @bid "-text"), text: @sg.event, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 @gx)) (+ @px (+ @x0 @gx))), y: @cy, z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (if @segLit @eLit.textColor @eIdle.textColor), font: @eIdle.font, hit: false }]
+                                          [{ type: draw-text, id: (str/concat @bid "-text"), text: @sg.event, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 @gx)) (+ @px (+ @x0 @gx))), y: @rcy, z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (if @segLit @eLit.textColor @eIdle.textColor), font: @eIdle.font, hit: false }]
                                           (array/flatten (array/map (array/range 0 (array/len @sg.heads)) (fn j
                                             (let ((hd (array/nth @sg.heads @j)))
                                               (let ((gl (default (object/get @entity.looks "machine/effect/other") {})))
-                                                [{ type: draw-shape, id: (str/concat @bid "-fx-" @j), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap))))) (+ @px (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))))), y: @cy, z: (+ @config.z 2) }, d: (default (object/get @entity.glyphs @hd) (default @gl.decor "M-1 0 A1 1 0 1 0 1 0 A1 1 0 1 0 -1 0 Z")), scale: @config.chipRadius, fill: @gl.fill, stroke: @gl.stroke, strokeWidth: @gl.strokeWidth, opacity: 1, hit: false },
-                                                  { type: draw-shape, id: (str/concat @bid "-fx-" @j "-halo"), shape: "ellipse", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap))))) (+ @px (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))))), y: @cy, z: (+ @config.z 1) }, radiusX: (* 1.6 @config.chipRadius), radiusY: (* 1.6 @config.chipRadius), fill: @token.fill, opacity: 0, hit: false,
+                                                [{ type: draw-shape, id: (str/concat @bid "-fx-" @j), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap))))) (+ @px (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))))), y: @rcy, z: (+ @config.z 2) }, d: (default (object/get @entity.glyphs @hd) (default @gl.decor "M-1 0 A1 1 0 1 0 1 0 A1 1 0 1 0 -1 0 Z")), scale: @config.chipRadius, fill: @gl.fill, stroke: @gl.stroke, strokeWidth: @gl.strokeWidth, opacity: 1, hit: false },
+                                                  { type: draw-shape, id: (str/concat @bid "-fx-" @j "-halo"), shape: "ellipse", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap))))) (+ @px (+ @x0 (+ @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))))), y: @rcy, z: (+ @config.z 1) }, radiusX: (* 1.6 @config.chipRadius), radiusY: (* 1.6 @config.chipRadius), fill: @token.fill, opacity: 0, hit: false,
                                                   animation: (if (and @segLit (not @entity.reduced)) { durationMs: @dur, startMs: @fm, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (+ 0.8 (* 0.1 (/ @j (math/max 1 (array/len @sg.heads))))), opacity: 0 }, { at: (+ 0.805 (* 0.1 (/ @j (math/max 1 (array/len @sg.heads))))), opacity: 0.8 }, { at: (+ 0.86 (* 0.1 (/ @j (math/max 1 (array/len @sg.heads))))), opacity: 0 }, { at: 1, opacity: 0 }] } null) }])))))))))))))))))))))
                   (array/flatten (array/map @entity.nodes (fn n
                     (let ((isA (= @n.id @entity.active)) (vi (array/indexOf @entity.visited @n.id)))
@@ -413,11 +416,14 @@ orbital RasmMachineOrbital {
                           (let ((sg (array/nth @g.segs @k))
                                 (before (array/reduce (array/take @g.segs @k) 0 (fn (sum q) (+ @sum @config.segGap (if @q.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @q.event)) 0) (if (= (array/len @q.heads) 0) 0 (+ @config.chipGap (* (array/len @q.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))))
                             (let ((ew (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0))
-                                  (x0 (+ @config.pillPad @before))
+                                  (x0 (if @config.stackEvents @config.pillPad (+ @config.pillPad @before)))
+                                        (ry (if @config.stackEvents (+ @e.labelY (* @k @config.pillHeight)) @e.labelY))
+                                        (rh (if @config.stackEvents @config.pillHeight @e.labelHeight))
                                   (bid (str/concat @config.id "-ev-" @g.id "-" @sg.event)))
-                              (let ((segW (+ (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) @ew (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))
+                              (let (
+                                          (segW (+ (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) @ew (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))
                                 (if (= @sg.event "INIT") @nothing
-                                  [{ type: draw-shape, id: @bid, shape: "rect", anchor: "top-left", position: { x: (+ @ox (* @s (if @rtl (- (- @lw @e.labelX) (+ @x0 @segW)) (+ @e.labelX @x0)))), y: (+ @oy (* @s @e.labelY)), z: (+ @config.z 5) }, width: (* @s @segW), height: (* @s @e.labelHeight), fill: "rgba(0,0,0,0)", opacity: 1, hit: true,
+                                  [{ type: draw-shape, id: @bid, shape: "rect", anchor: "top-left", position: { x: (+ @ox (* @s (if @rtl (- (- @lw @e.labelX) (+ @x0 @segW)) (+ @e.labelX @x0)))), y: (+ @oy (* @s @ry)), z: (+ @config.z 5) }, width: (* @s @segW), height: (* @s @rh), fill: "rgba(0,0,0,0)", opacity: 1, hit: true,
                                      semantic: { role: "button", labelledBy: (str/concat @bid "-text"), disabled: false, order: @k, focused: false } }]))))))))))))) }))))
     }
 
@@ -594,6 +600,10 @@ orbital RasmMachineOrbital {
       tokenRadius : number = 6
         @label "Token size"
         @description "The radius of the token that carries an event along its wire."
+        @tier "presentation"
+      stackEvents : boolean = false
+        @label "Stack a wire's events"
+        @description "On, the events that share one wire stand one under another in its label, so the label is as wide as its widest event and the layout stays narrow; off, they stand side by side."
         @tier "presentation"
       beatMs : number = 220
         @label "Beat time"

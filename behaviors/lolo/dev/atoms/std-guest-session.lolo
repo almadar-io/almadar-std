@@ -86,7 +86,7 @@ type GuestHostAsk = { trait : string!, op : string!, ask : string! }
 type GuestMove = { trait : string!, event : string?, from : string!, to : string!, fired : boolean! }
 type GuestSeed = { trait : string!, event : string! }
 type GuestHeldRun = { run : string!, trait : string!, kind : "tick"?, tick : string?, event : string? }
-type GuestKernelWork = { kind : "attach" | "mount" | "leg" | "viewer" | "plain" | "run"!, then : string!, address : string, payload : GuestJson?, orbital : string, leg : string, body : string, run : string, route : string, seeds : [GuestSeed], persona : string, clientId : string }
+type GuestKernelWork = { kind : "attach" | "mount" | "leg" | "viewer" | "plain" | "run"!, then : string!, address : string, payload : GuestJson?, row : string, orbital : string, leg : string, body : string, run : string, route : string, seeds : [GuestSeed], persona : string, clientId : string }
 type GuestOpened = { guest : string!, page : [string]!, route : string, rendered : [GuestPaint]!, outcomes : [GuestMove]!, hostAsks : [GuestHostAsk]?, client : GuestProgram?, seeds : [GuestSeed]?, browserRuns : [string]? }
 type GuestJson = string | number | boolean | [GuestJson?] | Map string GuestJson?
 type GuestLegBody = { event : string, targetTrait : string, entityId : string, payload : GuestJson, clientId : string, locale : string, traits : [GuestJson], mount : [GuestJson], unmount : [string], route : string, crumb : string, entityByTrait : GuestJson, delivery : GuestJson, dispatchLog : GuestJson, framesSince : number }
@@ -756,7 +756,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestViewer (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" ""))
         (set @entity.guestViewerOrbital ?orbital)
         (set @entity.guestSigningIn true)
-        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "viewer-credential", address: "BEARER_PRESENT", payload: { requestId: 0, authorization: (str/concat "Bearer " @entity.guestPendingToken), clientId: @entity.guestViewer } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " @entity.guestPendingToken), clientId: @entity.guestViewer } { guest: ?guest, emit: { success: GUEST_VIEWER_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
+        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "viewer-credential", address: "BEARER_PRESENT", row: "bind-0", payload: { requestId: 0, authorization: (str/concat "Bearer " @entity.guestPendingToken), clientId: @entity.guestViewer } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " @entity.guestPendingToken), clientId: @entity.guestViewer } { guest: ?guest, entityId: "bind-0", emit: { success: GUEST_VIEWER_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
         (set @entity.guestPendingToken "")
         (emit GUEST_LEG_AGAIN { guest: ?guest, leg: ?leg, orbital: ?orbital, body: ?body })
       GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (!= @entity.guestPersona "") (!= @entity.guestPersonaTrait "") (!= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer))
@@ -844,7 +844,7 @@ orbital GuestSessionOrbital {
             (when (= @w.kind "mount") (emit GUEST_KERNEL_MOUNT_SEEDS { route: (default @w.route ""), seeds: (default @w.seeds []) }))
             (when (= @w.kind "leg") (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: (default @w.leg ""), orbital: (default @w.orbital ""), body: (default @w.body "") }))
             (when (= @w.kind "viewer") (program/dispatch (default @w.address "") { persona: (default @w.persona ""), clientId: (default @w.clientId "") } { guest: @entity.guestHandle, wire: true, orbital: (default @w.orbital ""), targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: (default @w.clientId ""), lolo: "begin" } { emit: { success: GUEST_KERNEL_BEGUN, failure: GUEST_KERNEL_FAILURE } }))
-            (when (= @w.kind "plain") (program/dispatch (default @w.address "") (default @w.payload {}) { guest: @entity.guestHandle, lolo: "begin", plain: true } { emit: { success: GUEST_KERNEL_BEGUN, failure: GUEST_KERNEL_FAILURE } }))
+            (when (= @w.kind "plain") (program/dispatch (default @w.address "") (default @w.payload {}) { guest: @entity.guestHandle, lolo: "begin", plain: true, entityId: (default @w.row "") } { emit: { success: GUEST_KERNEL_BEGUN, failure: GUEST_KERNEL_FAILURE } }))
             (when (= @w.kind "run") (program/dispatch "" {} { guest: @entity.guestHandle, lolo: "begin", run: (default @w.run "") } { emit: { success: GUEST_KERNEL_BEGUN, failure: GUEST_KERNEL_FAILURE } }))))
       GUEST_KERNEL_BEGUN -> live when (= (as ?result GuestLegBegun) null)
         (emit GUEST_KERNEL_FAILURE { error: (str/concat "The .lolo kernel could not read the leg it began: " (json/stringify ?result)) })
@@ -985,7 +985,7 @@ orbital GuestSessionOrbital {
         (emit GUEST_NOTICE { message: @config.signInNeeded })
       GUEST_CREDENTIAL -> live when (and (= ?guest @entity.guestHandle) @config.split (!= @entity.guestViewer ""))
         (set @entity.guestSigningIn true)
-        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "viewer-credential", address: "BEARER_PRESENT", payload: { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: @entity.guestViewer } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: @entity.guestViewer } { guest: ?guest, emit: { success: GUEST_VIEWER_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
+        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "viewer-credential", address: "BEARER_PRESENT", row: "bind-0", payload: { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: @entity.guestViewer } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: @entity.guestViewer } { guest: ?guest, entityId: "bind-0", emit: { success: GUEST_VIEWER_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
       GUEST_VIEWER_CREDENTIAL_ANSWERED -> live
         (emit GUEST_VIEWER_SETTLE { emitted: (default ?result.emitted []) })
       GUEST_VIEWER_SETTLE -> live when (and @entity.guestSigningIn (array/some ?emitted (fn e (= @e.event "IDENTITY_BOUND"))))
@@ -1007,7 +1007,7 @@ orbital GuestSessionOrbital {
         (emit GUEST_VIEWER { guest: @entity.guestHandle, signedIn: true })
       GUEST_CREDENTIAL -> live when (and (= ?guest @entity.guestHandle) (not @config.split))
         (set @entity.guestSigningIn true)
-        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "credential", address: "BEARER_PRESENT", payload: { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: "", self: true } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: "", self: true } { guest: ?guest, emit: { success: GUEST_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
+        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "credential", address: "BEARER_PRESENT", row: "bind-0", payload: { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: "", self: true } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " ?token), clientId: "", self: true } { guest: ?guest, entityId: "bind-0", emit: { success: GUEST_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
       GUEST_CREDENTIAL -> live when (!= ?guest @entity.guestHandle)
       GUEST_CREDENTIAL_ANSWERED -> live when (array/some (default ?result.emitted []) (fn e (= @e.event "IDENTITY_BOUND")))
         (emit GUEST_MOVED { guest: @entity.guestHandle, moves: (default ?result.outcomes []) })

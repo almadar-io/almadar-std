@@ -28,18 +28,61 @@
                 "type": "persist",
                 "arg0": "upsert",
                 "arg1": "ConversationMember",
-                "arg2": {
-                  "id": [
-                    "str/concat",
-                    "@payload.channel",
-                    ":",
-                    "@user.id"
+                "arg2": [
+                  "if",
+                  [
+                    "=",
+                    [
+                      "default",
+                      "@payload.channelName",
+                      ""
+                    ],
+                    ""
                   ],
-                  "channel": "@payload.channel",
-                  "member": "@user.id",
-                  "memberName": "@user.name",
-                  "unreadCount": 0,
-                  "lastReadAt": "@now"
+                  {
+                    "id": [
+                      "str/concat",
+                      "@payload.channel",
+                      ":",
+                      "@user.id"
+                    ],
+                    "channel": "@payload.channel",
+                    "member": "@user.id",
+                    "memberName": "@user.name",
+                    "unreadCount": 0,
+                    "lastReadAt": "@now"
+                  },
+                  {
+                    "id": [
+                      "str/concat",
+                      "@payload.channel",
+                      ":",
+                      "@user.id"
+                    ],
+                    "channel": "@payload.channel",
+                    "channelName": "@payload.channelName",
+                    "isDirect": [
+                      "default",
+                      "@payload.isDirect",
+                      false
+                    ],
+                    "member": "@user.id",
+                    "memberName": "@user.name",
+                    "unreadCount": 0,
+                    "lastReadAt": "@now"
+                  }
+                ]
+              }
+            ],
+            "emits": [
+              {
+                "event": "READ_MARKED",
+                "payload": {
+                  "id": "family:u1",
+                  "channel": "family",
+                  "member": "u1",
+                  "memberName": "Mama",
+                  "unreadCount": 0
                 }
               }
             ]

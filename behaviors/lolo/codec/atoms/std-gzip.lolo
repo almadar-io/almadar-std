@@ -1,6 +1,6 @@
 app std-gzip [
   version: "1.3.0",
-  description: "Pack and unpack gzip through flate2. GZIP answers GZIP_ANSWERED { data, size, crc }; GUNZIP answers GUNZIP_ANSWERED { data, size, crc } or GZIP_REFUSED { reason }. Every gzip member is checked; crc is the last member's CRC32. level controls crate compression (0–9). maxBytes bounds decompression output; a request may supply its own cap. Refusal codes: magic, method, flags, header-crc, truncated, block, crc, size, trailing, output-limit."
+  description: "Pack and unpack gzip through flate2. GZIP answers GZIP_ANSWERED { data, size, crc }; GUNZIP answers GUNZIP_ANSWERED { data, size, crc } or GZIP_REFUSED { reason }. Every gzip member is checked; crc is the last member's CRC32. level controls crate compression (0–9). A request may carry a key, which each answer echoes (empty when none), and a keyed run's fields return to their defaults once it has answered, so a composer can key each run to its own row (EXEC-STEP-1a) and the row ends quiet (EXEC-STEP-1b); an unkeyed run keeps them, as before. maxBytes bounds decompression output; a request may supply its own cap. Refusal codes: magic, method, flags, header-crc, truncated, block, crc, size, trailing, output-limit."
 ]
 uses Spec from "almadar-std/gzip"
 type GzipResult = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
@@ -10,6 +10,7 @@ orbital GzipOrbital {
     size : number = 0
     crc : number = 0
     result : GzipResult?
+    key : string = ""
   }
   trait Gunzip -> GzipRun [client] {
     initial: idle
@@ -25,57 +26,61 @@ orbital GzipOrbital {
     }
     state idle {
       GZIP -> idle
+        (set @entity.key (default @payload.key ""))
         (set @entity.result (gzip/compress @payload.data { result: true, level: @config.level }))
         (set @entity.size (bytes/length @payload.data))
         (emit GZIP_CHECKED {})
       GZIP_CHECKED -> idle when (= @entity.result null)
-        (emit GZIP_REFUSED { reason: "the encoder refused the options (level)" })
+        (do (emit GZIP_REFUSED { reason: "the encoder refused the options (level)", key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))
       GZIP_CHECKED -> idle when (and (!= @entity.result null) (default @entity.result.ok false))
         ;; GzipResult.crc is optional in the type; the op fills it on every compress result, so a missing one is refused as a checksum failure.
         (let ((crc @entity.result.crc))
           (if (= @crc null)
-            (emit GZIP_REFUSED { reason: "crc" })
+            (do (emit GZIP_REFUSED { reason: "crc", key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))
             (do
               (set @entity.crc @crc)
-              (emit GZIP_ANSWERED { data: (default @entity.result.data (bytes/from-string "")), size: @entity.size, crc: @crc }))))
+              (emit GZIP_ANSWERED { data: (default @entity.result.data (bytes/from-string "")), size: @entity.size, crc: @crc, key: @entity.key })
+              (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))))
       GZIP_CHECKED -> idle when (and (!= @entity.result null) (not (default @entity.result.ok false)))
-        (emit GZIP_REFUSED { reason: (default @entity.result.code "") })
+        (do (emit GZIP_REFUSED { reason: (default @entity.result.code ""), key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))
       GUNZIP -> idle
+        (set @entity.key (default @payload.key ""))
         (set @entity.result (gzip/decompress @payload.data (if (= @payload.maxBytes null) @config.maxBytes @payload.maxBytes) { result: true }))
         (emit GUNZIP_CHECKED {})
       GUNZIP_CHECKED -> idle when (= @entity.result null)
-        (emit GZIP_REFUSED { reason: "the decoder refused the input or the maxBytes cap" })
+        (do (emit GZIP_REFUSED { reason: "the decoder refused the input or the maxBytes cap", key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))
       GUNZIP_CHECKED -> idle when (and (!= @entity.result null) (default @entity.result.ok false))
         (when (!= @entity.result.data null)
           (do
             (set @entity.size (bytes/length @entity.result.data))
             (let ((crc @entity.result.crc))
               (if (= @crc null)
-                (emit GZIP_REFUSED { reason: "crc" })
+                (do (emit GZIP_REFUSED { reason: "crc", key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))
                 (do
                   (set @entity.crc @crc)
-                  (emit GUNZIP_ANSWERED { data: (default @entity.result.data (bytes/from-string "")), size: @entity.size, crc: @crc }))))))
+                  (emit GUNZIP_ANSWERED { data: (default @entity.result.data (bytes/from-string "")), size: @entity.size, crc: @crc, key: @entity.key })
+                  (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))))))
       GUNZIP_CHECKED -> idle when (and (!= @entity.result null) (not (default @entity.result.ok false)))
-        (emit GZIP_REFUSED { reason: (default @entity.result.code "") })
+        (do (emit GZIP_REFUSED { reason: (default @entity.result.code ""), key: @entity.key }) (when (!= @entity.key "") (do (set @entity.result null) (set @entity.size 0) (set @entity.crc 0) (set @entity.key ""))))
     }
     emits {
       GZIP_CHECKED -> internal {}
       GUNZIP_CHECKED -> internal {}
-      GUNZIP_ANSWERED -> external { data : bytes! size : number! crc : number! }
+      GUNZIP_ANSWERED -> external { data : bytes! size : number! crc : number! key : string! }
         @description "The unpacked bytes of every member, their length and the CRC32 of the last member."
         @tier "primary"
-      GZIP_ANSWERED -> external { data : bytes! size : number! crc : number! }
+      GZIP_ANSWERED -> external { data : bytes! size : number! crc : number! key : string! }
         @description "The gzip member at the configured level, input length and CRC32."
         @tier "primary"
-      GZIP_REFUSED -> external { reason : string! }
+      GZIP_REFUSED -> external { reason : string! key : string! }
         @description "Why the input was refused: magic, method, flags, header-crc, truncated, block, crc, size, trailing or output-limit."
         @tier "primary"
     }
     listens {
-      GZIP -> input { data : bytes! }
+      GZIP -> input { data : bytes! key : string? }
         @description "Pack these bytes as a gzip member."
         @synonyms "gzip, compress gzip, deflate, pack gzip"
-      GUNZIP -> input { data : bytes! maxBytes : number? }
+      GUNZIP -> input { data : bytes! maxBytes : number? key : string? }
         @description "Unpack this gzip input within the stated output cap."
         @synonyms "gunzip, ungzip, decompress gzip, unpack tarball"
     }

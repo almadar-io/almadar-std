@@ -1,6 +1,6 @@
 app brotli-spec [
   version: "1.0.0",
-  description: "Crate-backed brotli compression. BROTLI answers BROTLI_ANSWERED { data, size, packed }. quality 0–11 and window 10–24 replace the former stored-block blockMax; defaults are quality 11 and window 22. Native crate vectors decode byte-equal through system brotli -d -c."
+  description: "Crate-backed brotli compression. BROTLI answers BROTLI_ANSWERED { data, size, packed }. quality 0–11 and window 10–24 replace the former stored-block blockMax; defaults are quality 11 and window 22. Each answer echoes the request's key (empty when none). Native crate vectors decode byte-equal through system brotli -d -c."
 ]
 
 orbital BrotliSpec {
@@ -15,8 +15,8 @@ orbital BrotliSpec {
       BROTLI -> idle
     }
     emits {
-      BROTLI_ANSWERED { data : bytes!  size : number!  packed : number! }
-      BROTLI_REFUSED { reason : string! }
+      BROTLI_ANSWERED { data : bytes!  size : number!  packed : number!  key : string! }
+      BROTLI_REFUSED { reason : string!  key : string! }
     }
   }
   expects page boot -> Brotli

@@ -891,6 +891,10 @@
         "payload": {}
        },
        {
+        "event": "KERNEL_OWNERS",
+        "payload": {}
+       },
+       {
         "event": "KERNEL_CHECK",
         "payload": {}
        },
@@ -935,14 +939,20 @@
            "event": "INIT",
            "from": "idle",
            "to": "idle",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Src",
+           "crossing": false
           },
           {
            "trait": "Sink",
            "event": "INIT",
            "from": "waiting",
            "to": "waiting",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Sink",
+           "crossing": true
           }
          ],
          "emitted": [],
@@ -983,35 +993,50 @@
            "event": "GO",
            "from": "idle",
            "to": "busy",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Src",
+           "crossing": false
           },
           {
            "trait": "Sink",
            "event": "GOT",
            "from": "waiting",
            "to": "done",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Sink",
+           "crossing": true
           },
           {
            "trait": "Sink",
            "event": "GOT",
            "from": "done",
            "to": "done",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Sink",
+           "crossing": true
           },
           {
            "trait": "Src",
            "event": "ACK",
            "from": "busy",
            "to": "idle",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Src",
+           "crossing": false
           },
           {
            "trait": "Src",
            "event": "ACK",
            "from": "idle",
            "to": "idle",
-           "fired": true
+           "fired": true,
+           "owner": "shared",
+           "ownerId": "Src",
+           "crossing": false
           }
          ],
          "emitted": [
@@ -9965,6 +9990,10 @@
         "payload": {}
        },
        {
+        "event": "KERNEL_OWNERS",
+        "payload": {}
+       },
+       {
         "event": "KERNEL_CHECK",
         "payload": {}
        },
@@ -10887,6 +10916,10 @@
        },
        {
         "event": "KERNEL_CHECK",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_OWNERS",
         "payload": {}
        },
        {
@@ -12667,7 +12700,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -12676,7 +12711,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -12744,6 +12782,120 @@
    ]
   },
   {
+   "id": "a-step-whose-outcome-ran-on-another-owner-is-unequal",
+   "note": "T's step ran on a session owner natively and on a shared owner on the .lolo side.",
+   "steps": [
+    {
+     "trait": "KernelParity",
+     "from": "judging",
+     "event": "PARITY_LOLO_ROWS",
+     "entity": {
+      "id": "p",
+      "judging": 0,
+      "at": 0,
+      "orbitals": [],
+      "orbitalAt": 0,
+      "script": [
+       {
+        "trait": "T",
+        "event": "E",
+        "payload": {}
+       }
+      ],
+      "nativeStates": {
+       "T": "a"
+      },
+      "loloStates": {
+       "T": "a"
+      },
+      "nativeOutcomes": [
+       {
+        "trait": "T",
+        "event": "E",
+        "from": "a",
+        "to": "a",
+        "fired": true,
+        "owner": "session",
+        "crossing": false
+       }
+      ],
+      "loloOutcomes": [
+       {
+        "trait": "T",
+        "event": "E",
+        "from": "a",
+        "to": "a",
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
+       }
+      ],
+      "nativeEmitted": [
+       {
+        "event": "X",
+        "payload": {
+         "n": 1
+        }
+       },
+       {
+        "event": "Y",
+        "payload": {}
+       }
+      ],
+      "loloEmitted": [
+       {
+        "trait": "T",
+        "event": "X",
+        "payload": {
+         "n": 1
+        }
+       },
+       {
+        "trait": "T",
+        "event": "Y",
+        "payload": {}
+       }
+      ],
+      "nativeRows": [
+       {
+        "trait": "T",
+        "entityId": "singleton",
+        "state": "a",
+        "entity": {
+         "n": 1
+        }
+       }
+      ],
+      "nativeRefused": "",
+      "loloRefused": "",
+      "results": []
+     },
+     "payload": {
+      "rows": [
+       {
+        "trait": "T",
+        "row": "",
+        "entity": {
+         "n": 1
+        }
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PARITY_ANSWERED",
+        "payload": {
+         "equal": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "a-step-emitting-the-same-events-in-another-order-is-unequal",
    "note": "The two emits swapped.",
    "steps": [
@@ -12776,7 +12928,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -12785,7 +12939,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -12885,7 +13042,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -12894,7 +13053,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -12990,7 +13152,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -12999,7 +13163,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -13099,7 +13266,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -13108,7 +13277,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -13208,7 +13380,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [],
@@ -13309,7 +13483,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -13318,7 +13494,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -13418,7 +13597,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -13427,7 +13608,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
@@ -13538,7 +13722,9 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false
        }
       ],
       "loloOutcomes": [
@@ -13547,7 +13733,10 @@
         "event": "E",
         "from": "a",
         "to": "a",
-        "fired": true
+        "fired": true,
+        "owner": "shared",
+        "crossing": false,
+        "ownerId": "T"
        }
       ],
       "nativeEmitted": [
