@@ -20,12 +20,16 @@ type HostApp = { name : string!, guest : string!, release : string!, current : b
 type HostLogFile = { level : string!, day : string!, bytes : number! }
 type HostLogText = { level : string!, day : string!, bytes : number!, text : string! }
 type HostHeldBytes = { rows : number!, frames : number!, guests : number!, arenas : number! }
+type HostTurn = { owner : string!, entries : number!, waits : number!, waitedMs : number!, heldMs : number!, parkedMs : number! }
 type HostKernelStats = { heldBytes : HostHeldBytes!, activeInstances : number!, cachedEntities : number!, traits : [HostTraitInstances]! }
+type HostStep = { owner : string!, trait : string!, event : string!, count : number!, ms : number! }
+type HostTurnsRead = { turns : [HostTurn]!, steps : [HostStep]! }
 type HostInputsRead = { stats : HostKernelStats! }
 type HostLogAsk = { level : string!, day : string! }
-type HostReportAsk = { log : HostLogAsk? }
+type HostReportAsk = { log : HostLogAsk?, turns : boolean? }
 type HostFile = { root : "apps" | "logs"!, rel : string! }
 type HostSelf = { heldBytes : number!, instances : number!, cachedEntities : number!, traits : [HostTraitInstances]! }
+type HostOwnerTurns = { app : string!, turns : [HostTurn]!, steps : [HostStep]! }
 type HostReportNext = { disks : [HostDisk]!, processes : [HostProcess]!, host : HostSelf!, apps : [HostApp]!, logs : [HostLogFile]!, problems : [string]!, files : [HostFile]! }
 
 orbital HostReportOrbital {
@@ -43,6 +47,10 @@ orbital HostReportOrbital {
     next : HostReportNext = { disks: [], processes: [], host: { heldBytes: 0, instances: 0, cachedEntities: 0, traits: [] }, apps: [], logs: [], problems: [], files: [] }
     index : number = 0
     logTexts : [HostLogText] = []
+    turns : [HostTurn] = []
+    steps : [HostStep] = []
+    appTurns : [HostOwnerTurns] = []
+    turnIndex : number = 0
   }
 
   trait HostReportMeter = Stats.traits.SystemStatsMeter {
@@ -127,7 +135,7 @@ orbital HostReportOrbital {
         (emit HOST_HELD_NEXT { index: (+ @entity.index 1) })
 
       HOST_RELEASES_GLOBBED -> ready
-        (set @entity.next (object/merge @entity.next { files: (array/map ?paths (fn p { root: "apps", rel: (str/slice @p (str/len @config.appsDir)) })) }))
+        (set @entity.next (object/merge @entity.next { files: (array/map ?paths (fn p { root: "apps An ask whose body says { turns: true } is answered with turns and steps (program/inputs { turns } of this kernel) and appTurns (each loaded app's guest), read at that moment: what each owner's dispatch turns have cost (EXEC-CONC-10).", rel: (str/slice @p (str/len @config.appsDir)) })) }))
         (emit HOST_LOGS_GLOB {})
       HOST_RELEASES_UNGLOBBED -> ready
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "releases: " ?error)) }))
@@ -179,8 +187,31 @@ orbital HostReportOrbital {
 
       REPORT_ASKED -> ready when (not (default ?verified false))
         (emit REPORT_ANSWERED { status: 401, body: (json/stringify { error: "the x-fleet-key header does not match" }) })
-      REPORT_ASKED -> ready when (and (default ?verified false) (= (default ?body.log null) null))
+      REPORT_ASKED -> ready when (and (default ?verified false) (= (default ?body.log null) null) (not (default ?body.turns false)))
         (emit REPORT_ANSWERED { status: 200, body: (json/stringify { sampledAt: @entity.sampledAt, machine: @entity.machine, disks: @entity.disks, processes: @entity.processes, host: @entity.host, apps: @entity.apps, logs: @entity.logs, problems: @entity.problems }) })
+      REPORT_ASKED -> ready when (and (default ?verified false) (= (default ?body.log null) null) (default ?body.turns false))
+        (set @entity.turns [])
+        (set @entity.steps [])
+        (set @entity.appTurns [])
+        (program/inputs { turns: true } { emit: { success: REPORT_HOST_TURNS, failure: REPORT_HOST_TURNS_FAILED } })
+      REPORT_HOST_TURNS -> ready
+        (set @entity.turns ?result.turns)
+        (set @entity.steps ?result.steps)
+        (emit REPORT_TURNS_NEXT { index: 0 })
+      REPORT_HOST_TURNS_FAILED -> ready
+        (emit REPORT_TURNS_NEXT { index: 0 })
+      REPORT_TURNS_NEXT -> ready when (and (< ?index (array/len @entity.apps)) (= (default (array/nth (array/map @entity.apps (fn a @a.guest)) ?index) "") ""))
+        (emit REPORT_TURNS_NEXT { index: (+ ?index 1) })
+      REPORT_TURNS_NEXT -> ready when (and (< ?index (array/len @entity.apps)) (!= (default (array/nth (array/map @entity.apps (fn a @a.guest)) ?index) "") ""))
+        (set @entity.turnIndex ?index)
+        (program/inputs { turns: true, guest: (default (array/nth (array/map @entity.apps (fn a @a.guest)) ?index) "") } { emit: { success: REPORT_APP_TURNS, failure: REPORT_APP_TURNS_FAILED } })
+      REPORT_APP_TURNS -> ready
+        (set @entity.appTurns (array/append @entity.appTurns { app: (default (array/nth (array/map @entity.apps (fn a @a.name)) @entity.turnIndex) ""), turns: ?result.turns, steps: ?result.steps }))
+        (emit REPORT_TURNS_NEXT { index: (+ @entity.turnIndex 1) })
+      REPORT_APP_TURNS_FAILED -> ready
+        (emit REPORT_TURNS_NEXT { index: (+ @entity.turnIndex 1) })
+      REPORT_TURNS_NEXT -> ready when (>= ?index (array/len @entity.apps))
+        (emit REPORT_ANSWERED { status: 200, body: (json/stringify { sampledAt: @entity.sampledAt, machine: @entity.machine, disks: @entity.disks, processes: @entity.processes, host: @entity.host, apps: @entity.apps, logs: @entity.logs, problems: @entity.problems, turns: @entity.turns, steps: @entity.steps, appTurns: @entity.appTurns }) })
       REPORT_ASKED -> ready when (and (default ?verified false) (!= (default ?body.log null) null))
         (let ((ask (default ?body.log { level: "", day: "" })))
           (let ((listed (array/find @entity.logs (fn l (and (= @l.level @ask.level) (= @l.day @ask.day)))))
@@ -210,6 +241,8 @@ orbital HostReportOrbital {
         @description "Read the next disk path."
       HOST_HELD_NEXT -> internal { index : number! }
         @description "Read the next app guest's held bytes."
+      REPORT_TURNS_NEXT -> internal { index : number! }
+        @description "Read the next app guest's turn costs for the report being answered."
       HOST_LOGS_GLOB -> internal { }
         @description "List the log files."
       HOST_STAT_NEXT -> internal { }
@@ -247,6 +280,18 @@ orbital HostReportOrbital {
         @tier "internal"
       HOST_PROCESSES_REFUSED { error : string!, kind : string }
         @description "os/process-list's failure; the sample goes on without processes."
+        @tier "internal"
+      REPORT_HOST_TURNS { result : HostTurnsRead! }
+        @description "program/inputs { stats }'s answer for this kernel, read when the report is asked for: its turn costs go in the answer."
+        @tier "internal"
+      REPORT_HOST_TURNS_FAILED { error : string!, kind : string }
+        @description "This kernel's stats were refused; the report is answered without its turns."
+        @tier "internal"
+      REPORT_APP_TURNS { result : HostTurnsRead! }
+        @description "program/inputs { stats, guest }'s answer for one app, read when the report is asked for."
+        @tier "internal"
+      REPORT_APP_TURNS_FAILED { error : string!, kind : string }
+        @description "One app's stats were refused; the report is answered without its turns."
         @tier "internal"
       HOST_SELF_READ { result : HostInputsRead! }
         @description "program/inputs { stats }'s answer for this program's own kernel."

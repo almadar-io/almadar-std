@@ -147,7 +147,7 @@ orbital RasmSurfaceOrbital {
         (emit SURFACE_REPAINT { n: @entity.repaints })
       SURFACE_DIRECTION -> ready when (= ?direction @entity.dir)
       SURFACE_WHEEL -> ready
-        (emit RASM_WHEEL { target: ?target, x: ?x, y: ?y, dx: ?dx, dy: ?dy })
+        (emit RASM_WHEEL { target: ?target, x: ?x, y: ?y, dx: ?dx, dy: ?dy, zoom: (default ?zoom false) })
       SURFACE_SCROLLED -> ready
         (set @entity.scrollY ?offset)
         (emit RASM_PAGE_SCROLLED { offset: ?offset, max: ?max })
@@ -371,7 +371,7 @@ orbital RasmSurfaceOrbital {
         (emit SURFACE_REPAINT { n: @entity.repaints })
       SURFACE_DIRECTION -> dirty when (= ?direction @entity.dir)
       SURFACE_WHEEL -> dirty
-        (emit RASM_WHEEL { target: ?target, x: ?x, y: ?y, dx: ?dx, dy: ?dy })
+        (emit RASM_WHEEL { target: ?target, x: ?x, y: ?y, dx: ?dx, dy: ?dy, zoom: (default ?zoom false) })
       SURFACE_SCROLLED -> dirty
         (set @entity.scrollY ?offset)
         (emit RASM_PAGE_SCROLLED { offset: ?offset, max: ?max })
@@ -606,8 +606,9 @@ orbital RasmSurfaceOrbital {
         y : number!
         dx : number!
         dy : number!
+        zoom : boolean!
       }
-        @description "The wheel turned over the surface: the topmost hit region under the pointer (empty for none), the point, and the scroll in px."
+        @description "The wheel turned over the surface: the topmost hit region under the pointer (empty for none), the point, the scroll in px, and whether it is a zoom (a pinch, or Ctrl or Command held)."
         @tier "primary"
       RASM_ACCESS -> external {
         target : string!
@@ -683,8 +684,8 @@ orbital RasmSurfaceOrbital {
         @description "The page locale's reading direction, reported by the canvas once and on change."
       SURFACE_MOTION { reduced : boolean! }
         @description "The viewer's reduced-motion preference (the OS or browser setting), reported by the canvas once and on change."
-      SURFACE_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number! }
-        @description "The canvas wheel, in CSS pixels."
+      SURFACE_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean? }
+        @description "The canvas wheel, in CSS pixels; zoom when it is a pinch or Ctrl or Command is held."
       SURFACE_SCROLLED { offset : number!  max : number! }
         @description "The canvas page scroll, reported by the canvas."
       SURFACE_ACCESS { target : string!  action : "focus" | "activate" | "increment" | "decrement"! }

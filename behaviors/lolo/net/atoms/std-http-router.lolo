@@ -5,7 +5,8 @@ app std-http-router [
 ]
 uses Spec from "almadar-std/http-router"
 type RouterHeader = { name : string!, value : string! }
-type RouterPending = { requestId : number!, method : string!, path : string!, query : string!, authorization : string!, ip : string!, ifNoneMatch : string!, responseHeaders : [RouterHeader]!, vapidKey : string!, tickInvoker : string! }
+type RouterHttpRequest = { method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, peer : string! }
+type RouterPending = { requestId : number!, method : string!, path : string!, query : string!, authorization : string!, ip : string!, ifNoneMatch : string!, responseHeaders : [RouterHeader]!, vapidKey : string!, tickInvoker : string!, request : RouterHttpRequest! }
 type RouterTick = { trait : string!, tick : string! }
 type RouterTickAnswer = { ran : [RouterTick]! }
 orbital HttpRouterOrbital {
@@ -67,7 +68,8 @@ orbital HttpRouterOrbital {
               tickInvoker: @entity.tickInvoker,
               badLength: (= @cl null),
               decideHeaders: (array/map (object/entries (default @payload.headers {})) (fn e { name: (default (array/first @e) ""), value: (default (array/nth @e 1) "") })),
-              contentLength: @cl
+              contentLength: @cl,
+              request: { method: @payload.method, path: @payload.path, query: (default @payload.query ""), headers: (default @payload.headers {}), body: (default @payload.body (bytes/from-string "")), peer: (default @payload.peer "") }
             })))
     }
 
@@ -86,6 +88,7 @@ orbital HttpRouterOrbital {
         badLength : boolean!
         decideHeaders : [RouterHeader]!
         contentLength : number?
+        request : RouterHttpRequest!
       }
         @description "Internal: one request arrived; its row (id key) is opened with the request, the client address the front worked out and the program-wide VAPID key and tick invoker."
         @tier "internal"
@@ -208,7 +211,7 @@ orbital HttpRouterOrbital {
         @tier "infra"
       externalPrefixes : [string] = ["/api/trace"]
         @label "External prefixes"
-        @description "A request whose path starts with any of these is left to another atom listening to the same REQUEST_RECEIVED: the router counts it, tells that atom ROUTE_EXTERNAL { requestId, responseHeaders } (the policy's CORS headers and the rate-limit headers, to carry onto its answer) and then drops it without answering or a 404."
+        @description "A request whose path starts with any of these is left to another atom listening to the same REQUEST_RECEIVED: the router counts it, tells that atom ROUTE_EXTERNAL { requestId, responseHeaders, request } (the policy's CORS headers and the rate-limit headers, to carry onto its answer) and then drops it without answering or a 404."
         @tier "infra"
       healthPath : string = "/api/health"
         @label "Health path"
@@ -238,7 +241,7 @@ orbital HttpRouterOrbital {
         (emit RESPOND { requestId: @payload.requestId, status: 400, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { error: "Invalid Content-Length", code: "BAD_CONTENT_LENGTH" })) })
         (emit REQUEST_ANSWERED { requestId: @payload.requestId, status: 400, headers: [{ name: "content-type", value: "application/json" }], body: (json/stringify { error: "Invalid Content-Length", code: "BAD_CONTENT_LENGTH" }) })
       ROUTE_OPEN -> routing when (not @payload.badLength)
-        (set @entity.req { requestId: @payload.requestId, method: @payload.method, path: @payload.path, query: @payload.query, authorization: @payload.authorization, ifNoneMatch: @payload.ifNoneMatch, ip: @payload.ip, responseHeaders: [], vapidKey: @payload.vapidKey, tickInvoker: @payload.tickInvoker })
+        (set @entity.req { requestId: @payload.requestId, method: @payload.method, path: @payload.path, query: @payload.query, authorization: @payload.authorization, ifNoneMatch: @payload.ifNoneMatch, ip: @payload.ip, responseHeaders: [], vapidKey: @payload.vapidKey, tickInvoker: @payload.tickInvoker, request: @payload.request })
         (emit HTTP_DECIDE { requestId: @payload.requestId, method: @payload.method, path: @payload.path, headers: @payload.decideHeaders, contentLength: (default @payload.contentLength 0) })
       HTTP_DECIDED -> routing when (and (= @payload.verdict "preflight") (>= @payload.status 0))
         (emit RESPOND { requestId: @payload.requestId, status: @payload.status, headers: @payload.responseHeaders, body: (bytes/from-string "") })
@@ -376,7 +379,8 @@ orbital HttpRouterOrbital {
         (set @entity.wait "")
         (set @entity.ticket "")
       ROUTE_REQUEST -> routing when (and (!= @entity.req null) (array/some @config.externalPrefixes (fn x (str/startsWith @entity.req.path @x))))
-        (emit ROUTE_EXTERNAL { requestId: @payload.requestId, responseHeaders: (array/concat (if (= @entity.req null) [] @entity.req.responseHeaders) @payload.rateHeaders) })
+        (let ((held : RouterPending (default @entity.req { requestId: @payload.requestId, method: "", path: "", query: "", authorization: "", ip: "", ifNoneMatch: "", responseHeaders: [], vapidKey: "", tickInvoker: "", request: { method: "", path: "", query: "", headers: {}, body: (bytes/from-string ""), peer: "" } })))
+          (emit ROUTE_EXTERNAL { requestId: @payload.requestId, responseHeaders: (array/concat @held.responseHeaders @payload.rateHeaders), request: @held.request }))
         (set @entity.req null)
         (set @entity.wait "")
         (set @entity.ticket "")
@@ -498,8 +502,9 @@ orbital HttpRouterOrbital {
       ROUTE_EXTERNAL -> external {
         requestId : number!
         responseHeaders : [RouterHeader]!
+        request : RouterHttpRequest!
       }
-        @description "A request under an external prefix was admitted and left to another atom, with the headers its answer should carry."
+        @description "A request under an external prefix was admitted and left to another atom, with the headers its answer should carry and the request itself (method, path, query, headers, body, peer), so that atom hears one event from one sender."
         @tier "secondary"
       ROUTE_HEALTH -> external {
         requestId : number!
@@ -601,6 +606,7 @@ orbital HttpRouterOrbital {
         badLength : boolean!
         decideHeaders : [RouterHeader]!
         contentLength : number?
+        request : RouterHttpRequest!
       }
       STREAM_TAKEN {
         key : string!

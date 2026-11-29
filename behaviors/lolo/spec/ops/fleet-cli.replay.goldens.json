@@ -2230,7 +2230,7 @@
       ]
     },
     {
-      "id": "control: a previewed app that declares its own http page is resolved alone, as a deploy resolves it",
+      "id": "control: a previewed app that declares its own http page deploys its own source, as a deploy resolves and compiles it with its lazy behaviors",
       "config": {
         "apps": [
           {
@@ -2291,12 +2291,25 @@
             "busy": true,
             "target": "local",
             "preview": {
-              "file": "p/a.lolo",
+              "file": "/repo/p/a.lolo",
               "app": "preview-shop-x",
               "stage": "/w/preview",
               "orb": "orb-dev",
               "server": "std/net/std-http-server.lolo"
-            }
+            },
+            "apps": [
+              {
+                "name": "preview-shop-x",
+                "program": "/w/preview/preview-shop-x.orb",
+                "site": "preview-shop-x",
+                "staticDir": "",
+                "env": {
+                  "FIRESTORE_DATABASE_ID": "preview-shop-x"
+                },
+                "firestoreDatabase": "",
+                "origins": []
+              }
+            ]
           },
           "payload": {
             "key": "preview",
@@ -2324,30 +2337,44 @@
           "expect": {
             "emits": [
               {
-                "event": "FLEET_RUNTIME_BUILD",
+                "event": "FLEET_DEPLOY",
                 "payload": {
-                  "requestId": "preview-shop-x",
-                  "steps": [
+                  "target": "local",
+                  "only": [],
+                  "apps": [
                     {
-                      "scope": "root",
-                      "args": [
-                        "-c",
-                        "mkdir -p \"$3\" && \"$4\" resolve \"$1\" -o \"$3/$2.orb\"",
-                        "sh",
-                        "p/a.lolo",
-                        "preview-shop-x",
-                        "/w/preview",
-                        "orb-dev"
-                      ],
-                      "stdin": "",
-                      "feed": false,
-                      "tolerate": false,
-                      "raw": false
+                      "name": "preview-shop-x",
+                      "program": "/repo/p/a.lolo",
+                      "site": "preview-shop-x",
+                      "staticDir": "",
+                      "env": {
+                        "FIRESTORE_DATABASE_ID": "preview-shop-x"
+                      },
+                      "firestoreDatabase": "",
+                      "origins": []
                     }
                   ]
                 }
               }
-            ]
+            ],
+            "neverEmits": [
+              "FLEET_RUNTIME_BUILD"
+            ],
+            "entity": {
+              "apps": [
+                {
+                  "name": "preview-shop-x",
+                  "program": "/repo/p/a.lolo",
+                  "site": "preview-shop-x",
+                  "staticDir": "",
+                  "env": {
+                    "FIRESTORE_DATABASE_ID": "preview-shop-x"
+                  },
+                  "firestoreDatabase": "",
+                  "origins": []
+                }
+              ]
+            }
           }
         }
       ]
@@ -2974,12 +3001,48 @@
       "id": "a runtime deploy reads the apps' own secrets once the runtime is up, before any app deploys",
       "config": {
         "apps": [
-          { "name": "shop", "program": "p/shop.lolo", "site": "shop-site", "staticDir": "", "env": { "X": "1" }, "firestoreDatabase": "", "origins": [], "secrets": { "MEDIA_SECRET": "media.key" } },
-          { "name": "blog", "program": "p/blog.lolo", "site": "", "staticDir": "", "env": {}, "firestoreDatabase": "", "origins": [] }
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "X": "1"
+            },
+            "firestoreDatabase": "",
+            "origins": [],
+            "secrets": {
+              "MEDIA_SECRET": "media.key"
+            }
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "origins": []
+          }
         ],
         "targets": [
-          { "name": "box", "env": {}, "indexes": false, "runtime": { "steps": ["echo built"], "context": "/w/ctx", "stack": "/w/stack" } },
-          { "name": "local", "env": {}, "indexes": false }
+          {
+            "name": "box",
+            "env": {},
+            "indexes": false,
+            "runtime": {
+              "steps": [
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
         ],
         "defaultTarget": "local"
       },
@@ -2991,17 +3054,50 @@
             "id": "c",
             "busy": true,
             "target": "box",
-            "only": ["shop"],
+            "only": [
+              "shop"
+            ],
             "apps": [
-              { "name": "shop", "program": "p/shop.lolo", "site": "shop-site", "staticDir": "", "env": { "X": "1" }, "firestoreDatabase": "", "origins": [], "secrets": { "MEDIA_SECRET": "media.key" } },
-              { "name": "blog", "program": "p/blog.lolo", "site": "", "staticDir": "", "env": {}, "firestoreDatabase": "", "origins": [] }
+              {
+                "name": "shop",
+                "program": "p/shop.lolo",
+                "site": "shop-site",
+                "staticDir": "",
+                "env": {
+                  "X": "1"
+                },
+                "firestoreDatabase": "",
+                "origins": [],
+                "secrets": {
+                  "MEDIA_SECRET": "media.key"
+                }
+              },
+              {
+                "name": "blog",
+                "program": "p/blog.lolo",
+                "site": "",
+                "staticDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "origins": []
+              }
             ]
           },
-          "payload": { "image": "almadar-central-orb:t1" },
+          "payload": {
+            "image": "almadar-central-orb:t1"
+          },
           "expect": {
-            "neverEmits": ["FLEET_DEPLOY"],
+            "neverEmits": [
+              "FLEET_DEPLOY"
+            ],
             "entity": {
-              "appSecretsLeft": [{ "app": "shop", "name": "MEDIA_SECRET", "file": "media.key" }]
+              "appSecretsLeft": [
+                {
+                  "app": "shop",
+                  "name": "MEDIA_SECRET",
+                  "file": "media.key"
+                }
+              ]
             }
           }
         }
@@ -3012,11 +3108,34 @@
       "id": "control: a runtime deploy whose apps hold no secrets deploys them once the runtime is up",
       "config": {
         "apps": [
-          { "name": "blog", "program": "p/blog.lolo", "site": "", "staticDir": "", "env": {}, "firestoreDatabase": "", "origins": [] }
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "origins": []
+          }
         ],
         "targets": [
-          { "name": "box", "env": {}, "indexes": false, "runtime": { "steps": ["echo built"], "context": "/w/ctx", "stack": "/w/stack" } },
-          { "name": "local", "env": {}, "indexes": false }
+          {
+            "name": "box",
+            "env": {},
+            "indexes": false,
+            "runtime": {
+              "steps": [
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
         ],
         "defaultTarget": "local"
       },
@@ -3030,10 +3149,20 @@
             "target": "box",
             "only": [],
             "apps": [
-              { "name": "blog", "program": "p/blog.lolo", "site": "", "staticDir": "", "env": {}, "firestoreDatabase": "", "origins": [] }
+              {
+                "name": "blog",
+                "program": "p/blog.lolo",
+                "site": "",
+                "staticDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "origins": []
+              }
             ]
           },
-          "payload": { "image": "almadar-central-orb:t1" },
+          "payload": {
+            "image": "almadar-central-orb:t1"
+          },
           "expect": {
             "emits": [
               {
@@ -3042,7 +3171,15 @@
                   "target": "box",
                   "only": [],
                   "apps": [
-                    { "name": "blog", "program": "p/blog.lolo", "site": "", "staticDir": "", "env": {}, "firestoreDatabase": "", "origins": [] }
+                    {
+                      "name": "blog",
+                      "program": "p/blog.lolo",
+                      "site": "",
+                      "staticDir": "",
+                      "env": {},
+                      "firestoreDatabase": "",
+                      "origins": []
+                    }
                   ]
                 }
               }

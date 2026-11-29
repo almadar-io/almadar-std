@@ -4,6 +4,7 @@ app std-http-dispatch [
 ]
 uses Spec from "almadar-std/server-dispatch"
 type DispatchHeader = { name : string!, value : string! }
+type DispatchHttpRequest = { method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, peer : string! }
 type DispatchJson = string | number | boolean | [DispatchJson?] | Map string DispatchJson?
 type DispatchBody = { event : string, targetTrait : string, entityId : string, payload : DispatchJson, clientId : string, locale : string, traits : [DispatchJson], mount : [DispatchJson], route : string, delivery : DispatchJson, dispatchLog : DispatchJson, entityByTrait : DispatchJson, framesSince : number }
 type DispatchRejection = { code : string, trait : string, event : string, error : string }
@@ -71,9 +72,9 @@ orbital HttpDispatchOrbital {
     state serving {
       INIT -> serving
 
-      REQUEST_RECEIVED -> serving when (or (str/startsWith @payload.path @config.dispatchPrefix) (str/startsWith @payload.path @config.hooksPrefix) (= @payload.path (str/concat @config.apiPrefix "/trace")))
-        (let ((parts (str/split (str/slice @payload.path (str/len @config.apiPrefix)) "/")))
-          (let ((n (array/len @parts)) (m (str/upper @payload.method)))
+      ROUTE_EXTERNAL -> serving when (or (str/startsWith @payload.request.path @config.dispatchPrefix) (str/startsWith @payload.request.path @config.hooksPrefix) (= @payload.request.path (str/concat @config.apiPrefix "/trace")))
+        (let ((parts (str/split (str/slice @payload.request.path (str/len @config.apiPrefix)) "/")))
+          (let ((n (array/len @parts)) (m (str/upper @payload.request.method)))
             (let ((kind (if (and (= @m "POST") (= @n 4) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "events")) "events" (if (and (= @m "POST") (= @n 8) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "traits") (= (array/nth @parts 5) "entities") (= (array/nth @parts 7) "events")) "entity-events" (if (and (= @m "POST") (= @n 4) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "inputs")) "inputs" (if (and (= @m "GET") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "inputs")) "inputs-list" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "resolve-rows")) "resolve-rows" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "hooks")) "hook" (if (and (= @m "GET") (= @n 2) (= (array/nth @parts 1) "trace")) "trace" "none"))))))))  )
               (do
                 (set @entity.requestId @payload.requestId)
@@ -81,19 +82,16 @@ orbital HttpDispatchOrbital {
                 (set @entity.orbital (if (and (>= @n 3) (or (= @kind "events") (= @kind "entity-events") (= @kind "inputs"))) (default (array/nth @parts 2) "") ""))
                 (set @entity.traitName (if (= @kind "entity-events") (default (array/nth @parts 4) "") ""))
                 (set @entity.entityId (if (= @kind "entity-events") (default (array/nth @parts 6) "") ""))
-                (set @entity.stream (or (str/includes (default @payload.query "") "stream=true") (str/includes (default (object/get (default @payload.headers {}) "accept") "") "text/event-stream")))
-                (set @entity.framed (str/includes (default (object/get (default @payload.headers {}) "accept") "") "application/vnd.almadar.framed"))
-                (set @entity.authorization (default (object/get (default @payload.headers {}) "authorization") ""))
-                (set @entity.body (default @payload.body (bytes/from-string "")))
+                (set @entity.stream (or (str/includes (default @payload.request.query "") "stream=true") (str/includes (default (object/get (default @payload.request.headers {}) "accept") "") "text/event-stream")))
+                (set @entity.framed (str/includes (default (object/get (default @payload.request.headers {}) "accept") "") "application/vnd.almadar.framed"))
+                (set @entity.authorization (default (object/get (default @payload.request.headers {}) "authorization") ""))
+                (set @entity.body (default @payload.request.body (bytes/from-string "")))
                 (set @entity.hookName (if (= @kind "hook") (default (array/nth @parts 2) "") ""))
                 (set @entity.hookKey (if (= @kind "hook") (str/concat "hook-" (json/stringify @payload.requestId)) ""))
-                (set @entity.hookHeaders (if (= @kind "hook") (default @payload.headers {}) {}))
+                (set @entity.hookHeaders (if (= @kind "hook") (default @payload.request.headers {}) {}))
                 (set @entity.dispatchKey (if (or (= @kind "events") (= @kind "entity-events") (= @kind "inputs")) (str/concat "dispatch-" (json/stringify @payload.requestId)) (if (= @kind "resolve-rows") (str/concat "rows-" (json/stringify @payload.requestId)) "")))
-                (set @entity.responseHeaders [])))))
-
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.kind "") (= @entity.requestId @payload.requestId))
-        (set @entity.responseHeaders @payload.responseHeaders)
-        (emit ROUTE_DISPATCH { requestId: @payload.requestId, kind: @entity.kind })
+                (set @entity.responseHeaders @payload.responseHeaders)
+                (emit ROUTE_DISPATCH { requestId: @payload.requestId, kind: @kind })))))
 
       REQUEST_ANSWERED -> serving when (and (!= @entity.kind "") (= @entity.requestId @payload.requestId))
         (emit DISPATCH_DONE {})
@@ -411,21 +409,13 @@ orbital HttpDispatchOrbital {
       ROUTE_EXTERNAL {
         requestId : number!
         responseHeaders : [DispatchHeader]!
+        request : DispatchHttpRequest!
       }
       REQUEST_ANSWERED {
         requestId : number!
         status : number!
         headers : [DispatchHeader]
         body : string!
-      }
-      REQUEST_RECEIVED {
-        requestId : number!
-        method : string!
-        path : string!
-        query : string
-        headers : Map string string
-        body : bytes
-        peer : string
       }
       IDENTITY_BOUND {
         requestId : number

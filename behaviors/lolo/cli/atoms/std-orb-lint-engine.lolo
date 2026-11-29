@@ -283,7 +283,7 @@ orbital OrbLintEngineOrbital {
       LINT_LAZY_HEARD -> collecting
         (set @entity.orbitals @payload.orbitals)
       LINT_FOUND -> collecting
-        (set @entity.found (array/concat @entity.found [{ rule: @payload.rule, findings: (if (= @payload.scope "") @payload.findings (let ((prefix (str/concat "lazy[" @payload.scope "]."))) (array/map @payload.findings (fn f (object/merge @f { path: (str/concat @prefix (object/get @f "path")) }))))) }]))
+        (set @entity.found (array/concat @entity.found (if (and (!= @payload.scope "") (array/includes @config.programOnlyRules @payload.rule)) [] [{ rule: @payload.rule, findings: (if (= @payload.scope "") @payload.findings (let ((prefix (str/concat "lazy[" @payload.scope "]."))) (array/map @payload.findings (fn f (object/merge @f { path: (str/concat @prefix (object/get @f "path")) }))))) }])))
         (emit LINT_SETTLE { })
       LINT_INPUT_UNREAD -> ready
       LINT_SETTLE -> collecting when (not (array/every (if (= @entity.child 0) @config.rules (array/filter @config.rules (fn r (not (array/includes @config.programOnlyRules @r))))) (fn r (array/some @entity.found (fn f (= (object/get @f "rule") @r))))))
@@ -321,9 +321,9 @@ orbital OrbLintEngineOrbital {
       finalRules : [string] = ["expectation-final", "not-found", "control-unhandled", "os-grants-final", "control-value-discarded-final", "nav-target-final"]
         @label "Final-only rules"
         @description "The rules whose findings belong to `orb validate --final` only: they run in every pass, and their findings leave LINT_COLLECTED.findings and .found for LINT_COLLECTED.final."
-      programOnlyRules : [string] = ["engine-rule-count", "orbital-ref-extend", "id-ledger", "orbital-ref-config", "orbital-ref-closure", "invariants", "os-grants", "os-grants-final", "nav-target-final", "trait-ref-config"]
+      programOnlyRules : [string] = ["engine-rule-count", "orbital-ref-extend", "id-ledger", "orbital-ref-config", "orbital-ref-closure", "invariants", "os-grants", "os-grants-final", "nav-target-final", "trait-ref-config", "store-binding", "orbital-config-dead-knob"]
         @label "Program-pass-only rules"
-        @description "The rules that read the call sites input and answer once, for the program pass only: a lazy child's pass expects every other rule."
+        @description "The rules judged once, on the program pass only: those that read the call sites input, and those that judge the app-level store and config a lazy child carries as a copy of its parent's. A lazy child's pass expects every other rule, and an answer one of these gives on a child pass is not collected."
     }
 
     listens {

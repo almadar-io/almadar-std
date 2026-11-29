@@ -8,6 +8,7 @@ uses SigV4 from "std/behaviors/std-sigv4"
 
 type S3Header = { name : string!, value : string! }
 type S3Pair = { name : string!, value : string! }
+type S3HttpRequest = { method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, peer : string! }
 type S3Pending = { requestId : number!, method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, responseHeaders : [S3Header]!, bucket : string!, objKey : string!, contentType : string! }
 
 orbital S3ServerOrbital {
@@ -46,11 +47,12 @@ orbital S3ServerOrbital {
       S3_KEY_ID_UNREAD -> serving
         (set @entity.keyId "")
 
-      REQUEST_RECEIVED -> serving when (str/startsWith @payload.path @config.prefix)
-        (let ((parts (str/split (str/slice @payload.path (str/len @config.prefix)) "/")))
-          (set @entity.pending (array/append @entity.pending { requestId: @payload.requestId, method: (str/upper @payload.method), path: @payload.path, query: (default @payload.query ""), headers: (default @payload.headers {}), body: (default @payload.body (bytes/from-string "")), responseHeaders: [], bucket: (default (array/first @parts) ""), objKey: (default (str/decode-uri-component (str/join (array/slice @parts 1) "/")) ""), contentType: "" })))
+      ROUTE_EXTERNAL -> serving when (str/startsWith @payload.request.path @config.prefix)
+        (let ((parts (str/split (str/slice @payload.request.path (str/len @config.prefix)) "/")))
+          (set @entity.pending (array/append @entity.pending { requestId: @payload.requestId, method: (str/upper @payload.request.method), path: @payload.request.path, query: (default @payload.request.query ""), headers: (default @payload.request.headers {}), body: (default @payload.request.body (bytes/from-string "")), responseHeaders: @payload.responseHeaders, bucket: (default (array/first @parts) ""), objKey: (default (str/decode-uri-component (str/join (array/slice @parts 1) "/")) ""), contentType: "" })))
+        (emit S3_ROUTED { requestId: @payload.requestId, responseHeaders: @payload.responseHeaders })
 
-      ROUTE_EXTERNAL -> serving when (array/some @entity.pending (fn p (= @p.requestId @payload.requestId)))
+      S3_ROUTED -> serving when (array/some @entity.pending (fn p (= @p.requestId @payload.requestId)))
         (set @entity.pending (array/map @entity.pending (fn p (if (= @p.requestId @payload.requestId) (object/merge @p { responseHeaders: @payload.responseHeaders }) @p))))
         (let ((p (array/find @entity.pending (fn q (= @q.requestId @payload.requestId)))))
           (when (!= @p null)
@@ -174,6 +176,12 @@ orbital S3ServerOrbital {
     }
 
     emits {
+      S3_ROUTED -> internal {
+        requestId : number!
+        responseHeaders : [S3Header]!
+      }
+        @description "Internal: a request the router handed off is pending here; serve it."
+        @tier "internal"
       RESPOND -> external {
         requestId : number!
         status : number!
@@ -257,21 +265,12 @@ orbital S3ServerOrbital {
         error : string
       }
       S3Signer.SIGV4_FAILED -> SIGN_FAILED
-      REQUEST_RECEIVED {
-        requestId : number!
-        method : string!
-        path : string!
-        query : string
-        headers : Map string string
-        body : bytes
-        peer : string
-      }
-        @description "A request received by std-http1; only paths under prefix are kept."
       ROUTE_EXTERNAL {
         requestId : number!
         responseHeaders : [S3Header]!
+        request : S3HttpRequest!
       }
-        @description "std-http-router handed the request off, with the headers its answer carries."
+        @description "std-http-router handed the request off, with the headers its answer carries and the request itself; only paths under prefix are kept."
       REQUEST_ANSWERED {
         requestId : number!
         status : number!

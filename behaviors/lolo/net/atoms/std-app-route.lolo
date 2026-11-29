@@ -1,8 +1,9 @@
 app std-app-route [
   version: "1.0.0",
-  description: "std-app-route — the HTTP door to apps hosted by the central host (std-program-host ProgramApps). A request std-http-router handed off (its externalPrefixes name prefix) whose method is POST and whose path is <prefix><app>/api/orbitals/<Orbital>/events is an events request for the app <app>: its body is the EventRequest std-http-dispatch accepts ({ event, targetTrait, entityId, payload, clientId, locale, traits, mount, route, delivery, dispatchLog, entityByTrait, framesSince }) and it is emitted as APP_REQUEST { key, app, address, payload, options } with the address <Orbital>.<targetTrait>.<event>, the key the request id as text and the options of a wire dispatch (wire: true), for ProgramApps. APP_ANSWERED under that key answers 200 with the result, the EventResponse wire, as the JSON body; APP_FAILED answers 502 { error, code: APP_FAILED }; a request carrying an authorization header first presents it to the hosted app as APP_REQUEST { key: <requestId>-auth, address: BEARER_PRESENT, payload: { requestId, authorization, clientId }, options: { reply } }, whose answer waits for the app's sign-in outcome for that requestId (program/dispatch reply, up to identityTimeoutMs), and sends the real APP_REQUEST once that is answered or failed; a body that is not JSON answers 400 text/plain; POST <prefix><app>/api/events/ticket?clientId=<c> mints a stream ticket (APP_TICKET_MINT { requestId, clientId } for std-stream-ticket, a bearer presented first as BEARER_PRESENT under <requestId>-mintauth) and answers 200 { ticket } or 503; GET <prefix><app>/api/events?ticket=<t> spends it (APP_STREAM_TAKE { requestId, ticket }; no ticket or a refused one answers 401), asks ProgramApps for the app guest (APP_GUEST { key: <requestId>-guest, app }) and on APP_GUEST_ANSWERED opens the stream (SSE_OPEN, then APP_STREAM_AUTHORIZED { requestId, clientId, guest } for std-live-feed), a failed guest answers 502; POST <prefix><app>/api/hooks/<name> delivers the body and headers to the app's inbound hook <name> (APP_REQUEST whose address is { inbound, body, headers }, no bearer presented, as std-http-dispatch delivers hooks) and answers the handler's status and body, 502 when the app fails; any other path under the prefix answers 404 { error, code: NOT_FOUND }. It names no app: the app is the path's. Every app request is its own keyed row of AppRouteRequest (id app-<requestId>, the AppRoute trait) holding its parsed path and whatever its answer needs, never an entry in a list the door scans: AppRouteFront hears REQUEST_RECEIVED, keeps the paths under prefix and opens the row with APP_OPEN, and ROUTE_EXTERNAL, REQUEST_ANSWERED, STREAM_CLOSED, TICKET_MINTED and TICKET_REFUSED (a mint) reach the row of their requestId, APP_ANSWERED, APP_FAILED and APP_GUEST_ANSWERED the row of the request their key names (the key is <requestId>, <requestId>-auth, <requestId>-mintauth or <requestId>-guest); the row is dropped as soon as it is answered. A stream request waiting for its ticket to be spent also has a one-field forwarding row of AppRouteTicketWait (id atkt-<ticket>, the AppRouteTicket trait), because TICKET_TAKEN and TICKET_REFUSED name the ticket and not the request.",
+  description: "std-app-route — the HTTP door to apps hosted by the central host (std-program-host ProgramApps). A request std-http-router handed off (its externalPrefixes name prefix) whose method is POST and whose path is <prefix><app>/api/orbitals/<Orbital>/events is an events request for the app <app>: its body is the EventRequest std-http-dispatch accepts ({ event, targetTrait, entityId, payload, clientId, locale, traits, mount, route, delivery, dispatchLog, entityByTrait, framesSince }) and it is emitted as APP_REQUEST { key, app, address, payload, options } with the address <Orbital>.<targetTrait>.<event>, the key the request id as text and the options of a wire dispatch (wire: true), for ProgramApps. APP_ANSWERED under that key answers 200 with the result, the EventResponse wire, as the JSON body; APP_FAILED answers 502 { error, code: APP_FAILED }; a request carrying an authorization header first presents it to the hosted app as APP_REQUEST { key: <requestId>-auth, address: BEARER_PRESENT, payload: { requestId, authorization, clientId }, options: { reply } }, whose answer waits for the app's sign-in outcome for that requestId (program/dispatch reply, up to identityTimeoutMs), and sends the real APP_REQUEST once that is answered or failed; a body that is not JSON answers 400 text/plain; POST <prefix><app>/api/events/ticket?clientId=<c> mints a stream ticket (APP_TICKET_MINT { requestId, clientId } for std-stream-ticket, a bearer presented first as BEARER_PRESENT under <requestId>-mintauth) and answers 200 { ticket } or 503; GET <prefix><app>/api/events?ticket=<t> spends it (APP_STREAM_TAKE { requestId, ticket }; no ticket or a refused one answers 401), asks ProgramApps for the app guest (APP_GUEST { key: <requestId>-guest, app }) and on APP_GUEST_ANSWERED opens the stream (SSE_OPEN, then APP_STREAM_AUTHORIZED { requestId, clientId, guest } for std-live-feed), a failed guest answers 502; POST <prefix><app>/api/hooks/<name> delivers the body and headers to the app's inbound hook <name> (APP_REQUEST whose address is { inbound, body, headers }, no bearer presented, as std-http-dispatch delivers hooks) and answers the handler's status and body, 502 when the app fails; any other path under the prefix answers 404 { error, code: NOT_FOUND }. It names no app: the app is the path's. Every app request is its own keyed row of AppRouteRequest (id app-<requestId>, the AppRoute trait) holding its parsed path and whatever its answer needs, never an entry in a list the door scans: the row hears std-http-router's ROUTE_EXTERNAL, which carries the request, keeps a path under prefix (parsed into the row with its own APP_OPEN, then routed with APP_ROUTE, so the request and its route come from one sender and arrive in order), and REQUEST_ANSWERED, STREAM_CLOSED, TICKET_MINTED and TICKET_REFUSED (a mint) reach the row of their requestId, APP_ANSWERED, APP_FAILED and APP_GUEST_ANSWERED the row of the request their key names (the key is <requestId>, <requestId>-auth, <requestId>-mintauth or <requestId>-guest); the row is dropped as soon as it is answered. A stream request waiting for its ticket to be spent also has a one-field forwarding row of AppRouteTicketWait (id atkt-<ticket>, the AppRouteTicket trait), because TICKET_TAKEN and TICKET_REFUSED name the ticket and not the request.",
 ]
 type AppRouteHeader = { name : string!, value : string! }
+type AppRouteHttpRequest = { method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, peer : string! }
 type AppRouteJson = string | number | boolean | [AppRouteJson?] | Map string AppRouteJson?
 type AppRouteBody = { event : string, targetTrait : string, entityId : string, payload : AppRouteJson, clientId : string, locale : string, traits : [AppRouteJson], mount : [AppRouteJson], unmount : [string], route : string, crumb : string, delivery : AppRouteJson, dispatchLog : AppRouteJson, entityByTrait : AppRouteJson, framesSince : number }
 type AppRouteOptions = Map string AppRouteJson?
@@ -13,10 +14,6 @@ type AppRouteRequest = { key : string!, app : string!, address : AppRouteAddress
 type AppRoutePending = { requestId : number!, key : string!, valid : boolean!, app : string!, orbital : string!, body : bytes!, responseHeaders : [AppRouteHeader]!, authorization : string!, awaitingAuth : boolean!, request : AppRouteRequest!, kind : string, ticket : string, clientId : string, since : string, hook : string, hookHeaders : Map string string }
 
 orbital AppRouteOrbital {
-  entity AppRouteRun [runtime] {
-    id : string!
-  }
-
   entity AppRouteRequest [runtime] {
     id : string!
     req : AppRoutePending? @description "The app request this row holds, with its parsed path; absent while the row is idle."
@@ -25,63 +22,6 @@ orbital AppRouteOrbital {
   entity AppRouteTicketWait [runtime] {
     id : string!
     requestId : number @description "The stream request waiting for this ticket to be spent; 0 when the row is idle." = 0
-  }
-
-  trait AppRouteFront -> AppRouteRun [optimistic] {
-    initial: serving
-
-    config {
-      prefix : string = "/apps/"
-        @label "App prefix"
-        @description "A path starting with this is an app request; the router's externalPrefixes names the same prefix. What follows it is <app>/api/orbitals/<Orbital>/events."
-        @tier "infra"
-    }
-
-    state serving {
-      INIT -> serving
-
-      REQUEST_RECEIVED -> serving when (str/startsWith @payload.path @config.prefix)
-        (let ((parts (str/split (str/slice @payload.path (str/len @config.prefix)) "/")) (params (str/split (default @payload.query "") "&")))
-          (let ((ok (and (= (str/upper @payload.method) "POST") (= (array/len @parts) 5) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "orbitals") (!= (array/nth @parts 3) "") (= (array/nth @parts 4) "events")))
-                (mint (and (= (str/upper @payload.method) "POST") (= (array/len @parts) 4) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "events") (= (array/nth @parts 3) "ticket")))
-                (stream (and (= (str/upper @payload.method) "GET") (= (array/len @parts) 3) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "events")))
-                (hook (and (= (str/upper @payload.method) "POST") (= (array/len @parts) 4) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "hooks") (!= (array/nth @parts 3) ""))))
-            (emit APP_OPEN { key: (str/concat "app-" @payload.requestId), requestId: @payload.requestId, appKey: (json/stringify @payload.requestId), valid: @ok, app: (default (if (or @ok @mint @stream @hook) (array/nth @parts 0) "") ""), orbital: (default (if @ok (array/nth @parts 3) "") ""), body: (default @payload.body (bytes/from-string "")), authorization: (default (object/get (default @payload.headers {}) "authorization") ""), kind: (if @mint "mint" (if @stream "stream" (if @hook "hook" ""))), hook: (default (if @hook (array/nth @parts 3) "") ""), hookHeaders: (default @payload.headers {}), ticket: (str/replace (default (array/find @params (fn q (str/startsWith @q "ticket="))) "") "ticket=" ""), clientId: (str/replace (default (array/find @params (fn q (str/startsWith @q "clientId="))) "") "clientId=" ""), since: (str/replace (default (array/find @params (fn q (str/startsWith @q "since="))) "") "since=" "") })))
-    }
-
-    emits {
-      APP_OPEN -> internal {
-        key : string!
-        requestId : number!
-        appKey : string!
-        valid : boolean!
-        app : string!
-        orbital : string!
-        body : bytes!
-        authorization : string!
-        kind : string!
-        hook : string!
-        hookHeaders : Map string string!
-        ticket : string!
-        clientId : string!
-        since : string!
-      }
-        @description "Internal: a request under the prefix, parsed; the request's row (id key) holds it."
-        @tier "internal"
-    }
-
-    listens {
-      REQUEST_RECEIVED {
-        requestId : number!
-        method : string!
-        path : string!
-        query : string
-        headers : Map string string
-        body : bytes
-        peer : string
-      }
-        @description "A request received by std-http1; only paths under prefix are opened as rows."
-    }
   }
 
   trait AppRouteTicket -> AppRouteTicketWait [optimistic] {
@@ -147,6 +87,10 @@ orbital AppRouteOrbital {
     initial: serving
 
     config {
+      prefix : string = "/apps/"
+        @label "App prefix"
+        @description "A path starting with this is an app request; the router's externalPrefixes names the same prefix. What follows it is <app>/api/orbitals/<Orbital>/events."
+        @tier "infra"
       identityTimeoutMs : number = 30000
         @label "Sign-in wait"
         @description "How long a request carrying a bearer waits for the app's sign-in outcome (IDENTITY_BOUND, IDENTITY_ANONYMOUS or IDENTITY_REFUSED for its requestId) before it is sent anyway; the app decides what the request may do once it has one."
@@ -156,14 +100,23 @@ orbital AppRouteOrbital {
     state serving {
       INIT -> serving
 
+      ROUTE_EXTERNAL -> serving when (str/startsWith @payload.request.path @config.prefix)
+        (let ((parts (str/split (str/slice @payload.request.path (str/len @config.prefix)) "/")) (params (str/split (default @payload.request.query "") "&")))
+          (let ((ok (and (= (str/upper @payload.request.method) "POST") (= (array/len @parts) 5) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "orbitals") (!= (array/nth @parts 3) "") (= (array/nth @parts 4) "events")))
+                (mint (and (= (str/upper @payload.request.method) "POST") (= (array/len @parts) 4) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "events") (= (array/nth @parts 3) "ticket")))
+                (stream (and (= (str/upper @payload.request.method) "GET") (= (array/len @parts) 3) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "events")))
+                (hook (and (= (str/upper @payload.request.method) "POST") (= (array/len @parts) 4) (!= (array/nth @parts 0) "") (= (array/nth @parts 1) "api") (= (array/nth @parts 2) "hooks") (!= (array/nth @parts 3) ""))))
+            (emit APP_OPEN { key: (str/concat "app-" @payload.requestId), requestId: @payload.requestId, appKey: (json/stringify @payload.requestId), valid: @ok, app: (default (if (or @ok @mint @stream @hook) (array/nth @parts 0) "") ""), orbital: (default (if @ok (array/nth @parts 3) "") ""), body: (default @payload.request.body (bytes/from-string "")), authorization: (default (object/get (default @payload.request.headers {}) "authorization") ""), kind: (if @mint "mint" (if @stream "stream" (if @hook "hook" ""))), hook: (default (if @hook (array/nth @parts 3) "") ""), hookHeaders: (default @payload.request.headers {}), ticket: (str/replace (default (array/find @params (fn q (str/startsWith @q "ticket="))) "") "ticket=" ""), clientId: (str/replace (default (array/find @params (fn q (str/startsWith @q "clientId="))) "") "clientId=" ""), since: (str/replace (default (array/find @params (fn q (str/startsWith @q "since="))) "") "since=" ""), responseHeaders: @payload.responseHeaders })))
+
       APP_OPEN -> serving
         (set @entity.req { requestId: @payload.requestId, key: @payload.appKey, valid: @payload.valid, app: @payload.app, orbital: @payload.orbital, body: @payload.body, responseHeaders: [], authorization: @payload.authorization, awaitingAuth: false, request: { key: "", app: "", address: "", payload: {}, options: {}, mounting: false }, kind: @payload.kind, hook: @payload.hook, hookHeaders: @payload.hookHeaders, ticket: @payload.ticket, clientId: @payload.clientId, since: @payload.since })
+        (emit APP_ROUTE { requestId: @payload.requestId, responseHeaders: @payload.responseHeaders })
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (not (default @entity.req.valid false)) (= (default (object/get @entity.req "kind") "") ""))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (not (default @entity.req.valid false)) (= (default (object/get @entity.req "kind") "") ""))
         (emit RESPOND { requestId: @payload.requestId, status: 404, headers: (array/append @payload.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Not found", code: "NOT_FOUND" })) })
         (set @entity.req null)
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (default @entity.req.valid false))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (default @entity.req.valid false))
         (let ((text (bytes/to-string @entity.req.body)))
           (if (== @text null)
             (do
@@ -202,24 +155,24 @@ orbital AppRouteOrbital {
                     (emit APP_REQUEST { key: (str/concat @r.key "-auth"), app: @r.app, address: "BEARER_PRESENT", mounting: @r.request.mounting, clientId: (object/get @b "clientId" ""), payload: { requestId: @r.requestId, authorization: @r.authorization, clientId: (object/get @b "clientId" "") }, options: { entityId: (str/concat "bind-" @r.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
                     (emit APP_REQUEST { key: @r.request.key, app: @r.request.app, clientId: (default @r.request.clientId ""), mounting: @r.request.mounting, address: @r.request.address, payload: (object/get @r.request "payload" {}), options: (object/get @r.request "options" {}) })))))))
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (= @entity.req.authorization ""))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (= @entity.req.authorization ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
         (emit APP_TICKET_MINT { requestId: @entity.req.requestId, clientId: (default @entity.req.clientId "") })
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (!= @entity.req.authorization ""))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (!= @entity.req.authorization ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
         (emit APP_REQUEST { key: (str/concat @entity.req.key "-mintauth"), app: @entity.req.app, address: "BEARER_PRESENT", mounting: false, clientId: @entity.req.clientId, payload: { requestId: @entity.req.requestId, authorization: @entity.req.authorization, clientId: @entity.req.clientId }, options: { entityId: (str/concat "bind-" @entity.req.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "stream") (= @entity.req.ticket ""))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "stream") (= @entity.req.ticket ""))
         (emit RESPOND { requestId: @payload.requestId, status: 401, headers: (array/append @payload.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Unauthorized", code: "UNAUTHORIZED" })) })
         (set @entity.req null)
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "stream") (!= @entity.req.ticket ""))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "stream") (!= @entity.req.ticket ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
         (emit TICKET_WAIT { key: (str/concat "atkt-" (default @entity.req.ticket "")), requestId: @entity.req.requestId })
         (emit APP_STREAM_TAKE { requestId: @entity.req.requestId, ticket: (default @entity.req.ticket "") })
 
-      ROUTE_EXTERNAL -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook"))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook"))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
         (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
 
@@ -292,6 +245,31 @@ orbital AppRouteOrbital {
     }
 
     emits {
+      APP_OPEN -> internal {
+        key : string!
+        requestId : number!
+        appKey : string!
+        valid : boolean!
+        app : string!
+        orbital : string!
+        body : bytes!
+        authorization : string!
+        kind : string!
+        hook : string!
+        hookHeaders : Map string string!
+        ticket : string!
+        clientId : string!
+        since : string!
+        responseHeaders : [AppRouteHeader]!
+      }
+        @description "Internal: the request the router handed this row, parsed; this row holds it."
+        @tier "internal"
+      APP_ROUTE -> internal {
+        requestId : number!
+        responseHeaders : [AppRouteHeader]!
+      }
+        @description "Internal: the request this row holds is routed, with the headers its answer carries."
+        @tier "internal"
       RESPOND -> external {
         requestId : number!
         status : number!
@@ -351,26 +329,8 @@ orbital AppRouteOrbital {
     }
 
     listens {
-      AppRouteFront.APP_OPEN -> APP_OPEN per @payload.key
       AppRouteTicket.TICKET_SPENT -> TICKET_SPENT per @payload.key
       AppRouteTicket.TICKET_DENIED -> TICKET_DENIED per @payload.key
-      APP_OPEN {
-        key : string!
-        requestId : number!
-        appKey : string!
-        valid : boolean!
-        app : string!
-        orbital : string!
-        body : bytes!
-        authorization : string!
-        kind : string!
-        hook : string!
-        hookHeaders : Map string string!
-        ticket : string!
-        clientId : string!
-        since : string!
-      }
-        @description "Internal: a request under the prefix, parsed; this row holds it."
       TICKET_SPENT {
         key : string!
         ticket : string!
@@ -384,8 +344,9 @@ orbital AppRouteOrbital {
       ROUTE_EXTERNAL {
         requestId : number!
         responseHeaders : [AppRouteHeader]!
+        request : AppRouteHttpRequest!
       }
-        @description "std-http-router handed the request off, with the headers its answer carries."
+        @description "std-http-router handed the request off, with the headers its answer carries and the request itself; a path under prefix is this row's."
       REQUEST_ANSWERED {
         requestId : number!
         status : number!
@@ -436,5 +397,5 @@ orbital AppRouteOrbital {
     }
   }
 
-  page boot as AppRoutePage -> AppRouteFront, AppRoute, AppRouteTicket
+  page boot as AppRoutePage -> AppRoute, AppRouteTicket
 }

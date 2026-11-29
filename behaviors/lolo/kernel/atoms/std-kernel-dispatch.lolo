@@ -100,6 +100,13 @@ orbital KernelDispatchOrbital {
   trait KernelDispatch -> KernelRun [server] {
     initial: idle
 
+    config {
+      hostedGuests : boolean = true
+        @label "Hosted guests"
+        @description "Whether this kernel may run a hosted guest (program/open or KERNEL_ATTACH of a guest handle). A kernel composed to step only its own program (guest \"self\", std-kernel-client in a browser) turns it off, so it never asks a guest's owners or settles a guest's leg."
+        @tier "infra"
+    }
+
     state idle {
       INIT -> idle
       KERNEL_LOAD -> reading
@@ -149,9 +156,9 @@ orbital KernelDispatchOrbital {
         (set @entity.guest ?result.guest)
         (set @entity.bootSeeds (array/unique (array/map (array/filter ?result.outcomes (fn o (array/includes ["INIT", "LOAD", "$MOUNT"] (default @o.event "")))) (fn o @o.trait))))
         (set @entity.got (+ @entity.got 1))
-        (if (= ?result.guest "self")
-          (program/inputs { owners: true } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } })
-          (program/inputs { owners: true, guest: ?result.guest } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } }))
+        (if (and @config.hostedGuests (!= ?result.guest "self"))
+          (program/inputs { owners: true, guest: ?result.guest } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } })
+          (program/inputs { owners: true } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } }))
       KERNEL_OWNERS -> reading
         (set @entity.owners (object/fromEntries (array/map ?result.owners.traits (fn t [@t.trait @t.owner]))))
         (set @entity.got (+ @entity.got 1))
@@ -273,7 +280,7 @@ orbital KernelDispatchOrbital {
             (set @entity.legRow "")
             (set @entity.legFallback "")
             (emit KERNEL_DISPATCHED { states: (let ((held : Map string string @entity.states)) (array/reduce @entity.last.outcomes @held (fn (acc o) (object/set @acc @o.trait @o.to)))), outcomes: @entity.last.outcomes, emitted: @entity.last.emitted, collapsed: @entity.last.collapsed, cut: (> (+ (array/len @entity.last.q) (array/len @entity.last.later)) 0), refused: @entity.last.refused, rendered: @entity.last.paints, navigations: @entity.last.navs })))
-      KERNEL_NEXT -> ready when (and (> @entity.runLeft 0) (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) @entity.legSettle (!= @entity.leg ""))
+      KERNEL_NEXT -> ready when (and @config.hostedGuests (> @entity.runLeft 0) (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) @entity.legSettle (!= @entity.leg ""))
         (program/dispatch "" {} { guest: @entity.guest, lolo: "settle", leg: @entity.leg } { emit: { success: KERNEL_SETTLED, failure: KERNEL_SETTLE_FAILED } })
       KERNEL_SETTLED -> ready when (= (array/len (object/get (default (as ?result KSettled) { runs: [] }) "runs")) 0)
         (set @entity.legSettle false)
@@ -287,7 +294,7 @@ orbital KernelDispatchOrbital {
         (set @entity.leg "")
         (set @entity.legRow "")
         (emit KERNEL_FAILED { error: (str/concat "The leg's $MOUNT work could not settle: " (default ?error "")) })
-      KERNEL_NEXT -> ready when (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)) (not (and (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) @entity.legSettle (!= @entity.leg ""))))
+      KERNEL_NEXT -> ready when (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)) (not (and @config.hostedGuests (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) @entity.legSettle (!= @entity.leg ""))))
         (set @entity.runLeft (- @entity.runLeft 1))
         (let ((acc : KRun @entity.last))
          (let ((ask : KAsk

@@ -25,6 +25,7 @@ type AppLoaded = { name : string!, guest : string!, lastUsedMs : instant!, loadi
 type AppListed = { name : string!, guest : string!, release : string!, current : boolean!, loading : boolean!, lastUsedMs : instant!, down : boolean! }
 type AppDown = { app : string!, restarts : number!, sinceMs : instant!, release : string! }
 type AppPin = { clientId : string!, app : string!, guest : string! }
+type AppPinsRead = { ended : [string]! }
 type AppHook = { inbound : string!, body : string!, headers : Map string string }
 type AppAddress = string | AppHook
 type AppWaiting = { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, guestOnly : boolean, clientId : string, mounting : boolean }
@@ -69,6 +70,8 @@ orbital ProgramHostOrbital {
     downApps : [AppDown]! = []
     lastSweepMs : instant! = "1970-01-01T00:00:00Z"
     lastReleaseCheckMs : instant! = "1970-01-01T00:00:00Z"
+    lastPinCheckMs : instant! = "1970-01-01T00:00:00Z"
+    pinIndex : number = 0
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -401,6 +404,18 @@ orbital ProgramHostOrbital {
             (when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
               (emit APP_UNLOAD { app: @payload.key }))))
 
+      APP_PIN_CHECK -> serving when (and (< @payload.index (array/len @entity.apps)) (array/some (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") (default (array/nth (array/map @entity.apps (fn a @a.guest)) @payload.index) "")))))
+        (set @entity.pinIndex @payload.index)
+        (let ((g (default (array/nth (array/map @entity.apps (fn a @a.guest)) @payload.index) "")))
+          (program/inputs { guest: @g, ended: (array/map (array/filter (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") @g))) (fn k (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "clientId" ""))) } { emit: { success: APP_PINS_ENDED, failure: APP_PINS_UNREAD } }))
+      APP_PIN_CHECK -> serving when (and (< @payload.index (array/len @entity.apps)) (not (array/some (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") (default (array/nth (array/map @entity.apps (fn a @a.guest)) @payload.index) ""))))))
+        (emit APP_PIN_CHECK { index: (+ @payload.index 1) })
+      APP_PINS_ENDED -> serving
+        (let ((g (default (array/nth (array/map @entity.apps (fn a @a.guest)) @entity.pinIndex) "")) (gone (default ?result.ended [])))
+          (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (let ((p (object/get @entity.pins @k { clientId: "" app: "" guest: "" }))) (and (= @p.guest @g) (array/includes @gone @p.clientId))))))))
+        (emit APP_PIN_CHECK { index: (+ @entity.pinIndex 1) })
+      APP_PINS_UNREAD -> serving
+        (emit APP_PIN_CHECK { index: (+ @entity.pinIndex 1) })
       APP_RELEASE_CHECK -> serving when (< @payload.index (array/len (array/filter @entity.apps (fn a (and (default @a.current true) (not @a.loading))))))
         (let ((a (array/nth (array/filter @entity.apps (fn x (and (default @x.current true) (not @x.loading)))) @payload.index)))
           (do
@@ -463,6 +478,9 @@ orbital ProgramHostOrbital {
       idleCheck every 1s when (>= (time/diff (time/now) @entity.lastSweepMs "ms") @config.idleCheckMs)
         (set @entity.lastSweepMs (time/now))
         (emit APP_IDLE_SWEEP { swept: 0 })
+      pinCheck every 1s when (and (> @config.pinCheckMs 0) (>= (time/diff (time/now) @entity.lastPinCheckMs "ms") @config.pinCheckMs))
+        (set @entity.lastPinCheckMs (time/now))
+        (emit APP_PIN_CHECK { index: 0 })
       releaseCheck every 1s when (and (> @config.releaseCheckMs 0) (>= (time/diff (time/now) @entity.lastReleaseCheckMs "ms") @config.releaseCheckMs))
         (set @entity.lastReleaseCheckMs (time/now))
         (emit APP_RELEASE_CHECK { index: 0 })
@@ -519,6 +537,9 @@ orbital ProgramHostOrbital {
       APP_RELEASE_CHECK { index : number! }
         @description "Look at the next loaded app's current link."
         @tier "internal"
+      APP_PIN_CHECK { index : number! }
+        @description "Ask the next loaded app's guest which of its pinned viewers' sessions it has freed."
+        @tier "internal"
       APP_RELEASE_SEEN { target : string!, key : string }
         @description "The release a loaded app's current links to now."
         @tier "internal"
@@ -543,6 +564,12 @@ orbital ProgramHostOrbital {
     }
 
     listens {
+      APP_PINS_ENDED { result : AppPinsRead! }
+        @description "program/inputs { guest, ended }'s answer: those of an app's pinned viewers whose sessions its guest has freed."
+        @tier "internal"
+      APP_PINS_UNREAD { error : string!, kind : string }
+        @description "An app's guest could not be asked about its pinned viewers; the sweep goes on to the next app."
+        @tier "internal"
       APP_REQUEST { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, clientId : string?, mounting : boolean? }
         @description "Run an event on a hosted app, loading the app from appsDir when it is not open; a request naming a clientId stays on the release that client first used."
       APP_GUEST { key : string!, app : string!, clientId : string? }
@@ -581,6 +608,10 @@ orbital ProgramHostOrbital {
       idleCheckMs : number = 60000
         @label "Idle check interval"
         @description "How often, in milliseconds, hosted apps are checked for idleness."
+        @tier "domain"
+      pinCheckMs : number = 60000
+        @label "Pin check interval"
+        @description "How often, in milliseconds, each loaded app's guest is asked which pinned viewers' sessions it has freed (program/inputs { ended }), whose pins are then dropped; 0 never asks."
         @tier "domain"
       releaseCheckMs : number = 5000
         @label "Release check interval"

@@ -5296,6 +5296,238 @@
    "defaults": [
     "DispatchRow"
    ]
+  },
+  {
+   "id": "G-CROSS-882: an app with pinned viewers asks its guest which of their sessions it freed",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_PIN_CHECK",
+     "from": "serving",
+     "payload": {
+      "index": 0
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       },
+       {
+        "name": "b",
+        "guest": "g2",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/1"
+       }
+      ],
+      "waiting": [],
+      "pins": {
+       "a|c1": {
+        "clientId": "c1",
+        "app": "a",
+        "guest": "g1"
+       },
+       "a|c2": {
+        "clientId": "c2",
+        "app": "a",
+        "guest": "g1"
+       },
+       "b|c3": {
+        "clientId": "c3",
+        "app": "b",
+        "guest": "g2"
+       }
+      },
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z",
+      "pinIndex": 0
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "let",
+        "nested": [
+         {
+          "type": "program/inputs"
+         }
+        ]
+       }
+      ],
+      "emits": [
+       {
+        "event": "APP_PIN_CHECK",
+        "payload": {
+         "index": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "note": "The ask names the guest and its pinned viewers; here no guest g1 is open, so the ask fails and the sweep goes on to the next app."
+  },
+  {
+   "id": "G-CROSS-882: the pins of freed sessions are dropped and the sweep goes on",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_PINS_ENDED",
+     "from": "serving",
+     "payload": {
+      "result": {
+       "ended": [
+        "c2"
+       ]
+      }
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       },
+       {
+        "name": "b",
+        "guest": "g2",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/1"
+       }
+      ],
+      "waiting": [],
+      "pins": {
+       "a|c1": {
+        "clientId": "c1",
+        "app": "a",
+        "guest": "g1"
+       },
+       "a|c2": {
+        "clientId": "c2",
+        "app": "a",
+        "guest": "g1"
+       },
+       "b|c3": {
+        "clientId": "c3",
+        "app": "b",
+        "guest": "g2"
+       }
+      },
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z",
+      "pinIndex": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_PIN_CHECK",
+        "payload": {
+         "index": 1
+        }
+       }
+      ],
+      "entity": {
+       "pins": {
+        "a|c1": {
+         "clientId": "c1",
+         "app": "a",
+         "guest": "g1"
+        },
+        "b|c3": {
+         "clientId": "c3",
+         "app": "b",
+         "guest": "g2"
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an app with no pinned viewers is passed over",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_PIN_CHECK",
+     "from": "serving",
+     "payload": {
+      "index": 0
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       },
+       {
+        "name": "b",
+        "guest": "g2",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/1"
+       }
+      ],
+      "waiting": [],
+      "pins": {
+       "b|c3": {
+        "clientId": "c3",
+        "app": "b",
+        "guest": "g2"
+       }
+      },
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z",
+      "pinIndex": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_PIN_CHECK",
+        "payload": {
+         "index": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "APP_PINS_ENDED"
+      ]
+     }
+    }
+   ]
   }
  ]
 }
