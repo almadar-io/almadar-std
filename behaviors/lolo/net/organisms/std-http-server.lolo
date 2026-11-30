@@ -232,7 +232,7 @@ orbital HttpServerOrbital {
       windowSeconds: 900
     }
     listens {
-      ServerRouter.RATE_REQUEST -> REQUEST
+      ServerRouter.RATE_REQUEST -> REQUEST per (str/concat "ip-" (default @payload.ip ""))
     }
   }
 
@@ -321,14 +321,21 @@ orbital HttpServerOrbital {
 
 
   trait ServerBearer = Bearer.traits.BearerVerifier {
+    listens {
+      ApiKeys.API_KEY_VERIFIED -> API_KEY_VERIFIED per (str/concat "bv-" (default @payload.requestId 0))
+      ApiKeys.API_KEY_REFUSED -> API_KEY_REFUSED per (str/concat "bv-" (default @payload.requestId 0))
+      ServerRouter.BEARER_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      ServerBinding.BEARER_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      ServerBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
+    }
+  }
+
+  trait ServerBearerKeys = Bearer.traits.BearerKeys {
     config {
       issuerFromEnv: true
     }
     listens {
-      ApiKeys.API_KEY_VERIFIED -> API_KEY_VERIFIED
-      ApiKeys.API_KEY_REFUSED -> API_KEY_REFUSED
-      ServerRouter.BEARER_VERIFY -> BEARER_VERIFY
-      ServerBinding.BEARER_VERIFY -> BEARER_VERIFY
+      ServerBearer.BEARER_KEYS_ASK -> BEARER_KEYS_ASK
       BearerX509.X509_PARSED -> X509_PARSED
       BearerX509.X509_REFUSED -> X509_REFUSED
       BearerHttp.HTTP_REPLIED -> JWKS_RAW
@@ -350,7 +357,7 @@ orbital HttpServerOrbital {
       serverName: "www.googleapis.com"
     }
     listens {
-      ServerBearer.BV_GET -> HTTP_SEND
+      ServerBearerKeys.BV_GET -> HTTP_SEND
       BearerHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       BearerHttpFrame.FRAME_DRAINED -> HC_DRAINED
       BearerHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
@@ -359,24 +366,24 @@ orbital HttpServerOrbital {
 
   trait BearerX509 = X509.traits.X509Parse {
     listens {
-      ServerBearer.X509_PARSE -> X509_PARSE
+      ServerBearerKeys.X509_PARSE -> X509_PARSE
     }
   }
 
   trait ApiKeys = KeyVerifier.traits.ApiKeyVerifier {
     listens {
-      ServerBearer.VERIFY_KEY -> VERIFY_KEY
+      ServerBearer.VERIFY_KEY -> VERIFY_KEY per (str/concat "key-" (default @payload.requestId 0))
     }
   }
 
   trait StreamTicketer = Ticket.traits.StreamTicketer {
     listens {
-      ServerRouter.STREAM_OPEN_REQUESTED -> TAKE_TICKET
-      ServerRouter.MINT_REQUESTED -> MINT_TICKET
-      TicketMint.TOKEN_MINTED -> TOKEN_MINTED
-      TicketMint.TOKEN_REFUSED -> TOKEN_REFUSED
-      TicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED
-      TicketTake.TOKEN_REFUSED -> TOKEN_REFUSED
+      ServerRouter.STREAM_OPEN_REQUESTED -> TAKE_TICKET per (str/concat "take-" @payload.ticket)
+      ServerRouter.MINT_REQUESTED -> MINT_TICKET per (str/concat "mint-" (default @payload.requestId 0))
+      TicketMint.TOKEN_MINTED -> TOKEN_MINTED per @payload.key
+      TicketMint.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
+      TicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED per @payload.key
+      TicketTake.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
     }
   }
 
@@ -404,5 +411,5 @@ orbital HttpServerOrbital {
     }
   }
 
-  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
+  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBearerKeys, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
 }

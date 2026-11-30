@@ -46,6 +46,14 @@ orbital LoadUserOrbital {
       @label "Credential prefix"
       @description "The text before the credential value, for example Bearer and a space."
       @tier "infra"
+    keepAlive : boolean = false
+      @label "Keep connections"
+      @description "Keep an answered connection for a later request instead of opening one per request (std-http-client keepAlive). Off, the default, every request is its own connection, so a run measures connection setup with each request. On needs pool, since a user's request row ends with its answer."
+      @tier "infra"
+    pool : string = ""
+      @label "Connection pool"
+      @description "The kv store kept connections go back to, shared by every user of the run (std-http-client pool); the program that composes this grants it. Empty keeps none."
+      @tier "infra"
   }
 
   trait LoadUsers -> LoadUser [optimistic] {
@@ -113,6 +121,8 @@ orbital LoadUserOrbital {
       credential: @config.credential
       credentialHeader: @config.credentialHeader
       credentialPrefix: @config.credentialPrefix
+      keepAlive: @config.keepAlive
+      pool: @config.pool
     }
     listens {
       LoadKeyed.KEYED_SEND -> HTTP_SEND per @payload.key

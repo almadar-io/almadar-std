@@ -2371,10 +2371,7 @@
    "now": 1000000,
    "config": {
     "appsDir": "/apps",
-    "idleMs": 600000,
-    "resident": [
-     "a"
-    ]
+    "idleMs": 600000
    },
    "steps": [
     {
@@ -2398,13 +2395,15 @@
       "waiting": [],
       "pins": {},
       "lastSweepMs": "1970-01-01T00:00:00.000Z",
-      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z",
+      "residentApp": true
      },
      "expect": {
       "fired": false
      }
     }
-   ]
+   ],
+   "note": "The app index names a row's app resident (APP_RESIDENT); the row keeps that as residentApp."
   },
   {
    "id": "control: the same app not resident is closed for idleness",
@@ -2477,40 +2476,33 @@
    ]
   },
   {
-   "id": "a resident app is loaded when the host starts",
+   "id": "a row named resident loads its app and tells the app index",
    "now": 1000,
    "config": {
-    "appsDir": "/apps",
-    "resident": [
-     "a"
-    ]
+    "appsDir": "/apps"
    },
    "steps": [
     {
-     "event": "APP_RESIDENT_LOAD",
+     "event": "APP_RESIDENT",
      "from": "serving",
      "payload": {
-      "index": 0
+      "app": "a"
      },
      "entity": {
-      "id": "h",
-      "apps": [],
-      "waiting": [],
-      "pins": {},
-      "lastSweepMs": "1970-01-01T00:00:00.000Z",
-      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+      "id": "app-a"
      },
      "expect": {
       "fired": true,
-      "effects": [
+      "emits": [
        {
-        "type": "set"
-       },
-       {
-        "type": "os/readlink"
+        "event": "APP_SLOT_UP",
+        "payload": {
+         "app": "a"
+        }
        }
       ],
       "entity": {
+       "residentApp": true,
        "apps": [
         {
          "name": "a",
@@ -2519,6 +2511,54 @@
          "loading": true,
          "current": true,
          "release": ""
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a row named resident whose app is loaded only marks it resident",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_RESIDENT",
+     "from": "serving",
+     "payload": {
+      "app": "a"
+     },
+     "entity": {
+      "id": "app-a",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "APP_SLOT_UP": 0
+      },
+      "entity": {
+       "residentApp": true,
+       "apps": [
+        {
+         "name": "a",
+         "guest": "g1",
+         "lastUsedMs": "1970-01-01T00:00:00.000Z",
+         "loading": false,
+         "current": true,
+         "release": "releases/3"
         }
        ]
       }
@@ -2623,13 +2663,10 @@
    ]
   },
   {
-   "id": "a release check that ends retries the resident apps that are not loaded",
+   "id": "a release check that ends emits nothing more (the app index retries resident apps on its own tick)",
    "now": 1000,
    "config": {
-    "appsDir": "/apps",
-    "resident": [
-     "tirs"
-    ]
+    "appsDir": "/apps"
    },
    "steps": [
     {
@@ -2648,14 +2685,10 @@
      },
      "expect": {
       "fired": true,
-      "emits": [
-       {
-        "event": "APP_RESIDENT_LOAD",
-        "payload": {
-         "index": 0
-        }
-       }
-      ]
+      "emitCounts": {
+       "APP_RELEASE_CHECK": 0,
+       "APP_RESIDENT": 0
+      }
      }
     }
    ]
@@ -3525,20 +3558,21 @@
    ]
   },
   {
-   "id": "an apps list answers every guest with its release, whether current, loading and last use",
+   "id": "an app row lists its guests with release, whether current, loading and last use",
    "now": 1000,
    "config": {
     "appsDir": "/apps"
    },
    "steps": [
     {
-     "event": "APPS_LIST",
+     "event": "APP_SLOT_LIST",
      "from": "serving",
      "payload": {
-      "key": "q1"
+      "key": "q1",
+      "app": "a"
      },
      "entity": {
-      "id": "h",
+      "id": "app-a",
       "apps": [
        {
         "name": "a",
@@ -3556,12 +3590,6 @@
         "release": "releases/2",
         "current": false,
         "retiredMs": "1970-01-01T00:00:00.400Z"
-       },
-       {
-        "name": "b",
-        "guest": "",
-        "lastUsedMs": "1970-01-01T00:00:00.900Z",
-        "loading": true
        }
       ],
       "waiting": [],
@@ -3572,9 +3600,10 @@
       "state": "serving",
       "emits": [
        {
-        "event": "APPS_LISTED",
+        "event": "APP_SLOT_LISTED",
         "payload": {
          "key": "q1",
+         "app": "a",
          "apps": [
           {
            "name": "a",
@@ -3593,15 +3622,6 @@
            "loading": false,
            "lastUsedMs": "1970-01-01T00:00:00.200Z",
            "down": false
-          },
-          {
-           "name": "b",
-           "guest": "",
-           "release": "",
-           "current": true,
-           "loading": true,
-           "lastUsedMs": "1970-01-01T00:00:00.900Z",
-           "down": false
           }
          ]
         }
@@ -3612,20 +3632,21 @@
    ]
   },
   {
-   "id": "control: an apps list with nothing loaded answers an empty list",
+   "id": "control: an app row with nothing loaded lists nothing",
    "now": 1000,
    "config": {
     "appsDir": "/apps"
    },
    "steps": [
     {
-     "event": "APPS_LIST",
+     "event": "APP_SLOT_LIST",
      "from": "serving",
      "payload": {
-      "key": "q2"
+      "key": "q2",
+      "app": "a"
      },
      "entity": {
-      "id": "h",
+      "id": "app-a",
       "apps": [],
       "waiting": [],
       "lastSweepMs": "1970-01-01T00:00:00.000Z"
@@ -3635,9 +3656,10 @@
       "state": "serving",
       "emits": [
        {
-        "event": "APPS_LISTED",
+        "event": "APP_SLOT_LISTED",
         "payload": {
          "key": "q2",
+         "app": "a",
          "apps": []
         }
        }
@@ -5111,20 +5133,21 @@
    ]
   },
   {
-   "id": "an apps list reports a down app once, with down true",
+   "id": "an app row lists its down app once, with down true",
    "now": 1000,
    "config": {
     "appsDir": "/apps"
    },
    "steps": [
     {
-     "event": "APPS_LIST",
+     "event": "APP_SLOT_LIST",
      "from": "serving",
      "payload": {
-      "key": "q9"
+      "key": "q9",
+      "app": "a"
      },
      "entity": {
-      "id": "h",
+      "id": "app-a",
       "apps": [
        {
         "name": "a",
@@ -5151,7 +5174,7 @@
       "fired": true,
       "emits": [
        {
-        "event": "APPS_LISTED",
+        "event": "APP_SLOT_LISTED",
         "payload": {
          "key": "q9",
          "apps": [
@@ -5173,7 +5196,8 @@
            "lastUsedMs": "1970-01-01T00:00:00.000Z",
            "down": true
           }
-         ]
+         ],
+         "app": "a"
         }
        }
       ]
@@ -5525,6 +5549,345 @@
       "neverEmits": [
        "APP_PINS_ENDED"
       ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the atom's own wiring routes a crash through the crash window to APP_RESTARTED",
+   "config": {
+    "appsDir": "/apps"
+   },
+   "defaults": [
+    "CrashWindow"
+   ],
+   "steps": [
+    {
+     "event": "APP_CRASHED",
+     "payload": {
+      "app": "x"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESTART_ASKED",
+        "payload": {
+         "key": "x"
+        }
+       },
+       {
+        "event": "RESTART_ALLOWED",
+        "payload": {
+         "key": "x",
+         "restarts": 1
+        }
+       },
+       {
+        "event": "APP_UNLOAD",
+        "payload": {
+         "app": "x"
+        }
+       },
+       {
+        "event": "APP_RESTARTED",
+        "payload": {
+         "app": "x",
+         "restarts": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a request past the waiting limit while the app loads is refused 503, not queued",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps",
+    "maxWaiting": 2
+   },
+   "steps": [
+    {
+     "event": "APP_REQUEST",
+     "from": "serving",
+     "payload": {
+      "key": "k3",
+      "app": "a",
+      "address": "O.T.E",
+      "payload": {},
+      "options": {}
+     },
+     "entity": {
+      "id": "app-a",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       },
+       {
+        "key": "k2",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_FAILED",
+        "payload": {
+         "key": "k3",
+         "status": 503
+        }
+       }
+      ],
+      "entity": {
+       "waiting": [
+        {
+         "key": "k1",
+         "app": "a",
+         "address": "O.T.E",
+         "payload": {},
+         "options": {}
+        },
+        {
+         "key": "k2",
+         "app": "a",
+         "address": "O.T.E",
+         "payload": {},
+         "options": {}
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a request under the waiting limit while the app loads is queued",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps",
+    "maxWaiting": 2
+   },
+   "steps": [
+    {
+     "event": "APP_REQUEST",
+     "from": "serving",
+     "payload": {
+      "key": "k3",
+      "app": "a",
+      "address": "O.T.E",
+      "payload": {},
+      "options": {}
+     },
+     "entity": {
+      "id": "app-a",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "APP_FAILED": 0
+      },
+      "entity": {
+       "waiting": [
+        {
+         "key": "k1",
+         "app": "a",
+         "address": "O.T.E",
+         "payload": {},
+         "options": {}
+        },
+        {
+         "key": "k3",
+         "app": "a",
+         "address": "O.T.E",
+         "payload": {},
+         "options": {},
+         "clientId": "",
+         "mounting": false
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a guest ask past the waiting limit while the app loads is refused 503",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps",
+    "maxWaiting": 1
+   },
+   "steps": [
+    {
+     "event": "APP_GUEST",
+     "from": "serving",
+     "payload": {
+      "key": "g2",
+      "app": "a"
+     },
+     "entity": {
+      "id": "app-a",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_FAILED",
+        "payload": {
+         "key": "g2",
+         "status": 503
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a request that starts a load tells the app index",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_REQUEST",
+     "from": "serving",
+     "payload": {
+      "key": "k3",
+      "app": "a",
+      "address": "O.T.E",
+      "payload": {},
+      "options": {}
+     },
+     "entity": {
+      "id": "app-a"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_SLOT_UP",
+        "payload": {
+         "app": "a"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an unloaded app's row leaves nothing behind",
+   "note": "Unloading the row's only app writes every field back to its default (the EXEC-STEP-1b drop condition), pins of its guest included.",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_UNLOAD",
+     "from": "serving",
+     "payload": {
+      "app": "a"
+     },
+     "entity": {
+      "id": "app-a",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       }
+      ],
+      "pins": {
+       "a|c1": {
+        "clientId": "c1",
+        "app": "a",
+        "guest": "g1"
+       }
+      },
+      "waiting": [],
+      "downApps": []
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "let",
+        "nested": [
+         {
+          "type": "do",
+          "nested": [
+           {
+            "type": "program/close"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "entity": {
+       "apps": [],
+       "pins": {},
+       "waiting": [],
+       "downApps": []
+      }
      }
     }
    ]

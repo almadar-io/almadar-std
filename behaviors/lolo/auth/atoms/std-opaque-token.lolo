@@ -1,6 +1,6 @@
 app std-opaque-token [
   version: "1.0.0",
-  description: "std-opaque-token — unguessable opaque tokens kept as rows of the caller's entity, for a holder with no account (a stream ticket, a share link, an invite). MINT_TOKEN { key, fields, ttlMs } draws 32 bytes from the host CSPRNG and keeps the base64url draw as the token; it stores only the token's SHA-256 (hex) as the row's id, with the caller's own fields (name/value pairs, as text) and, when ttlMs is above 0, the expiry field set ttlMs from now, then answers TOKEN_MINTED { key, token, id, expiresAt } once: the token is never stored. RESOLVE_TOKEN { key, token } reads exactly the row the token hashes to and answers TOKEN_RESOLVED { key, id, row }; with singleUse on, the row is first claimed (its expiry set to now), then answered and deleted, so it works once. A token that hashes to no row answers TOKEN_REFUSED unknown, one past its expiry expired (an expired single-use row is still deleted), one already spent used; a failed draw answers seed, a failed write or read store. Minting (OpaqueTokenMint) and resolving (OpaqueTokenResolve) are two traits, so a caller composes only what it does; each answers TOKEN_REFUSED busy to a request while one of its own is in flight, and a caller that needs a queue keeps its own. The row entity should declare `@read server` so no visitor lists tokens."
+  description: "std-opaque-token — unguessable opaque tokens kept as rows of the caller's entity, for a holder with no account (a stream ticket, a share link, an invite). MINT_TOKEN { key, fields, ttlMs } draws 32 bytes from the host CSPRNG and keeps the base64url draw as the token; it stores only the token's SHA-256 (hex) as the row's id, with the caller's own fields (name/value pairs, as text) and, when ttlMs is above 0, the expiry field set ttlMs from now, then answers TOKEN_MINTED { key, token, id, expiresAt } once: the token is never stored. RESOLVE_TOKEN { key, token } reads exactly the row the token hashes to and answers TOKEN_RESOLVED { key, id, row }; with singleUse on, the row is first claimed (its expiry set to now), then answered and deleted, so it works once. A token that hashes to no row answers TOKEN_REFUSED unknown, one past its expiry expired (an expired single-use row is still deleted), one already spent used; a failed draw answers seed, a failed write or read store. Minting (OpaqueTokenMint) and resolving (OpaqueTokenResolve) are two traits, so a caller composes only what it does; each answers TOKEN_REFUSED busy to a request on its own row while that row has one in flight. A caller with several requests in flight composes each trait per its key (`Source.MINT -> MINT_TOKEN per @payload.key`): every request is then its own row, and every answer (minted, resolved or refused) writes the row back to its defaults, so the row ends and a client presenting endless forged tokens leaves nothing behind (EXEC-STEP-1b); composed without a key the traits keep one request in flight. The row entity should declare `@read server` so no visitor lists tokens."
 ]
 type TokenField = { name : string!, value : string! }
 
@@ -53,6 +53,11 @@ orbital OpaqueTokenOrbital {
         })
       TOKEN_DRAW_FAILED -> idle
         (emit TOKEN_REFUSED { key: @entity.key, code: "seed", message: (default ?error "") })
+        (set @entity.key "")
+        (set @entity.fields [])
+        (set @entity.ttlMs 0)
+        (set @entity.token "")
+        (set @entity.tokenId "")
     }
 
     state saving {
@@ -61,13 +66,25 @@ orbital OpaqueTokenOrbital {
         (emit TOKEN_REFUSED { key: (default ?key ""), code: "busy", message: "a token request is already in flight" })
       TOKEN_SAVED -> idle when (> @entity.ttlMs 0)
         (emit TOKEN_MINTED { key: @entity.key, token: @entity.token, id: @entity.tokenId, expiresAt: (time/add @now @entity.ttlMs "ms") })
+        (set @entity.key "")
+        (set @entity.fields [])
+        (set @entity.ttlMs 0)
         (set @entity.token "")
+        (set @entity.tokenId "")
       TOKEN_SAVED -> idle
         (emit TOKEN_MINTED { key: @entity.key, token: @entity.token, id: @entity.tokenId })
+        (set @entity.key "")
+        (set @entity.fields [])
+        (set @entity.ttlMs 0)
         (set @entity.token "")
+        (set @entity.tokenId "")
       TOKEN_NOT_SAVED -> idle
-        (set @entity.token "")
         (emit TOKEN_REFUSED { key: @entity.key, code: "store", message: (default ?error "") })
+        (set @entity.key "")
+        (set @entity.fields [])
+        (set @entity.ttlMs 0)
+        (set @entity.token "")
+        (set @entity.tokenId "")
     }
 
     emits {
@@ -169,8 +186,16 @@ orbital OpaqueTokenOrbital {
         (emit TOKEN_REFUSED { key: (default ?key ""), code: "busy", message: "a token request is already in flight" })
       TOKEN_ROW_ABSENT -> idle when (= ?code "not-found")
         (emit TOKEN_REFUSED { key: @entity.key, code: "unknown", message: "no such token", token: @entity.token })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
       TOKEN_ROW_ABSENT -> idle
         (emit TOKEN_REFUSED { key: @entity.key, code: "store", message: (default ?error ""), token: @entity.token })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
       TOKEN_ROW_FOUND -> spending when @config.singleUse
         (set @entity.expired (and (validate/required (object/get ?data @config.expiresAtField)) (>= (time/diff @now (object/get ?data @config.expiresAtField) "ms") 0)))
         (persist update @config.tokenEntity (object/set { id: @entity.tokenId } @config.expiresAtField @now) {
@@ -178,8 +203,16 @@ orbital OpaqueTokenOrbital {
         })
       TOKEN_ROW_FOUND -> idle when (and (validate/required (object/get ?data @config.expiresAtField)) (>= (time/diff @now (object/get ?data @config.expiresAtField) "ms") 0))
         (emit TOKEN_REFUSED { key: @entity.key, code: "expired", message: "the token has expired", token: @entity.token })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
       TOKEN_ROW_FOUND -> idle
         (emit TOKEN_RESOLVED { key: @entity.key, id: @entity.tokenId, row: ?data })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
     }
 
     state spending {
@@ -189,6 +222,10 @@ orbital OpaqueTokenOrbital {
       TOKEN_SPENT -> idle when @entity.expired
         (persist delete @config.tokenEntity @entity.tokenId { emit: { failure: TOKEN_WRITE_FAILED } })
         (emit TOKEN_REFUSED { key: @entity.key, code: "expired", message: "the token has expired", token: @entity.token })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
       TOKEN_SPENT -> rereading
         (fetch @config.tokenEntity {
           id: @entity.tokenId
@@ -196,6 +233,10 @@ orbital OpaqueTokenOrbital {
         })
       TOKEN_NOT_SPENT -> idle
         (emit TOKEN_REFUSED { key: @entity.key, code: "used", message: "the token was already spent", token: @entity.token })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
     }
 
     state rereading {
@@ -205,8 +246,16 @@ orbital OpaqueTokenOrbital {
       TOKEN_ROW_CLAIMED -> idle
         (emit TOKEN_RESOLVED { key: @entity.key, id: @entity.tokenId, row: ?data })
         (persist delete @config.tokenEntity @entity.tokenId { emit: { failure: TOKEN_WRITE_FAILED } })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
       TOKEN_NOT_SPENT -> idle
         (emit TOKEN_REFUSED { key: @entity.key, code: "used", message: "the token was already spent", token: @entity.token })
+        (set @entity.key "")
+        (set @entity.token "")
+        (set @entity.tokenId "")
+        (set @entity.expired false)
     }
 
     emits {

@@ -1,0 +1,341 @@
+{
+ "atom": "cli/atoms/std-program-host.lolo",
+ "trait": "AppsIndex",
+ "note": "The app index: names of the app rows, APPS_LIST gathered from every row, resident apps named to their rows.",
+ "cases": [
+  {
+   "id": "an apps list gathers every app row's guests under its key",
+   "now": 1000,
+   "defaults": [
+    "ProgramApps"
+   ],
+   "steps": [
+    {
+     "event": "APP_RESIDENT_NEXT",
+     "from": "indexing",
+     "payload": {
+      "index": 0
+     },
+     "entity": {
+      "id": "ix",
+      "names": [],
+      "gathers": {}
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "names": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    {
+     "event": "APPS_LIST",
+     "from": "indexing",
+     "payload": {
+      "key": "q1"
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "APPS_LISTED": 1,
+       "APP_SLOT_LIST": 2
+      },
+      "emits": [
+       {
+        "event": "APPS_LIST_NEXT"
+       },
+       {
+        "event": "APP_SLOT_LIST",
+        "payload": {
+         "key": "q1",
+         "app": "a"
+        }
+       },
+       {
+        "event": "APPS_LIST_NEXT"
+       },
+       {
+        "event": "APP_SLOT_LIST",
+        "payload": {
+         "key": "q1",
+         "app": "b"
+        }
+       },
+       {
+        "event": "APPS_LIST_NEXT"
+       },
+       {
+        "event": "APP_SLOT_LISTED",
+        "payload": {
+         "key": "q1",
+         "app": "a",
+         "apps": [
+          {
+           "name": "a",
+           "guest": "",
+           "release": "",
+           "current": true,
+           "loading": true,
+           "lastUsedMs": "1970-01-01T00:00:01.000Z",
+           "down": false
+          }
+         ]
+        }
+       },
+       {
+        "event": "APP_SLOT_LISTED",
+        "payload": {
+         "key": "q1",
+         "app": "b",
+         "apps": [
+          {
+           "name": "b",
+           "guest": "",
+           "release": "",
+           "current": true,
+           "loading": true,
+           "lastUsedMs": "1970-01-01T00:00:01.000Z",
+           "down": false
+          }
+         ]
+        }
+       },
+       {
+        "event": "APPS_LISTED",
+        "payload": {
+         "key": "q1",
+         "apps": [
+          {
+           "name": "a",
+           "guest": "",
+           "release": "",
+           "current": true,
+           "loading": true,
+           "lastUsedMs": "1970-01-01T00:00:01.000Z",
+           "down": false
+          },
+          {
+           "name": "b",
+           "guest": "",
+           "release": "",
+           "current": true,
+           "loading": true,
+           "lastUsedMs": "1970-01-01T00:00:01.000Z",
+           "down": false
+          }
+         ]
+        }
+       }
+      ],
+      "entity": {
+       "names": [
+        "a",
+        "b"
+       ],
+       "gathers": {}
+      }
+     }
+    }
+   ],
+   "config": {
+    "resident": [
+     "a",
+     "b"
+    ]
+   },
+   "note": "The rows are made by naming two resident apps (each row starts loading its app); a replay cannot seed a keyed row directly. The down listing is pinned on the row (program-apps: an app row lists its down app once)."
+  },
+  {
+   "id": "control: an apps list with no app rows answers an empty list",
+   "steps": [
+    {
+     "event": "APPS_LIST",
+     "from": "indexing",
+     "payload": {
+      "key": "q2"
+     },
+     "entity": {
+      "id": "ix",
+      "names": [],
+      "gathers": {}
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APPS_LISTED",
+        "payload": {
+         "key": "q2",
+         "apps": []
+        }
+       }
+      ],
+      "emitCounts": {
+       "APP_SLOT_LIST": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an app whose row lists nothing is dropped from the index",
+   "defaults": [
+    "ProgramApps"
+   ],
+   "steps": [
+    {
+     "event": "APPS_LIST",
+     "from": "indexing",
+     "payload": {
+      "key": "q3"
+     },
+     "entity": {
+      "id": "ix",
+      "names": [
+       "gone"
+      ],
+      "gathers": {}
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APPS_LIST_NEXT"
+       },
+       {
+        "event": "APP_SLOT_LIST"
+       },
+       {
+        "event": "APPS_LIST_NEXT"
+       },
+       {
+        "event": "APP_SLOT_LISTED",
+        "payload": {
+         "app": "gone",
+         "apps": []
+        }
+       },
+       {
+        "event": "APPS_LISTED",
+        "payload": {
+         "key": "q3",
+         "apps": []
+        }
+       }
+      ],
+      "entity": {
+       "names": [],
+       "gathers": {}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a row that starts loading is added to the index once",
+   "steps": [
+    {
+     "event": "APP_SLOT_UP",
+     "from": "indexing",
+     "payload": {
+      "app": "a"
+     },
+     "entity": {
+      "id": "ix",
+      "names": [],
+      "gathers": {}
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "names": [
+        "a"
+       ]
+      }
+     }
+    },
+    {
+     "event": "APP_SLOT_UP",
+     "from": "indexing",
+     "payload": {
+      "app": "a"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "names": [
+        "a"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "resident apps are named to their own rows, which load them",
+   "config": {
+    "resident": [
+     "a",
+     "b"
+    ]
+   },
+   "now": 1000,
+   "defaults": [
+    "ProgramApps"
+   ],
+   "steps": [
+    {
+     "event": "APP_RESIDENT_NEXT",
+     "from": "indexing",
+     "payload": {
+      "index": 0
+     },
+     "entity": {
+      "id": "ix",
+      "names": [],
+      "gathers": {}
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "APP_RESIDENT": 2,
+       "APP_SLOT_UP": 2
+      },
+      "entity": {
+       "names": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: no resident apps names nothing",
+   "steps": [
+    {
+     "event": "APP_RESIDENT_NEXT",
+     "from": "indexing",
+     "payload": {
+      "index": 0
+     },
+     "entity": {
+      "id": "ix",
+      "names": [],
+      "gathers": {}
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "APP_RESIDENT": 0
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
