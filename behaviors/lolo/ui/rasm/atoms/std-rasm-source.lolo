@@ -81,6 +81,7 @@ orbital RasmSourceOrbital {
         (emit SOURCE_PAINT { n: @entity.paints })
       SOURCE_SCROLL -> ready when (not (and (= ?id @config.id) (!= (math/ceil (default (/ ?offset (* @config.maxFont @config.lineHeight)) 0)) (math/ceil (default (/ @entity.offset (* @config.maxFont @config.lineHeight)) 0)))))
       INIT -> ready when (not @config.given)
+        (set @entity.shown @config.open)
         (behavior/describe @config.subject { emit: { success: SOURCE_DESCRIBED, failure: SOURCE_DESCRIBE_FAILED } })
       SOURCE_DESCRIBED -> ready
         (set @entity.text ?result.source.text)
@@ -113,6 +114,10 @@ orbital RasmSourceOrbital {
         (set @entity.rowsMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
+        (when (and @config.window (= @config.scope "whole"))
+          (let ((rg (array/find @entity.ranges (fn l (let ((t (array/nth @entity.transitions @l.index))) (and (= @t.from ?from) (= @t.event ?event) (= @t.to ?state)))))))
+            (when (!= @rg null)
+              (emit SOURCE_SEEK { id: @config.id, offset: (* (math/max 0 (- @rg.start 2)) (* @config.maxFont @config.lineHeight)) }))))
       SOURCE_TOGGLE -> ready
         (set @entity.shown (not @entity.shown))
         (set @entity.flipMs (time/epoch-ms @now))
@@ -247,7 +252,7 @@ orbital RasmSourceOrbital {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this card's rect when it is placed and repaint."
       SOURCE_AT { state : string!  from : string!  event : string! }
-        @description "Where the machine rests and the move that brought it there (empty from and event before any move)."
+        @description "Where the machine rests and the move that brought it there (empty from and event before any move). With window on in the whole scope, the lines of that move are also asked to be scrolled into view (SOURCE_SEEK)."
         @synonyms "follow machine"
       SOURCE_TOGGLE { }
         @description "Turn the card over to the source, or back."
@@ -283,6 +288,10 @@ orbital RasmSourceOrbital {
         @label "Given text"
         @description "On, the card describes no subject: it shows the text SOURCE_SET hands it (use scope whole) and faces the reader from the start."
         @tier "domain"
+      open : boolean = false
+        @label "Open from the start"
+        @description "On, a card that describes a subject faces the reader with the source from the start, with no turn."
+        @tier "presentation"
       window : boolean = false
         @label "Window"
         @description "On, the card paints only the lines that fit its height, starting at the offset SOURCE_SCROLL gave, and RASM_EXTENT still reports the height every line needs, so a std-rasm-scroll over the card scrolls the lines inside it. Give minFont and maxFont the same size so the lines keep one size."

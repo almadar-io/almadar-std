@@ -1,0 +1,312 @@
+{
+  "atom": "auth/atoms/std-permission-matrix.lolo",
+  "trait": "PermissionHolderSync",
+  "note": "Each holder's permissions are the module:capability texts of their role's grants; a role with no grant row gets no list, so its holders keep the program's role rules.",
+  "cases": [
+    {
+      "id": "a-role-with-grants-gets-module-capability-texts",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "",
+            "syncGrants": [
+              {
+                "id": "g1",
+                "role": "team_member",
+                "module": "tasks",
+                "canView": true,
+                "canCreate": false,
+                "canEdit": true,
+                "canApprove": false,
+                "canReadFinance": false,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              }
+            ]
+          },
+          "event": "SyncHoldersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "role": "team_member"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "syncWrites": [
+                {
+                  "id": "p1",
+                  "permissions": [
+                    "tasks:view",
+                    "tasks:edit"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-role-the-matrix-does-not-list-gets-no-list",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "",
+            "syncGrants": [
+              {
+                "id": "g1",
+                "role": "team_member",
+                "module": "tasks",
+                "canView": true,
+                "canCreate": false,
+                "canEdit": false,
+                "canApprove": false,
+                "canReadFinance": false,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              }
+            ]
+          },
+          "event": "SyncHoldersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "p2",
+                "role": "owner"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "syncWrites": [
+                {
+                  "id": "p2",
+                  "permissions": null
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-blank-module-grant-applies-to-every-configured-module-below-a-named-row",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "",
+            "syncGrants": [
+              {
+                "id": "g1",
+                "role": "project_manager",
+                "module": "",
+                "canView": true,
+                "canCreate": false,
+                "canEdit": false,
+                "canApprove": false,
+                "canReadFinance": false,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              },
+              {
+                "id": "g2",
+                "role": "project_manager",
+                "module": "budgets",
+                "canView": false,
+                "canCreate": false,
+                "canEdit": false,
+                "canApprove": false,
+                "canReadFinance": true,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              }
+            ]
+          },
+          "event": "SyncHoldersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "p3",
+                "role": "project_manager"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "syncWrites": [
+                {
+                  "id": "p3",
+                  "permissions": [
+                    "tasks:view",
+                    "budgets:finance"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "config": {
+        "modules": [
+          "tasks",
+          "budgets"
+        ]
+      }
+    },
+    {
+      "id": "control-a-role-with-only-false-flags-gets-an-empty-list",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "",
+            "syncGrants": [
+              {
+                "id": "g1",
+                "role": "external_contractor",
+                "module": "tasks",
+                "canView": false,
+                "canCreate": false,
+                "canEdit": false,
+                "canApprove": false,
+                "canReadFinance": false,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              }
+            ]
+          },
+          "event": "SyncHoldersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "p4",
+                "role": "external_contractor"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "syncWrites": [
+                {
+                  "id": "p4",
+                  "permissions": []
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "over-the-grant-cap-is-refused",
+      "config": {
+        "maxGrants": 1
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": ""
+          },
+          "event": "SyncGrantsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "g1",
+                "role": "a",
+                "module": "x",
+                "canView": false,
+                "canCreate": false,
+                "canEdit": false,
+                "canApprove": false,
+                "canReadFinance": false,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PermissionSyncFailed",
+                "payload": {
+                  "code": "GRANTS_OVER_CAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-under-the-cap-loads-the-holders",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": ""
+          },
+          "event": "SyncGrantsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "g1",
+                "role": "a",
+                "module": "x",
+                "canView": false,
+                "canCreate": false,
+                "canEdit": false,
+                "canApprove": false,
+                "canReadFinance": false,
+                "canSeeOthersHours": false,
+                "canSeeMargins": false
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "syncGrants": [
+                {
+                  "id": "g1",
+                  "role": "a",
+                  "module": "x",
+                  "canView": false,
+                  "canCreate": false,
+                  "canEdit": false,
+                  "canApprove": false,
+                  "canReadFinance": false,
+                  "canSeeOthersHours": false,
+                  "canSeeMargins": false
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

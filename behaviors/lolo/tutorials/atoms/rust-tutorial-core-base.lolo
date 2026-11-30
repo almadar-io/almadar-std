@@ -1,7 +1,7 @@
 app rust-tutorial-core-base [
   version: "0.1.0",
   net: { "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp] },
-  fs: { env ALMADAR_REPOS_DIR: "**": [read] },
+  fs: { env ALMADAR_REPOS_DIR: "**": [read], cwd: "data/github-cache/**": [read, write, remove, create], cwd: "data/github-cache/": [create] },
   env: ["ALMADAR_REPOS_DIR"],
   description: "rust-tutorial-core-base — the first chapter of the Rust tutorial, told on the story page: Orbital Core and its base crate. The picture beside the passages is drawn from the crates' own manifests, read from the public repositories when the page opens (std-cargo-graph): first every repository with an arrow from each one to those that build on it and orbital-core lit, then the crates inside orbital-core with base lit. Seven passages then teach one Rust idea each from a group of base modules.",
   locales: [en, ar, sl]
@@ -21,7 +21,7 @@ uses TreeAtom from "std/behaviors/rust-tutorial-tree"
 uses GithubAtom from "std/behaviors/std-github-repo"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
-  omit { Prev, Next, NextEnd, TurnBox, TurnC, Sec10, Sec11, Sec12, Sec13, Sec14, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P }
+  omit { Views, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, Code, Tones, CodeScroll, Prev, Next, NextEnd, TurnBox, TurnC, Sec10, Sec11, Sec12, Sec13, Sec14, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P }
 
   trait Stage = DiagramAtom.traits.RasmDiagram {
     config {
@@ -150,7 +150,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
     listens {
       Tree.TREE_ASK -> GITHUB_DIR
-      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) ""), etag: (default (object/get ?headers "etag" "") "") }
       TreeRequest.HTTP_REQUEST_FAILED -> TREE_NOT_SENT
       TreeRequest.HTTP_REQUEST_REFUSED -> TREE_NOT_SENT
     }
@@ -192,6 +192,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       port: 443
       tls: true
       serverName: "api.github.com"
+      credential: "GITHUB_TOKEN"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+      credentialOptional: true
     }
     listens {
       TreeRequest.HTTP_SEND -> HTTP_SEND

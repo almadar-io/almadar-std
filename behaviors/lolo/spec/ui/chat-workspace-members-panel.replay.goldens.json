@@ -1,0 +1,128 @@
+{
+ "atom": "ui/core/atoms/std-chat-workspace.lolo",
+ "trait": "MembersPanel",
+ "note": "Friday 1.2 feedback: adding people did not work; Add people closes the members and asks for the picker through a transition, so every listener hears ADD_PEOPLE",
+ "cases": [
+  {
+   "id": "add-people-closes-the-members-and-asks-for-the-picker",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "panelChannel": "design",
+    "panelName": "design",
+    "panelPrivate": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ADD_PEOPLE_PRESSED",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ADD_PEOPLE",
+        "payload": {
+         "channel": "design",
+         "name": "design",
+         "isPrivate": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-closing-the-members-asks-for-nothing",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "panelChannel": "design",
+    "panelName": "design"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "HIDE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "neverEmits": [
+       "ADD_PEOPLE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "add-people-for-a-private-channel-says-it-is-private",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "panelChannel": "leads",
+    "panelName": "leads",
+    "panelPrivate": true
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ADD_PEOPLE_PRESSED",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ADD_PEOPLE",
+        "payload": {
+         "channel": "leads",
+         "name": "leads",
+         "isPrivate": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

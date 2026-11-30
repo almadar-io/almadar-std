@@ -5,7 +5,9 @@ app std-chat-workspace [
 ]
 ;; @capabilities "slack-like chat, team chat workspace, channel rail, direct messages list, message feed, thread side panel, channel members, add people, pinned messages, message composer"
 
-type ChatTool = { icon : string!, label : string!, event : event! }
+type ChatTool = { icon : string!, label : string!, event : event!, tagKind : string }
+type ChatTagOption = { value : string!, label : string!, kind : string!, id : string!, badge : string, description : string, href : string }
+type ChatTag = { kind : string!, id : string!, label : string!, href : string }
 type FeedAction = { label : string!, event : event!, icon : string, variant : primary | secondary | ghost | danger }
 type DirectUnread = { channel : string!, unread : number! }
 
@@ -23,9 +25,13 @@ orbital ChatWorkspaceOrbital {
   type PinnedRowsLoaded = Event { data : [WorkspaceMessage]! }
   type PanelLoadFailed = Event { error : string, code : string }
   type PanelMembersLoaded = Event { data : [WorkspaceMembership]! }
+  type CountMembersLoaded = Event { data : [WorkspaceMembership]! }
+  type SearchRowsLoaded = Event { data : [WorkspaceMessage]! }
   type MembersLoadFailed = Event { error : string, code : string }
   type PickPeopleLoaded = Event { data : [WorkspacePerson]! }
   type PickLoadFailed = Event { error : string, code : string }
+  type TagRowsLoaded = Event { data : [WorkspaceTag]! }
+  type TagLoadFailed = Event { error : string, code : string }
   type PeopleLoadFailed = Event { error : string, code : string }
 
   entity WorkspaceMessage [runtime, shared] {
@@ -43,12 +49,26 @@ orbital ChatWorkspaceOrbital {
     pinned : boolean @description "Whether the message is pinned to the conversation." @synonyms "pin" = false
     reactionSummary : string @description "Roll-up of the message's reactions, such as 👍 2." @synonyms "reactions" = ""
     linkLabel : string @description "Title of the record the message links to." @synonyms "linked record" = ""
+    attachmentName : string @description "Name of the file attached to the message." @synonyms "file name, attachment" = ""
     activeChannel : string @intrinsic @description "The conversation open in the workspace." = ""
     activeName : string @intrinsic @description "The open conversation's name as the viewer sees it." = ""
     activeIsDirect : boolean @intrinsic @description "Whether the open conversation is a direct message." = false
     draft : string @intrinsic @description "The message being typed in the conversation." = ""
     threadRoot : string @intrinsic @description "The message whose thread is open in the side panel." = ""
     threadDraft : string @intrinsic @description "The reply being typed in the thread." = ""
+    tagPool : [ChatTagOption] @intrinsic @description "Everything an @ can name, gathered from the tag sources." = []
+    suggestions : [ChatTagOption] @intrinsic @description "What the @ being typed can name, narrowed to the text after it." = []
+    searchQuery : string @intrinsic @description "The words being searched for across the conversations." = ""
+    tags : [ChatTag] @intrinsic @description "The records named with @ in the draft; the ones whose @name is still in the text ride on the message." = []
+    draftAttachmentUrl : string @intrinsic @description "The file attached to the draft, sent with the message." = ""
+    draftAttachmentName : string @intrinsic @description "The attached file's name, shown on the draft." = ""
+    tagScope : string @intrinsic @description "The one kind of record a composer tool asked to tag; blank offers every kind." = ""
+  }
+
+  entity WorkspaceTag [runtime] {
+    id : string!
+    name : string @description "The record's name, for a kind labelled by name." = ""
+    title : string @description "The record's title, for a kind labelled by title." = ""
   }
 
   entity WorkspaceMembership [runtime, shared] {
@@ -64,7 +84,9 @@ orbital ChatWorkspaceOrbital {
     channelRows : [WorkspaceMembership] @intrinsic @description "The viewer's channel memberships, kept while the people load." = []
     panelChannel : string @intrinsic @description "The conversation whose members the panel shows." = ""
     panelName : string @intrinsic @description "The name of the conversation whose members the panel shows." = ""
+    panelPrivate : boolean @intrinsic @description "Whether the conversation whose members the panel shows is private." = false
     lastReadAt : datetime @description "When the member last read the conversation; the rail opens the one read last." @synonyms "read at, last seen"
+    countChannel : string @intrinsic @description "The conversation whose members are being counted." = ""
     entryOpened : boolean @intrinsic @description "Whether the rail already opened a conversation on entry, so later reloads keep the open one." = false
   }
 
@@ -78,6 +100,7 @@ orbital ChatWorkspaceOrbital {
     openPerson : string @intrinsic @description "The person whose direct message is open, so the list marks them." = ""
     pickChannel : string @intrinsic @description "The conversation people are being added to." = ""
     pickName : string @intrinsic @description "The name of the conversation people are being added to." = ""
+    pickPrivate : boolean @intrinsic @description "Whether the conversation people are being added to is private, so their memberships are marked private." = false
   }
 
   entity WorkspaceChannel [runtime] {
@@ -92,6 +115,11 @@ orbital ChatWorkspaceOrbital {
     joinedIds : [string] @intrinsic @description "The channels the viewer already belongs to." = []
     shownName : string @intrinsic @description "The open conversation's name." = ""
     shownTitle : string @intrinsic @description "The header's title: # and the name for a channel, the person's name for a direct message." = ""
+    shownCount : number @intrinsic @description "How many members the open conversation has, counted from its membership rows." = 0
+    shownDescription : string @intrinsic @description "The open conversation's topic, kept so the header can repaint." = ""
+    shownPrivate : boolean @intrinsic = false
+    shownArchived : boolean @intrinsic = false
+    memberCounts : Map string number @intrinsic @description "Member counts by conversation, so a count that lands before its conversation is shown is kept." = {}
   }
 
   trait WorkspaceShell -> @rebindable WorkspaceMessage {
@@ -143,7 +171,7 @@ orbital ChatWorkspaceOrbital {
               gap: none
               className: "flex-1 min-w-0 min-h-0"
               children: [@config.headerTrait, { type: stack, direction: vertical, gap: none, className: "flex-1 min-h-0 overflow-y-auto", children: [@config.feedTrait] }, @config.composerTrait]
-            }, @config.threadPanelTrait, @config.membersPanelTrait, @config.peoplePickerTrait]
+            }, @config.threadPanelTrait, @config.membersPanelTrait, @config.peoplePickerTrait, @config.searchPanelTrait]
           }
           emptyDetail: { type: empty-state, icon: message-square, title: @config.pickTitle, description: @config.pickDescription }
           }]
@@ -241,6 +269,9 @@ orbital ChatWorkspaceOrbital {
       peoplePickerTrait : trait = @trait.PeoplePicker
         @label "Add people panel"
         @tier "presentation"
+      searchPanelTrait : trait = @trait.SearchPanel
+        @label "Message search panel"
+        @tier "presentation"
       pickTitle : string = "Pick a conversation"
         @label "Title shown before a conversation is open"
         @tier "presentation"
@@ -255,7 +286,7 @@ orbital ChatWorkspaceOrbital {
 
     state listing {
       INIT -> listing
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceMembership {
           limit: @config.maxRows
           emit: { failure: RailLoadFailed, success: RailMembershipsLoaded }
@@ -268,7 +299,7 @@ orbital ChatWorkspaceOrbital {
           filter: (= (object/get @entity member) @user.id)
         })
       RailMembershipsLoaded -> listing
-        (set @entity.channelRows (array/filter ?data (fn row (not (default @row.isDirect false)))))
+        (set @entity.channelRows (array/reduce (array/filter ?data (fn row (not (default @row.isDirect false)))) [] (fn acc row (if (array/some @acc (fn x (= @x.channel @row.channel))) @acc (array/append @acc @row)))))
         (when (and (not @entity.entryOpened) (= (default @entity.openChannel "") ""))
           (let ((chans (array/filter ?data (fn row (not (default @row.isDirect false))))))
             (let ((read (array/filter @chans (fn row (!= @row.lastReadAt null)))))
@@ -394,7 +425,7 @@ orbital ChatWorkspaceOrbital {
 
     state listing {
       INIT -> listing
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceChannel {
           limit: @config.maxRows
           emit: { failure: BrowseLoadFailed, success: BrowseChannelsLoaded }
@@ -593,12 +624,21 @@ orbital ChatWorkspaceOrbital {
         (set @entity.shownChannel ?channel)
         (set @entity.shownName (default ?name ""))
         (set @entity.shownTitle (if (default ?isDirect false) (default ?name "") (str/concat "# " (default ?name ""))))
+        (set @entity.shownCount (default (object/get @entity.memberCounts ?channel) 0))
+        (set @entity.shownDescription "")
+        (set @entity.shownPrivate false)
+        (set @entity.shownArchived false)
         (fetch WorkspaceChannel {
           limit: 1
           emit: { failure: HeaderLoadFailed, success: HeaderChannelLoaded }
           filter: (= (object/get @entity id) ?channel)
         })
       HeaderChannelLoaded -> idle
+        (set @entity.shownDescription (if (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) description) "") ""))
+        (set @entity.shownPrivate (and (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) isPrivate) false)))
+        (set @entity.shownArchived (and (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) archived) false)))
+        (emit PAINT { })
+      PAINT -> idle
         (render-ui main {
           type: stack
           direction: horizontal
@@ -622,19 +662,25 @@ orbital ChatWorkspaceOrbital {
                 direction: horizontal
                 gap: xs
                 align: center
-                children: (array/concat [{ type: typography, variant: h4, weight: semibold, truncate: true, content: @entity.shownTitle }] (if (and (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) isPrivate) false)) [{ type: badge, variant: default, size: sm, icon: lock, label: @config.privateLabel }] []) (if (and (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) archived) false)) [{ type: badge, variant: warning, size: sm, label: @config.archivedLabel }] []))
-              }, { type: typography, variant: caption, color: muted, truncate: true, content: (if (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) description) "") "") }]
+                children: (array/concat [{ type: typography, variant: h4, weight: semibold, truncate: true, content: @entity.shownTitle }] (if @entity.shownPrivate [{ type: badge, variant: default, size: sm, icon: lock, label: @config.privateLabel }] []) (if @entity.shownArchived [{ type: badge, variant: warning, size: sm, label: @config.archivedLabel }] []))
+              }, { type: typography, variant: caption, color: muted, truncate: true, content: @entity.shownDescription }]
             }]
           }, {
             type: stack
             direction: horizontal
             gap: xs
             align: center
-            children: [{ type: button, variant: ghost, size: sm, icon: users, label: (if (> (array/len ?data) 0) (str/concat "" (default (object/get (default (array/first ?data) {}) memberCount) 0)) ""), "aria-label": @config.membersLabel, title: @config.membersLabel, action: MEMBERS_OPEN, actionPayload: { channel: @entity.shownChannel, name: @entity.shownName } }, { type: button, variant: ghost, size: sm, icon: pin, label: "", "aria-label": @config.pinnedLabel, title: @config.pinnedLabel, action: PINNED_OPEN, actionPayload: { channel: @entity.shownChannel } }]
+            children: [{ type: button, variant: ghost, size: sm, icon: search, label: "", "aria-label": @config.searchLabel, title: @config.searchLabel, action: SEARCH_OPEN }, { type: button, variant: ghost, size: sm, icon: users, label: (str/concat "" @entity.shownCount), "aria-label": @config.membersLabel, title: @config.membersLabel, action: MEMBERS_OPEN, actionPayload: { channel: @entity.shownChannel, name: @entity.shownName, isPrivate: @entity.shownPrivate } }, { type: button, variant: ghost, size: sm, icon: pin, label: "", "aria-label": @config.pinnedLabel, title: @config.pinnedLabel, action: PINNED_OPEN, actionPayload: { channel: @entity.shownChannel } }]
           }]
         })
       HeaderLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat "Couldn't load the conversation — " ?error) "Couldn't load the conversation"))
+      MEMBERS_COUNTED -> idle when (= ?channel @entity.shownChannel)
+        (set @entity.memberCounts (object/set @entity.memberCounts ?channel ?count))
+        (set @entity.shownCount ?count)
+        (emit PAINT { })
+      MEMBERS_COUNTED -> idle when (!= ?channel @entity.shownChannel)
+        (set @entity.memberCounts (object/set @entity.memberCounts ?channel ?count))
     }
 
     emits {
@@ -644,6 +690,7 @@ orbital ChatWorkspaceOrbital {
       MEMBERS_OPEN -> external {
         channel : string!
         name : string
+        isPrivate : boolean
       }
         @description "Show the conversation's members."
         @synonyms "members, people in channel"
@@ -653,6 +700,13 @@ orbital ChatWorkspaceOrbital {
       }
         @description "Show the conversation's pinned messages."
         @synonyms "pinned, pins"
+        @tier "presentation"
+      PAINT -> internal { }
+        @description "Internal: draw the header from the open conversation's fields and member count."
+        @tier "internal"
+      SEARCH_OPEN -> external { }
+        @description "Search the messages of every conversation the viewer can read."
+        @synonyms "search messages, find message"
         @tier "presentation"
       HeaderLoadFailed -> internal {
         error : string
@@ -669,9 +723,17 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       WorkspaceShell.CONVERSATION_OPENED -> CONVERSATION_SHOWN
+      MEMBERS_COUNTED {
+        channel : string!
+        count : number!
+      }
+        @tier "presentation"
+      MemberCounter.MEMBERS_COUNTED -> MEMBERS_COUNTED
     }
 
     config {
+      searchLabel : string = "Search messages"
+        @tier "presentation"
       privateLabel : string = "Private"
         @tier "presentation"
       archivedLabel : string = "Archived"
@@ -692,7 +754,7 @@ orbital ChatWorkspaceOrbital {
       INIT -> idle
       SHOW -> idle
         (set @entity.activeChannel ?channel)
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceMessage {
           limit: @config.maxMessages
           orderBy: "timestamp:desc"
@@ -723,7 +785,7 @@ orbital ChatWorkspaceOrbital {
           replyCountField: replyCount
           repliersField: repliers
           replyEvent: THREAD_OPEN
-          fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge }]
+          fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge }, { name: attachmentName, variant: badge }]
           itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] @config.extraActions)
           emptyIcon: hash
           emptyTitle: @config.emptyTitle
@@ -797,37 +859,38 @@ orbital ChatWorkspaceOrbital {
     state ready {
       INIT -> ready
         (set @entity.draft "")
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: xs
-          className: "mx-4 mb-4 mt-1 rounded-container border border-border bg-background p-2"
-          children: [{ type: input-group, inputType: text, placeholder: @config.placeholder, value: @entity.draft, onChange: DRAFT_CHANGED, action: SEND }, {
-            type: stack
-            direction: horizontal
-            gap: xs
-            align: center
-            justify: between
-            children: [{
-              type: stack
-              direction: horizontal
-              gap: none
-              align: center
-              children: (array/concat [{ type: emoji-picker, pickEvent: EMOJI_PICKED, position: top, triggerLabel: @config.emojiLabel }] (array/map @config.tools (fn tool { type: button, variant: ghost, size: sm, icon: @tool.icon, label: "", "aria-label": @tool.label, title: @tool.label, action: TOOL_PRESSED, actionPayload: { tool: @tool.event } })))
-            }, { type: button, variant: primary, size: sm, icon: send, label: "", "aria-label": @config.sendLabel, action: SEND }]
-          }]
-        })
+        (emit SUGGEST { })
       OPENED -> ready
         (set @entity.draft "")
         (set @entity.activeChannel ?channel)
         (set @entity.activeName (default ?name ""))
         (set @entity.activeIsDirect (default ?isDirect false))
+        (emit SUGGEST { })
+      TOOL_PRESSED -> ready when (= (default ?tagKind "") "")
+        (emit TOOL_USED { tool: ?tool })
+      TOOL_PRESSED -> ready when (!= (default ?tagKind "") "")
+        (set @entity.tagScope ?tagKind)
+        (set @entity.draft (str/concat (default @entity.draft "") (if (or (= (default @entity.draft "") "") (str/endsWith (default @entity.draft "") " ")) "" " ") (quote "@")))
+        (emit SUGGEST { })
+      DRAFT_CHANGED -> ready
+        (set @entity.draft ?value)
+        (emit SUGGEST { })
+      SUGGEST -> ready
+        (let ((d (default @entity.draft "")))
+          (let ((hits (default (str/find-pattern @d "[@][^\\s@]*$") [])))
+            (let ((hit (default (array/last @hits) { start: 0, end: 0, text: "" })))
+              (if (or (= (array/len @hits) 0) (and (> (object/get @hit "start") 0) (!= (str/slice @d (- (object/get @hit "start") 1) (object/get @hit "start")) " ")))
+                (do (set @entity.suggestions []) (set @entity.tagScope ""))
+                (let ((q (str/lower (str/slice (object/get @hit "text") 1))))
+                  (set @entity.suggestions (array/take (array/filter @entity.tagPool (fn t (and (or (= @entity.tagScope "") (= @t.kind @entity.tagScope)) (str/includes (str/lower @t.label) @q)))) @config.maxSuggestions)))))))
+        (emit PAINT { })
+      PAINT -> ready
         (render-ui main {
           type: stack
           direction: vertical
           gap: xs
           className: "mx-4 mb-4 mt-1 rounded-container border border-border bg-background p-2"
-          children: [{ type: input-group, inputType: text, placeholder: (str/concat @config.placeholder " " (if (default ?isDirect false) (default ?name "") (str/concat "#" (default ?name "")))), value: @entity.draft, onChange: DRAFT_CHANGED, action: SEND }, {
+          children: [{ type: stack, direction: horizontal, gap: xs, align: center, children: (if (= @entity.draftAttachmentUrl "") [] [{ type: badge, variant: neutral, icon: paperclip, label: (if (= @entity.draftAttachmentName "") @config.attachmentLabel @entity.draftAttachmentName) }, { type: button, variant: ghost, size: sm, icon: x, label: "", "aria-label": @config.detachLabel, action: DETACH }]) }, { type: input-group, inputType: text, placeholder: (if (= @entity.activeChannel "") @config.placeholder (str/concat @config.placeholder " " (if @entity.activeIsDirect @entity.activeName (str/concat "#" @entity.activeName)))), value: @entity.draft, onChange: DRAFT_CHANGED, action: SEND, suggestions: (array/map @entity.suggestions (fn t { value: @t.value, label: @t.label, badge: (default @t.badge ""), description: (default @t.description "") })), suggestionEvent: TAG_SUGGESTION_PICKED, suggestionsPlacement: top }, {
             type: stack
             direction: horizontal
             gap: xs
@@ -838,29 +901,55 @@ orbital ChatWorkspaceOrbital {
               direction: horizontal
               gap: none
               align: center
-              children: (array/concat [{ type: emoji-picker, pickEvent: EMOJI_PICKED, position: top, triggerLabel: @config.emojiLabel }] (array/map @config.tools (fn tool { type: button, variant: ghost, size: sm, icon: @tool.icon, label: "", "aria-label": @tool.label, title: @tool.label, action: TOOL_PRESSED, actionPayload: { tool: @tool.event } })))
+              children: (array/concat [{ type: emoji-picker, pickEvent: EMOJI_PICKED, position: top, triggerLabel: @config.emojiLabel }] (array/map @config.tools (fn tool { type: button, variant: ghost, size: sm, icon: @tool.icon, label: "", "aria-label": @tool.label, title: @tool.label, action: TOOL_PRESSED, actionPayload: { tool: @tool.event, tagKind: (default @tool.tagKind "") } })))
             }, { type: button, variant: primary, size: sm, icon: send, label: "", "aria-label": @config.sendLabel, action: SEND }]
           }]
         })
-      TOOL_PRESSED -> ready
-        (emit TOOL_USED { tool: ?tool })
-      DRAFT_CHANGED -> ready
-        (set @entity.draft ?value)
+      TAGS_LOADED -> ready
+        (set @entity.tagPool (array/concat (array/filter @entity.tagPool (fn t (!= @t.kind ?kind))) ?rows))
+        (emit SUGGEST { })
+      TAG_SUGGESTION_PICKED -> ready when (!= (array/find @entity.tagPool (fn t (= @t.value ?value))) null)
+        (let ((opt (array/find @entity.tagPool (fn t (= @t.value ?value)))) (d (default @entity.draft "")))
+          (let ((hits (default (str/find-pattern @d "[@][^\\s@]*$") [])))
+            (do
+              (set @entity.draft (str/concat (if (> (array/len @hits) 0) (str/slice @d 0 (object/get (default (array/last @hits) { start: 0, end: 0, text: "" }) "start")) @d) (quote "@") @opt.label " "))
+              (set @entity.suggestions [])
+              (set @entity.tagScope "")
+              (set @entity.tags (array/concat (array/filter @entity.tags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href "") }]))
+              (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label })
+              (emit PAINT { }))))
+      TAG_SUGGESTION_PICKED -> ready when (= (array/find @entity.tagPool (fn t (= @t.value ?value))) null)
       EMOJI_PICKED -> ready
         (set @entity.draft (str/concat (default @entity.draft "") ?emoji))
+        (emit PAINT { })
       APPEND -> ready
         (set @entity.draft (str/concat (default @entity.draft "") ?text))
+        (emit PAINT { })
+      ATTACHED -> ready
+        (set @entity.draftAttachmentUrl ?url)
+        (set @entity.draftAttachmentName (default ?name ""))
+        (emit PAINT { })
+      DETACH -> ready
+        (set @entity.draftAttachmentUrl "")
+        (set @entity.draftAttachmentName "")
+        (emit PAINT { })
       SEND -> ready when (and (validate/required @entity.activeChannel) (!= (str/trim (default @entity.draft "")) ""))
-        (emit SEND_MESSAGE { data: { content: @entity.draft, channel: @entity.activeChannel, threadRootId: "", isReply: false } })
+        (emit SEND_MESSAGE { data: { content: @entity.draft, channel: @entity.activeChannel, threadRootId: "", isReply: false, tags: (array/filter @entity.tags (fn t (str/includes @entity.draft (str/concat (quote "@") @t.label)))), attachment: @entity.draftAttachmentUrl, attachmentName: @entity.draftAttachmentName } })
         (set @entity.draft "")
+        (set @entity.tags [])
+        (set @entity.draftAttachmentUrl "")
+        (set @entity.draftAttachmentName "")
+        (set @entity.suggestions [])
+        (set @entity.tagScope "")
+        (emit PAINT { })
       SEND -> ready when (not (and (validate/required @entity.activeChannel) (!= (str/trim (default @entity.draft "")) "")))
     }
 
     emits {
       SEND_MESSAGE -> external {
-        data : { content : string!, channel : string!, threadRootId : string, isReply : boolean }!
+        data : { content : string!, channel : string!, threadRootId : string, isReply : boolean, tags : [ChatTag], attachment : string, attachmentName : string }!
       }
-        @description "A message is ready to save in the open conversation."
+        @description "A message is ready to save in the open conversation, with the records named in it (tags) and its attached file."
         @synonyms "send, post"
         @tier "domain"
       TOOL_USED -> external {
@@ -869,6 +958,20 @@ orbital ChatWorkspaceOrbital {
         @description "A composer tool was pressed; `tool` is the event its config entry names, for a consumer's filtered listen."
         @synonyms "mention, link, attach"
         @tier "presentation"
+      TAG_PICKED -> external {
+        kind : string!
+        id : string!
+        label : string!
+      }
+        @description "The viewer named a record with @ in the draft: a person to mention, or a record to link; `kind` is the tag source's kind."
+        @synonyms "mention picked, tag picked, record tagged"
+        @tier "domain"
+      SUGGEST -> internal { }
+        @description "Internal: narrow what the @ being typed can name."
+        @tier "internal"
+      PAINT -> internal { }
+        @description "Internal: draw the composer from the draft, the open conversation and the @ list."
+        @tier "internal"
     }
 
     listens {
@@ -899,27 +1002,107 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       TOOL_PRESSED {
         tool : string!
+        tagKind : string
       }
         @description "A composer tool button was pressed."
+        @tier "presentation"
+      TAGS_LOADED {
+        kind : string!
+        rows : [ChatTagOption]!
+      }
+        @description "A tag source's records an @ can name; they replace that kind's earlier ones."
+        @tier "presentation"
+      TagSource.TAGS_LOADED -> TAGS_LOADED
+      TAG_SUGGESTION_PICKED {
+        value : string!
+        label : string!
+      }
+        @description "The viewer picked a record from the @ list."
+        @tier "presentation"
+      ATTACHED {
+        url : string!
+        name : string
+      }
+        @description "A file was stored for the draft; it is sent with the next message. The consumer routes its uploader's result here."
+        @synonyms "attachment uploaded, file attached"
+        @tier "presentation"
+      DETACH { }
+        @description "Remove the attached file from the draft."
         @tier "presentation"
     }
 
     config {
+      maxSuggestions : number = 8
+        @label "How many records the @ list shows"
+        @tier "presentation"
       placeholder : string = "Message"
         @label "Composer placeholder"
         @description "Shown in the empty composer; forward the open conversation's name, as Slack's Message #name."
         @tier "presentation"
       tools : [ChatTool] = []
         @label "Composer tools"
-        @description "Icon buttons beside the emoji picker (mention, link a record, attach); pressing one emits TOOL_USED { tool } with the entry's event, which the consumer routes with a filtered listen (`Composer.TOOL_USED -> OPEN when (= ?tool \"X\")`)."
+        @description "Icon buttons beside the emoji picker (mention, link a record, attach). An entry with a tagKind types @ and offers only that kind's records; any other emits TOOL_USED { tool } with the entry's event, which the consumer routes with a filtered listen (`Composer.TOOL_USED -> OPEN when (= ?tool \"X\")`)."
         @tier "presentation"
       emojiLabel : string = "Add emoji"
         @tier "presentation"
       sendLabel : string = "Send"
         @tier "presentation"
+      attachmentLabel : string = "Attachment"
+        @tier "presentation"
+      detachLabel : string = "Remove the attachment"
+        @tier "presentation"
     }
   }
 
+
+  ;; One kind of record an @ in the composer can name (people, clients, tasks): rebind it onto that entity, name the kind and the field that labels a row.
+  trait TagSource -> @rebindable WorkspaceTag {
+    initial: idle
+
+    state idle {
+      INIT -> idle when @config.enabled
+        (fetch WorkspaceTag {
+          limit: @config.maxRows
+          emit: { failure: TagLoadFailed, success: TagRowsLoaded }
+        })
+      INIT -> idle when (not @config.enabled)
+      TagRowsLoaded -> idle
+        (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)) })) })
+      TagLoadFailed -> idle
+        (notify error (str/concat "Couldn't load the " @config.badge " records @ can name"))
+    }
+
+    emits {
+      TAGS_LOADED -> external {
+        kind : string!
+        rows : [ChatTagOption]!
+      }
+        @description "The records of this kind an @ can name, for the composer."
+        @tier "presentation"
+    }
+
+    config {
+      enabled : boolean = true
+        @label "Offer these records after @?"
+        @tier "domain"
+      kind : string = "person"
+        @label "Kind of record"
+        @description "Names the kind in each tag (person, client, task); the composer's TAG_PICKED carries it so the consumer knows a mention from a record link."
+        @tier "domain"
+      labelField : "name" | "title" = "name"
+        @label "Field that names a record"
+        @tier "domain"
+      badge : string = "Person"
+        @label "Tag shown beside each suggestion"
+        @tier "presentation"
+      hrefPrefix : string = ""
+        @label "Where a record of this kind opens"
+        @description "Path the record's id is appended to, carried on the message as its link; blank for people, who are mentioned rather than linked."
+        @tier "domain"
+      maxRows : number = 500
+        @tier "infra"
+    }
+  }
 
   trait ThreadPanel -> @rebindable WorkspaceMessage {
     initial: closed
@@ -930,7 +1113,7 @@ orbital ChatWorkspaceOrbital {
       SWITCHED -> closed
         (set @entity.activeChannel ?channel)
       THREAD_SHOW -> thread
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (fetch WorkspaceMessage {
@@ -939,7 +1122,7 @@ orbital ChatWorkspaceOrbital {
           filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
         })
       PINNED_SHOW -> pinned
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceMessage {
           limit: @config.maxRows
           emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
@@ -1003,7 +1186,7 @@ orbital ChatWorkspaceOrbital {
         })
       REFRESH -> thread when (not (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot)))
       THREAD_SHOW -> thread
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (fetch WorkspaceMessage {
@@ -1012,7 +1195,7 @@ orbital ChatWorkspaceOrbital {
           filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
         })
       PINNED_SHOW -> pinned
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceMessage {
           limit: @config.maxRows
           emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
@@ -1066,7 +1249,7 @@ orbital ChatWorkspaceOrbital {
           }]
         })
       THREAD_SHOW -> thread
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (fetch WorkspaceMessage {
@@ -1075,7 +1258,7 @@ orbital ChatWorkspaceOrbital {
           filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
         })
       PINNED_SHOW -> pinned
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceMessage {
           limit: @config.maxRows
           emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
@@ -1134,6 +1317,7 @@ orbital ChatWorkspaceOrbital {
       MessageFeed.THREAD_OPEN -> THREAD_SHOW
       ConversationHeader.PINNED_OPEN -> PINNED_SHOW
       ConversationHeader.MEMBERS_OPEN -> PANEL_CLOSE
+      ConversationHeader.SEARCH_OPEN -> PANEL_CLOSE
       SWITCHED {
         channel : string!
         name : string
@@ -1169,9 +1353,10 @@ orbital ChatWorkspaceOrbital {
       INIT -> closed
         (render-ui main null)
       MEMBERS_SHOW -> open
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
         (set @entity.panelName (default ?name ""))
+        (set @entity.panelPrivate (default ?isPrivate false))
         (fetch WorkspaceMembership {
           limit: @config.maxRows
           emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
@@ -1200,18 +1385,21 @@ orbital ChatWorkspaceOrbital {
             direction: vertical
             gap: sm
             className: "flex-1 min-h-0 overflow-y-auto p-2"
-            children: [{ type: button, variant: secondary, size: sm, icon: user-plus, label: @config.addPeopleLabel, action: ADD_PEOPLE, actionPayload: { channel: @entity.panelChannel, name: @entity.panelName } }, {
+            children: [{ type: button, variant: secondary, size: sm, icon: user-plus, label: @config.addPeopleLabel, action: ADD_PEOPLE_PRESSED }, {
               type: data-list
               variant: compact
               look: borderless
               pageSize: 0
-              entity: ?data
+              entity: (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row))))
               sortBy: memberName
               fields: [{ name: memberName, variant: avatar }, { name: memberName, variant: h4 }]
               itemClickEvent: MEMBER_ROW
             }]
           }]
         })
+      ADD_PEOPLE_PRESSED -> closed
+        (render-ui main null)
+        (emit ADD_PEOPLE { channel: @entity.panelChannel, name: @entity.panelName, isPrivate: @entity.panelPrivate })
       MEMBER_ROW -> open
         (emit MEMBER_OPENED { id: (default ?row.member ""), name: (default ?row.memberName "") })
       REFRESH -> open when (= (default ?channel "") @entity.panelChannel)
@@ -1222,9 +1410,10 @@ orbital ChatWorkspaceOrbital {
         })
       REFRESH -> open when (!= (default ?channel "") @entity.panelChannel)
       MEMBERS_SHOW -> open
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
         (set @entity.panelName (default ?name ""))
+        (set @entity.panelPrivate (default ?isPrivate false))
         (fetch WorkspaceMembership {
           limit: @config.maxRows
           emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
@@ -1240,6 +1429,7 @@ orbital ChatWorkspaceOrbital {
       ADD_PEOPLE -> external {
         channel : string!
         name : string
+        isPrivate : boolean
       }
         @description "The viewer asked to add people to the open conversation."
         @synonyms "add people, invite"
@@ -1262,6 +1452,7 @@ orbital ChatWorkspaceOrbital {
       MEMBERS_SHOW {
         channel : string!
         name : string
+        isPrivate : boolean
       }
         @tier "presentation"
       HIDE {
@@ -1277,10 +1468,13 @@ orbital ChatWorkspaceOrbital {
       }
         @description "Reload the members after one was added."
         @tier "domain"
+      ADD_PEOPLE_PRESSED { }
+        @description "The Add people button was pressed: close the members and ask for the people picker."
+        @tier "presentation"
       ConversationHeader.MEMBERS_OPEN -> MEMBERS_SHOW
       ConversationHeader.PINNED_OPEN -> HIDE
+      ConversationHeader.SEARCH_OPEN -> HIDE
       MessageFeed.THREAD_OPEN -> HIDE
-      MembersPanel.ADD_PEOPLE -> HIDE
       WorkspaceShell.CONVERSATION_OPENED -> HIDE
     }
 
@@ -1296,6 +1490,230 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
+  ;; Counts the open conversation's membership rows, so the header shows how many people belong to it now.
+  trait MemberCounter -> @rebindable WorkspaceMembership {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      COUNT -> idle
+        (set @entity.countChannel ?channel)
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: CountLoadFailed, success: CountMembersLoaded }
+          filter: (= (object/get @entity channel) ?channel)
+        })
+      RECOUNT -> idle when (and (!= @entity.countChannel "") (= (default ?channel @entity.countChannel) @entity.countChannel))
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: CountLoadFailed, success: CountMembersLoaded }
+          filter: (= (object/get @entity channel) @entity.countChannel)
+        })
+      RECOUNT -> idle when (not (and (!= @entity.countChannel "") (= (default ?channel @entity.countChannel) @entity.countChannel)))
+      CountMembersLoaded -> idle
+        (emit MEMBERS_COUNTED { channel: @entity.countChannel, count: (array/len (array/unique (array/map ?data (fn r @r.member)))) })
+      CountLoadFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't count the members — " ?error) "Couldn't count the members"))
+    }
+
+    emits {
+      MEMBERS_COUNTED -> external {
+        channel : string!
+        count : number!
+      }
+        @description "How many members the open conversation has."
+        @tier "presentation"
+      CountLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      COUNT {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @tier "presentation"
+      RECOUNT {
+        channel : string
+      }
+        @description "Count again after a member was added or removed; a consumer routes its membership writes here."
+        @tier "domain"
+      WorkspaceShell.CONVERSATION_OPENED -> COUNT
+    }
+
+    config {
+      maxRows : number = 500
+        @tier "policy"
+    }
+  }
+
+  ;; Searches the messages of every conversation the viewer can read; a picked result goes to the consumer, which opens that message.
+  trait SearchPanel -> @rebindable WorkspaceMessage {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+        (render-ui main null)
+      SEARCH_SHOW -> open
+        (set @entity.searchQuery "")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: none
+          className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border"
+          children: [{
+            type: stack
+            direction: horizontal
+            align: center
+            justify: between
+            className: "px-4 py-2 border-b border-border min-h-14"
+            children: [{ type: typography, variant: h4, weight: semibold, content: @config.searchTitle }, { type: button, variant: ghost, size: sm, icon: x, label: "", "aria-label": @config.closeLabel, action: SEARCH_CLOSE }]
+          }, {
+            type: stack
+            direction: vertical
+            gap: sm
+            className: "p-3"
+            children: [{ type: input-group, inputType: search, placeholder: @config.searchPlaceholder, value: @entity.searchQuery, onChange: QUERY_CHANGED, action: SEARCH_RUN }]
+          }, { type: empty-state, icon: search, title: @config.startTitle, description: @config.startDescription }]
+        })
+      SWITCHED -> closed
+    }
+
+    state open {
+      INIT -> open
+      QUERY_CHANGED -> open
+        (set @entity.searchQuery (default ?value ""))
+      SEARCH_RUN -> open when (!= (str/trim (default ?value "")) "")
+        (set @entity.searchQuery ?value)
+        (fetch WorkspaceMessage {
+          limit: @config.maxResults
+          emit: { failure: SearchLoadFailed, success: SearchRowsLoaded }
+          filter: (str/includes (str/lower (default (object/get @entity content) "")) (str/lower (str/trim (default ?value ""))))
+        })
+      SEARCH_RUN -> open when (= (str/trim (default ?value "")) "")
+      SearchRowsLoaded -> open
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: none
+          className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border"
+          children: [{
+            type: stack
+            direction: horizontal
+            align: center
+            justify: between
+            className: "px-4 py-2 border-b border-border min-h-14"
+            children: [{ type: typography, variant: h4, weight: semibold, content: @config.searchTitle }, { type: button, variant: ghost, size: sm, icon: x, label: "", "aria-label": @config.closeLabel, action: SEARCH_CLOSE }]
+          }, {
+            type: stack
+            direction: vertical
+            gap: sm
+            className: "p-3"
+            children: [{ type: input-group, inputType: search, placeholder: @config.searchPlaceholder, value: @entity.searchQuery, onChange: QUERY_CHANGED, action: SEARCH_RUN }]
+          }, {
+            type: stack
+            direction: vertical
+            gap: none
+            className: "flex-1 min-h-0 overflow-y-auto"
+            children: [{
+              type: data-list
+              variant: feed
+              entity: ?data
+              pageSize: 0
+              sortBy: timestamp
+              sortDirection: desc
+              senderField: sender
+              senderLabelField: senderName
+              senderAvatarField: senderAvatar
+              fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }]
+              itemClickEvent: RESULT_OPEN
+              emptyIcon: search
+              emptyTitle: @config.noResults
+            }]
+          }]
+        })
+      RESULT_OPEN -> open
+        (emit SEARCH_RESULT_PICKED { id: ?id, channel: (default ?row.channel "") })
+      SEARCH_SHOW -> open
+      SEARCH_CLOSE -> closed
+        (render-ui main null)
+      SWITCHED -> open
+      HIDE -> closed
+        (render-ui main null)
+      SearchLoadFailed -> open
+        (notify error (if (validate/required ?error) (str/concat "Couldn't search the messages — " ?error) "Couldn't search the messages"))
+    }
+
+    emits {
+      SEARCH_RESULT_PICKED -> external {
+        id : string!
+        channel : string!
+      }
+        @description "A search result was picked; open that message in its conversation."
+        @synonyms "open search result, jump to message"
+        @tier "presentation"
+      SearchLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SEARCH_SHOW { }
+        @tier "presentation"
+      SEARCH_CLOSE { }
+        @tier "presentation"
+      HIDE { }
+        @tier "presentation"
+      QUERY_CHANGED {
+        value : string
+      }
+        @tier "presentation"
+      SEARCH_RUN {
+        value : string
+      }
+        @tier "presentation"
+      RESULT_OPEN {
+        id : string!
+        row : WorkspaceMessage!
+      }
+        @tier "presentation"
+      SWITCHED {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @tier "presentation"
+      ConversationHeader.SEARCH_OPEN -> SEARCH_SHOW
+      ConversationHeader.MEMBERS_OPEN -> HIDE
+      ConversationHeader.PINNED_OPEN -> HIDE
+      MessageFeed.THREAD_OPEN -> HIDE
+      WorkspaceShell.CONVERSATION_OPENED -> SWITCHED
+    }
+
+    config {
+      searchTitle : string = "Search messages"
+        @tier "presentation"
+      searchPlaceholder : string = "Search every conversation…"
+        @tier "presentation"
+      startTitle : string = "Find a message"
+        @tier "presentation"
+      startDescription : string = "Type words from the message and press Enter."
+        @tier "presentation"
+      noResults : string = "No messages match"
+        @tier "presentation"
+      closeLabel : string = "Close"
+        @tier "presentation"
+      maxResults : number = 100
+        @tier "policy"
+    }
+  }
+
   trait PeoplePicker -> @rebindable WorkspacePerson {
     initial: closed
 
@@ -1303,9 +1721,10 @@ orbital ChatWorkspaceOrbital {
       INIT -> closed
         (render-ui main null)
       PICK -> open
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
+        (set @entity.pickPrivate (default ?isPrivate false))
         (fetch WorkspacePerson {
           limit: @config.maxRows
           emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
@@ -1340,13 +1759,14 @@ orbital ChatWorkspaceOrbital {
           }]
         })
       PERSON_ADD -> open
-        (emit MEMBER_PICKED { channel: @entity.pickChannel, channelName: @entity.pickName, id: ?row.id, name: ?row.name })
+        (emit MEMBER_PICKED { channel: @entity.pickChannel, channelName: @entity.pickName, id: ?row.id, name: ?row.name, isPrivate: @entity.pickPrivate })
       HIDE -> closed
         (render-ui main null)
       PICK -> open
-        (render-ui main { type: skeleton, spec: list, rows: 4 })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
+        (set @entity.pickPrivate (default ?isPrivate false))
         (fetch WorkspacePerson {
           limit: @config.maxRows
           emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
@@ -1367,6 +1787,7 @@ orbital ChatWorkspaceOrbital {
         channelName : string
         id : string!
         name : string
+        isPrivate : boolean
       }
         @description "A person was picked to add to the open conversation."
         @synonyms "add people, add member"
@@ -1382,6 +1803,7 @@ orbital ChatWorkspaceOrbital {
       PICK {
         channel : string!
         name : string
+        isPrivate : boolean
       }
         @tier "presentation"
       HIDE {
@@ -1395,6 +1817,7 @@ orbital ChatWorkspaceOrbital {
       MembersPanel.ADD_PEOPLE -> PICK
       ConversationHeader.MEMBERS_OPEN -> HIDE
       ConversationHeader.PINNED_OPEN -> HIDE
+      ConversationHeader.SEARCH_OPEN -> HIDE
       MessageFeed.THREAD_OPEN -> HIDE
       WorkspaceShell.CONVERSATION_OPENED -> HIDE
     }
@@ -1411,5 +1834,5 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
-  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker
+  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel
 }

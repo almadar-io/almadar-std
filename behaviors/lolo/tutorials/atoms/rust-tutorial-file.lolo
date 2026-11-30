@@ -1,7 +1,7 @@
 app rust-tutorial-file [
   version: "0.1.0",
   net: { "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp], "openrouter.ai:443": [tcp] },
-  fs: { env ALMADAR_REPOS_DIR: "**": [read] },
+  fs: { env ALMADAR_REPOS_DIR: "**": [read], cwd: "data/github-cache/**": [read, write, remove, create], cwd: "data/github-cache/": [create] },
   env: ["OPEN_ROUTER_API_KEY", "ALMADAR_REPOS_DIR"],
   description: "rust-tutorial-file — the page of one source file in the Rust tutorial, on the story page. The address names the file (the repository, a colon and the path, as one segment). The article column shows the path as the title and under it the explanation of what the file does; beside it the file's source as written, read from the live repository, scrolling with the page. The menu holds the repository's file tree, so any other file is one press away.",
   locales: [en, ar, sl]
@@ -14,12 +14,6 @@ uses LayoutAtom from "std/behaviors/std-graph-layout"
 uses CargoAtom from "std/behaviors/std-cargo-graph"
 uses Toml from "std/behaviors/std-toml"
 uses GuideAtom from "std/behaviors/rust-tutorial-guide"
-uses SourceAtom from "std/behaviors/std-rasm-source"
-uses TonesAtom from "std/behaviors/std-rasm-tones"
-uses ScrollAtom from "std/behaviors/std-rasm-scroll"
-uses PressAtom from "std/behaviors/std-rasm-pressable"
-uses OverlayAtom from "std/behaviors/std-rasm-overlay"
-uses GridAtom from "std/behaviors/std-rasm-grid"
 uses LessonAtom from "std/behaviors/std-lesson-segments"
 uses MermaidAtom from "std/behaviors/std-mermaid"
 uses TreeAtom from "std/behaviors/rust-tutorial-tree"
@@ -203,197 +197,6 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
   }
 
-  trait ShowCode = PressAtom.traits.RasmPressable {
-    config {
-      id: "showCode"
-      label: "view.code"
-      intent: "secondary"
-      action: SHOW_CODE
-      minTarget: 44
-      order: 20
-      z: 24
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Ctl.RASM_PLACE -> RASM_PLACE
-    }
-  }
-
-  trait ShowDiagram = PressAtom.traits.RasmPressable {
-    config {
-      id: "showDiagram"
-      label: "view.diagram"
-      intent: "secondary"
-      action: SHOW_DIAGRAM
-      minTarget: 44
-      order: 21
-      z: 24
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Ctl.RASM_PLACE -> RASM_PLACE
-    }
-  }
-
-  trait ShowBig = PressAtom.traits.RasmPressable {
-    config {
-      id: "showBig"
-      label: "view.expand"
-      intent: "secondary"
-      iconOnly: true
-      icon: "M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15"
-      action: SHOW_BIG
-      minTarget: 44
-      order: 22
-      z: 30
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Right.RASM_PLACE -> RASM_PLACE
-    }
-  }
-
-  trait Big = OverlayAtom.traits.RasmOverlay {
-    config {
-      id: "big"
-      labelledBy: "b1t"
-      placement: "center"
-      width: 2400
-      height: 1600
-      padding: 28
-      content: "bigCell"
-      contents: ["bigCell", "bigCode", "bigCodeScroll", "bigFigure", "bigClose"]
-      z: 60
-    }
-    listens {
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_RESIZE -> RASM_RESIZE
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
-      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
-      ShowBig.SHOW_BIG -> RASM_OVERLAY_OPEN with { id: "big" }
-      BigClose.BIG_CLOSE -> RASM_OVERLAY_CLOSE with { id: "big" }
-    }
-  }
-
-  trait BigCell = GridAtom.traits.RasmGrid {
-    config {
-      id: "bigCell"
-      rules: "none"
-      border: false
-      columns: [{ size: "fr", main: 1 }, { size: "fixed", main: 44 }]
-      rows: [{ size: "fixed", main: 44 }, { size: "fr", main: 1 }]
-      children: [{ id: "bigFigure", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigCode", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigCodeScroll", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigClose", col: 1, row: 0 }]
-      gap: 0
-      rowGap: 0
-      padding: 0
-      variants: {}
-    }
-    listens {
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Big.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
-      Surface.RASM_RESIZE -> RASM_RESIZE
-      Theme.RASM_SPACE -> RASM_SPACE
-    }
-  }
-
-  trait BigClose = PressAtom.traits.RasmPressable {
-    config {
-      id: "bigClose"
-      label: "view.close"
-      intent: "secondary"
-      iconOnly: true
-      icon: "M6 6 L18 18 M18 6 L6 18"
-      action: BIG_CLOSE
-      minTarget: 44
-      order: 32
-      z: 68
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      BigCell.RASM_PLACE -> RASM_PLACE
-    }
-  }
-
-  trait BigCode = SourceAtom.traits.RasmSource {
-    config {
-      id: "bigCode"
-      given: true
-      window: true
-      scope: whole
-      look: ""
-      fontFamily: "mono"
-      captionFamily: "body"
-      padding: 20
-      minFont: 14
-      maxFont: 14
-      staggerMs: 0
-      z: 64
-    }
-    listens {
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_MOTION -> RASM_MOTION
-      BigCell.RASM_PLACE -> RASM_PLACE
-      FileGuide.SOURCE_TEXT -> SOURCE_SET with { id: "bigCode", text: ?text }
-      Tones.SOURCE_TONES -> SOURCE_TONES
-      BigCodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "bigCode", offset: ?offset }
-      FileGuide.SOURCE_FOCUS -> SOURCE_FOCUS with { id: "bigCode", from: ?from, to: ?to }
-    }
-  }
-
-  trait BigCodeScroll = ScrollAtom.traits.RasmScroll {
-    config {
-      id: "bigCodeScroll"
-      extentOf: "bigCode"
-      items: []
-      step: 60
-      order: 31
-      z: 63
-    }
-    listens {
-      Surface.RASM_WHEEL -> RASM_WHEEL
-      Theme.RASM_THEME -> RASM_THEME
-      BigCell.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      BigCode.RASM_EXTENT -> RASM_EXTENT
-      BigCode.SOURCE_SEEK -> RASM_SCROLL_SET with { id: "bigCodeScroll", offset: ?offset }
-      Focus.RASM_STEP -> RASM_STEP
-      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
-      Focus.RASM_FOCUS -> RASM_FOCUS
-    }
-  }
-
   trait BigFigure = DiagramAtom.traits.RasmDiagram {
     config {
       id: "bigFigure"
@@ -434,65 +237,6 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
   }
 
-  trait Code = SourceAtom.traits.RasmSource {
-    config {
-      id: "code"
-      given: true
-      window: true
-      scope: whole
-      look: ""
-      fontFamily: "mono"
-      captionFamily: "body"
-      padding: 16
-      minFont: 13
-      maxFont: 13
-      staggerMs: 0
-      z: 6
-    }
-    listens {
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_MOTION -> RASM_MOTION
-      Right.RASM_PLACE -> RASM_PLACE
-      FileGuide.SOURCE_TEXT -> SOURCE_SET
-      Tones.SOURCE_TONES -> SOURCE_TONES
-      CodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "code", offset: ?offset }
-      FileGuide.SOURCE_FOCUS -> SOURCE_FOCUS
-    }
-  }
-
-  trait Tones = TonesAtom.traits.RasmTones {
-    listens {
-      Code.SOURCE_TEXT -> SOURCE_TEXT
-      BigCode.SOURCE_TEXT -> SOURCE_TEXT
-      FileGuide.SOURCE_LANGUAGE -> SOURCE_LANGUAGE
-    }
-  }
-
-  trait CodeScroll = ScrollAtom.traits.RasmScroll {
-    config {
-      id: "codeScroll"
-      extentOf: "code"
-      items: []
-      step: 60
-      order: 30
-      z: 5
-    }
-    listens {
-      Surface.RASM_WHEEL -> RASM_WHEEL
-      Theme.RASM_THEME -> RASM_THEME
-      Right.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Code.RASM_EXTENT -> RASM_EXTENT
-      Code.SOURCE_SEEK -> RASM_SCROLL_SET with { id: "codeScroll", offset: ?offset }
-      Focus.RASM_STEP -> RASM_STEP
-      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
-      Focus.RASM_FOCUS -> RASM_FOCUS
-    }
-  }
-
   trait Tree = TreeAtom.traits.TreeMenu {
     config {
       crateLinks: { "orbital-core": "/" }
@@ -514,7 +258,8 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
     listens {
       Tree.TREE_ASK -> GITHUB_DIR
-      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      RepoFile.GITHUB_PIN_ASK -> GITHUB_PIN
+      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) ""), etag: (default (object/get ?headers "etag" "") "") }
       TreeRequest.HTTP_REQUEST_FAILED -> TREE_NOT_SENT
       TreeRequest.HTTP_REQUEST_REFUSED -> TREE_NOT_SENT
     }
@@ -556,6 +301,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       port: 443
       tls: true
       serverName: "api.github.com"
+      credential: "GITHUB_TOKEN"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+      credentialOptional: true
     }
     listens {
       TreeRequest.HTTP_SEND -> HTTP_SEND
@@ -573,6 +322,8 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
     listens {
       FileGuide.FILE_ASK -> GITHUB_FILE
+      RepoTree.GITHUB_PINNED -> PINNED
+      RepoTree.GITHUB_PIN_FAILED -> PIN_FAILED
       FileRequest.HTTP_RESULT -> FILE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
       FileRequest.HTTP_REQUEST_FAILED -> FILE_NOT_SENT
       FileRequest.HTTP_REQUEST_REFUSED -> FILE_NOT_SENT
@@ -694,12 +445,6 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   }
 
   trait FileGuide = FileGuideAtom.traits.FileGuide {
-    config {
-      bigCode: ["bigCode", "bigCodeScroll"]
-      bigDiagram: ["bigFigure"]
-      hoverOf: ["codeScroll", "figure", "code", "showBig"]
-      hoverShow: "showBig"
-    }
     listens {
       RepoFile.GITHUB_FILE_READ -> READ
       RepoFile.GITHUB_FILE_FAILED -> NOT_READ
@@ -707,16 +452,43 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       Mermaid.MERMAID_GRAPH -> FIGURE
       Mermaid.MERMAID_REFUSED -> FIGURE_REFUSED
       Spy.RASM_SPY_ACTIVE -> BEAT with { index: ?index }
-      ShowCode.SHOW_CODE -> SHOW with { view: "code" }
-      ShowDiagram.SHOW_DIAGRAM -> SHOW with { view: "diagram" }
-      Big.RASM_VISIBLE -> REVIEW
-      Surface.RASM_POINTER -> HOVER with { kind: ?kind, id: ?id }
       Explain.LLM_GENERATE_RESULT -> EXPLAINED with { key: (default ?key ""), text: ?content }
       Explain.LLM_FAILED -> NOT_READ with { key: (default ?key ""), repo: "", error: ?message }
     }
   }
 
   traits {
+    Code {
+      listens {
+        Theme.RASM_THEME -> RASM_THEME
+        Surface.RASM_DIRECTION -> RASM_DIRECTION
+        Surface.RASM_MOTION -> RASM_MOTION
+        Right.RASM_PLACE -> RASM_PLACE
+        Tones.SOURCE_TONES -> SOURCE_TONES
+        CodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "code", offset: ?offset }
+        FileGuide.SOURCE_TEXT -> SOURCE_SET
+        FileGuide.SOURCE_FOCUS -> SOURCE_FOCUS
+      }
+    }
+    BigCode {
+      listens {
+        Theme.RASM_THEME -> RASM_THEME
+        Surface.RASM_DIRECTION -> RASM_DIRECTION
+        Surface.RASM_MOTION -> RASM_MOTION
+        BigCell.RASM_PLACE -> RASM_PLACE
+        Tones.SOURCE_TONES -> SOURCE_TONES
+        BigCodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "bigCode", offset: ?offset }
+        FileGuide.SOURCE_TEXT -> SOURCE_SET with { id: "bigCode", text: ?text }
+        FileGuide.SOURCE_FOCUS -> SOURCE_FOCUS with { id: "bigCode", from: ?from, to: ?to }
+      }
+    }
+    Tones {
+      listens {
+        Code.SOURCE_TEXT -> SOURCE_TEXT
+        BigCode.SOURCE_TEXT -> SOURCE_TEXT
+        FileGuide.SOURCE_LANGUAGE -> SOURCE_LANGUAGE
+      }
+    }
     Surface { config { fixed: ["stage", "ctl", "showCode", "showDiagram", "showBig", "figure", "code", "codeScroll"] } }
     Focus { config { order: ["menuBtn", "langEn", "langAr", "langSl", "showCode", "showDiagram", "showBig", "codeScroll", "bigClose", "bigCodeScroll"] } }
     Ctl { config { children: [{ id: "showCode", size: "fixed", main: 120 }, { id: "showDiagram", size: "fixed", main: 140 }], variants: {} } }
@@ -748,32 +520,11 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   listens {
     Stage.RASM_PAINT -> Surface.RASM_PAINT
     Figure.RASM_PAINT -> Surface.RASM_PAINT
-    ShowCode.RASM_PAINT -> Surface.RASM_PAINT
-    ShowDiagram.RASM_PAINT -> Surface.RASM_PAINT
-    ShowBig.RASM_PAINT -> Surface.RASM_PAINT
-    Big.RASM_PAINT -> Surface.RASM_PAINT
-    BigClose.RASM_PAINT -> Surface.RASM_PAINT
-    Big.RASM_VISIBLE -> Surface.RASM_VISIBLE
-    BigCell.RASM_PLACE -> Surface.RASM_PLACE
-    BigCell.RASM_EXTENT -> Surface.RASM_EXTENT
-    BigCell.RASM_ORIGIN -> Surface.RASM_ORIGIN
-    BigCell.RASM_PAINT -> Surface.RASM_PAINT
-    Big.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
-    Big.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
-    BigCode.RASM_PAINT -> Surface.RASM_PAINT
-    BigCodeScroll.RASM_PAINT -> Surface.RASM_PAINT
-    BigCodeScroll.RASM_PLACE -> Surface.RASM_PLACE
-    BigCodeScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
     BigFigure.RASM_PAINT -> Surface.RASM_PAINT
-    FileGuide.VIEW_VISIBLE -> Surface.RASM_VISIBLE
-    Code.RASM_PAINT -> Surface.RASM_PAINT
-    CodeScroll.RASM_PAINT -> Surface.RASM_PAINT
     FileGuide.STORY_PASSAGES -> Passages.STORY_PASSAGES
     Guide.STORY_PASSAGES -> Passages.STORY_PASSAGES when (> (array/len ?titles) 0)
-    CodeScroll.RASM_PLACE -> Surface.RASM_PLACE
-    CodeScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
     Tree.TREE_ROWS -> Passages.STORY_MENU
   }
 
-  pages { "/page": "/file/:ref" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Eyebrow, LangEn, LangAr, LangSl, Sec1, B1T, B1P, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Sec2, B2T, B2P, Sec3, B3T, B3P, Sec4, B4T, B4P, Sec5, B5T, B5P, Sec6, B6T, B6P, Sec7, B7T, B7P, Sec8, B8T, B8P, Stage, Lay, Figure, Lay2, Lesson, Mermaid, Walk, WalkToml, WalkRequest, WalkRequestDelay, WalkRequestDeadline, WalkHttpFrame, WalkHttp, Guide, Ctl, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, BigFigure, Lay3, Code, Tones, CodeScroll, Tree, RepoTree, TreeRequest, TreeRequestDelay, TreeRequestDeadline, TreeHttpFrame, TreeHttp, RepoFile, FileRequest, FileRequestDelay, FileRequestDeadline, FileHttpFrame, FileHttp, Explain, ExplainRequest, ExplainRequestDelay, ExplainRequestDeadline, ExplainHttpFrame, ExplainHttp, FileGuide, Spy, Enter }
+  pages { "/page": "/file/:ref" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Eyebrow, LangEn, LangAr, LangSl, Sec1, B1T, B1P, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Sec2, B2T, B2P, Sec3, B3T, B3P, Sec4, B4T, B4P, Sec5, B5T, B5P, Sec6, B6T, B6P, Sec7, B7T, B7P, Sec8, B8T, B8P, Stage, Lay, Figure, Lay2, Lesson, Mermaid, Walk, WalkToml, WalkRequest, WalkRequestDelay, WalkRequestDeadline, WalkHttpFrame, WalkHttp, Guide, Views, Ctl, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, BigFigure, Lay3, Code, Tones, CodeScroll, Tree, RepoTree, TreeRequest, TreeRequestDelay, TreeRequestDeadline, TreeHttpFrame, TreeHttp, RepoFile, FileRequest, FileRequestDelay, FileRequestDeadline, FileHttpFrame, FileHttp, Explain, ExplainRequest, ExplainRequestDelay, ExplainRequestDeadline, ExplainHttpFrame, ExplainHttp, FileGuide, Spy, Enter }
 }

@@ -5,6 +5,7 @@ app std-detail-layout [
 ;; @capabilities "detail page shell, breadcrumb trail, back navigation, record detail chrome, navigation stack, drill-down hierarchy"
 orbital DetailLayoutOrbital {
   type TrailEntry = { href : string!, label : string }
+  type TrailAncestor = { path : string!, page : string!, label : string }
 
   entity DetailLayoutData [runtime] {
     id : string!
@@ -14,6 +15,14 @@ orbital DetailLayoutOrbital {
   uses NavStack from "std/behaviors/std-nav-stack"
 
   trait Trail = NavStack.traits.NavStackTrail -> DetailLayoutData {
+    listens {
+      MOUNTED { page : string!  route : string!  ancestors : [TrailAncestor]!  label : string  crumb : string }
+      $MOUNT -> MOUNTED
+      BACK { }
+      CRUMB_NAV { href : string!  label : string  index : number }
+      RELABEL { label : string }
+      *.CRUMB_LABEL -> RELABEL
+    }
   }
 
   trait DetailLayout -> @rebindable DetailLayoutData [client] {

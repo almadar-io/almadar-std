@@ -58,8 +58,6 @@ orbital RustTutorialFileGuideOrbital {
     beat : number = 0
     mode : string = "file"
     title : string = ""
-    view : string = "code"
-    over : string = ""
   }
 
   trait FileGuide -> @rebindable FileGuideRun [client] {
@@ -81,20 +79,6 @@ orbital RustTutorialFileGuideOrbital {
                 (emit STORY_PASSAGES { eyebrow: @repo, titles: [(if (str/includes @whole ":") @path @repo)], bodies: [@config.readingText], turn: "" })
                 (emit SOURCE_LANGUAGE { language: (default (object/get @config.languages (default (array/last (str/split @path ".")) "") null) "plain") })
                 (emit FILE_ASK { key: "file", repo: @repo, path: @path })))))
-        (emit SHOW { view: @config.view })
-        (emit VIEW_VISIBLE { owner: "fileHover", shown: [], hidden: (if (= @config.hoverShow "") [] [@config.hoverShow]) })
-      HOVER -> idle when (and (!= @config.hoverShow "") (or (= ?kind "enter") (= ?kind "move")) (!= ?id @entity.over) (array/some @config.hoverOf (fn p (str/startsWith ?id @p))))
-        (set @entity.over ?id)
-        (emit VIEW_VISIBLE { owner: "fileHover", shown: [@config.hoverShow], hidden: [] })
-      HOVER -> idle when (and (!= @config.hoverShow "") (= ?kind "leave") (= ?id @entity.over))
-        (set @entity.over "")
-        (emit VIEW_VISIBLE { owner: "fileHover", shown: [], hidden: [@config.hoverShow] })
-      HOVER -> idle when (not (or (and (!= @config.hoverShow "") (or (= ?kind "enter") (= ?kind "move")) (!= ?id @entity.over) (array/some @config.hoverOf (fn p (str/startsWith ?id @p)))) (and (!= @config.hoverShow "") (= ?kind "leave") (= ?id @entity.over))))
-      REVIEW -> idle
-        (emit VIEW_VISIBLE { owner: "fileBig", shown: [], hidden: (if (= @entity.view "diagram") @config.bigCode @config.bigDiagram) })
-      SHOW -> idle
-        (set @entity.view ?view)
-        (emit VIEW_VISIBLE { owner: "fileView", shown: (if (= ?view "diagram") [@config.figure] [@config.source, @config.sourceScroll]), hidden: (if (= ?view "diagram") [@config.source, @config.sourceScroll] [@config.figure]) })
       READ -> idle
         (emit SOURCE_TEXT { id: @config.source, text: ?text })
         (emit STORY_PASSAGES { eyebrow: @entity.repo, titles: [@entity.title], bodies: [@config.explainingText], turn: "" })
@@ -129,9 +113,9 @@ orbital RustTutorialFileGuideOrbital {
                               (if (= @text "")
                                 @out
                                 (if (= (array/len @out) 0)
-                                  [{ title: "", body: @text, diagram: "", from: 0, to: 0 }]
-                                  (array/append (array/dropLast @out 1) { title: @last.title, body: (str/trim (str/concat @last.body "\n\n" @text)), diagram: @last.diagram, from: @last.from, to: @last.to })))
-                              (array/append @out { title: (str/trim (str/replace-pattern (default (array/first @lines) "") "\\*\\*|`" "")), body: (if (str/startsWith (str/lower @text) "lines") (str/trim (str/join (array/drop (str/split @text "\n") 1) "\n")) @text), diagram: "", from: (if (str/startsWith (str/lower @text) "lines") (default (str/to-number (let ((m : FileMatch (default (array/nth (default (str/find-pattern (default (array/first (str/split @text "\n")) "") "\\d+") @noM) 0) { start: 0, end: 0, text: "0" }))) @m.text)) 0) 0), to: (if (str/startsWith (str/lower @text) "lines") (default (str/to-number (let ((ms : [FileMatch] (default (str/find-pattern (default (array/first (str/split @text "\n")) "") "\\d+") @noM))) (let ((m : FileMatch (default (array/nth @ms 1) (default (array/nth @ms 0) { start: 0, end: 0, text: "0" })))) @m.text))) 0) 0) }))))))))
+                                  [{ title: "", body: (str/trim (str/replace-pattern @text "(^|\\n)[Ll]ines:\\s*\\d+\\s*(-|to)\\s*\\d+[^\\n]*" "")), diagram: "", from: 0, to: 0 }]
+                                  (array/append (array/dropLast @out 1) { title: @last.title, body: (str/trim (str/concat @last.body "\n\n" (str/trim (str/replace-pattern @text "(^|\\n)[Ll]ines:\\s*\\d+\\s*(-|to)\\s*\\d+[^\\n]*" "")))), diagram: @last.diagram, from: @last.from, to: @last.to })))
+                              (array/append @out { title: (str/trim (str/replace-pattern (default (array/first @lines) "") "\\*\\*|`" "")), body: (str/trim (str/replace-pattern @text "(^|\\n)[Ll]ines:\\s*\\d+\\s*(-|to)\\s*\\d+[^\\n]*" "")), diagram: "", from: (default (str/to-number (let ((nums : [FileMatch] (default (str/find-pattern (let ((hit : FileMatch (default (array/first (default (str/find-pattern @text "[Ll]ines:\\s*\\d+\\s*(-|to)\\s*\\d+") @noM)) { start: 0, end: 0, text: "" }))) @hit.text) "\\d+") @noM))) (let ((m : FileMatch (default (array/nth @nums 0) { start: 0, end: 0, text: "0" }))) @m.text))) 0), to: (default (str/to-number (let ((nums : [FileMatch] (default (str/find-pattern (let ((hit : FileMatch (default (array/first (default (str/find-pattern @text "[Ll]ines:\\s*\\d+\\s*(-|to)\\s*\\d+") @noM)) { start: 0, end: 0, text: "" }))) @hit.text) "\\d+") @noM))) (let ((m : FileMatch (default (array/nth @nums 1) (default (array/nth @nums 0) { start: 0, end: 0, text: "0" })))) @m.text))) 0) }))))))))
                   (if (and (= (default @seg.type "") "code") (> (array/len @acc) 0))
                     (let (
                         (last : FileSection (default (array/last @acc) { title: "", body: "", diagram: "", from: 0, to: 0 }))
@@ -214,11 +198,6 @@ orbital RustTutorialFileGuideOrbital {
       SOURCE_FOCUS -> external { id : string! from : number! to : number! }
         @description "The lines of the file the current passage explains, to highlight and bring into view; 0 and 0 when it names none."
         @tier "primary"
-      VIEW_VISIBLE -> external { owner : string! shown : [string]! hidden : [string]! }
-        @description "Which of the two pictures under the map is shown: the code or the passage's diagram."
-        @tier "primary"
-      SHOW { view : string! }
-        @description "Show the code (code) or the passage's diagram (diagram) under the map; also sent by the guide to itself on mount with the view knob."
       BEAT { index : number! }
         @description "The passage the reader is on, counted from 0; also sent by the guide to itself once the passages are on the page."
     }
@@ -238,10 +217,6 @@ orbital RustTutorialFileGuideOrbital {
         @description "A passage's diagram, read into boxes and arrows."
       FIGURE_REFUSED { key : string! error : string! }
         @description "A passage's diagram could not be read."
-      HOVER { kind : string! id : string! }
-        @description "The surface's pointer events: entering one of the hoverOf regions shows the hoverShow control, leaving it hides the control."
-      REVIEW { owner : string }
-        @description "The large view opened or closed: hide the large picture that is not the current view (the large code when the diagram is current, the large diagram when the code is)."
     }
 
     config {
@@ -253,30 +228,6 @@ orbital RustTutorialFileGuideOrbital {
         @label "Crate file"
         @description "The file read for a crate's master page: an address that names only a repository opens that crate, shows this file and asks for the lesson of the whole crate."
         @tier "domain"
-      sourceScroll : string = "codeScroll"
-        @label "Code scroll id"
-        @description "The id of the scroll region over the code block, shown and hidden with it."
-        @tier "presentation"
-      view : string = "code"
-        @label "First view"
-        @description "What is shown under the map when the page opens: code or diagram."
-        @tier "presentation"
-      bigCode : [string] = []
-        @label "Large code ids"
-        @description "The paint ids of the code in the large view."
-        @tier "presentation"
-      bigDiagram : [string] = []
-        @label "Large diagram ids"
-        @description "The paint ids of the diagram in the large view."
-        @tier "presentation"
-      hoverOf : [string] = []
-        @label "Hover regions"
-        @description "The start of the hit ids of the code and the diagram (and of the control itself): while the pointer is over one, the hoverShow control is shown."
-        @tier "presentation"
-      hoverShow : string = ""
-        @label "Hover control"
-        @description "The paint id of the control shown only while the pointer is over the code or the diagram; empty for none."
-        @tier "presentation"
       figure : string = "figure"
         @label "Figure id"
         @description "The id of the diagram that shows the current passage's picture."

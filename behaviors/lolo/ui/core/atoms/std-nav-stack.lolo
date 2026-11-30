@@ -28,6 +28,9 @@ orbital NavStackOrbital {
         (navigate (object/get (default (array/nth @entity.trail (- (array/len @entity.trail) 2)) { href: "/", label: "" }) href))
       CRUMB_NAV -> tracking
         (navigate ?href)
+      RELABEL -> tracking when (and (!= (str/trim (default ?label "")) "") (> (array/len @entity.trail) 0))
+        (set @entity.trail (array/append (array/take @entity.trail (- (array/len @entity.trail) 1)) { href: (object/get (default (array/last @entity.trail) { href: "", label: "" }) href), label: (str/trim (default ?label "")) }))
+        (emit TRAIL { entries: @entity.trail })
     }
 
     emits {
@@ -52,6 +55,10 @@ orbital NavStackOrbital {
       CRUMB_NAV { href : string!  label : string  index : number }
         @description "A trail level was picked: navigate to its href."
         @synonyms "breadcrumb click, jump to level"
+        @tier "essential"
+      RELABEL { label : string }
+        @description "The current page's record has loaded: its name replaces the current crumb's label (a direct link otherwise shows only the page's generic label). A blank name changes nothing."
+        @synonyms "crumb name, record title crumb, name the breadcrumb"
         @tier "essential"
     }
   }

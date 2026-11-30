@@ -5,7 +5,7 @@ app std-board [
 type ObjectSpec = { id : string, label : string, value : string }
 type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
-type FilterSpec = { field : string!, label : string, options : [string] }
+type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string }
 type BoardItemsRelatedRow = { id : string! }
 orbital BoardOrbital {
     type BoardItem = { id : string!, title : string, description : string, stage : string, notes : string, position : number }
@@ -753,6 +753,11 @@ orbital BoardOrbital {
         @label "Group-by field"
         @description "Entity field whose value matches a column key — items are filtered into columns by it. Default 'stage'; set to 'status' (or any field) for entities that track state under a different name."
         @tier "presentation"
+      openEvent : event = OPEN_CARD
+        @label "What does a card's Open button do?"
+        @description "The event a card's Open button sends with { id, row, title, description, stage, notes }. OPEN_CARD (the default) shows the board's own card panel; another event hands the card to the app, for example to open it in a side panel."
+        @synonyms "open card, card click, open in panel"
+        @tier "presentation"
       cardQuickEdit : boolean = false
         @label "Show an Edit button on each card?"
         @description "true adds an Edit button beside Open on every card; it emits QUICK_EDIT_CARD with the card's id and row, which the consumer wires to its edit form. false keeps the single Open button."
@@ -1004,14 +1009,14 @@ orbital BoardOrbital {
                         type: button
                         variant: ghost
                       }, {
-                        action: OPEN_CARD
+                        action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         icon: arrow-right
                         label: Open
                         type: button
                         variant: ghost
                       }] [{
-                        action: OPEN_CARD
+                        action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         icon: arrow-right
                         label: Open
@@ -1247,7 +1252,7 @@ orbital BoardOrbital {
                         type: badge
                         variant: @config.cardStageVariantBinding
                       }, {
-                        action: OPEN_CARD
+                        action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         className: ml-auto
                         icon: arrow-right

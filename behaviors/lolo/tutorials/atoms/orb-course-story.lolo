@@ -6,129 +6,26 @@ app orb-course-story [
 ;; @capabilities "scroll story over a node canvas, first chapter of the Orb course, entity trait page explained in motion"
 
 uses Shell from "std/behaviors/std-rasm-story"
-uses PressAtom from "std/behaviors/std-rasm-pressable"
 uses FlowAtom from "std/behaviors/std-rasm-flow"
 uses MachineAtom from "std/behaviors/std-rasm-machine"
 uses LayoutAtom from "std/behaviors/std-graph-layout"
-uses SourceAtom from "std/behaviors/std-rasm-source"
-uses TonesAtom from "std/behaviors/std-rasm-tones"
 uses TweenAtom from "std/behaviors/std-rasm-tween"
 uses DeskAtom from "std/behaviors/orb-course-desk"
 uses GuideAtom from "std/behaviors/orb-course-story-guide"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
-  trait Replay = PressAtom.traits.RasmPressable {
-    config {
-      id: "replay"
-      label: "ctl.replay"
-      intent: "secondary"
-      action: REPLAY_PRESSED
-      variantBy: "breakpoint"
-      variants: { phone: { iconOnly: true, icon: "M20 12 A8 8 0 1 1 17.7 6.3 M20 4 L20 9 L15 9" } }
-      minTarget: 44
-      order: 20
-      z: 24
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Ctl.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
-    }
-  }
-
-  trait Reset = PressAtom.traits.RasmPressable {
-    config {
-      id: "reset"
-      label: "ctl.reset"
-      intent: "secondary"
-      action: RESET_PRESSED
-      variantBy: "breakpoint"
-      variants: { phone: { iconOnly: true, icon: "M6 5 L6 19 M19 6 L10 12 L19 18 Z" } }
-      minTarget: 44
-      order: 21
-      z: 24
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Ctl.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
-    }
-  }
-
-  trait Empty = PressAtom.traits.RasmPressable {
-    config {
-      id: "empty"
-      label: "ctl.empty"
-      intent: "secondary"
-      action: EMPTY_PRESSED
-      variantBy: "breakpoint"
-      variants: { phone: { iconOnly: true, icon: "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z M6.3 17.7 L17.7 6.3" } }
-      minTarget: 44
-      order: 22
-      z: 24
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Ctl.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
-    }
-  }
-
-  trait CodeBtn = PressAtom.traits.RasmPressable {
-    config {
-      id: "codeBtn"
-      label: "ctl.code"
-      intent: "secondary"
-      action: CODE_BACK_TOGGLE
-      variantBy: "breakpoint"
-      variants: { phone: { iconOnly: true, icon: "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17" } }
-      minTarget: 44
-      order: 23
-      z: 24
-    }
-    listens {
-      Surface.RASM_BOOT -> RASM_BOOT
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_POINTER -> RASM_POINTER
-      Surface.RASM_MEASURED -> RASM_MEASURED
-      Focus.RASM_FOCUS -> RASM_FOCUS
-      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
-      Ctl.RASM_PLACE -> RASM_PLACE
-      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
-    }
-  }
-
   trait Stage = FlowAtom.traits.RasmFlow {
     config {
       id: "stage"
       z: 10
       order: 30
       pan: true
-      controls: true
+      controls: false
       panOnNodes: true
-      playControls: true
+      playControls: false
       refollow: true
       popovers: [{ id: "entity", title: "kind.entity", body: "pop.entity" }, { id: "trait", title: "kind.trait", body: "pop.trait" }, { id: "page", title: "kind.page", body: "pop.page" }]
-      wheelZoom: false
+      wheelZoom: true
       step: 0
       codeFamily: "mono"
       readableZoom: 0.8
@@ -217,72 +114,6 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
   }
 
-  trait Code = SourceAtom.traits.RasmSource {
-    config {
-      id: "code"
-      subject: std/behaviors/orb-course-desk.traits.RequestRules
-      scope: moves
-      arrivedLabel: "src.arrived"
-      leavesLabel: "src.leaves"
-      fontFamily: "mono"
-      captionFamily: "body"
-      padding: 16
-      minFont: 12
-      maxFont: 15
-      pick: true
-      order: 40
-      z: 6
-    }
-    listens {
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_MOTION -> RASM_MOTION
-      Lead.RASM_PLACE -> RASM_PLACE
-      Story.CODE_TOGGLE -> SOURCE_TOGGLE
-      Story.CODE_HIDE -> SOURCE_HIDE
-      Story.CODE_AT -> SOURCE_AT
-      Tones.SOURCE_TONES -> SOURCE_TONES
-      Surface.RASM_POINTER -> SOURCE_PRESS
-      Focus.RASM_ACTIVATE -> SOURCE_ACTIVATE
-    }
-  }
-
-  trait CodeBack = SourceAtom.traits.RasmSource {
-    config {
-      id: "codeBack"
-      subject: std/behaviors/orb-course-desk.traits.RequestRules
-      scope: moves
-      arrivedLabel: "src.arrived"
-      leavesLabel: "src.leaves"
-      fontFamily: "mono"
-      captionFamily: "body"
-      padding: 14
-      minFont: 11
-      maxFont: 14
-      pick: true
-      order: 41
-      z: 28
-    }
-    listens {
-      Theme.RASM_THEME -> RASM_THEME
-      Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Surface.RASM_MOTION -> RASM_MOTION
-      Right.RASM_PLACE -> RASM_PLACE
-      CodeBtn.CODE_BACK_TOGGLE -> SOURCE_TOGGLE
-      Story.CODE_AT -> SOURCE_AT
-      Tones.SOURCE_TONES -> SOURCE_TONES
-      Surface.RASM_POINTER -> SOURCE_PRESS
-      Focus.RASM_ACTIVATE -> SOURCE_ACTIVATE
-    }
-  }
-
-  trait Tones = TonesAtom.traits.RasmTones {
-    listens {
-      Code.SOURCE_TEXT -> SOURCE_TEXT
-      CodeBack.SOURCE_TEXT -> SOURCE_TEXT
-    }
-  }
-
   trait Clock = TweenAtom.traits.RasmTween {
     config {
       id: "storyClock"
@@ -321,14 +152,9 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     listens {
       Spy.RASM_SPY_ACTIVE -> BEAT with { index: ?index }
       Clock.STORY_CLOCK_DONE -> TICK with { }
-      Code.SOURCE_PICK -> PICK with { event: ?event }
-      CodeBack.SOURCE_PICK -> PICK with { event: ?event }
       Desk.REQUEST_CHANGED -> MOVED
       Desk.REQUEST_REFUSED -> REFUSED with { event: ?event, reason: ?reason }
       Machine.MACHINE_PICK -> PICK with { event: ?event }
-      Replay.REPLAY_PRESSED -> REPLAY
-      Reset.RESET_PRESSED -> START_AGAIN
-      Empty.EMPTY_PRESSED -> TRY_EMPTY
     }
   }
 
@@ -368,16 +194,59 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     B14T { config { text: "b14.t" } }
     B14P { config { text: "b14.p" } }
     TurnC { config { text: "turn.c" } }
-    Surface { config { fixed: ["stage", "machine", "code", "codeBack", "ctl", "codeBtn", "replay", "reset", "empty"] } }
-    Focus { config { order: ["menuBtn", "next", "langEn", "langAr", "langSl", "nextEnd", "replay", "reset", "empty", "codeBtn", "stage:n:entity", "stage:n:trait", "stage:n:page"] } }
+    Surface { config { fixed: ["stage", "machine", "ctl", "showCode", "showDiagram", "showBig", "code", "codeScroll"] } }
+    Focus { config { order: ["menuBtn", "next", "langEn", "langAr", "langSl", "nextEnd", "showCode", "showDiagram", "showBig", "codeScroll", "bigClose", "bigCodeScroll", "stage:n:entity", "stage:n:trait", "stage:n:page"] } }
     Head { config { children: [{ id: "menuBtn", size: "fixed", main: 48 }, { id: "eyebrow", size: "fill" }, { id: "langEn", size: "fixed", main: 48 }, { id: "langAr", size: "fixed", main: 48 }, { id: "langSl", size: "fixed", main: 48 }, { id: "next", size: "fixed", main: 48 }] } }
-    Ctl {
+    Ctl { config { children: [{ id: "showCode", size: "fixed", main: 120 }, { id: "showDiagram", size: "fixed", main: 140 }], variants: {} } }
+    Views {
       config {
-    children: [{ id: "replay", size: "fixed", main: 210 }, { id: "reset", size: "fixed", main: 130 }, { id: "empty", size: "fixed", main: 230 }]
-    variants: { tablet: { axis: "horizontal", gap: 10, padding: 2, look: "surface/ground/idle", children: [{ id: "replay", size: "fixed", main: 44 }, { id: "reset", size: "fixed", main: 44 }, { id: "empty", size: "fixed", main: 44 }, { id: "codeBtn", size: "fixed", main: 44 }] }, phone: { axis: "horizontal", gap: 10, padding: 2, look: "surface/ground/idle", children: [{ id: "replay", size: "fixed", main: 44 }, { id: "reset", size: "fixed", main: 44 }, { id: "empty", size: "fixed", main: 44 }, { id: "codeBtn", size: "fixed", main: 44 }] } }
+        view: "diagram"
+        views: [{ name: "diagram", ids: [], big: [] }, { name: "code", ids: ["code", "codeScroll"], big: ["bigCode", "bigCodeScroll"] }]
+        hoverOf: ["codeScroll", "code", "showBig"]
+      }
+    }
+    Code {
+      config {
+        given: false
+        open: true
+        subject: std/behaviors/orb-course-desk.traits.RequestRules
+        look: "stack/source/idle"
+        z: 26
+      }
+      listens {
+        Theme.RASM_THEME -> RASM_THEME
+        Surface.RASM_DIRECTION -> RASM_DIRECTION
+        Surface.RASM_MOTION -> RASM_MOTION
+        Right.RASM_PLACE -> RASM_PLACE
+        Tones.SOURCE_TONES -> SOURCE_TONES
+        CodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "code", offset: ?offset }
+        Story.CODE_AT -> SOURCE_AT
+      }
+    }
+    CodeScroll { config { z: 25 } }
+    BigCode {
+      config {
+        given: false
+        open: true
+        subject: std/behaviors/orb-course-desk.traits.RequestRules
+      }
+      listens {
+        Theme.RASM_THEME -> RASM_THEME
+        Surface.RASM_DIRECTION -> RASM_DIRECTION
+        Surface.RASM_MOTION -> RASM_MOTION
+        BigCell.RASM_PLACE -> RASM_PLACE
+        Tones.SOURCE_TONES -> SOURCE_TONES
+        BigCodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "bigCode", offset: ?offset }
+        Story.CODE_AT -> SOURCE_AT
       }
     }
     Right {
+      config {
+        columns: [{ size: "fr", main: 1 }, { size: "fixed", main: 44 }]
+        rows: [{ size: "fixed", main: 44 }, { size: "fixed", main: -70, view: 0.74 }, { size: "fixed", main: 44 }]
+        children: [{ id: "stage", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "code", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "codeScroll", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "showBig", col: 1, row: 0 }, { id: "ctl", col: 0, row: 2, colSpan: 2 }]
+        variants: { tablet: { rows: [{ size: "fixed", main: 44 }, { size: "fixed", main: 400 }, { size: "fixed", main: 44 }] }, phone: { rows: [{ size: "fixed", main: 44 }, { size: "fixed", main: 300 }, { size: "fixed", main: 44 }] } }
+      }
       listens {
         Surface.RASM_MEASURED -> RASM_MEASURED
         Theme.RASM_THEME -> RASM_THEME
@@ -387,25 +256,17 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         Surface.RASM_RESIZE -> RASM_RESIZE
         Theme.RASM_SPACE -> RASM_SPACE
         Ctl.RASM_EXTENT -> RASM_EXTENT
-        Code.RASM_EXTENT -> RASM_EXTENT
-        CodeBack.RASM_EXTENT -> RASM_EXTENT
         Machine.RASM_EXTENT -> RASM_EXTENT
       }
     }
   }
 
   listens {
-    Replay.RASM_PAINT -> Surface.RASM_PAINT
-    Reset.RASM_PAINT -> Surface.RASM_PAINT
-    Empty.RASM_PAINT -> Surface.RASM_PAINT
-    CodeBtn.RASM_PAINT -> Surface.RASM_PAINT
     Stage.RASM_PAINT -> Surface.RASM_PAINT
     Machine.RASM_PAINT -> Surface.RASM_PAINT
-    Code.RASM_PAINT -> Surface.RASM_PAINT
-    CodeBack.RASM_PAINT -> Surface.RASM_PAINT
     Stage.FLOW_SLOT_VISIBLE -> Surface.RASM_VISIBLE
     Stage.FLOW_SLOT_PLACE -> Surface.RASM_PLACE
   }
 
-  pages { "/page": "/" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Ctl, TurnBox, Eyebrow, LangEn, LangAr, LangSl, Next, NextEnd, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10, Sec11, Sec12, Sec13, Sec14, B1T, B1P, B2T, B2P, B3T, B3P, B4T, B4P, B5T, B5P, B6T, B6P, B7T, B7P, B8T, B8P, B9T, B9P, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P, TurnC, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Replay, Reset, Empty, CodeBtn, Stage, Machine, Code, CodeBack, Spy, Enter, Lay, Tones, Clock, Desk, Story }
+  pages { "/page": "/" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Ctl, TurnBox, Eyebrow, LangEn, LangAr, LangSl, Next, NextEnd, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10, Sec11, Sec12, Sec13, Sec14, B1T, B1P, B2T, B2P, B3T, B3P, B4T, B4P, B5T, B5P, B6T, B6P, B7T, B7P, B8T, B8P, B9T, B9P, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P, TurnC, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Stage, Machine, Views, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, Code, CodeScroll, Spy, Enter, Lay, Tones, Clock, Desk, Story }
 }

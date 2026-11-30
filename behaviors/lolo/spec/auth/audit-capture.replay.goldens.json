@@ -6,17 +6,144 @@
   {
    "id": "a captured change is stamped with the capture time",
    "now": 1794916800000,
-   "config": { "enabled": true, "captureEntity": "Task", "captureEventTypes": [] },
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
    "steps": [
-    { "from": "idle", "entity": { "id": "" }, "event": "EntityMutated", "payload": { "data": { "id": "t1", "kind": "create" } }, "expect": { "fired": true, "state": "idle", "emits": [ { "event": "AuditRecorded", "payload": { "action": "create", "entityType": "Task", "entityId": "t1", "recordedAt": "2026-11-17T12:00:00.000Z" } } ] } }
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "create"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AuditRecorded",
+        "payload": {
+         "action": "create",
+         "entityType": "Task",
+         "entityId": "t1",
+         "recordedAt": "2026-11-17T12:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: a disabled capture writes and announces nothing",
    "now": 1794916800000,
-   "config": { "enabled": false, "captureEntity": "Task", "captureEventTypes": [] },
+   "config": {
+    "enabled": false,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
    "steps": [
-    { "from": "idle", "entity": { "id": "" }, "event": "EntityMutated", "payload": { "data": { "id": "t1", "kind": "create" } }, "expect": { "fired": false, "state": "idle", "emits": [] } }
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "create"
+      }
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle",
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a captured change keeps the record's name the producer gave",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "label": "Homepage wireframes"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AuditRecorded",
+        "payload": {
+         "entityId": "t1",
+         "entityLabel": "Homepage wireframes"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a change with no name keeps an empty name, never the id",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t2",
+       "kind": "update"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AuditRecorded",
+        "payload": {
+         "entityId": "t2",
+         "entityLabel": ""
+        }
+       }
+      ]
+     }
+    }
    ]
   }
  ]

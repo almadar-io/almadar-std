@@ -5,7 +5,7 @@ app std-audit-capture [
 orbital AuditCaptureOrbital {
     type EntityMutated = Event { data : @entity @config.captureEntity! } "Rename via traitOverrides.events to the upstream mutation event (e.g. ContactSaved, ContactDeleted)."
 
-    type AuditRecorded = Event { actor : string, actorName : string, action : string, entityType : string, entityId : string, recordedAt : instant, sourceEvent : string, sourceTrait : string, sourceOrbital : string, sourceTick : string } "Re-emitted after the audit row persists; rename to wire downstream listeners (e.g. AuditDashboardAppended)."
+    type AuditRecorded = Event { actor : string, actorName : string, action : string, entityType : string, entityId : string, entityLabel : string, recordedAt : instant, sourceEvent : string, sourceTrait : string, sourceOrbital : string, sourceTick : string } "Re-emitted after the audit row persists; rename to wire downstream listeners (e.g. AuditDashboardAppended)."
 
   entity AuditEntry [persistent: audit_entries] {
 
@@ -19,6 +19,7 @@ orbital AuditCaptureOrbital {
     action : string @description "The specific operation performed on the entity." @synonyms "operation, event, activity, change" @mock "create, update, update, delete, create, update" = ""
     entityType : string @description "The type of entity that was modified." @synonyms "type, kind, class" = ""
     entityId : string @description "Unique identifier for the entity being audited." @synonyms "entity identifier, record id, item id" = ""
+    entityLabel : string @description "The record's name as the producer gave it (a task's title, a person's name) when the change was written; empty when the producer gave none." @synonyms "record name, what changed, record title" = ""
     before : string @description "The state of the entity prior to the modification, as JSON text." @synonyms "previous, original, old value" = ""
     after : string @description "The state of the entity after a modification, as JSON text." @synonyms "new, updated, post, subsequent" = ""
     actorName : string @description "The display name of the user who performed the action, as it was when the row was written." @synonyms "user name, who, performed by" = ""
@@ -34,13 +35,14 @@ orbital AuditCaptureOrbital {
 
     state idle {
       EntityMutated -> idle when @config.enabled
-        (when (and (validate/required ?data) (or (= (array/len @config.captureEventTypes) 0) (array/includes @config.captureEventTypes (object/get ?data kind @event.event)))) (do (set @entity.actor @user.id) (set @entity.actorName (default @user.name "")) (set @entity.action (object/get ?data kind @event.event)) (set @entity.entityType @config.captureEntity) (set @entity.entityId (object/get ?data id "")) (set @entity.before (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data before {}) @config.excludeFields)) "")) (set @entity.after (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data after {}) @config.excludeFields)) "")) (set @entity.recordedAt @now) (persist create AuditEntry {
+        (when (and (validate/required ?data) (or (= (array/len @config.captureEventTypes) 0) (array/includes @config.captureEventTypes (object/get ?data kind @event.event)))) (do (set @entity.actor @user.id) (set @entity.actorName (default @user.name "")) (set @entity.action (object/get ?data kind @event.event)) (set @entity.entityType @config.captureEntity) (set @entity.entityId (object/get ?data id "")) (set @entity.entityLabel (default (as (object/get ?data label "") string) "")) (set @entity.before (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data before {}) @config.excludeFields)) "")) (set @entity.after (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data after {}) @config.excludeFields)) "")) (set @entity.recordedAt @now) (persist create AuditEntry {
           action: @entity.action
           actor: @user.id
           actorName: @entity.actorName
           after: @entity.after
           before: @entity.before
           entityId: @entity.entityId
+          entityLabel: @entity.entityLabel
           entityType: @config.captureEntity
           recordedAt: @now
           sourceEvent: @event.event
@@ -52,6 +54,7 @@ orbital AuditCaptureOrbital {
           actor: @user.id
           actorName: @entity.actorName
           entityId: @entity.entityId
+          entityLabel: @entity.entityLabel
           entityType: @config.captureEntity
           recordedAt: @now
           sourceEvent: @event.event
@@ -70,6 +73,7 @@ orbital AuditCaptureOrbital {
         action : string
         entityType : string
         entityId : string
+        entityLabel : string
         recordedAt : instant
         sourceEvent : string
         sourceTrait : string

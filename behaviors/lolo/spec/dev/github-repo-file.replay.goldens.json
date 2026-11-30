@@ -1,0 +1,68 @@
+{
+ "atom": "dev/atoms/std-github-repo.lolo",
+ "trait": "RepoFile",
+ "note": "The file half of std-github-repo: a file's text is kept in the cache folder every visitor shares, under its content hash from the tree, and read from GitHub at the tree's commit only when no text is kept for that hash. A file the tree does not list (empty hash) is read and never kept. Each arm is paired with a control. The runner has no os host, so each file answer is played as its own step and the file write of a read text is not asserted here (it is checked on a running server).",
+ "cases": [
+  {
+   "id": "a GitHub read first asks the tree where the file stands",
+   "config": { "owner": "o" },
+   "defaults": ["RepoTree"],
+   "steps": [
+    { "event": "GITHUB_FILE_ASK", "payload": { "key": "k", "repo": "r", "path": "src/a.rs" },
+      "expect": { "emits": [ { "event": "GITHUB_PIN_ASK", "payload": { "key": "k", "repo": "r", "path": "src/a.rs" } } ], "neverEmits": ["FILE_REQUEST"] } }
+   ]
+  },
+  {
+   "id": "a file with a hash asks the cache folder first and sends nothing to GitHub",
+   "config": { "owner": "o" },
+   "steps": [
+    { "event": "PINNED", "payload": { "key": "k", "repo": "r", "path": "src/a.rs", "commit": "abc", "blob": "b1" },
+      "expect": { "effects": [ { "type": "os/read-file" } ], "neverEmits": ["FILE_REQUEST", "GITHUB_FILE_READ"] } }
+   ]
+  },
+  {
+   "id": "control: no kept text reads the file at the tree's commit",
+   "config": { "owner": "o" },
+   "defaults": ["FileRequest", "FileHttp", "FileRequestDeadline"],
+   "steps": [
+    { "event": "TEXT_FILE_MISSED", "payload": { "key": "k|r|src/a.rs|b1|abc", "error": "x", "kind": "not-found" },
+      "expect": { "emits": [ { "event": "FILE_REQUEST", "payload": { "key": "k|r|src/a.rs|b1", "method": "GET", "path": "/o/r/abc/src/a.rs" } } ] } }
+   ]
+  },
+  {
+   "id": "a file read with a hash is answered and handed to the cache under its hash",
+   "config": { "owner": "o" },
+   "steps": [
+    { "event": "FILE_REPLIED", "payload": { "key": "k|r|src/a.rs|b1", "status": 200, "body": "fn a() {}" },
+      "expect": { "emits": [ { "event": "CACHE_WRITE", "payload": { "name": "r.text.b1", "text": "fn a() {}" } }, { "event": "GITHUB_FILE_READ", "payload": { "key": "k", "repo": "r", "path": "src/a.rs", "source": "github", "text": "fn a() {}" } } ] } }
+   ]
+  },
+  {
+   "id": "control: a file the tree does not list is read at the commit, answered, and not kept",
+   "config": { "owner": "o" },
+   "defaults": ["FileRequest", "FileHttp", "FileRequestDeadline"],
+   "steps": [
+    { "event": "PINNED", "payload": { "key": "k", "repo": "r", "path": "x.rs", "commit": "abc", "blob": "" },
+      "expect": { "emits": [ { "event": "FILE_REQUEST", "payload": { "key": "k|r|x.rs|", "path": "/o/r/abc/x.rs" } } ] } },
+    { "event": "FILE_REPLIED", "payload": { "key": "k|r|x.rs|", "status": 200, "body": "x" },
+      "expect": { "emits": [ { "event": "GITHUB_FILE_READ", "payload": { "key": "k", "repo": "r", "path": "x.rs", "text": "x" } } ], "neverEmits": ["CACHE_WRITE"] } }
+   ]
+  },
+  {
+   "id": "a failed read is reported and nothing is kept",
+   "config": { "owner": "o" },
+   "steps": [
+    { "event": "FILE_REPLIED", "payload": { "key": "k|r|a.rs|b1", "status": 404, "body": "Not Found" },
+      "expect": { "emits": [ { "event": "GITHUB_FILE_FAILED", "payload": { "key": "k", "repo": "r", "error": "a.rs answered 404" } } ], "neverEmits": ["GITHUB_FILE_READ", "CACHE_WRITE"] } }
+   ]
+  },
+  {
+   "id": "a tree that could not be read fails the file with the tree's reason",
+   "config": { "owner": "o" },
+   "steps": [
+    { "event": "PIN_FAILED", "payload": { "key": "k", "repo": "r", "path": "a.rs", "error": "GitHub answered 403 for the tree" },
+      "expect": { "emits": [ { "event": "GITHUB_FILE_FAILED", "payload": { "key": "k", "repo": "r", "error": "GitHub answered 403 for the tree" } } ], "neverEmits": ["FILE_REQUEST"] } }
+   ]
+  }
+ ]
+}

@@ -3,7 +3,7 @@
   "trait": "ReadMarker",
   "cases": [
     {
-      "id": "a-member-reading-a-conversation-writes-their-own-membership-read-up-to-now",
+      "id": "a-member-reading-a-conversation-stamps-only-their-read-fields",
       "config": {},
       "entity": {
         "id": "x"
@@ -13,7 +13,9 @@
           "from": "idle",
           "event": "MARK_READ",
           "payload": {
-            "channel": "family"
+            "channel": "family",
+            "channelName": "Family",
+            "isDirect": false
           },
           "identity": {
             "id": "u1",
@@ -23,66 +25,25 @@
           },
           "expect": {
             "state": "idle",
+            "entity": {
+              "readChannel": "family",
+              "readName": "Family",
+              "readDirect": false
+            },
             "effects": [
               {
                 "type": "persist",
-                "arg0": "upsert",
+                "arg0": "update",
                 "arg1": "ConversationMember",
-                "arg2": [
-                  "if",
-                  [
-                    "=",
-                    [
-                      "default",
-                      "@payload.channelName",
-                      ""
-                    ],
-                    ""
+                "arg2": {
+                  "id": [
+                    "str/concat",
+                    "@payload.channel",
+                    ":",
+                    "@user.id"
                   ],
-                  {
-                    "id": [
-                      "str/concat",
-                      "@payload.channel",
-                      ":",
-                      "@user.id"
-                    ],
-                    "channel": "@payload.channel",
-                    "member": "@user.id",
-                    "memberName": "@user.name",
-                    "unreadCount": 0,
-                    "lastReadAt": "@now"
-                  },
-                  {
-                    "id": [
-                      "str/concat",
-                      "@payload.channel",
-                      ":",
-                      "@user.id"
-                    ],
-                    "channel": "@payload.channel",
-                    "channelName": "@payload.channelName",
-                    "isDirect": [
-                      "default",
-                      "@payload.isDirect",
-                      false
-                    ],
-                    "member": "@user.id",
-                    "memberName": "@user.name",
-                    "unreadCount": 0,
-                    "lastReadAt": "@now"
-                  }
-                ]
-              }
-            ],
-            "emits": [
-              {
-                "event": "READ_MARKED",
-                "payload": {
-                  "id": "family:u1",
-                  "channel": "family",
-                  "member": "u1",
-                  "memberName": "Mama",
-                  "unreadCount": 0
+                  "unreadCount": 0,
+                  "lastReadAt": "@now"
                 }
               }
             ]
@@ -108,6 +69,80 @@
             "neverEmits": [
               "READ_MARKED",
               "READ_MARK_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-read-stamp-with-no-membership-creates-it",
+      "config": {},
+      "entity": {
+        "id": "x",
+        "readChannel": "family",
+        "readName": "Family",
+        "readDirect": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "READ_MARK_MISSED",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Mama",
+            "email": "m@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "upsert",
+                "arg1": "ConversationMember"
+              }
+            ],
+            "neverEmits": [
+              "READ_MARK_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-any-other-read-stamp-failure-is-reported",
+      "config": {},
+      "entity": {
+        "id": "x",
+        "readChannel": "family",
+        "readName": "Family",
+        "readDirect": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "READ_MARK_MISSED",
+          "payload": {
+            "error": "denied",
+            "code": "denied"
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Mama",
+            "email": "m@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "READ_MARK_FAILED"
+              }
             ]
           }
         }

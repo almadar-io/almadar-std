@@ -500,6 +500,10 @@ orbital ConversationOrbital {
     lastReadAt : datetime @description "When the member last read the conversation: a message is unread for them when it is newer and someone else sent it, and read by everyone once every other member's lastReadAt has passed it." @synonyms "read at, seen at, read receipt"
     channelName : string @description "The conversation's name as this member sees it, copied onto the membership so a list of conversations needs no join; in a direct message it is the other person's name." @synonyms "conversation name, room name" = ""
     isDirect : boolean @description "True when the conversation is a one-to-one direct message." @synonyms "dm, direct, one to one" = false
+    channelPrivate : boolean @description "True when the conversation is a private channel, copied onto the membership so a composer's read policy can keep its member list to its members." @synonyms "private channel" = false
+    readChannel : string @intrinsic @description "The conversation whose read stamp is being written." = ""
+    readName : string @intrinsic @description "That conversation's name, for a membership the read stamp creates." = ""
+    readDirect : boolean @intrinsic @description "Whether that conversation is a direct message, for a membership the read stamp creates." = false
     dmTarget : string @intrinsic @description "The person a direct message is being opened with." = ""
     dmTargetName : string @intrinsic @description "The display name of the person a direct message is being opened with." = ""
     dmChannel : string @intrinsic @description "The id of the direct message being opened, derived from its two people." = ""
@@ -513,9 +517,18 @@ orbital ConversationOrbital {
     state idle {
       INIT -> idle
       MARK_READ -> idle when (!= @user.role "anonymous")
-        (persist upsert ConversationMember (if (= (default ?channelName "") "") { id: (str/concat ?channel ":" @user.id), channel: ?channel, member: @user.id, memberName: @user.name, unreadCount: 0, lastReadAt: @now } { id: (str/concat ?channel ":" @user.id), channel: ?channel, channelName: ?channelName, isDirect: (default ?isDirect false), member: @user.id, memberName: @user.name, unreadCount: 0, lastReadAt: @now }) {
+        (set @entity.readChannel ?channel)
+        (set @entity.readName (default ?channelName ""))
+        (set @entity.readDirect (default ?isDirect false))
+        (persist update ConversationMember { id: (str/concat ?channel ":" @user.id), unreadCount: 0, lastReadAt: @now } {
+          emit: { failure: READ_MARK_MISSED, success: READ_MARKED }
+        })
+      READ_MARK_MISSED -> idle when (= ?code "not-found")
+        (persist upsert ConversationMember (if (= @entity.readName "") { id: (str/concat @entity.readChannel ":" @user.id), channel: @entity.readChannel, member: @user.id, memberName: @user.name, unreadCount: 0, lastReadAt: @now } { id: (str/concat @entity.readChannel ":" @user.id), channel: @entity.readChannel, channelName: @entity.readName, isDirect: @entity.readDirect, member: @user.id, memberName: @user.name, unreadCount: 0, lastReadAt: @now }) {
           emit: { failure: READ_MARK_FAILED, success: READ_MARKED }
         })
+      READ_MARK_MISSED -> idle when (!= ?code "not-found")
+        (emit READ_MARK_FAILED { error: (default ?error ""), code: (default ?code "") })
       MARK_READ -> idle when (= @user.role "anonymous")
       READ_MARK_FAILED -> idle
         (notify error (if (validate/required ?error) (str/concat "Couldn't mark the conversation as read — " ?error) "Couldn't mark the conversation as read"))
@@ -537,6 +550,12 @@ orbital ConversationOrbital {
       }
         @description "Marking the conversation as read failed to persist."
         @synonyms "error, failure, read failed"
+        @tier "internal"
+      READ_MARK_MISSED -> internal {
+        error : string
+        code : string
+      }
+        @description "Internal: the read stamp found no membership to update; a missing one is created, any other failure is reported."
         @tier "internal"
     }
 
@@ -640,7 +659,7 @@ orbital ConversationOrbital {
     state idle {
       INIT -> idle
       ADD_MEMBER -> idle when (and (validate/required ?channel) (validate/required ?id))
-        (persist upsert ConversationMember { id: (str/concat ?channel ":" ?id), channel: ?channel, channelName: (default ?channelName ""), isDirect: false, member: ?id, memberName: (default ?name "") } {
+        (persist upsert ConversationMember { id: (str/concat ?channel ":" ?id), channel: ?channel, channelName: (default ?channelName ""), isDirect: false, channelPrivate: (default ?isPrivate false), member: ?id, memberName: (default ?name "") } {
           emit: { failure: MEMBER_ADD_FAILED, success: MEMBER_ADDED }
         })
       MEMBER_ADD_FAILED -> idle
@@ -672,6 +691,7 @@ orbital ConversationOrbital {
         channelName : string?
         id : string!
         name : string?
+        isPrivate : boolean?
       }
         @description "Add this person to the conversation."
         @synonyms "add people, invite, add member"

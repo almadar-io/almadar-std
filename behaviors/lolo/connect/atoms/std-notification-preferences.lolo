@@ -2,6 +2,10 @@ app std-notification-preferences [
   version: "1.0.0",
   description: "std-notification-preferences — per-person notification preference store plus a consultable gate. Owns NotificationPreference rows (one per person + event key: channel override in_app/email/push/slack/sms/webhook, mode instant/digest/off, quiet-hours window 'HH:MM-HH:MM' such as 22:00-07:00). The PreferencesManage trait is standard CRUD over the store (list / create / update / delete, persisted, success/failure cascade arms): a data-grid browse plus ModalRecordModal create/edit forms whose SAVE carries the full row payload (std-list daisy-chain idiom). The PreferenceGate trait is the consult half other notify traits call: emit CHECK_PREFERENCE { personId, eventKey } and the gate fetches the matching row (a row whose eventKey is blank applies to every event) and answers PREFERENCE_RESOLVED { personId, eventKey, channel, mode, suppressed } — suppressed is true only when the row's quietHours window covers the current hour; mode 'digest' rides on the verdict for the caller to defer. Default policy: no matching row — or a failed lookup — resolves fail-open to { channel: in_app, mode: instant, suppressed: false }; the absence of a preference never silences a notification."
 ]
+type RulesLink = { label : string!, href : string! }
+type PauseOption = { label : string!, minutes : number! }
+type NotifyModule = { key : string!, label : string!, eventKeys : [string]! }
+type DeliveryRequest = { recipients : [string]!, message : string!, severity : string, link : string, eventKey : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital NotificationPreferencesOrbital {
     uses Modal from "std/behaviors/std-modal"
@@ -22,7 +26,11 @@ orbital NotificationPreferencesOrbital {
     quietHours : string @description "Quiet-hours window as \"HH:MM-HH:MM\" (e.g. 22:00-07:00); blank or equal start/end = disabled." @synonyms "do not disturb, quiet window, night mode" = ""
     createdAt : number @description "Timestamp indicating when this preference row was created." @synonyms "creation time, created" = 0
     updatedAt : number @description "Timestamp indicating when this preference row was last updated." @synonyms "modified, last updated" = 0
+    level : "default" | "all" | "direct" | "nothing" @description "Slack-style level: all notifications, only the ones addressed to the person (mentions, alerts routed to them), or none; a module row's default follows the person's overall row." @synonyms "notify me about, notification level" = all
+    pausedUntil : datetime? @description "When paused notifications resume (do not disturb); absent = not paused." @synonyms "do not disturb, snooze, pause"
     page : number @intrinsic @description "The page the list shows." = 1
+    settingsRows : [NotificationPreference] @intrinsic @description "The viewer's own rows, read for the settings page." = []
+    gateQueue : [DeliveryRequest] @intrinsic @description "Deliveries waiting for the recipients' settings." = []
   }
 
   entity GateView [runtime] {
@@ -678,5 +686,266 @@ orbital NotificationPreferencesOrbital {
     }
   }
 
+  ;; Slack-style settings for the signed-in person: one level for everything (All / Only what is addressed to me / Nothing), a pause, and a level per module (config modules) that can follow the overall one.
+  ;; Rows: id <person>:all (eventKey blank) holds the overall level and the pause; id <person>:module:<key> (eventKey module:<key>) a module's level.
+  trait NotificationSettings -> NotificationPreference {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main { type: skeleton, variant: form, rows: 4 })
+        (fetch NotificationPreference {
+          limit: 200
+          filter: (= (object/get @entity personId) @user.id)
+          emit: { failure: SettingsLoadFailed, success: SettingsRowsLoaded }
+        })
+      SettingsRowsLoaded -> ready
+        (set @entity.settingsRows ?data)
+        (let ((gRows (array/filter ?data (fn r (= @r.eventKey "")))))
+          (let ((level (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all")) (paused (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (pausedAt (default (array/first (array/map @gRows (fn r (default @r.pausedUntil @now)))) @now)))
+            (render-ui main {
+              type: stack
+              direction: vertical
+              gap: lg
+              className: "max-w-3xl mx-auto w-full"
+              children: [{ type: typography, variant: h2, content: @config.settingsTitle }, {
+                type: card
+                look: flat-bordered
+                padding: md
+                children: [{
+                  type: stack
+                  direction: vertical
+                  gap: sm
+                  children: [{ type: typography, variant: h5, content: @config.levelTitle }, { type: typography, variant: caption, color: muted, content: @config.levelHelp }, { type: input-group, inputType: select, value: (if (= @level "default") "all" @level), options: [{ value: "all", label: @config.levelAllLabel }, { value: "direct", label: @config.levelDirectLabel }, { value: "nothing", label: @config.levelNothingLabel }], onChange: LEVEL_CHOSEN }]
+                }]
+              }, {
+                type: card
+                look: flat-bordered
+                padding: md
+                children: [{
+                  type: stack
+                  direction: vertical
+                  gap: sm
+                  children: [{ type: typography, variant: h5, content: @config.pauseTitle }, { type: typography, variant: (if @paused "body" "caption"), content: (if @paused (str/concat @config.pausedUntilLabel " " (time/format @pausedAt "D MMM HH:mm")) @config.pauseHelp) }, { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map (array/concat (if @paused [{ label: @config.resumeLabel, minutes: 0 }] []) @config.pauseOptions) (fn o { type: button, variant: secondary, size: sm, icon: (if (= @o.minutes 0) "bell" "bell-off"), label: @o.label, action: PAUSE, actionPayload: { minutes: @o.minutes } })) }]
+                }]
+              }, {
+                type: card
+                look: flat-bordered
+                padding: md
+                children: [{
+                  type: stack
+                  direction: vertical
+                  gap: sm
+                  children: (array/concat [{ type: typography, variant: h5, content: @config.modulesTitle }, { type: typography, variant: caption, color: muted, content: @config.modulesHelp }] (array/map @config.modules (fn m (let ((mlevel (default (array/first (array/map (array/filter ?data (fn r (= @r.eventKey (str/concat "module:" @m.key)))) (fn r (default @r.level "default")))) "default"))) { type: stack, direction: horizontal, align: center, justify: between, gap: md, children: [{ type: typography, variant: body, content: @m.label }, { type: input-group, inputType: select, value: (str/concat @m.key "|" @mlevel), options: [{ value: (str/concat @m.key "|default"), label: @config.moduleDefaultLabel }, { value: (str/concat @m.key "|all"), label: @config.levelAllLabel }, { value: (str/concat @m.key "|direct"), label: @config.levelDirectLabel }, { value: (str/concat @m.key "|nothing"), label: @config.moduleOffLabel }], onChange: MODULE_LEVEL_CHOSEN }] }))))
+                }]
+              }, { type: stack, direction: horizontal, justify: end, children: (if @config.showRules [{ type: button, variant: ghost, size: sm, icon: sliders-horizontal, label: @config.rulesLink.label, href: @config.rulesLink.href }] []) }]
+            })))
+      LEVEL_CHOSEN -> ready
+        (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default ?value "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))) } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      PAUSE -> ready
+        (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (if (= ?minutes 0) null (time/add @now ?minutes "minute")) } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      MODULE_LEVEL_CHOSEN -> ready when (= (array/len (str/split (default ?value "") "|")) 2)
+        (let ((parts (str/split (default ?value "") "|")))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":module:" (default (array/nth @parts 0) "")), personId: @user.id, eventKey: (str/concat "module:" (default (array/nth @parts 0) "")), level: (default (array/nth @parts 1) "default"), pausedUntil: null } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      MODULE_LEVEL_CHOSEN -> ready when (!= (array/len (str/split (default ?value "") "|")) 2)
+      SETTINGS_SAVED -> ready
+        (notify success @config.savedMessage)
+        (fetch NotificationPreference {
+          limit: 200
+          filter: (= (object/get @entity personId) @user.id)
+          emit: { failure: SettingsLoadFailed, success: SettingsRowsLoaded }
+        })
+      SETTINGS_SAVE_FAILED -> ready
+        (notify error (if (validate/required ?error) (str/concat "Couldn't save your notification settings — " ?error) "Couldn't save your notification settings"))
+      SettingsLoadFailed -> ready
+        (render-ui main { type: error-state, title: "Couldn't load your notification settings", message: (default ?error "") })
+    }
+
+    emits {
+      SETTINGS_SAVED -> internal {
+        id : string
+      }
+        @tier "internal"
+      SETTINGS_SAVE_FAILED -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      SettingsRowsLoaded -> internal {
+        data : [NotificationPreference]!
+      }
+        @tier "internal"
+      SettingsLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      LEVEL_CHOSEN {
+        value : string
+      }
+        @description "The person picked what they want to be notified about."
+        @tier "presentation"
+      MODULE_LEVEL_CHOSEN {
+        value : string
+      }
+        @description "The person picked a module's level (the option value is <module>|<level>)."
+        @tier "presentation"
+      PAUSE {
+        minutes : number!
+      }
+        @description "Pause notifications for a while; 0 minutes resumes them."
+        @synonyms "do not disturb, snooze"
+        @tier "presentation"
+    }
+
+    config {
+      modules : [NotifyModule] = []
+        @label "Modules with their own level"
+        @description "Each module names the event keys it covers; the settings page lists one level per module."
+        @tier "domain"
+      pauseOptions : [PauseOption] = [{ label: "For 1 hour", minutes: 60 }, { label: "For 4 hours", minutes: 240 }, { label: "For 24 hours", minutes: 1440 }]
+        @tier "presentation"
+      settingsTitle : string = "Notifications"
+        @tier "presentation"
+      levelTitle : string = "Notify me about"
+        @tier "presentation"
+      levelHelp : string = "What reaches your notifications inbox and the bell."
+        @tier "presentation"
+      levelAllLabel : string = "Everything"
+        @tier "presentation"
+      levelDirectLabel : string = "Only what is addressed to me"
+        @tier "presentation"
+      levelNothingLabel : string = "Nothing"
+        @tier "presentation"
+      pauseTitle : string = "Pause notifications"
+        @tier "presentation"
+      pauseHelp : string = "Nothing new reaches you while paused."
+        @tier "presentation"
+      pausedUntilLabel : string = "Paused until"
+        @tier "presentation"
+      resumeLabel : string = "Resume now"
+        @tier "presentation"
+      modulesTitle : string = "By module"
+        @tier "presentation"
+      modulesHelp : string = "Turn a module up, down or off; Default follows your choice above."
+        @tier "presentation"
+      moduleDefaultLabel : string = "Default"
+        @tier "presentation"
+      moduleOffLabel : string = "Off"
+        @tier "presentation"
+      rulesLink : RulesLink = { label: "Per-event delivery rules", href: "/notification-preferences" }
+        @label "Link to the per-event delivery rules"
+        @tier "presentation"
+      showRules : boolean = true
+        @label "Link to the per-event delivery rules?"
+        @description "Shows a link to this atom's per-event channel and digest rules page; off for an app that offers only these settings."
+        @tier "presentation"
+      savedMessage : string = "Notification settings saved"
+        @tier "presentation"
+    }
+  }
+
+  ;; The consult half of the settings: a delivery names its recipients and event key; the gate reads their rows and passes on only the people whose level, module level and pause let it through. Requests queue while a read is in flight.
+  trait DeliveryGate -> NotificationPreference [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DELIVER_REQUESTED -> reading when (> (array/len (default ?recipients [])) 0)
+        (set @entity.gateQueue [{ recipients: ?recipients, message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey "") }])
+        (fetch NotificationPreference {
+          limit: @config.maxRows
+          filter: (array/includes ?recipients (object/get @entity personId))
+          emit: { failure: GateLoadFailed, success: GateRowsLoaded }
+        })
+      DELIVER_REQUESTED -> idle when (= (array/len (default ?recipients [])) 0)
+    }
+
+    state reading {
+      INIT -> reading
+      DELIVER_REQUESTED -> reading
+        (set @entity.gateQueue (array/concat @entity.gateQueue [{ recipients: (default ?recipients []), message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey "") }]))
+      GateRowsLoaded -> reading when (> (array/len @entity.gateQueue) 1)
+        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "" })))
+          (do
+            (emit DELIVER_ALLOWED { recipients: (array/filter @req.recipients (fn p (let ((rows (array/filter ?data (fn r (= @r.personId @p))))) (let ((gRows (array/filter @rows (fn r (= @r.eventKey "")))) (mk (default (array/first (array/map (array/filter @config.modules (fn m (array/includes @m.eventKeys (default @req.eventKey "")))) (fn m @m.key))) ""))) (let ((mlevel (default (array/first (array/map (array/filter @rows (fn r (and (!= @mk "") (= @r.eventKey (str/concat "module:" @mk))))) (fn r (default @r.level "default")))) "default"))) (let ((lvl (if (!= @mlevel "default") @mlevel (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all")))) (and (not (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (or (= @lvl "all") (and (= @lvl "direct") (array/includes @config.directEventKeys (default @req.eventKey ""))))))))))), message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") })
+            (set @entity.gateQueue (array/slice @entity.gateQueue 1))
+            (fetch NotificationPreference {
+              limit: @config.maxRows
+              filter: (array/includes (default (object/get (default (array/nth @entity.gateQueue 1) { recipients: [] }) "recipients") []) (object/get @entity personId))
+              emit: { failure: GateLoadFailed, success: GateRowsLoaded }
+            })))
+      GateRowsLoaded -> idle when (<= (array/len @entity.gateQueue) 1)
+        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "" })))
+          (do
+            (emit DELIVER_ALLOWED { recipients: (array/filter @req.recipients (fn p (let ((rows (array/filter ?data (fn r (= @r.personId @p))))) (let ((gRows (array/filter @rows (fn r (= @r.eventKey "")))) (mk (default (array/first (array/map (array/filter @config.modules (fn m (array/includes @m.eventKeys (default @req.eventKey "")))) (fn m @m.key))) ""))) (let ((mlevel (default (array/first (array/map (array/filter @rows (fn r (and (!= @mk "") (= @r.eventKey (str/concat "module:" @mk))))) (fn r (default @r.level "default")))) "default"))) (let ((lvl (if (!= @mlevel "default") @mlevel (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all")))) (and (not (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (or (= @lvl "all") (and (= @lvl "direct") (array/includes @config.directEventKeys (default @req.eventKey ""))))))))))), message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") })
+            (set @entity.gateQueue [])))
+      GateLoadFailed -> idle
+        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "" })))
+          (do
+            (emit DELIVER_ALLOWED { recipients: @req.recipients, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") })
+            (set @entity.gateQueue [])))
+    }
+
+    emits {
+      DELIVER_ALLOWED -> external {
+        recipients : [string]!
+        message : string!
+        severity : string
+        link : string
+        eventKey : string
+      }
+        @description "The recipients whose settings let this notification through; route it to the inbox writer."
+        @synonyms "deliver, notify allowed"
+        @tier "domain"
+      GateRowsLoaded -> internal {
+        data : [NotificationPreference]!
+      }
+        @tier "internal"
+      GateLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      DELIVER_REQUESTED -> input {
+        recipients : [string]!
+        message : string!
+        severity : string
+        link : string
+        eventKey : string
+      }
+        @description "A notification for these people; the gate passes on the ones their settings allow. A failed read lets everyone through: missing settings never silence a notification."
+        @synonyms "notify, deliver, alert"
+        @tier "domain"
+    }
+
+    config {
+      modules : [NotifyModule] = []
+        @label "Modules with their own level"
+        @tier "domain"
+      directEventKeys : [string] = []
+        @label "Event keys addressed to the person"
+        @description "Notifications under these keys count as addressed to their recipient (a mention, an alert routed to them); the Only what is addressed to me level lets only these through."
+        @tier "domain"
+      maxRows : number = 2000
+        @tier "policy"
+    }
+  }
+
+  page "/notification-settings" as NotificationSettingsPage -> NotificationSettings, DeliveryGate
   page "/notification-preferences" as NotificationPreferencesPage -> PreferencesManage, PreferenceCreate, PreferenceEdit, PreferenceGate
 }

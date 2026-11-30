@@ -1,296 +1,718 @@
 {
-  "atom": "ui/core/atoms/std-chat-workspace.lolo",
-  "trait": "MessageComposer",
-  "cases": [
+ "atom": "ui/core/atoms/std-chat-workspace.lolo",
+ "trait": "MessageComposer",
+ "cases": [
+  {
+   "id": "sending-in-an-open-conversation-emits-the-message-and-clears-the-draft",
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "hello"
+   },
+   "steps": [
     {
-      "id": "sending-in-an-open-conversation-emits-the-message-and-clears-the-draft",
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
       "entity": {
-        "id": "x",
-        "activeChannel": "design",
-        "draft": "hello"
+       "draft": ""
       },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "SEND",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "draft": ""
-            },
-            "emits": [
-              {
-                "event": "SEND_MESSAGE",
-                "payload": {
-                  "data": {
-                    "content": "hello",
-                    "channel": "design",
-                    "threadRootId": "",
-                    "isReply": false
-                  }
-                }
-              }
-            ]
-          }
+      "emits": [
+       {
+        "event": "SEND_MESSAGE",
+        "payload": {
+         "data": {
+          "content": "hello",
+          "channel": "design",
+          "threadRootId": "",
+          "isReply": false,
+          "tags": [],
+          "attachment": "",
+          "attachmentName": ""
+         }
         }
-      ],
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
+       }
       ]
-    },
-    {
-      "id": "control-a-blank-draft-sends-nothing",
-      "entity": {
-        "id": "x",
-        "activeChannel": "design",
-        "draft": "   "
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "SEND",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "neverEmits": [
-              "SEND_MESSAGE"
-            ]
-          }
-        }
-      ],
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
-      ]
-    },
-    {
-      "id": "control-with-no-conversation-open-sends-nothing-and-keeps-the-draft",
-      "entity": {
-        "id": "x",
-        "activeChannel": "",
-        "draft": "hello"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "SEND",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "draft": "hello"
-            },
-            "neverEmits": [
-              "SEND_MESSAGE"
-            ]
-          }
-        }
-      ],
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
-      ]
-    },
-    {
-      "id": "an-emoji-is-appended-to-the-draft",
-      "entity": {
-        "id": "x",
-        "draft": "nice "
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "EMOJI_PICKED",
-          "payload": {
-            "emoji": "🎉"
-          },
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "draft": "nice 🎉"
-            }
-          }
-        }
-      ],
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
-      ]
-    },
-    {
-      "id": "opening-a-conversation-arms-the-composer-in-its-own-frame",
-      "entity": {
-        "id": "x",
-        "activeChannel": ""
-      },
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
-      ],
-      "steps": [
-        {
-          "from": "ready",
-          "event": "OPENED",
-          "payload": {
-            "channel": "general",
-            "name": "general",
-            "isDirect": false
-          },
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "activeChannel": "general",
-              "draft": ""
-            }
-          }
-        },
-        {
-          "from": "ready",
-          "event": "DRAFT_CHANGED",
-          "payload": {
-            "value": "hi"
-          },
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "draft": "hi"
-            }
-          }
-        },
-        {
-          "from": "ready",
-          "event": "SEND",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "SEND_MESSAGE",
-                "payload": {
-                  "data": {
-                    "content": "hi",
-                    "channel": "general",
-                    "threadRootId": "",
-                    "isReply": false
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-pressed-tool-is-announced-with-the-tool-it-names",
-      "note": "Each composer tool fires TOOL_PRESSED with its event name; the composer emits TOOL_USED so a consumer routes it with a filtered listen.",
-      "entity": {
-        "id": "x",
-        "draft": "hi"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "TOOL_PRESSED",
-          "payload": {
-            "tool": "MENTION_REQUESTED"
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "TOOL_USED",
-                "payload": {
-                  "tool": "MENTION_REQUESTED"
-                }
-              }
-            ],
-            "entity": {
-              "draft": "hi"
-            }
-          }
-        }
-      ],
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
-      ]
-    },
-    {
-      "id": "control-an-emoji-pick-announces-no-tool",
-      "entity": {
-        "id": "x",
-        "draft": "nice "
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "EMOJI_PICKED",
-          "payload": {
-            "emoji": "x"
-          },
-          "expect": {
-            "state": "ready",
-            "neverEmits": [
-              "TOOL_USED"
-            ]
-          }
-        }
-      ],
-      "defaults": [
-        "WorkspaceShell",
-        "ChannelRail",
-        "PeopleRail",
-        "ConversationHeader",
-        "MessageFeed",
-        "MessageComposer",
-        "ThreadPanel",
-        "MembersPanel",
-        "PeoplePicker"
-      ]
+     }
     }
-  ]
+   ],
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ]
+  },
+  {
+   "id": "control-a-blank-draft-sends-nothing",
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "   "
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "SEND_MESSAGE"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ]
+  },
+  {
+   "id": "control-with-no-conversation-open-sends-nothing-and-keeps-the-draft",
+   "entity": {
+    "id": "x",
+    "activeChannel": "",
+    "draft": "hello"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draft": "hello"
+      },
+      "neverEmits": [
+       "SEND_MESSAGE"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ]
+  },
+  {
+   "id": "an-emoji-is-appended-to-the-draft",
+   "entity": {
+    "id": "x",
+    "draft": "nice "
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "EMOJI_PICKED",
+     "payload": {
+      "emoji": "🎉"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draft": "nice 🎉"
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ]
+  },
+  {
+   "id": "opening-a-conversation-arms-the-composer-in-its-own-frame",
+   "entity": {
+    "id": "x",
+    "activeChannel": ""
+   },
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "steps": [
+    {
+     "from": "ready",
+     "event": "OPENED",
+     "payload": {
+      "channel": "general",
+      "name": "general",
+      "isDirect": false
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "activeChannel": "general",
+       "draft": ""
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "DRAFT_CHANGED",
+     "payload": {
+      "value": "hi"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draft": "hi"
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SEND_MESSAGE",
+        "payload": {
+         "data": {
+          "content": "hi",
+          "channel": "general",
+          "threadRootId": "",
+          "isReply": false,
+          "tags": [],
+          "attachment": "",
+          "attachmentName": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-pressed-tool-is-announced-with-the-tool-it-names",
+   "note": "Each composer tool fires TOOL_PRESSED with its event name; the composer emits TOOL_USED so a consumer routes it with a filtered listen.",
+   "entity": {
+    "id": "x",
+    "draft": "hi"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TOOL_PRESSED",
+     "payload": {
+      "tool": "MENTION_REQUESTED"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TOOL_USED",
+        "payload": {
+         "tool": "MENTION_REQUESTED"
+        }
+       }
+      ],
+      "entity": {
+       "draft": "hi"
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ]
+  },
+  {
+   "id": "control-an-emoji-pick-announces-no-tool",
+   "entity": {
+    "id": "x",
+    "draft": "nice "
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "EMOJI_PICKED",
+     "payload": {
+      "emoji": "x"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "TOOL_USED"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ]
+  },
+  {
+   "id": "typing-at-offers-the-records-whose-name-holds-the-text",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "",
+    "tagPool": [
+     {
+      "value": "person:p1",
+      "label": "Ana Novak",
+      "kind": "person",
+      "id": "p1",
+      "badge": "Person",
+      "description": "",
+      "href": ""
+     },
+     {
+      "value": "task:t1",
+      "label": "Homepage hero",
+      "kind": "task",
+      "id": "t1",
+      "badge": "Task",
+      "description": "",
+      "href": "/tasks/t1"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAFT_CHANGED",
+     "payload": {
+      "value": "hi @ana"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draft": "hi @ana"
+      },
+      "emits": [
+       {
+        "event": "SUGGEST",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "SUGGEST",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "suggestions": [
+        {
+         "value": "person:p1",
+         "label": "Ana Novak",
+         "kind": "person",
+         "id": "p1",
+         "badge": "Person",
+         "description": "",
+         "href": ""
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-at-inside-a-word-offers-nothing",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "mail me at ana@ex",
+    "tagPool": [
+     {
+      "value": "person:p1",
+      "label": "Ana Novak",
+      "kind": "person",
+      "id": "p1",
+      "badge": "Person",
+      "description": "",
+      "href": ""
+     },
+     {
+      "value": "task:t1",
+      "label": "Homepage hero",
+      "kind": "task",
+      "id": "t1",
+      "badge": "Task",
+      "description": "",
+      "href": "/tasks/t1"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SUGGEST",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "suggestions": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "picking-a-record-names-it-in-the-draft-and-tags-the-message",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "see @hom",
+    "tagPool": [
+     {
+      "value": "person:p1",
+      "label": "Ana Novak",
+      "kind": "person",
+      "id": "p1",
+      "badge": "Person",
+      "description": "",
+      "href": ""
+     },
+     {
+      "value": "task:t1",
+      "label": "Homepage hero",
+      "kind": "task",
+      "id": "t1",
+      "badge": "Task",
+      "description": "",
+      "href": "/tasks/t1"
+     }
+    ],
+    "tags": []
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TAG_SUGGESTION_PICKED",
+     "payload": {
+      "value": "task:t1",
+      "label": "Homepage hero"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draft": "see @Homepage hero ",
+       "tags": [
+        {
+         "kind": "task",
+         "id": "t1",
+         "label": "Homepage hero",
+         "href": "/tasks/t1"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "TAG_PICKED",
+        "payload": {
+         "kind": "task",
+         "id": "t1",
+         "label": "Homepage hero"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draft": "",
+       "tags": []
+      },
+      "emits": [
+       {
+        "event": "SEND_MESSAGE",
+        "payload": {
+         "data": {
+          "content": "see @Homepage hero ",
+          "channel": "design",
+          "threadRootId": "",
+          "isReply": false,
+          "tags": [
+           {
+            "kind": "task",
+            "id": "t1",
+            "label": "Homepage hero",
+            "href": "/tasks/t1"
+           }
+          ],
+          "attachment": "",
+          "attachmentName": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-tag-whose-name-was-deleted-from-the-text-is-not-sent",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "never mind",
+    "tags": [
+     {
+      "kind": "person",
+      "id": "p1",
+      "label": "Ana Novak",
+      "href": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SEND_MESSAGE",
+        "payload": {
+         "data": {
+          "content": "never mind",
+          "channel": "design",
+          "threadRootId": "",
+          "isReply": false,
+          "tags": [],
+          "attachment": "",
+          "attachmentName": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-attached-file-rides-on-the-next-message",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "the brief"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "ATTACHED",
+     "payload": {
+      "url": "https://files.example/brief.pdf",
+      "name": "brief.pdf"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draftAttachmentUrl": "https://files.example/brief.pdf",
+       "draftAttachmentName": "brief.pdf"
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draftAttachmentUrl": ""
+      },
+      "emits": [
+       {
+        "event": "SEND_MESSAGE",
+        "payload": {
+         "data": {
+          "content": "the brief",
+          "channel": "design",
+          "threadRootId": "",
+          "isReply": false,
+          "tags": [],
+          "attachment": "https://files.example/brief.pdf",
+          "attachmentName": "brief.pdf"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-removed-attachment-is-not-sent",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+   ],
+   "entity": {
+    "id": "x",
+    "activeChannel": "design",
+    "draft": "no file",
+    "draftAttachmentUrl": "https://files.example/brief.pdf",
+    "draftAttachmentName": "brief.pdf"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DETACH",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "draftAttachmentUrl": ""
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "SEND",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SEND_MESSAGE",
+        "payload": {
+         "data": {
+          "content": "no file",
+          "channel": "design",
+          "threadRootId": "",
+          "isReply": false,
+          "tags": [],
+          "attachment": "",
+          "attachmentName": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }
