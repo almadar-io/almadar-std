@@ -124,15 +124,18 @@ orbital ThemePickerOrbital {
 
 
   trait ThemeRestore -> @rebindable ThemePick {
-    @description "Binds the viewer's kept pick when a page mounts and draws nothing. Compose it on every page of an app whose ThemePicker keeps picks (keep on, the same entity retagged), so the kept theme applies wherever the viewer lands, not only on the page that shows the select."
+    @description "Binds the viewer's kept pick from the server and draws nothing, when the browser holds no theme of its own: ThemeLocal reads the browser first and announces THEME_LOCAL_MISSING when it found none, could not read it or could not bind it. Compose it beside ThemeLocal on every page of an app whose ThemePicker keeps picks (keep on, the same entity retagged), so the kept theme applies wherever the viewer lands. A browser that already keeps a theme is not asked the server again; a pick made on another device reaches it once its own copy is gone (owner 2026-11-30)."
     initial: idle
 
     state idle {
       INIT -> idle
+      RESTORE_WANTED -> idle
         (fetch ThemePick { filter: { id: @user.id }, limit: 1, emit: { success: RESTORE_READ, failure: RESTORE_UNREAD } })
       RESTORE_READ -> idle
         (let ((kept (object/get (default (array/find ?data (fn r (== @r.id @user.id))) { id: "", theme: "" }) theme "")))
-          (when (and (!= @kept "") (!= @kept @currentTheme)) (theme/set @kept { emit: { success: RESTORE_BOUND, failure: RESTORE_REFUSED } })))
+          (if (and (!= @kept "") (!= @kept @currentTheme))
+            (theme/set @kept { emit: { success: RESTORE_BOUND, failure: RESTORE_REFUSED } })
+            (emit THEME_CHOSEN { theme: @kept })))
       RESTORE_UNREAD -> idle
         (emit THEME_RESTORE_FAILED { error: (default ?error "the kept theme could not be read") })
       RESTORE_BOUND -> idle
@@ -143,7 +146,7 @@ orbital ThemePickerOrbital {
 
     emits {
       THEME_CHOSEN -> external { theme : string! }
-        @description "The kept pick was bound; ThemeLocal keeps it in the browser."
+        @description "The kept pick was bound, or the server keeps none (the empty key, the declared themes); ThemeLocal keeps it in the browser so the server is not asked again."
         @tier "secondary"
       THEME_RESTORE_FAILED -> external { error : string! }
         @description "The kept theme could not be read or bound; the declared themes stay. An app may show it."
@@ -151,6 +154,9 @@ orbital ThemePickerOrbital {
     }
 
     listens {
+      ThemeLocal.THEME_LOCAL_MISSING -> RESTORE_WANTED
+      RESTORE_WANTED
+        @description "The browser keeps no theme it could bind: the server's kept pick is read."
       RESTORE_READ { data : [ThemePick]!, totalCount : number }
         @description "The viewer's kept pick was read."
       RESTORE_UNREAD { error : string, code : string }
@@ -168,7 +174,7 @@ orbital ThemePickerOrbital {
   }
 
   trait ThemeLocal -> @rebindable ThemeLocalRun [client] {
-    @description "Keeps the viewer's theme in the browser (kv, IndexedDB) and binds it as soon as a page mounts, before any server read, so the page does not paint the declared theme first. Every choice the picker makes and every pick ThemeRestore binds from the server is kept again, so the server's copy still wins across devices. The key is one per browser and app locale."
+    @description "Keeps the viewer's theme in the browser (kv, IndexedDB) and binds it as soon as a page mounts, so the page does not paint the declared theme first. When the browser holds no theme it can bind, it announces THEME_LOCAL_MISSING and ThemeRestore reads the server's kept pick; every choice the picker makes and every pick ThemeRestore binds is kept again. The key is one per browser and app locale."
     initial: idle
 
     state idle {
@@ -176,12 +182,16 @@ orbital ThemePickerOrbital {
         (kv/get @config.store "theme" { key: "theme", emit: { success: LOCAL_READ, failure: LOCAL_UNREAD } })
       LOCAL_READ -> idle when (and ?found (validate/string ?value) (!= ?value ""))
         (when (!= ?value @currentTheme) (theme/set ?value { emit: { success: LOCAL_BOUND, failure: LOCAL_REFUSED } }))
-      LOCAL_READ -> idle when (not (and ?found (validate/string ?value) (!= ?value "")))
+      LOCAL_READ -> idle when (and ?found (= ?value ""))
+      LOCAL_READ -> idle when (not (and ?found (validate/string ?value)))
+        (emit THEME_LOCAL_MISSING {})
       LOCAL_UNREAD -> idle
         (emit THEME_RESTORE_FAILED { error: (str/concat "the browser's kept theme could not be read: " (default ?error "")) })
+        (emit THEME_LOCAL_MISSING {})
       LOCAL_BOUND -> idle
       LOCAL_REFUSED -> idle
         (emit THEME_RESTORE_FAILED { error: (str/concat ?kind ": " ?error) })
+        (emit THEME_LOCAL_MISSING {})
       THEME_CHOSEN -> idle
         (kv/put @config.store "theme" ?theme { emit: { success: LOCAL_KEPT, failure: LOCAL_UNKEPT } })
       LOCAL_KEPT -> idle
@@ -200,6 +210,9 @@ orbital ThemePickerOrbital {
       THEME_RESTORE_FAILED -> external { error : string! }
         @description "The browser's kept theme could not be read, bound or kept; the declared themes stay."
         @tier "secondary"
+      THEME_LOCAL_MISSING -> external {}
+        @description "The browser holds no theme it could bind; ThemeRestore reads the server's kept pick."
+        @tier "internal"
     }
 
     listens {

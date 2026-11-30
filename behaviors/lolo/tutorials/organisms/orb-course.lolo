@@ -4,9 +4,9 @@ app orb-course [
   locales: [en, ar, sl],
   store: Rows,
   signIn: "/login",
-  env: ["CORS_ORIGIN", "PORT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME", "OPEN_ROUTER_API_KEY", "FIREBASE_SERVICE_ACCOUNT"],
-  fs: { cwd: "dist/client/**": [read], cwd: "data/documents/**": [read] },
-  net: { "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], "www.googleapis.com:443": [tcp], "firestore.googleapis.com:443": [tcp], "openrouter.ai:443": [tcp], "oauth2.googleapis.com:443": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
+  env: ["CORS_ORIGIN", "PORT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME", "OPEN_ROUTER_API_KEY", "FIREBASE_SERVICE_ACCOUNT", "ALMADAR_REPOS_DIR"],
+  fs: { cwd: "dist/client/**": [read], cwd: "data/documents/**": [read], env ALMADAR_REPOS_DIR: "**": [read] },
+  net: { "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], "www.googleapis.com:443": [tcp], "firestore.googleapis.com:443": [tcp], "openrouter.ai:443": [tcp], "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp], "oauth2.googleapis.com:443": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
   egress: ["https://securetoken.googleapis.com", "http://127.0.0.1:9099", "https://www.googleapis.com", "https://firestore.googleapis.com", "https://openrouter.ai", "https://oauth2.googleapis.com", "http://metadata.google.internal"]
 ]
 ;; @capabilities "run the support request reply workflow on three intelligent modules, agent per module, approval before the final reply, daily run cap per learner, course site hands-on bench"
@@ -137,6 +137,9 @@ uses lazy Story4Sl from "std/behaviors/orb-course-story-4"
 uses lazy Story5Sl from "std/behaviors/orb-course-story-5"
 uses lazy Story6Sl from "std/behaviors/orb-course-story-6"
 uses lazy Story7Sl from "std/behaviors/orb-course-story-7"
+uses RustChapter from "std/behaviors/rust-tutorial-core-base"
+uses RustFile from "std/behaviors/rust-tutorial-file"
+uses RustCrate from "std/behaviors/rust-tutorial-file"
 uses Server from "std/behaviors/std-http-server"
 uses Firestore from "std/behaviors/std-firestore"
 uses NotFound from "std/behaviors/std-not-found"
@@ -176,6 +179,7 @@ orbital CourseData {
 
 orbital CourseStory = Story.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/" } }
     LangAr { config { href: "/ar" } }
     LangSl { config { href: "/sl" } }
@@ -1077,6 +1081,36 @@ orbital RepliesAgent = Delegate.orbitals.AgentDelegateOrbital {
   listens {
     CourseBench.CoordLoop.TOOL_PENDING -> AgentDelegate.CALL_PENDING
   }
+}
+
+orbital RustHome = RustChapter.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/rust" } }
+    LangAr { config { href: "/rust" } }
+    LangSl { config { href: "/rust" } }
+    Tree { config { fileRoute: "/rust/file/", crateRoute: "/rust/crate/", crateLinks: { "orbital-core": "/rust" }, backLink: "/", backTitle: "‹ Orb course", backNote: "the seven chapters" } }
+  }
+  pages { "/": "/rust" }
+}
+
+orbital RustFilePage = RustFile.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/rust" } }
+    LangAr { config { href: "/rust" } }
+    LangSl { config { href: "/rust" } }
+    Tree { config { fileRoute: "/rust/file/", crateRoute: "/rust/crate/", crateLinks: { "orbital-core": "/rust" }, backLink: "/", backTitle: "‹ Orb course", backNote: "the seven chapters" } }
+  }
+  pages { "/file/:ref": "/rust/file/:ref" }
+}
+
+orbital RustCratePage = RustCrate.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/rust" } }
+    LangAr { config { href: "/rust" } }
+    LangSl { config { href: "/rust" } }
+    Tree { config { fileRoute: "/rust/file/", crateRoute: "/rust/crate/", crateLinks: { "orbital-core": "/rust" }, backLink: "/", backTitle: "‹ Orb course", backNote: "the seven chapters" } }
+  }
+  pages { "/file/:ref": "/rust/crate/:ref" }
 }
 
 orbital CourseRequests = Reqs.orbitals.CourseRequests {}

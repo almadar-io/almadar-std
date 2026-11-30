@@ -65,7 +65,7 @@ orbital RustTutorialTreeOrbital {
       PICKED -> ready when (and (= ?href "") (!= @entity.repo "") (= ?index 0) (= @entity.dir ""))
         (set @entity.repo "")
         (set @entity.entries [])
-        (emit TREE_ROWS { items: (array/concat [{ title: @config.reposTitle, body: "" }] (array/map @config.repos (fn r { title: @r, body: @config.overviewNote }))), links: (array/concat [""] (array/map @config.repos (fn r (default (object/get @config.crateLinks @r null) (str/concat @config.crateRoute @r))))) })
+        (emit TREE_ROWS { items: (array/concat [{ title: (if (= @config.backLink "") @config.reposTitle @config.backTitle), body: (if (= @config.backLink "") "" @config.backNote) }] (array/map @config.repos (fn r { title: @r, body: @config.overviewNote }))), links: (array/concat [(str/concat "" @config.backLink)] (array/map @config.repos (fn r (default (object/get @config.crateLinks @r null) (str/concat @config.crateRoute @r))))) })
       PICKED -> ready when (and (= ?href "") (!= @entity.repo "") (= ?index 0) (!= @entity.dir ""))
         (emit TREE_ASK { key: "tree", repo: @entity.repo, dir: (str/join (array/dropLast (str/split @entity.dir "/") 1) "/") })
       PICKED -> ready when (and (= ?href "") (!= @entity.repo "") (> ?index 0) (<= ?index (+ (array/len @entity.entries) 1)))
@@ -135,6 +135,18 @@ orbital RustTutorialTreeOrbital {
       reposTitle : string = "All crates"
         @label "Repositories row"
         @description "The first row's title when the repositories are listed."
+        @tier "presentation"
+      backLink : string = ""
+        @label "Back link"
+        @description "When set, the first row of the list of all crates is a link to this address (the tutorial this one continues from) instead of a plain title."
+        @tier "domain"
+      backTitle : string = ""
+        @label "Back row"
+        @description "The title of the back row."
+        @tier "presentation"
+      backNote : string = ""
+        @label "Back row note"
+        @description "The line under the back row."
         @tier "presentation"
     }
   }
