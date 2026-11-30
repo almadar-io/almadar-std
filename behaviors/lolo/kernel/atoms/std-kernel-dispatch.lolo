@@ -543,8 +543,11 @@ orbital KernelDispatchOrbital {
                                                         { trait: @it.trait, from: @from, delivery: { at: @it.at }, emitter: @it.src, payload: @it.payload }
                                                         { trait: @it.trait, from: @from, delivery: { at: @it.at }, emitter: @it.src, payload: @it.payload, entityId: @it.row }))))) (if (= @entity.leg "") {} (if (!= (default @it.run "") "") { leg: @entity.leg, run: (default @it.run ""), entityId: (default @it.runRow "") } (if (= @it.row "") { leg: @entity.leg, entityId: @entity.legRow } { leg: @entity.leg })))), acc: @acc }))))))))))))
           (if @ask.wait
-            (if (or @entity.attached (!= @entity.leg ""))
+            (if (and (or @entity.attached (!= @entity.leg ""))
+                     (not (and (= @entity.leg "") (let ((head : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
+                                                    (and (!= (default @head.session "") "") (= (object/get @entity.owners @head.trait "session") "session"))))))
               (kernel/commit @entity.guest @ask.request { emit: { success: KERNEL_STEPPED, failure: KERNEL_STEP_REFUSED } })
+              ;; an attached guest holds one program-session instance per trait: a session's instance lives in this kernel's slots only (EXEC-DIST-9)
               (emit KERNEL_STEPPED { step: (kernel/step @entity.guest @ask.request) }))
             (do
               (set @entity.last @ask.acc)
