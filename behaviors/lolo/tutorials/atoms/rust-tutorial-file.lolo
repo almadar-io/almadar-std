@@ -1,0 +1,779 @@
+app rust-tutorial-file [
+  version: "0.1.0",
+  net: { "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp], "openrouter.ai:443": [tcp] },
+  fs: { env ALMADAR_REPOS_DIR: "**": [read] },
+  env: ["OPEN_ROUTER_API_KEY", "ALMADAR_REPOS_DIR"],
+  description: "rust-tutorial-file — the page of one source file in the Rust tutorial, on the story page. The address names the file (the repository, a colon and the path, as one segment). The article column shows the path as the title and under it the explanation of what the file does; beside it the file's source as written, read from the live repository, scrolling with the page. The menu holds the repository's file tree, so any other file is one press away.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "source file page, read a file with its explanation, browse a repository file by file"
+
+uses Shell from "std/behaviors/std-rasm-story"
+uses DiagramAtom from "std/behaviors/std-rasm-diagram"
+uses LayoutAtom from "std/behaviors/std-graph-layout"
+uses CargoAtom from "std/behaviors/std-cargo-graph"
+uses Toml from "std/behaviors/std-toml"
+uses GuideAtom from "std/behaviors/rust-tutorial-guide"
+uses SourceAtom from "std/behaviors/std-rasm-source"
+uses TonesAtom from "std/behaviors/std-rasm-tones"
+uses ScrollAtom from "std/behaviors/std-rasm-scroll"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses GridAtom from "std/behaviors/std-rasm-grid"
+uses LessonAtom from "std/behaviors/std-lesson-segments"
+uses MermaidAtom from "std/behaviors/std-mermaid"
+uses TreeAtom from "std/behaviors/rust-tutorial-tree"
+uses GithubAtom from "std/behaviors/std-github-repo"
+uses Req from "std/behaviors/std-http-request"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+uses FileGuideAtom from "std/behaviors/rust-tutorial-file-guide"
+uses Llm from "std/behaviors/std-llm"
+
+orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Prev, Next, NextEnd, TurnBox, TurnC, Sec9, B9T, B9P, Sec10, B10T, B10P, Sec11, B11T, B11P, Sec12, B12T, B12P, Sec13, B13T, B13P, Sec14, B14T, B14P }
+
+  trait Stage = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "stage"
+      z: 10
+      form: "flow"
+      pan: true
+      stepMs: 500
+      maxScale: 1.2
+    }
+    listens {
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Lay.LAYOUT_READY -> LAYOUT_READY
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_POINTER -> RASM_POINTER
+      Lay.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Guide.GUIDE_GRAPH -> DIAGRAM_GRAPH
+      Guide.GUIDE_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait Lay = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: right
+      routing: direct
+      nodeGap: 22
+      rankGap: 72
+      edgeGap: 6
+      padding: 10
+      portGap: 3
+    }
+    listens {
+      Stage.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Figure = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "figure"
+      z: 12
+      form: "flow"
+      pan: true
+      stepMs: 500
+      maxScale: 1.2
+    }
+    listens {
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Lay2.LAYOUT_READY -> LAYOUT_READY
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_POINTER -> RASM_POINTER
+      Lay2.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Guide.GUIDE_GRAPH -> DIAGRAM_GRAPH
+      Guide.GUIDE_LIGHT -> DIAGRAM_LIGHT
+      FileGuide.FIGURE_GRAPH -> DIAGRAM_GRAPH
+    }
+  }
+
+  trait Lay2 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: right
+      routing: direct
+      nodeGap: 22
+      rankGap: 72
+      edgeGap: 6
+      padding: 10
+      portGap: 3
+    }
+    listens {
+      Figure.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Lesson = LessonAtom.traits.LessonSegments {
+    listens {
+      FileGuide.LESSON_PARSE -> PARSE_LESSON
+    }
+  }
+
+  trait Mermaid = MermaidAtom.traits.Mermaid {
+    listens {
+      FileGuide.MERMAID_ASK -> MERMAID_PARSE
+    }
+  }
+
+  trait Walk = CargoAtom.traits.CargoWalk [server] {
+    config {
+      owner: "almadar-io"
+      roots: ["orbital-core", "orbital-canvas", "orbital-lolo", "orbital-compiler", "orbital-router", "orbital-ffi", "orbital-wasm", "orbital-shell-typescript", "orbital-shell-rust", "orbital-shell-android", "orbital-shell-ios", "orbital-shell-python", "orbital-shell-os", "orbital-cli", "orbital-integration-tests"]
+    }
+    listens {
+      Guide.GUIDE_WALK -> CARGO_WALK
+      WalkRequest.HTTP_RESULT -> CARGO_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      WalkRequest.HTTP_REQUEST_FAILED -> CARGO_NOT_SENT
+      WalkRequest.HTTP_REQUEST_REFUSED -> CARGO_NOT_SENT
+      WalkToml.TOML_PARSED -> CARGO_TOML
+      WalkToml.TOML_REFUSED -> CARGO_TOML_REFUSED
+    }
+  }
+
+  trait WalkToml = Toml.traits.Toml [server] {
+    listens {
+      Walk.TOML_PARSE -> TOML_PARSE
+    }
+  }
+
+  trait WalkRequest = Req.traits.HttpRequest {
+    listens {
+      WalkRequestDelay.ELAPSED -> RETRY_ELAPSED
+      WalkRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      Walk.HTTP_REQUEST -> HTTP_REQUEST
+      WalkHttp.HTTP_REPLIED -> HTTP_REPLIED
+      WalkHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait WalkRequestDelay = Req.traits.RequestDelay {
+    listens {
+      WalkRequest.RETRY_WAIT -> START
+      WalkRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait WalkRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      WalkRequest.TIMEOUT_START -> START
+      WalkRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait WalkHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      WalkHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait WalkHttp = Http.traits.HttpClient {
+    config {
+      host: "raw.githubusercontent.com"
+      port: 443
+      tls: true
+      serverName: "raw.githubusercontent.com"
+    }
+    listens {
+      WalkRequest.HTTP_SEND -> HTTP_SEND
+      WalkRequest.HTTP_CANCEL -> HTTP_CANCEL
+      WalkHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      WalkHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      WalkHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait Guide = GuideAtom.traits.Guide {
+    config {
+      diagram: "stage"
+      view: "map"
+    }
+    listens {
+      Walk.CARGO_GRAPH -> GRAPH
+      FileGuide.FILE_ASK -> AT with { repo: ?repo, path: ?path }
+      FileGuide.FIGURE_INSIDE -> VIEW with { view: "inside", id: ?id }
+    }
+  }
+
+  trait ShowCode = PressAtom.traits.RasmPressable {
+    config {
+      id: "showCode"
+      label: "view.code"
+      intent: "secondary"
+      action: SHOW_CODE
+      minTarget: 44
+      order: 20
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait ShowDiagram = PressAtom.traits.RasmPressable {
+    config {
+      id: "showDiagram"
+      label: "view.diagram"
+      intent: "secondary"
+      action: SHOW_DIAGRAM
+      minTarget: 44
+      order: 21
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait ShowBig = PressAtom.traits.RasmPressable {
+    config {
+      id: "showBig"
+      label: "view.expand"
+      intent: "secondary"
+      iconOnly: true
+      icon: "M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15"
+      action: SHOW_BIG
+      minTarget: 44
+      order: 22
+      z: 30
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Right.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Big = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "big"
+      labelledBy: "b1t"
+      placement: "center"
+      width: 2400
+      height: 1600
+      padding: 28
+      content: "bigCell"
+      contents: ["bigCell", "bigCode", "bigCodeScroll", "bigFigure", "bigClose"]
+      z: 60
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      ShowBig.SHOW_BIG -> RASM_OVERLAY_OPEN with { id: "big" }
+      BigClose.BIG_CLOSE -> RASM_OVERLAY_CLOSE with { id: "big" }
+    }
+  }
+
+  trait BigCell = GridAtom.traits.RasmGrid {
+    config {
+      id: "bigCell"
+      rules: "none"
+      border: false
+      columns: [{ size: "fr", main: 1 }, { size: "fixed", main: 44 }]
+      rows: [{ size: "fixed", main: 44 }, { size: "fr", main: 1 }]
+      children: [{ id: "bigFigure", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigCode", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigCodeScroll", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigClose", col: 1, row: 0 }]
+      gap: 0
+      rowGap: 0
+      padding: 0
+      variants: {}
+    }
+    listens {
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Big.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait BigClose = PressAtom.traits.RasmPressable {
+    config {
+      id: "bigClose"
+      label: "view.close"
+      intent: "secondary"
+      iconOnly: true
+      icon: "M6 6 L18 18 M18 6 L6 18"
+      action: BIG_CLOSE
+      minTarget: 44
+      order: 32
+      z: 68
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      BigCell.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait BigCode = SourceAtom.traits.RasmSource {
+    config {
+      id: "bigCode"
+      given: true
+      window: true
+      scope: whole
+      look: ""
+      fontFamily: "mono"
+      captionFamily: "body"
+      padding: 20
+      minFont: 14
+      maxFont: 14
+      staggerMs: 0
+      z: 64
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      BigCell.RASM_PLACE -> RASM_PLACE
+      FileGuide.SOURCE_TEXT -> SOURCE_SET with { id: "bigCode", text: ?text }
+      Tones.SOURCE_TONES -> SOURCE_TONES
+      BigCodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "bigCode", offset: ?offset }
+      FileGuide.SOURCE_FOCUS -> SOURCE_FOCUS with { id: "bigCode", from: ?from, to: ?to }
+    }
+  }
+
+  trait BigCodeScroll = ScrollAtom.traits.RasmScroll {
+    config {
+      id: "bigCodeScroll"
+      extentOf: "bigCode"
+      items: []
+      step: 60
+      order: 31
+      z: 63
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Theme.RASM_THEME -> RASM_THEME
+      BigCell.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      BigCode.RASM_EXTENT -> RASM_EXTENT
+      BigCode.SOURCE_SEEK -> RASM_SCROLL_SET with { id: "bigCodeScroll", offset: ?offset }
+      Focus.RASM_STEP -> RASM_STEP
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+    }
+  }
+
+  trait BigFigure = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "bigFigure"
+      z: 64
+      form: "flow"
+      pan: true
+      stepMs: 500
+      maxScale: 1.2
+    }
+    listens {
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      BigCell.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Lay3.LAYOUT_READY -> LAYOUT_READY
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_POINTER -> RASM_POINTER
+      Lay3.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Guide.GUIDE_GRAPH -> DIAGRAM_GRAPH with { id: (if (= ?id "figure") "bigFigure" "-"), nodes: ?nodes, edges: ?edges }
+      Guide.GUIDE_LIGHT -> DIAGRAM_LIGHT with { id: (if (= ?id "figure") "bigFigure" "-"), ids: ?ids }
+      FileGuide.FIGURE_GRAPH -> DIAGRAM_GRAPH with { id: "bigFigure", nodes: ?nodes, edges: ?edges }
+    }
+  }
+
+  trait Lay3 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: right
+      routing: direct
+      nodeGap: 22
+      rankGap: 72
+      edgeGap: 6
+      padding: 10
+      portGap: 3
+    }
+    listens {
+      BigFigure.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Code = SourceAtom.traits.RasmSource {
+    config {
+      id: "code"
+      given: true
+      window: true
+      scope: whole
+      look: ""
+      fontFamily: "mono"
+      captionFamily: "body"
+      padding: 16
+      minFont: 13
+      maxFont: 13
+      staggerMs: 0
+      z: 6
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      Right.RASM_PLACE -> RASM_PLACE
+      FileGuide.SOURCE_TEXT -> SOURCE_SET
+      Tones.SOURCE_TONES -> SOURCE_TONES
+      CodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "code", offset: ?offset }
+      FileGuide.SOURCE_FOCUS -> SOURCE_FOCUS
+    }
+  }
+
+  trait Tones = TonesAtom.traits.RasmTones {
+    listens {
+      Code.SOURCE_TEXT -> SOURCE_TEXT
+      BigCode.SOURCE_TEXT -> SOURCE_TEXT
+      FileGuide.SOURCE_LANGUAGE -> SOURCE_LANGUAGE
+    }
+  }
+
+  trait CodeScroll = ScrollAtom.traits.RasmScroll {
+    config {
+      id: "codeScroll"
+      extentOf: "code"
+      items: []
+      step: 60
+      order: 30
+      z: 5
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Theme.RASM_THEME -> RASM_THEME
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Code.RASM_EXTENT -> RASM_EXTENT
+      Code.SOURCE_SEEK -> RASM_SCROLL_SET with { id: "codeScroll", offset: ?offset }
+      Focus.RASM_STEP -> RASM_STEP
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+    }
+  }
+
+  trait Tree = TreeAtom.traits.TreeMenu {
+    config {
+      crateLinks: { "orbital-core": "/" }
+      repo: "orbital-core"
+      repos: ["orbital-core", "orbital-canvas", "orbital-lolo", "orbital-compiler", "orbital-router", "orbital-ffi", "orbital-wasm", "orbital-shell-typescript", "orbital-shell-rust", "orbital-shell-android", "orbital-shell-ios", "orbital-shell-python", "orbital-shell-os", "orbital-cli", "orbital-integration-tests"]
+      fileRoute: "/file/"
+    }
+    listens {
+      RepoTree.GITHUB_DIR_READ -> LISTED
+      RepoTree.GITHUB_DIR_FAILED -> LIST_FAILED
+      Passages.STORY_MENU_PICKED -> PICKED
+    }
+  }
+
+  trait RepoTree = GithubAtom.traits.RepoTree {
+    config {
+      owner: "almadar-io"
+      local: true
+    }
+    listens {
+      Tree.TREE_ASK -> GITHUB_DIR
+      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      TreeRequest.HTTP_REQUEST_FAILED -> TREE_NOT_SENT
+      TreeRequest.HTTP_REQUEST_REFUSED -> TREE_NOT_SENT
+    }
+  }
+
+  trait TreeRequest = Req.traits.HttpRequest {
+    listens {
+      TreeRequestDelay.ELAPSED -> RETRY_ELAPSED
+      TreeRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      RepoTree.TREE_REQUEST -> HTTP_REQUEST
+      TreeHttp.HTTP_REPLIED -> HTTP_REPLIED
+      TreeHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait TreeRequestDelay = Req.traits.RequestDelay {
+    listens {
+      TreeRequest.RETRY_WAIT -> START
+      TreeRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait TreeRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      TreeRequest.TIMEOUT_START -> START
+      TreeRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait TreeHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      TreeHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait TreeHttp = Http.traits.HttpClient {
+    config {
+      host: "api.github.com"
+      port: 443
+      tls: true
+      serverName: "api.github.com"
+    }
+    listens {
+      TreeRequest.HTTP_SEND -> HTTP_SEND
+      TreeRequest.HTTP_CANCEL -> HTTP_CANCEL
+      TreeHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      TreeHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      TreeHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait RepoFile = GithubAtom.traits.RepoFile {
+    config {
+      owner: "almadar-io"
+      local: true
+    }
+    listens {
+      FileGuide.FILE_ASK -> GITHUB_FILE
+      FileRequest.HTTP_RESULT -> FILE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      FileRequest.HTTP_REQUEST_FAILED -> FILE_NOT_SENT
+      FileRequest.HTTP_REQUEST_REFUSED -> FILE_NOT_SENT
+    }
+  }
+
+  trait FileRequest = Req.traits.HttpRequest {
+    listens {
+      FileRequestDelay.ELAPSED -> RETRY_ELAPSED
+      FileRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      RepoFile.FILE_REQUEST -> HTTP_REQUEST
+      FileHttp.HTTP_REPLIED -> HTTP_REPLIED
+      FileHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait FileRequestDelay = Req.traits.RequestDelay {
+    listens {
+      FileRequest.RETRY_WAIT -> START
+      FileRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait FileRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      FileRequest.TIMEOUT_START -> START
+      FileRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait FileHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      FileHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait FileHttp = Http.traits.HttpClient {
+    config {
+      host: "raw.githubusercontent.com"
+      port: 443
+      tls: true
+      serverName: "raw.githubusercontent.com"
+    }
+    listens {
+      FileRequest.HTTP_SEND -> HTTP_SEND
+      FileRequest.HTTP_CANCEL -> HTTP_CANCEL
+      FileHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      FileHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      FileHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait Explain = Llm.traits.LlmClient {
+    config {
+      provider: openrouter
+      basePath: "/api/v1"
+      model: "qwen/qwen3.8-27b"
+      reasoningEffort: "none"
+      cache: true
+      cacheTtlMs: 31536000000
+    }
+    listens {
+      FileGuide.EXPLAIN_ASK -> LLM_GENERATE with { systemPrompt: (if (= ?mode "crate") "You teach an experienced engineer the Orbital runtime one crate at a time. The text is the Cargo manifest at the root of one crate of the Orbital runtime. Write the master lesson of this crate in 4 to 6 sections. Start every section with a line that begins with ## and a short title. The next line must be Lines: A-B, the first and last line number of the part of the text this section explains; the text is given with its lines numbered as N| at the start of each line, and those numbers never appear in your prose. Under it write plain prose in short paragraphs separated by one blank line: no bold, no bullet lists, no inline code marks. Section 1 says what the crate is, from its name, its description and what it depends on. Then cover, each in its own section when the manifest has it: the inner crates it is made of (workspace members and path dependencies) and what each is for, saying so plainly when you infer it from a name; what it builds on upstream (the other orbital crates among its dependencies) and which third-party crates shape it; its features and what each switches on; and where to start reading (the library entry file and the members). Explain each Cargo idea you rely on in one sentence (workspace, member, path dependency, feature, optional dependency, dev dependency). Use only what is in the manifest; do not invent modules or files.\n\nDiagrams: end a section with one fenced block that opens with ```mermaid and closes with ``` when a picture helps: the inner crates and how they depend on each other, or the upstream crates this one builds on (flowchart LR for both). Give at least two sections a diagram. A diagram has at most 6 boxes, never more: when a group has more items than that, show the three that matter most and one box named with the count of the others. Names are one to three words taken from the manifest. Syntax: the kind alone on the first line. Flowchart boxes are written id[Name] with ids of letters and digits only, and arrows A --> B or A -->|label| B. No subgraph, no styling, no notes, and no quotes or brackets inside a name." "You teach Rust to an experienced engineer by walking through one real source file of the Orbital runtime. Write a lesson of 4 to 6 sections. Start every section with a line that begins with ## and a short title. The next line must be Lines: A-B, the first and last line number of the part of the text this section explains; the text is given with its lines numbered as N| at the start of each line, and those numbers never appear in your prose. Under it write plain prose in short paragraphs separated by one blank line: no bold, no bullet lists, no inline code marks. Section 1 says what the file is for and where it sits in its crate. The middle sections go through the main parts of the file in the order they appear: name each item as it is written, say what it does, and name the Rust idea it shows (ownership, borrowing, a trait and its bounds, an enum and match, lifetimes, generics, error handling, modules and visibility, macros, and so on) with one sentence on how that idea works in Rust. The last section says how the rest of the crate uses this file. Use only what is in the file; when something is defined elsewhere, say so instead of guessing.\n\nDiagrams: end a section with one fenced block that opens with ```mermaid and closes with ``` when a picture carries structure the prose cannot: how the items of the file depend on each other (flowchart LR), the states a value moves through (stateDiagram-v2), a call and its answer between parts (sequenceDiagram), or types and the traits they implement (classDiagram). Give at least two sections a diagram, and use at least two different kinds when the file allows it. A diagram has at most 6 boxes, never more: when a group has more items than that, show the three that matter most and one box named with the count of the others, such as 9 more modules. Names are one to three words taken from the file. Syntax: the kind alone on the first line. Flowchart boxes are written id[Name] with ids of letters and digits only, and arrows A --> B or A -->|label| B. State lines are A --> B : label. Sequence lines are A->>B: message. Class lines are A <|-- B or A --> B : label. No subgraph, no styling, no notes, and no quotes or brackets inside a name."), userPrompt: (str/concat "Repository: " ?repo "\nFile: " ?path "\n\n" ?text), key: ?key, temperature: 0, stream: false }
+      ExplainRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      ExplainRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      ExplainRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      ExplainHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+    }
+  }
+
+  trait ExplainRequest = Req.traits.HttpRequest {
+    listens {
+      ExplainRequestDelay.ELAPSED -> RETRY_ELAPSED
+      ExplainRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      Explain.LLM_CHAT_WIRE -> HTTP_REQUEST
+      Explain.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      ExplainHttp.HTTP_REPLIED -> HTTP_REPLIED
+      ExplainHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait ExplainRequestDelay = Req.traits.RequestDelay {
+    listens {
+      ExplainRequest.RETRY_WAIT -> START
+      ExplainRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait ExplainRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      ExplainRequest.TIMEOUT_START -> START
+      ExplainRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait ExplainHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      ExplainHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait ExplainHttp = Http.traits.HttpClient {
+    config {
+      host: "openrouter.ai"
+      port: 443
+      tls: true
+      serverName: "openrouter.ai"
+      credential: "OPEN_ROUTER_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      ExplainRequest.HTTP_SEND -> HTTP_SEND
+      ExplainRequest.HTTP_CANCEL -> HTTP_CANCEL
+      ExplainHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      ExplainHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      ExplainHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait FileGuide = FileGuideAtom.traits.FileGuide {
+    config {
+      bigCode: ["bigCode", "bigCodeScroll"]
+      bigDiagram: ["bigFigure"]
+      hoverOf: ["codeScroll", "figure", "code", "showBig"]
+      hoverShow: "showBig"
+    }
+    listens {
+      RepoFile.GITHUB_FILE_READ -> READ
+      RepoFile.GITHUB_FILE_FAILED -> NOT_READ
+      Lesson.LESSON_SEGMENTS -> SEGMENTS
+      Mermaid.MERMAID_GRAPH -> FIGURE
+      Mermaid.MERMAID_REFUSED -> FIGURE_REFUSED
+      Spy.RASM_SPY_ACTIVE -> BEAT with { index: ?index }
+      ShowCode.SHOW_CODE -> SHOW with { view: "code" }
+      ShowDiagram.SHOW_DIAGRAM -> SHOW with { view: "diagram" }
+      Big.RASM_VISIBLE -> REVIEW
+      Surface.RASM_POINTER -> HOVER with { kind: ?kind, id: ?id }
+      Explain.LLM_GENERATE_RESULT -> EXPLAINED with { key: (default ?key ""), text: ?content }
+      Explain.LLM_FAILED -> NOT_READ with { key: (default ?key ""), repo: "", error: ?message }
+    }
+  }
+
+  traits {
+    Surface { config { fixed: ["stage", "ctl", "showCode", "showDiagram", "showBig", "figure", "code", "codeScroll"] } }
+    Focus { config { order: ["menuBtn", "langEn", "langAr", "langSl", "showCode", "showDiagram", "showBig", "codeScroll", "bigClose", "bigCodeScroll"] } }
+    Ctl { config { children: [{ id: "showCode", size: "fixed", main: 120 }, { id: "showDiagram", size: "fixed", main: 140 }], variants: {} } }
+    MenuTitle { config { text: "menu.files" } }
+    Head { config { children: [{ id: "menuBtn", size: "fixed", main: 48 }, { id: "eyebrow", size: "fill" }, { id: "langEn", size: "fixed", main: 48 }, { id: "langAr", size: "fixed", main: 48 }, { id: "langSl", size: "fixed", main: 48 }] } }
+    Lead { config { children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "leadEnd", size: "fixed", main: 420 }], variants: {} } }
+    Spy { config { items: [{ id: "sec1", key: "b1.t", row: 0 }, { id: "sec2", key: "b2.t", row: 1 }, { id: "sec3", key: "b3.t", row: 2 }, { id: "sec4", key: "b4.t", row: 3 }, { id: "sec5", key: "b5.t", row: 4 }, { id: "sec6", key: "b6.t", row: 5 }, { id: "sec7", key: "b7.t", row: 6 }, { id: "sec8", key: "b8.t", row: 7 }] } }
+    Enter { config { onView: [{ anchor: "sec1", order: ["b1t", "b1p"] }, { anchor: "sec2", order: ["b2t", "b2p"] }, { anchor: "sec3", order: ["b3t", "b3p"] }, { anchor: "sec4", order: ["b4t", "b4p"] }, { anchor: "sec5", order: ["b5t", "b5p"] }, { anchor: "sec6", order: ["b6t", "b6p"] }, { anchor: "sec7", order: ["b7t", "b7p"] }, { anchor: "sec8", order: ["b8t", "b8p"] }] } }
+    Right {
+      config {
+        columns: [{ size: "fr", main: 1 }, { size: "fixed", main: 44 }]
+        rows: [{ size: "fixed", main: 0, view: 0.22 }, { size: "fixed", main: 44 }, { size: "fixed", main: 44 }, { size: "fixed", main: -58, view: 0.56 }]
+        children: [{ id: "stage", col: 0, row: 0, colSpan: 2 }, { id: "ctl", col: 0, row: 1, colSpan: 2 }, { id: "figure", col: 0, row: 2, colSpan: 2, rowSpan: 2 }, { id: "code", col: 0, row: 2, colSpan: 2, rowSpan: 2 }, { id: "codeScroll", col: 0, row: 2, colSpan: 2, rowSpan: 2 }, { id: "showBig", col: 1, row: 2 }]
+        variants: {}
+      }
+      listens {
+        Surface.RASM_MEASURED -> RASM_MEASURED
+        Theme.RASM_THEME -> RASM_THEME
+        Surface.RASM_DIRECTION -> RASM_DIRECTION
+        Tour.RASM_PLACE -> RASM_PLACE
+        Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+        Surface.RASM_RESIZE -> RASM_RESIZE
+        Theme.RASM_SPACE -> RASM_SPACE
+        Ctl.RASM_EXTENT -> RASM_EXTENT
+      }
+    }
+  }
+
+  listens {
+    Stage.RASM_PAINT -> Surface.RASM_PAINT
+    Figure.RASM_PAINT -> Surface.RASM_PAINT
+    ShowCode.RASM_PAINT -> Surface.RASM_PAINT
+    ShowDiagram.RASM_PAINT -> Surface.RASM_PAINT
+    ShowBig.RASM_PAINT -> Surface.RASM_PAINT
+    Big.RASM_PAINT -> Surface.RASM_PAINT
+    BigClose.RASM_PAINT -> Surface.RASM_PAINT
+    Big.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    BigCell.RASM_PLACE -> Surface.RASM_PLACE
+    BigCell.RASM_EXTENT -> Surface.RASM_EXTENT
+    BigCell.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    BigCell.RASM_PAINT -> Surface.RASM_PAINT
+    Big.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    Big.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+    BigCode.RASM_PAINT -> Surface.RASM_PAINT
+    BigCodeScroll.RASM_PAINT -> Surface.RASM_PAINT
+    BigCodeScroll.RASM_PLACE -> Surface.RASM_PLACE
+    BigCodeScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    BigFigure.RASM_PAINT -> Surface.RASM_PAINT
+    FileGuide.VIEW_VISIBLE -> Surface.RASM_VISIBLE
+    Code.RASM_PAINT -> Surface.RASM_PAINT
+    CodeScroll.RASM_PAINT -> Surface.RASM_PAINT
+    FileGuide.STORY_PASSAGES -> Passages.STORY_PASSAGES
+    Guide.STORY_PASSAGES -> Passages.STORY_PASSAGES when (> (array/len ?titles) 0)
+    CodeScroll.RASM_PLACE -> Surface.RASM_PLACE
+    CodeScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Tree.TREE_ROWS -> Passages.STORY_MENU
+  }
+
+  pages { "/page": "/file/:ref" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Eyebrow, LangEn, LangAr, LangSl, Sec1, B1T, B1P, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Sec2, B2T, B2P, Sec3, B3T, B3P, Sec4, B4T, B4P, Sec5, B5T, B5P, Sec6, B6T, B6P, Sec7, B7T, B7P, Sec8, B8T, B8P, Stage, Lay, Figure, Lay2, Lesson, Mermaid, Walk, WalkToml, WalkRequest, WalkRequestDelay, WalkRequestDeadline, WalkHttpFrame, WalkHttp, Guide, Ctl, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, BigFigure, Lay3, Code, Tones, CodeScroll, Tree, RepoTree, TreeRequest, TreeRequestDelay, TreeRequestDeadline, TreeHttpFrame, TreeHttp, RepoFile, FileRequest, FileRequestDelay, FileRequestDeadline, FileHttpFrame, FileHttp, Explain, ExplainRequest, ExplainRequestDelay, ExplainRequestDeadline, ExplainHttpFrame, ExplainHttp, FileGuide, Spy, Enter }
+}

@@ -1,0 +1,304 @@
+app rust-tutorial-file-guide [
+  version: "0.2.0",
+  description: "rust-tutorial-file-guide — runs the page of one source file in the Rust tutorial. The page's address carries the file as one segment, the repository, a colon and the path; an address that names only a repository is that crate's master page, which reads the crate's manifest and asks for the lesson of the whole crate under the crate's name; on mount the guide reads it, puts the path on the page as its title with a line saying the file is being read (STORY_PASSAGES), names the file's language from its extension (SOURCE_LANGUAGE) and asks for the file (FILE_ASK, answered by a std-github-repo read). When the text arrives it hands it to the code block (SOURCE_TEXT) and asks for the explanation (EXPLAIN_ASK, answered by a model). The explanation is a lesson written the way std-lesson-segments reads one: prose under `## ` headings, each heading followed by a line `Lines: A-B` naming the lines of the file it explains (the file is sent to the model with its lines numbered), with at most one fenced mermaid block per heading. On each BEAT the guide also names the passage's lines (SOURCE_FOCUS) so the code block highlights them and brings them into view, and SHOW { view } switches what is shown under the map between the code and the passage's diagram (VIEW_VISIBLE). The guide asks for its segments (LESSON_PARSE), then makes one passage per heading (the first passage keeps the file's path as its title), keeps each passage's diagram, and puts the passages on the page; passages past the page's slots are joined into the last slot, never dropped. BEAT { index } is the passage the reader is on: when it has a diagram the guide asks for it to be read (MERMAID_ASK) and hands the boxes and arrows to the figure (FIGURE_GRAPH); when it has none, or its diagram cannot be read, it asks for the picture of the crates inside the file's repository instead (FIGURE_INSIDE). A file or explanation that fails is said on the page."
+]
+;; @capabilities "show one source file with its explanation in passages, a diagram per passage from the explanation, file page of a code tutorial"
+
+orbital RustTutorialFileGuideOrbital {
+  type FileSegment = {
+    type : string
+    content : string
+    language : string
+  }
+
+  type FileSection = {
+    title : string!
+    body : string!
+    diagram : string!
+    from : number!
+    to : number!
+  }
+
+  type FileMatch = {
+    start : number!
+    end : number!
+    text : string!
+  }
+
+  type FigureNode = {
+    id : string!
+    name : string!
+    kind : string?
+  }
+
+  type FigureEdge = {
+    id : string!
+    source : string!
+    target : string!
+    name : string?
+  }
+
+  type ReadNode = {
+    id : string!
+    name : string!
+  }
+
+  type ReadEdge = {
+    id : string!
+    source : string!
+    target : string!
+    name : string!
+  }
+
+  entity FileGuideRun [runtime] {
+    id : string!
+    repo : string = ""
+    path : string = ""
+    sections : [FileSection] = []
+    beat : number = 0
+    mode : string = "file"
+    title : string = ""
+    view : string = "code"
+    over : string = ""
+  }
+
+  trait FileGuide -> @rebindable FileGuideRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (let ((whole (default (str/decode-uri-component (default ?ref "")) "")))
+          (let ((parts (str/split @whole ":")))
+            (let (
+                (repo (default (array/nth @parts 0) ""))
+                (path (if (str/includes @whole ":") (str/join (array/drop @parts 1) ":") @config.cratePath))
+              )
+              (do
+                (set @entity.repo @repo)
+                (set @entity.path @path)
+                (set @entity.mode (if (str/includes @whole ":") "file" "crate"))
+                (set @entity.title (if (str/includes @whole ":") @path @repo))
+                (emit STORY_PASSAGES { eyebrow: @repo, titles: [(if (str/includes @whole ":") @path @repo)], bodies: [@config.readingText], turn: "" })
+                (emit SOURCE_LANGUAGE { language: (default (object/get @config.languages (default (array/last (str/split @path ".")) "") null) "plain") })
+                (emit FILE_ASK { key: "file", repo: @repo, path: @path })))))
+        (emit SHOW { view: @config.view })
+        (emit VIEW_VISIBLE { owner: "fileHover", shown: [], hidden: (if (= @config.hoverShow "") [] [@config.hoverShow]) })
+      HOVER -> idle when (and (!= @config.hoverShow "") (or (= ?kind "enter") (= ?kind "move")) (!= ?id @entity.over) (array/some @config.hoverOf (fn p (str/startsWith ?id @p))))
+        (set @entity.over ?id)
+        (emit VIEW_VISIBLE { owner: "fileHover", shown: [@config.hoverShow], hidden: [] })
+      HOVER -> idle when (and (!= @config.hoverShow "") (= ?kind "leave") (= ?id @entity.over))
+        (set @entity.over "")
+        (emit VIEW_VISIBLE { owner: "fileHover", shown: [], hidden: [@config.hoverShow] })
+      HOVER -> idle when (not (or (and (!= @config.hoverShow "") (or (= ?kind "enter") (= ?kind "move")) (!= ?id @entity.over) (array/some @config.hoverOf (fn p (str/startsWith ?id @p)))) (and (!= @config.hoverShow "") (= ?kind "leave") (= ?id @entity.over))))
+      REVIEW -> idle
+        (emit VIEW_VISIBLE { owner: "fileBig", shown: [], hidden: (if (= @entity.view "diagram") @config.bigCode @config.bigDiagram) })
+      SHOW -> idle
+        (set @entity.view ?view)
+        (emit VIEW_VISIBLE { owner: "fileView", shown: (if (= ?view "diagram") [@config.figure] [@config.source, @config.sourceScroll]), hidden: (if (= ?view "diagram") [@config.source, @config.sourceScroll] [@config.figure]) })
+      READ -> idle
+        (emit SOURCE_TEXT { id: @config.source, text: ?text })
+        (emit STORY_PASSAGES { eyebrow: @entity.repo, titles: [@entity.title], bodies: [@config.explainingText], turn: "" })
+        (emit EXPLAIN_ASK { key: "explain", repo: @entity.repo, path: @entity.path, mode: @entity.mode, text: (let ((ls : [string] (str/split ?text "\n"))) (str/join (array/map (array/range 0 (array/len @ls)) (fn i (str/concat (+ @i 1) "| " (default (array/nth @ls @i) "")))) "\n")) })
+      NOT_READ -> idle
+        (emit STORY_PASSAGES { eyebrow: @entity.repo, titles: [@entity.title], bodies: [?error], turn: "" })
+      EXPLAINED -> idle
+        (emit LESSON_PARSE { lessonId: "file", text: ?text })
+      SEGMENTS -> idle
+        (let (
+            (none : [FileSection] [])
+            (noM : [FileMatch] [])
+          )
+          (let (
+              (made : [FileSection] (array/reduce ?segments @none (fn acc seg
+                (if (= (default @seg.type "") "markdown")
+                  (let (
+                      (chunks : [string] (str/split (str/concat "\n" (default @seg.content "")) "\n## "))
+                    )
+                    (array/reduce (array/range 0 (array/len @chunks)) @acc (fn out i
+                      (let (
+                          (chunk (default (array/nth @chunks @i) ""))
+                        )
+                        (let (
+                            (lines : [string] (str/split @chunk "\n"))
+                          )
+                          (let (
+                              (text (str/trim (str/replace-pattern (str/replace-pattern (if (= @i 0) @chunk (str/join (array/drop @lines 1) "\n")) "\\*\\*|`" "") "(^|\\n)#+\\s*" "\n")))
+                              (last : FileSection (default (array/last @out) { title: "", body: "", diagram: "", from: 0, to: 0 }))
+                            )
+                            (if (= @i 0)
+                              (if (= @text "")
+                                @out
+                                (if (= (array/len @out) 0)
+                                  [{ title: "", body: @text, diagram: "", from: 0, to: 0 }]
+                                  (array/append (array/dropLast @out 1) { title: @last.title, body: (str/trim (str/concat @last.body "\n\n" @text)), diagram: @last.diagram, from: @last.from, to: @last.to })))
+                              (array/append @out { title: (str/trim (str/replace-pattern (default (array/first @lines) "") "\\*\\*|`" "")), body: (if (str/startsWith (str/lower @text) "lines") (str/trim (str/join (array/drop (str/split @text "\n") 1) "\n")) @text), diagram: "", from: (if (str/startsWith (str/lower @text) "lines") (default (str/to-number (let ((m : FileMatch (default (array/nth (default (str/find-pattern (default (array/first (str/split @text "\n")) "") "\\d+") @noM) 0) { start: 0, end: 0, text: "0" }))) @m.text)) 0) 0), to: (if (str/startsWith (str/lower @text) "lines") (default (str/to-number (let ((ms : [FileMatch] (default (str/find-pattern (default (array/first (str/split @text "\n")) "") "\\d+") @noM))) (let ((m : FileMatch (default (array/nth @ms 1) (default (array/nth @ms 0) { start: 0, end: 0, text: "0" })))) @m.text))) 0) 0) }))))))))
+                  (if (and (= (default @seg.type "") "code") (> (array/len @acc) 0))
+                    (let (
+                        (last : FileSection (default (array/last @acc) { title: "", body: "", diagram: "", from: 0, to: 0 }))
+                      )
+                      (if (and (= (str/lower (default @seg.language "")) "mermaid") (= @last.diagram ""))
+                        (array/append (array/dropLast @acc 1) { title: @last.title, body: @last.body, diagram: (default @seg.content ""), from: @last.from, to: @last.to })
+                        (array/append (array/dropLast @acc 1) { title: @last.title, body: (str/trim (str/concat @last.body "\n\n" (default @seg.content ""))), diagram: @last.diagram, from: @last.from, to: @last.to })))
+                    @acc)))))
+            )
+            (let (
+                (kept : [FileSection] (array/take @made (- @config.slots 1)))
+                (rest : [FileSection] (array/drop @made (- @config.slots 1)))
+              )
+              (let (
+                  (shown : [FileSection] (if (= (array/len @rest) 0)
+                    @kept
+                    (array/append @kept {
+                      title: (let ((first : FileSection (default (array/first @rest) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @first.title),
+                      body: (str/join (array/map (array/range 0 (array/len @rest)) (fn i (let ((s : FileSection (default (array/nth @rest @i) { title: "", body: "", diagram: "", from: 0, to: 0 }))) (if (= @i 0) @s.body (str/concat @s.title "\n\n" @s.body))))) "\n\n"),
+                      diagram: (default (array/first (array/filter (array/map @rest (fn s @s.diagram)) (fn d (!= @d "")))) ""),
+                      from: (let ((first : FileSection (default (array/first @rest) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @first.from),
+                      to: (let ((first : FileSection (default (array/first @rest) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @first.to)
+                    })))
+                )
+                (do
+                  (set @entity.sections @shown)
+                  (emit STORY_PASSAGES {
+                    eyebrow: @entity.repo,
+                    titles: (array/map (array/range 0 (array/len @shown)) (fn i (let ((s : FileSection (default (array/nth @shown @i) { title: "", body: "", diagram: "", from: 0, to: 0 }))) (if (= @i 0) @entity.title @s.title)))),
+                    bodies: (array/map @shown (fn s @s.body)),
+                    turn: "" })
+                  (emit BEAT { index: @entity.beat }))))))
+      BEAT -> idle when (!= (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.diagram) "")
+        (set @entity.beat ?index)
+        (emit MERMAID_ASK { key: (str/concat "b" ?index), text: (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.diagram) })
+        (emit SOURCE_FOCUS { id: @config.source, from: (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.from), to: (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.to) })
+      BEAT -> idle when (= (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.diagram) "")
+        (set @entity.beat ?index)
+        (emit SOURCE_FOCUS { id: @config.source, from: (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.from), to: (let ((s : FileSection (default (array/nth @entity.sections (math/max 0 ?index)) { title: "", body: "", diagram: "", from: 0, to: 0 }))) @s.to) })
+        (emit FIGURE_INSIDE { id: @config.figure })
+      FIGURE -> idle when (= ?key (str/concat "b" @entity.beat))
+        (emit FIGURE_GRAPH {
+          id: @config.figure,
+          nodes: (array/map ?nodes (fn n { id: @n.id, name: @n.name, kind: "idle" })),
+          edges: (array/map ?edges (fn e { id: @e.id, source: @e.source, target: @e.target, name: @e.name })) })
+      FIGURE -> idle when (!= ?key (str/concat "b" @entity.beat))
+      FIGURE_REFUSED -> idle when (= ?key (str/concat "b" @entity.beat))
+        (emit FIGURE_INSIDE { id: @config.figure })
+      FIGURE_REFUSED -> idle when (!= ?key (str/concat "b" @entity.beat))
+    }
+
+    emits {
+      STORY_PASSAGES -> external { eyebrow : string! titles : [string]! bodies : [string]! turn : string! }
+        @description "The page's words: the repository above, then the passages of the explanation, the first under the file's path."
+        @tier "primary"
+      FILE_ASK -> external { key : string! repo : string! path : string! }
+        @description "Ask for the file's text."
+        @tier "domain"
+      SOURCE_LANGUAGE -> external { language : string! }
+        @description "The language of the file, from its extension; plain when the languages knob does not list it."
+        @tier "domain"
+      SOURCE_TEXT -> external { id : string! text : string! }
+        @description "The file's source, to be shown as written."
+        @tier "primary"
+      EXPLAIN_ASK -> external { key : string! repo : string! path : string! mode : string! text : string! }
+        @description "Ask for the explanation: of this file (mode file), or of the whole crate from its manifest (mode crate)."
+        @tier "domain"
+      LESSON_PARSE -> external { lessonId : string! text : string! }
+        @description "Ask for the explanation's segments: its prose and its fenced blocks."
+        @tier "domain"
+      MERMAID_ASK -> external { key : string! text : string! }
+        @description "Ask for the current passage's diagram to be read into boxes and arrows."
+        @tier "domain"
+      FIGURE_GRAPH -> external { id : string! nodes : [FigureNode]! edges : [FigureEdge]! }
+        @description "The current passage's diagram, for the figure."
+        @tier "primary"
+      FIGURE_INSIDE -> external { id : string! }
+        @description "The current passage has no diagram of its own: draw the crates inside the file's repository in the figure."
+        @tier "primary"
+      SOURCE_FOCUS -> external { id : string! from : number! to : number! }
+        @description "The lines of the file the current passage explains, to highlight and bring into view; 0 and 0 when it names none."
+        @tier "primary"
+      VIEW_VISIBLE -> external { owner : string! shown : [string]! hidden : [string]! }
+        @description "Which of the two pictures under the map is shown: the code or the passage's diagram."
+        @tier "primary"
+      SHOW { view : string! }
+        @description "Show the code (code) or the passage's diagram (diagram) under the map; also sent by the guide to itself on mount with the view knob."
+      BEAT { index : number! }
+        @description "The passage the reader is on, counted from 0; also sent by the guide to itself once the passages are on the page."
+    }
+
+    listens {
+      INIT { ref : string }
+        @description "Open the file the address names: the repository, a colon and the path, as one segment."
+      READ { key : string! repo : string! path : string! source : string! text : string! }
+        @description "The file's text."
+      NOT_READ { key : string! repo : string! error : string! }
+        @description "The file could not be read, or its explanation could not be written."
+      EXPLAINED { key : string! text : string! }
+        @description "The explanation of the file, as lesson text."
+      SEGMENTS { lessonId : string! segments : [FileSegment]! }
+        @description "The explanation's segments in order: prose and fenced blocks."
+      FIGURE { key : string! kind : string! nodes : [ReadNode]! edges : [ReadEdge]! }
+        @description "A passage's diagram, read into boxes and arrows."
+      FIGURE_REFUSED { key : string! error : string! }
+        @description "A passage's diagram could not be read."
+      HOVER { kind : string! id : string! }
+        @description "The surface's pointer events: entering one of the hoverOf regions shows the hoverShow control, leaving it hides the control."
+      REVIEW { owner : string }
+        @description "The large view opened or closed: hide the large picture that is not the current view (the large code when the diagram is current, the large diagram when the code is)."
+    }
+
+    config {
+      source : string = "code"
+        @label "Code block id"
+        @description "The id of the code block that shows the source."
+        @tier "presentation"
+      cratePath : string = "Cargo.toml"
+        @label "Crate file"
+        @description "The file read for a crate's master page: an address that names only a repository opens that crate, shows this file and asks for the lesson of the whole crate."
+        @tier "domain"
+      sourceScroll : string = "codeScroll"
+        @label "Code scroll id"
+        @description "The id of the scroll region over the code block, shown and hidden with it."
+        @tier "presentation"
+      view : string = "code"
+        @label "First view"
+        @description "What is shown under the map when the page opens: code or diagram."
+        @tier "presentation"
+      bigCode : [string] = []
+        @label "Large code ids"
+        @description "The paint ids of the code in the large view."
+        @tier "presentation"
+      bigDiagram : [string] = []
+        @label "Large diagram ids"
+        @description "The paint ids of the diagram in the large view."
+        @tier "presentation"
+      hoverOf : [string] = []
+        @label "Hover regions"
+        @description "The start of the hit ids of the code and the diagram (and of the control itself): while the pointer is over one, the hoverShow control is shown."
+        @tier "presentation"
+      hoverShow : string = ""
+        @label "Hover control"
+        @description "The paint id of the control shown only while the pointer is over the code or the diagram; empty for none."
+        @tier "presentation"
+      figure : string = "figure"
+        @label "Figure id"
+        @description "The id of the diagram that shows the current passage's picture."
+        @tier "presentation"
+      slots : number = 8
+        @label "Passage slots"
+        @description "How many passages the page can show; passages past it are joined into the last one."
+        @tier "presentation"
+      languages : Map string string = { rs: "rust", swift: "swift", kt: "kotlin", kts: "kotlin", ts: "typescript", tsx: "typescript", py: "python" }
+        @label "Languages by extension"
+        @description "The language a file's extension names, for colouring its source."
+        @tier "domain"
+      readingText : string = "Reading the file…"
+        @label "Reading line"
+        @description "Shown under the title while the file is being read."
+        @tier "presentation"
+      explainingText : string = "Writing the explanation of this file…"
+        @label "Explaining line"
+        @description "Shown under the title while the explanation is being written."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RustTutorialFileGuidePage -> FileGuide
+}

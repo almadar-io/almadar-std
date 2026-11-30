@@ -33,15 +33,7 @@ orbital ConfirmActionOrbital {
         })
       ConfirmActionLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat "Couldn't load the item to confirm — " ?error) "Couldn't load the item to confirm"))
-      ;; Guard: REQUEST is rejected if no `row` payload was provided.
-      ;; "Confirm an action against X" is meaningless without X — a
-      ;; confirmation dialog with no entity to display is a precondition
-      ;; violation, not a valid render. Without this guard, an empty
-      ;; REQUEST payload would still open the modal with `@entity.name`
-      ;; rendering empty (post-codegen-fix) which silently looks like a
-      ;; UI bug. The guard surfaces the contract: callers MUST send the
-      ;; targeted row in `payload.row`.
-      REQUEST -> confirming when (!= ?row null)
+      REQUEST -> confirming
         (set @entity.pendingId ?id)
         (set @entity.name ?row.name)
         (render-ui modal {
@@ -128,7 +120,7 @@ orbital ConfirmActionOrbital {
     listens {
       REQUEST {
         id : string!
-        row : ConfirmAction?
+        row : ConfirmAction!
       }
         @description "A request for confirmation before proceeding."
         @synonyms "prompt, ask, verify"

@@ -1,41 +1,110 @@
 app std-rasm-passages [
-  version: "0.1.0",
-  description: "std-rasm-passages — the words of a story page that arrive as data. STORY_PASSAGES { eyebrow, titles, bodies, turn } hands it the chapter's eyebrow line, each passage's title and body in order and the closing card's text; it keeps them and announces PASSAGES_TEXT with the same lists, which each text slot of the page reads its own entry from (a std-rasm-text whose catalog message is one placeholder, filled through RASM_TEXT_PARAMS). A page whose words come from its catalog never sends STORY_PASSAGES and the trait stays silent."
+  version: "0.2.0",
+  description: "std-rasm-passages — what a story page shows that arrives as data: its words and its menu. STORY_PASSAGES { eyebrow, titles, bodies, turn } hands it the chapter's eyebrow line, each passage's title and body in order and the closing card's text; it keeps them and announces PASSAGES_TEXT with the same lists, which each text slot of the page reads its own entry from (a std-rasm-text whose catalog message is one placeholder, filled through RASM_TEXT_PARAMS). A page whose words come from its catalog never sends STORY_PASSAGES. The menu is a list of rows for a std-rasm-cards grid (the `menu` knob names it): the rows the menuItems knob declares are sent once on mount, and STORY_MENU { items, links } replaces them at any time (a file tree that opens a folder sends its children). Each row is a card (a title written as given or a titleKey from the catalog, an optional body under it); a list of hrefs runs beside the rows, one per row, empty for a row that is not a link. STORY_MENU_PICK { index } is a row pressed: a row with an href is navigated to, and every pick is announced as STORY_MENU_PICKED { index, href } so a page whose rows are not links can act on it."
 ]
-;; @capabilities "feed a story page its passages from data, lesson text from rows, generated passages on a Rasm page"
+;; @capabilities "feed a story page its passages from data, chapter menu rows, lesson text from rows, navigate to a picked chapter"
 
 orbital RasmPassagesOrbital {
+  type RasmMeter = { lo : number!, hi : number!, at : number!, ref : number?, loText : string, hiText : string }
+  type RasmCard = { title : string!, body : string, badge : string, badgeKey : MessageKey, titleKey : MessageKey, bodyKey : MessageKey, icon : string, tone : string, back : string, meter : RasmMeter }
+
   entity RasmPassagesRun [runtime] {
     id : string!
     eyebrow : string = ""
     titles : [string] = []
     bodies : [string] = []
     turn : string = ""
+    links : [string] = []
+    items : [RasmCard] = []
+    first : number = 0
+    sent : number = 0
   }
 
   trait RasmPassages -> @rebindable RasmPassagesRun [client] {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when (> (array/len @config.menuItems) 0)
+        (set @entity.links @config.menuLinks)
+        (set @entity.items @config.menuItems)
+        (set @entity.first 0)
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_CARDS { id: @config.menu, cards: (if (> @config.menuRows 0) (array/take @config.menuItems @config.menuRows) @config.menuItems) })
+        (emit RASM_EXTENT { n: @entity.sent, id: (str/concat @config.menu "Rows"), w: 0, h: (* (+ (array/len @config.menuItems) 2) @config.menuRowH) })
+      INIT -> ready when (= (array/len @config.menuItems) 0)
       STORY_PASSAGES -> ready
         (set @entity.eyebrow ?eyebrow)
         (set @entity.titles ?titles)
         (set @entity.bodies ?bodies)
         (set @entity.turn ?turn)
         (emit PASSAGES_TEXT { eyebrow: ?eyebrow, titles: ?titles, bodies: ?bodies, turn: ?turn })
+      STORY_MENU -> ready
+        (set @entity.links ?links)
+        (set @entity.items ?items)
+        (set @entity.first 0)
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_CARDS { id: @config.menu, cards: (if (> @config.menuRows 0) (array/take ?items @config.menuRows) ?items) })
+        (emit RASM_EXTENT { n: @entity.sent, id: (str/concat @config.menu "Rows"), w: 0, h: (* (+ (array/len ?items) 2) @config.menuRowH) })
+      STORY_MENU_SCROLL -> ready when (and (> @config.menuRows 0) (!= (math/min (math/max 0 (- (array/len @entity.items) @config.menuRows)) (math/floor (default (/ ?offset @config.menuRowH) 0))) @entity.first))
+        (set @entity.first (math/min (math/max 0 (- (array/len @entity.items) @config.menuRows)) (math/floor (default (/ ?offset @config.menuRowH) 0))))
+        (emit RASM_CARDS { id: @config.menu, cards: (array/take (array/drop @entity.items (math/min (math/max 0 (- (array/len @entity.items) @config.menuRows)) (math/floor (default (/ ?offset @config.menuRowH) 0)))) @config.menuRows) })
+      STORY_MENU_SCROLL -> ready when (not (and (> @config.menuRows 0) (!= (math/min (math/max 0 (- (array/len @entity.items) @config.menuRows)) (math/floor (default (/ ?offset @config.menuRowH) 0))) @entity.first)))
+      STORY_MENU_PICK -> ready when (!= (default (array/nth @entity.links (+ ?index @entity.first)) "") "")
+        (emit STORY_MENU_PICKED { index: (+ ?index @entity.first), href: (default (array/nth @entity.links (+ ?index @entity.first)) "") })
+        (navigate (default (array/nth @entity.links (+ ?index @entity.first)) "/"))
+      STORY_MENU_PICK -> ready when (= (default (array/nth @entity.links (+ ?index @entity.first)) "") "")
+        (emit STORY_MENU_PICKED { index: (+ ?index @entity.first), href: "" })
     }
 
     emits {
       PASSAGES_TEXT -> external { eyebrow : string! titles : [string]! bodies : [string]! turn : string! }
         @description "The passages now on the page: each text slot takes the entry at its own position."
         @tier "primary"
+      RASM_CARDS -> external { id : string! cards : [RasmCard]! }
+        @description "The menu's rows, for the cards grid the menu knob names."
+        @tier "primary"
+      RASM_EXTENT -> external { n : number! id : string! w : number! h : number! }
+        @description "The height every menu row needs together, under the menu grid's id followed by Rows, for a scroll region over the menu."
+        @tier "presentation"
+      STORY_MENU_PICKED -> external { index : number! href : string! }
+        @description "A menu row was pressed: its position and its href, empty when the row is not a link."
+        @tier "domain"
     }
 
     listens {
       STORY_PASSAGES -> input { eyebrow : string! titles : [string]! bodies : [string]! turn : string! }
         @description "The chapter's eyebrow, its passages' titles and bodies in order, and the closing card's text."
         @synonyms "set the lesson text, show these passages"
+      STORY_MENU -> input { items : [RasmCard]!  links : [string]! }
+        @description "Replace the menu's rows."
+        @synonyms "set the menu, show these chapters, show this folder"
+      STORY_MENU_SCROLL -> input { offset : number! }
+        @description "With menuRows set: the menu is scrolled this many px; the rows shown start at the row that offset reaches."
+      STORY_MENU_PICK -> input { index : number! }
+        @description "The menu row at this position was pressed."
+    }
+
+    config {
+      menu : string = "menuCards"
+        @label "Menu grid id"
+        @description "The id of the std-rasm-cards grid that paints the menu's rows."
+        @tier "presentation"
+      menuRows : number = 0
+        @label "Rows shown"
+        @description "How many menu rows are shown at a time; the rest are reached by scrolling (STORY_MENU_SCROLL from a scroll region over the menu). 0 shows every row."
+        @tier "presentation"
+      menuRowH : number = 60
+        @label "Row height"
+        @description "The height of one menu row with its gap, in px: what the menu's scroll length is counted in."
+        @tier "presentation"
+      menuItems : [RasmCard] = []
+        @label "Menu rows"
+        @description "The rows the menu shows from the start, as cards: a title as given or a titleKey from the catalog, and an optional body under it."
+        @tier "domain"
+      menuLinks : [string] = []
+        @label "Menu links"
+        @description "For each row in order, the href a press goes to; empty for a row that is not a link."
+        @tier "domain"
     }
   }
 

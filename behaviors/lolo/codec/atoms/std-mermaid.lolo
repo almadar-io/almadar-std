@@ -1,0 +1,194 @@
+app std-mermaid [
+  version: "0.1.0",
+  description: "std-mermaid — reads a Mermaid diagram written as text into boxes and labelled arrows. MERMAID_PARSE { key, text } answers MERMAID_GRAPH { key, kind, nodes, edges }: every box once ({ id, name }, the id made of letters, digits and underscores, the name as the diagram writes it or the id when it gives none) and every arrow in text order ({ id, source, target, name }, name being the arrow's label, empty when it has none). The first line names the kind: graph or flowchart (flow: A --> B, A -->|label| B, A -- label --> B, chains, and boxes written A[Name], A(Name), A{Name} and their variants), stateDiagram (state: A --> B : label, [*] for the start and end, state \"Name\" as A), sequenceDiagram (sequence: A->>B: message and the other message arrows, each label numbered in order, participant A as Name) and classDiagram (class: A <|-- B drawn from B to A, and the other relations with their : label). Lines that draw nothing (subgraph, end, direction, style, classDef, notes, comments, class members) are skipped. A kind it does not read, or a text with no box, answers MERMAID_REFUSED { key, error }, never an empty graph. The direction a diagram asks for is not carried: the drawing side lays the graph out."
+]
+;; @capabilities "parse a mermaid diagram, mermaid flowchart to nodes and edges, mermaid state sequence and class diagrams as a graph"
+
+orbital MermaidOrbital {
+  type MermaidNode = {
+    id : string!
+    name : string!
+  }
+
+  type MermaidEdge = {
+    id : string!
+    source : string!
+    target : string!
+    name : string!
+  }
+
+  type MermaidMatch = {
+    start : number!
+    end : number!
+    text : string!
+  }
+
+  type MermaidAcc = {
+    nodes : [MermaidNode]!
+    edges : [MermaidEdge]!
+  }
+
+  entity MermaidRun [runtime] {
+    id : string!
+    parsed : number = 0
+  }
+
+  trait Mermaid -> @rebindable MermaidRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      MERMAID_PARSE -> ready
+        (set @entity.parsed (+ @entity.parsed 1))
+        (let (
+            (lines : [string] (array/filter (array/map (str/split ?text "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "%%"))))))
+            (noMatch : [MermaidMatch] [])
+            (start : MermaidAcc { nodes: [], edges: [] })
+          )
+          (let (
+              (head (str/lower (default (array/first @lines) "")))
+            )
+            (let (
+                (kind (if (or (str/startsWith @head "graph") (str/startsWith @head "flowchart")) "flow"
+                  (if (str/startsWith @head "statediagram") "state"
+                    (if (str/startsWith @head "sequencediagram") "sequence"
+                      (if (str/startsWith @head "classdiagram") "class" "")))))
+              )
+              (let (
+                  (arrow (if (= @kind "flow") "\\s*(--\\s[^|>]+?\\s-->|-\\.\\s[^|>]+?\\s\\.->|==\\s[^|>]+?\\s==>|<-->|-->|---|-\\.->|==>|--o|--x)(\\|[^|]*\\|)?\\s*"
+                    (if (= @kind "state") "\\s*-->\\s*"
+                      (if (= @kind "sequence") "\\s*(-->>|->>|--x|-x|--\\)|-\\)|-->|->)\\s*"
+                        "\\s*(<\\|--|--\\|>|<\\|\\.\\.|\\.\\.\\|>|\\*--|--\\*|o--|--o|-->|<--|\\.\\.>|<\\.\\.|--|\\.\\.)\\s*"))))
+                  (body : [string] (array/filter (array/drop @lines 1) (fn l (not (or
+                    (str/startsWith @l "subgraph") (= @l "end") (str/startsWith @l "direction ") (str/startsWith @l "style ") (str/startsWith @l "classDef ")
+                    (str/startsWith @l "linkStyle") (str/startsWith @l "click ") (str/startsWith @l "note ") (str/startsWith @l "Note ") (str/startsWith @l "activate ")
+                    (str/startsWith @l "deactivate ") (str/startsWith @l "loop ") (str/startsWith @l "alt ") (str/startsWith @l "else") (str/startsWith @l "opt ")
+                    (str/startsWith @l "autonumber") (str/startsWith @l "title ") (= @l "}") (= @l "{"))))))
+                )
+                (let (
+                    (out : MermaidAcc (array/reduce @body @start (fn acc line
+                      (let (
+                          (ms : [MermaidMatch] (default (str/find-pattern @line @arrow) @noMatch))
+                          (decl (if (and (= @kind "state") (str/startsWith @line "state \""))
+                            (str/concat (str/replace-pattern @line "^state\\s+\"[^\"]*\"\\s+as\\s+" "") "[" (str/replace-pattern (str/replace-pattern @line "^state\\s+\"" "") "\"\\s+as\\s+.*$" "") "]")
+                            (if (and (= @kind "sequence") (or (str/startsWith @line "participant ") (str/startsWith @line "actor ")))
+                              (let ((rest (str/replace-pattern @line "^(participant|actor)\\s+" "")))
+                                (str/concat (str/replace-pattern @rest "\\s+as\\s+.*$" "") "[" (if (str/includes @rest " as ") (str/replace-pattern @rest "^\\S+\\s+as\\s+" "") @rest) "]"))
+                              (if (and (= @kind "class") (str/startsWith @line "class "))
+                                (let ((name (str/replace-pattern (str/replace-pattern @line "^class\\s+" "") "[^A-Za-z0-9_].*$" "")))
+                                  (str/concat @name "[" @name "]"))
+                                @line))))
+                        )
+                        (if (= (array/len @ms) 0)
+                          (let (
+                              (cut : [MermaidMatch] (default (str/find-pattern @decl "[\\[\\(\\{>]") @noMatch))
+                            )
+                            (if (or (= (array/len @cut) 0) (and (!= @kind "flow") (= @decl @line)))
+                              @acc
+                              (let (
+                                  (at (let ((first : MermaidMatch (default (array/first @cut) { start: 0, end: 0, text: "" }))) @first.start))
+                                )
+                                (let (
+                                    (id (str/replace-pattern (str/trim (str/slice @decl 0 @at)) "[^A-Za-z0-9_]" "_"))
+                                    (name (str/trim (str/replace-pattern (str/replace-pattern (str/slice @decl @at) "^[\\[\\(\\{>/\\\\]+\"?" "") "\"?[\\]\\)\\}/\\\\]+$" "")))
+                                  )
+                                  (if (= @id "")
+                                    @acc
+                                    { nodes: (if (array/some @acc.nodes (fn n (= @n.id @id)))
+                                        (array/map @acc.nodes (fn n (if (and (= @n.id @id) (!= @name "")) { id: @n.id, name: @name } @n)))
+                                        (array/append @acc.nodes { id: @id, name: (if (= @name "") @id @name) })),
+                                      edges: @acc.edges })))))
+                          (let (
+                              (tail (let ((last : MermaidMatch (default (array/last @ms) { start: 0, end: 0, text: "" }))) (str/slice @line @last.end)))
+                            )
+                            (let (
+                                (colon : [MermaidMatch] (if (= @kind "flow") @noMatch (default (str/find-pattern @tail "\\s*:\\s*") @noMatch)))
+                              )
+                              (let (
+                                  (said (if (= (array/len @colon) 0) "" (let ((c : MermaidMatch (default (array/first @colon) { start: 0, end: 0, text: "" }))) (str/trim (str/slice @tail @c.end)))))
+                                  (clean (if (= (array/len @colon) 0) @line (let ((c : MermaidMatch (default (array/first @colon) { start: 0, end: 0, text: "" })) (last : MermaidMatch (default (array/last @ms) { start: 0, end: 0, text: "" }))) (str/slice @line 0 (+ @last.end @c.start)))))
+                                )
+                                (let (
+                                    (toks : [string] (array/map (array/range 0 (+ (array/len @ms) 1)) (fn i
+                                      (let (
+                                          (before : MermaidMatch (default (array/nth @ms (math/max 0 (- @i 1))) { start: 0, end: 0, text: "" }))
+                                          (after : MermaidMatch (default (array/nth @ms @i) { start: (str/len @clean), end: (str/len @clean), text: "" }))
+                                        )
+                                        (str/trim (str/slice @clean (if (= @i 0) 0 @before.end) @after.start))))))
+                                  )
+                                  (let (
+                                      (boxes : [MermaidNode] (array/map @toks (fn t
+                                        (let (
+                                            (whole (if (= @t "[*]") "START[●]" @t))
+                                          )
+                                          (let (
+                                              (cut : [MermaidMatch] (default (str/find-pattern @whole "[\\[\\(\\{>]") @noMatch))
+                                            )
+                                            (let (
+                                                (at (if (= (array/len @cut) 0) (str/len @whole) (let ((first : MermaidMatch (default (array/first @cut) { start: 0, end: 0, text: "" }))) @first.start)))
+                                              )
+                                              { id: (str/replace-pattern (str/replace-pattern (str/trim (str/slice @whole 0 @at)) "^\"|\"$" "") "[^A-Za-z0-9_]" "_"),
+                                                name: (str/trim (str/replace-pattern (str/replace-pattern (str/slice @whole @at) "^[\\[\\(\\{>/\\\\]+\"?" "") "\"?[\\]\\)\\}/\\\\]+$" "")) }))))))
+                                    )
+                                    (let (
+                                        (nodes : [MermaidNode] (array/reduce @boxes @acc.nodes (fn ns b
+                                          (if (= @b.id "")
+                                            @ns
+                                            (if (array/some @ns (fn n (= @n.id @b.id)))
+                                              (array/map @ns (fn n (if (and (= @n.id @b.id) (!= @b.name "")) { id: @n.id, name: @b.name } @n)))
+                                              (array/append @ns { id: @b.id, name: (if (= @b.name "") @b.id @b.name) }))))))
+                                        (blank : MermaidNode { id: "", name: "" })
+                                      )
+                                      { nodes: @nodes,
+                                        edges: (array/reduce (array/range 0 (array/len @ms)) @acc.edges (fn es i
+                                          (let (
+                                              (m : MermaidMatch (default (array/nth @ms @i) { start: 0, end: 0, text: "" }))
+                                              (a : MermaidNode (default (array/nth @boxes @i) @blank))
+                                              (b : MermaidNode (default (array/nth @boxes (+ @i 1)) @blank))
+                                            )
+                                            (let (
+                                                (sign (str/trim @m.text))
+                                              )
+                                              (let (
+                                                  (word (if (= @kind "flow")
+                                                    (if (str/includes @sign "|")
+                                                      (str/trim (default (array/nth (str/split @sign "|") 1) ""))
+                                                      (str/trim (str/replace-pattern (str/replace-pattern @sign "^(--|-\\.|==)\\s" "") "\\s(-->|\\.->|==>)$" "")))
+                                                    (if (= @i (- (array/len @ms) 1)) @said "")))
+                                                  (back (or (str/startsWith @sign "<|") (str/startsWith @sign "<--") (str/startsWith @sign "<..")))
+                                                )
+                                                (if (or (= @a.id "") (= @b.id ""))
+                                                  @es
+                                                  (array/append @es {
+                                                    id: (str/concat "e" (array/len @es)),
+                                                    source: (if @back @b.id @a.id),
+                                                    target: (if @back @a.id @b.id),
+                                                    name: (if (or (str/startsWith @word "--") (str/startsWith @word "-.") (str/startsWith @word "==") (= @word @sign)) ""
+                                                      (if (and (= @kind "sequence") (!= @word "")) (str/concat (+ (array/len @es) 1) ". " @word) @word))
+                                                  }))))))) })))))))))))
+              )
+              (if (= @kind "")
+                (emit MERMAID_REFUSED { key: ?key, error: (str/concat "not a diagram kind this reads: " (default (array/first @lines) "")) })
+                (if (= (array/len @out.nodes) 0)
+                  (emit MERMAID_REFUSED { key: ?key, error: "the diagram has no box" })
+                  (emit MERMAID_GRAPH { key: ?key, kind: @kind, nodes: @out.nodes, edges: @out.edges }))))))))
+    }
+
+    emits {
+      MERMAID_GRAPH -> external { key : string! kind : string! nodes : [MermaidNode]! edges : [MermaidEdge]! }
+        @description "The diagram as boxes and labelled arrows, and its kind: flow, state, sequence or class."
+        @tier "primary"
+      MERMAID_REFUSED -> external { key : string! error : string! }
+        @description "The text is not a diagram this reads, or it draws no box."
+        @tier "primary"
+    }
+
+    listens {
+      MERMAID_PARSE -> input { key : string! text : string! }
+        @description "Read this Mermaid text into boxes and arrows; key comes back on the answer."
+        @synonyms "parse mermaid, read this diagram"
+    }
+  }
+
+  page boot as MermaidPage -> Mermaid
+}

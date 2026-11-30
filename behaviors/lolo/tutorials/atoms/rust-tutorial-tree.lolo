@@ -1,0 +1,143 @@
+app rust-tutorial-tree [
+  version: "0.1.0",
+  description: "rust-tutorial-tree — the file tree of the Rust tutorial, shown as the rows of a story page's menu. It starts in the root of the repository the repo knob names, or, on a page whose address names a file, in that file's folder with the file's row marked, and asks for that folder's listing (TREE_ASK, answered by a std-github-repo read of the live repository). Each listing becomes the menu's rows (TREE_ROWS): a first row that goes up one level and says where the listing was read (the local checkout or GitHub), then the folders, then the files with their size. At a crate's root the second row opens the crate's master page, and one level above the roots every crate is a row that opens its master page, so the crates, their pages and their files are one tree. A folder row and the up row are not links: when the menu reports one pressed (PICKED with an empty href) the tree asks for that folder, and going up from a repository's root shows the repositories the repos knob lists, each a row that opens its root. A file row is a link to the file page: fileRoute followed by the repository, a colon and the file's path, written as one address segment and encoded twice, because the router decodes an address once and a path's slashes must still be encoded when it matches the page. A listing that could not be read is shown as one row carrying the reason, never as an empty folder."
+]
+;; @capabilities "browse a repository's file tree in a menu, open a folder, go up a level, link each file to its page"
+
+orbital RustTutorialTreeOrbital {
+  type RasmMeter = { lo : number!, hi : number!, at : number!, ref : number?, loText : string, hiText : string }
+  type RasmCard = { title : string!, body : string, badge : string, badgeKey : MessageKey, titleKey : MessageKey, bodyKey : MessageKey, icon : string, tone : string, back : string, meter : RasmMeter }
+
+  type TreeEntry = {
+    name : string!
+    path : string!
+    kind : "dir" | "file"!
+    size : number!
+  }
+
+  entity TreeRun [runtime] {
+    id : string!
+    repo : string = ""
+    dir : string = ""
+    entries : [TreeEntry] = []
+    current : string = ""
+  }
+
+  trait TreeMenu -> @rebindable TreeRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready when (= (default ?ref "") "")
+        (set @entity.repo @config.repo)
+        (set @entity.dir "")
+        (emit TREE_ASK { key: "tree", repo: @config.repo, dir: "" })
+      INIT -> ready when (!= (default ?ref "") "")
+        (let ((parts (str/split (default (str/decode-uri-component (default ?ref "")) "") ":")))
+          (let (
+              (repo (default (array/nth @parts 0) ""))
+              (path (str/join (array/drop @parts 1) ":"))
+            )
+            (do
+              (set @entity.repo @repo)
+              (set @entity.current @path)
+              (emit TREE_ASK { key: "tree", repo: @repo, dir: (str/join (array/dropLast (str/split @path "/") 1) "/") }))))
+      LISTED -> ready
+        (set @entity.repo ?repo)
+        (set @entity.dir ?dir)
+        (set @entity.entries ?entries)
+        (emit TREE_ROWS {
+          items: (array/concat
+            (if (= ?dir "")
+              [{ title: (str/concat "‹ " @config.reposTitle), body: (str/concat @config.upNote " · " ?source) }, { title: ?repo, body: @config.overviewNote }]
+              [{ title: (str/concat "‹ " ?repo "/" ?dir), body: (str/concat @config.upNote " · " ?source) }])
+            (array/map ?entries (fn e { title: (if (= @e.kind "dir") (str/concat @e.name "/") @e.name), body: (if (= @e.kind "dir") "" (str/concat @e.size " bytes")), badge: (if (and (= @e.kind "file") (= @e.path @entity.current)) @config.hereBadge "") }))),
+          links: (array/concat
+            (if (= ?dir "") ["", (default (object/get @config.crateLinks ?repo null) (str/concat @config.crateRoute ?repo))] [""])
+            (array/map ?entries (fn e (if (= @e.kind "dir") "" (str/concat @config.fileRoute (default (str/encode-uri-component (default (str/encode-uri-component (str/concat ?repo ":" @e.path)) "")) ""))))))
+        })
+      LIST_FAILED -> ready
+        (set @entity.repo "")
+        (set @entity.dir "")
+        (set @entity.entries [])
+        (emit TREE_ROWS { items: (array/concat [{ title: ?error, body: "" }] (array/map @config.repos (fn r { title: @r, body: @config.overviewNote }))), links: (array/concat [""] (array/map @config.repos (fn r (default (object/get @config.crateLinks @r null) (str/concat @config.crateRoute @r))))) })
+      PICKED -> ready when (and (= ?href "") (= @entity.repo "") (> ?index 0) (<= ?index (array/len @config.repos)))
+        (emit TREE_ASK { key: "tree", repo: (default (array/nth @config.repos (- ?index 1)) ""), dir: "" })
+      PICKED -> ready when (and (= ?href "") (!= @entity.repo "") (= ?index 0) (= @entity.dir ""))
+        (set @entity.repo "")
+        (set @entity.entries [])
+        (emit TREE_ROWS { items: (array/concat [{ title: @config.reposTitle, body: "" }] (array/map @config.repos (fn r { title: @r, body: @config.overviewNote }))), links: (array/concat [""] (array/map @config.repos (fn r (default (object/get @config.crateLinks @r null) (str/concat @config.crateRoute @r))))) })
+      PICKED -> ready when (and (= ?href "") (!= @entity.repo "") (= ?index 0) (!= @entity.dir ""))
+        (emit TREE_ASK { key: "tree", repo: @entity.repo, dir: (str/join (array/dropLast (str/split @entity.dir "/") 1) "/") })
+      PICKED -> ready when (and (= ?href "") (!= @entity.repo "") (> ?index 0) (<= ?index (+ (array/len @entity.entries) 1)))
+        (let ((blank : TreeEntry { name: "", path: "", kind: "file", size: 0 }))
+          (let ((entry : TreeEntry (default (array/nth @entity.entries (math/max 0 (- ?index (if (= @entity.dir "") 2 1)))) @blank)))
+            (when (= @entry.kind "dir")
+              (emit TREE_ASK { key: "tree", repo: @entity.repo, dir: @entry.path }))))
+      PICKED -> ready when (not (or
+          (and (= ?href "") (= @entity.repo "") (> ?index 0) (<= ?index (array/len @config.repos)))
+          (and (= ?href "") (!= @entity.repo "") (= ?index 0))
+          (and (= ?href "") (!= @entity.repo "") (> ?index 0) (<= ?index (array/len @entity.entries)))))
+    }
+
+    emits {
+      TREE_ASK -> external { key : string! repo : string! dir : string! }
+        @description "Ask for what is directly inside a folder of a repository."
+        @tier "domain"
+      TREE_ROWS -> external { items : [RasmCard]! links : [string]! }
+        @description "The menu's rows for the folder now open, and each row's link (empty for a row that is not a link)."
+        @tier "primary"
+    }
+
+    listens {
+      LISTED { key : string! repo : string! dir : string! sha : string! truncated : boolean! source : string! entries : [TreeEntry]! }
+        @description "A folder's listing: its folders, then its files."
+      LIST_FAILED { key : string! repo : string! error : string! }
+        @description "A folder could not be listed."
+      PICKED { index : number! href : string! }
+        @description "A menu row was pressed; a row with no href is a folder, the up row or a repository."
+      INIT { ref : string }
+        @description "On a file page the address names the file (the repository, a colon and the path): the tree opens in that file's folder with the file marked."
+    }
+
+    config {
+      repo : string = ""
+        @label "Repository"
+        @description "The repository whose root the tree opens in."
+        @tier "domain"
+      repos : [string] = []
+        @label "Repositories"
+        @description "The repositories shown one level above a repository's root."
+        @tier "domain"
+      fileRoute : string = "/file/"
+        @label "File page"
+        @description "The address a file row links to, before the repository, a colon and the file's path."
+        @tier "domain"
+      crateRoute : string = "/crate/"
+        @label "Crate page"
+        @description "The address of a crate's master page, before the crate's name."
+        @tier "domain"
+      crateLinks : Map string string = {}
+        @label "Crate pages by name"
+        @description "For a crate whose master page is not at crateRoute followed by its name: its address."
+        @tier "domain"
+      overviewNote : string = "the crate's page"
+        @label "Crate row note"
+        @description "The line under a row that opens a crate's master page."
+        @tier "presentation"
+      upNote : string = "up one level"
+        @label "Up row note"
+        @description "The line under the first row, which goes up one level."
+        @tier "presentation"
+      hereBadge : string = "open"
+        @label "Open file mark"
+        @description "The badge on the row of the file the page is showing."
+        @tier "presentation"
+      reposTitle : string = "All crates"
+        @label "Repositories row"
+        @description "The first row's title when the repositories are listed."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RustTutorialTreePage -> TreeMenu
+}
