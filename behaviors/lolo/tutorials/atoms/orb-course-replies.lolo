@@ -1,0 +1,201 @@
+app orb-course-replies [
+  version: "1.0.0",
+  description: "orb-course-replies — the Replies module of the course: an intelligent module that owns a learner's drafts and final replies to support requests. An assistant may keep a draft or mark a draft final; a person may discard a reply. Every action checks the reply's status and that the reply belongs to the signed-in learner, and a refusal says why. Sending is not an action this module declares, so no agent can send. Headless: another trait drives it and reads REPLY_CHANGED and REPLY_REFUSED.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "keep a draft reply, mark a draft reply final, discard a reply, replies to support requests, no sending"
+
+orbital CourseReplies {
+  expects entity Person [identity] {
+    id : string!
+  }
+
+  entity SupportReply [persistent: orbCourseReplies] {
+    @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    id : string!
+    ownerId : Person!
+    requestId : string @description "The id of the support request this reply answers." = ""
+    text : string @description "The words of the reply." = ""
+    status : "draft" | "final" | "discarded" @description "Where the reply stands: a draft, a final reply or discarded." = draft
+    createdAt : instant
+    pendingText : string @intrinsic = ""
+  }
+
+  trait ReplyRules -> SupportReply {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      KEEP_DRAFT -> saving
+        (persist create SupportReply { ownerId: @user.id, requestId: ?requestId, text: ?text, status: "draft", createdAt: @now } {
+          emit: { failure: REPLY_SAVE_FAILED, success: REPLY_SAVED }
+        })
+      MARK_FINAL -> checkingFinal
+        (set @entity.pendingText ?text)
+        (fetch SupportReply {
+          emit: { failure: REPLY_SAVE_FAILED, success: FINAL_ROW_READ }
+          limit: 1
+          filter: (= (object/get @entity id) ?id)
+        })
+      DISCARD_REPLY -> checkingDiscard
+        (fetch SupportReply {
+          emit: { failure: REPLY_SAVE_FAILED, success: DISCARD_ROW_READ }
+          limit: 1
+          filter: (= (object/get @entity id) ?id)
+        })
+    }
+
+    state checkingFinal {
+      INIT -> ready
+      FINAL_ROW_READ -> checkingFinal when (and (> (array/len ?data) 0) (array/every ?data (fn r (and (= @r.ownerId @user.id) (= @r.status "draft")))))
+        (emit FINAL_ALLOWED { id: (default (array/nth (array/map ?data (fn r @r.id)) 0) "") })
+      FINAL_ALLOWED -> saving
+        (persist update SupportReply { id: ?id, text: @entity.pendingText, status: "final" } {
+          emit: { failure: REPLY_SAVE_FAILED, success: REPLY_FINALISED }
+        })
+      FINAL_ROW_READ -> ready when (= (array/len ?data) 0)
+        (emit REPLY_REFUSED { id: "", reason: "not-found" })
+      FINAL_ROW_READ -> ready when (and (> (array/len ?data) 0) (not (array/every ?data (fn r (= @r.ownerId @user.id)))))
+        (emit REPLY_REFUSED { id: (default (array/nth (array/map ?data (fn r @r.id)) 0) ""), reason: "not-yours" })
+      FINAL_ROW_READ -> ready when (and (> (array/len ?data) 0) (array/every ?data (fn r (= @r.ownerId @user.id))) (not (array/every ?data (fn r (= @r.status "draft")))))
+        (emit REPLY_REFUSED { id: (default (array/nth (array/map ?data (fn r @r.id)) 0) ""), reason: "not-draft" })
+      REPLY_SAVE_FAILED -> ready
+        (emit REPLY_REFUSED { id: "", reason: "save-failed" })
+    }
+
+    state checkingDiscard {
+      INIT -> ready
+      DISCARD_ROW_READ -> checkingDiscard when (and (> (array/len ?data) 0) (array/every ?data (fn r (and (= @r.ownerId @user.id) (not (= @r.status "discarded"))))))
+        (emit DISCARD_ALLOWED { id: (default (array/nth (array/map ?data (fn r @r.id)) 0) "") })
+      DISCARD_ALLOWED -> saving
+        (persist update SupportReply { id: ?id, status: "discarded" } {
+          emit: { failure: REPLY_SAVE_FAILED, success: REPLY_DISCARDED }
+        })
+      DISCARD_ROW_READ -> ready when (= (array/len ?data) 0)
+        (emit REPLY_REFUSED { id: "", reason: "not-found" })
+      DISCARD_ROW_READ -> ready when (and (> (array/len ?data) 0) (not (array/every ?data (fn r (= @r.ownerId @user.id)))))
+        (emit REPLY_REFUSED { id: (default (array/nth (array/map ?data (fn r @r.id)) 0) ""), reason: "not-yours" })
+      DISCARD_ROW_READ -> ready when (and (> (array/len ?data) 0) (array/every ?data (fn r (= @r.ownerId @user.id))) (array/some ?data (fn r (= @r.status "discarded"))))
+        (emit REPLY_REFUSED { id: (default (array/nth (array/map ?data (fn r @r.id)) 0) ""), reason: "already-discarded" })
+      REPLY_SAVE_FAILED -> ready
+        (emit REPLY_REFUSED { id: "", reason: "save-failed" })
+    }
+
+    state saving {
+      INIT -> ready
+      REPLY_SAVED -> ready
+        (emit REPLY_CHANGED { id: (default ?id ""), status: "draft" })
+      REPLY_FINALISED -> ready
+        (emit REPLY_CHANGED { id: (default ?id ""), status: "final" })
+      REPLY_DISCARDED -> ready
+        (emit REPLY_CHANGED { id: (default ?id ""), status: "discarded" })
+      REPLY_SAVE_FAILED -> ready
+        (emit REPLY_REFUSED { id: "", reason: "save-failed" })
+    }
+
+    emits {
+      REPLY_CHANGED -> external {
+        id : string!
+        status : string!
+      }
+        @description "A reply was kept, made final or discarded."
+        @tier "domain"
+      REPLY_REFUSED -> external {
+        id : string!
+        reason : "not-draft" | "not-yours" | "not-found" | "save-failed" | "already-discarded"!
+      }
+        @description "A reply action was refused by a rule; the reason says why."
+        @tier "domain"
+      FINAL_ALLOWED {
+        id : string!
+      }
+        @tier "internal"
+      DISCARD_ALLOWED {
+        id : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      KEEP_DRAFT -> input {
+        requestId : string! @description "The id of the support request this draft answers."
+        text : string! @description "The words of the draft reply."
+      }
+        @description "Keep a draft reply to a support request. The draft is only stored; it is never sent."
+        @synonyms "save draft, write draft, keep reply"
+        @tier "domain"
+      MARK_FINAL -> input {
+        id : string! @description "The id of the draft to make final, read from the replies, never a guess."
+        text : string! @description "The final words of the reply."
+      }
+        @description "Mark a draft reply as the final reply, with its final text. Only a draft can be made final; the reply is never sent."
+        @synonyms "finalise reply, finish reply, approve draft"
+        @tier "domain"
+      DISCARD_REPLY {
+        id : string! @description "The id of the reply to discard."
+      }
+        @description "A person discarded a reply."
+        @synonyms "discard, drop, remove reply"
+        @tier "presentation"
+      FINAL_ROW_READ {
+        data : [SupportReply]!
+      }
+        @tier "internal"
+      DISCARD_ROW_READ {
+        data : [SupportReply]!
+      }
+        @tier "internal"
+      FINAL_ALLOWED {
+        id : string!
+      }
+        @tier "internal"
+      DISCARD_ALLOWED {
+        id : string!
+      }
+        @tier "internal"
+      REPLY_SAVED {
+        id : string
+      }
+        @tier "internal"
+      REPLY_FINALISED {
+        id : string
+      }
+        @tier "internal"
+      REPLY_DISCARDED {
+        id : string
+      }
+        @tier "internal"
+      REPLY_SAVE_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+  }
+
+  entity RepliesDeskView [runtime] {
+    id : string!
+  }
+
+  trait RepliesDesk -> RepliesDeskView {
+    initial: showing
+
+    state showing {
+      INIT -> showing
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [{ type: typography, variant: h2, content: (i18n/t "desk.title") }, { type: typography, variant: body, content: (i18n/t "desk.body") }, { type: button, variant: secondary, label: (i18n/t "desk.reload"), action: REPLIES_DESK_RELOAD }] })
+      REPLIES_DESK_RELOAD -> showing
+        (navigate "/modules/replies")
+    }
+
+    listens {
+      REPLIES_DESK_RELOAD { }
+        @description "Open this page again."
+    }
+  }
+
+  page "/modules/replies" as CourseRepliesPage -> RepliesDesk, ReplyRules
+}

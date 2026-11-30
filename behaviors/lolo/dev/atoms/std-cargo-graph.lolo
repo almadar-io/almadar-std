@@ -1,0 +1,223 @@
+app std-cargo-graph [
+  version: "1.0.0",
+  net: { "raw.githubusercontent.com:443": [tcp] },
+  description: "std-cargo-graph — the dependency graph of a set of Rust crates, read from their own manifests on a git host and never from a lock file or a checkout. CARGO_WALK { key } starts at the repositories the roots knob names: it reads each one's Cargo.toml on the branch knob through the raw file host, takes every dependency line that carries git = \"<gitPrefix><owner>/<repo>\" as an edge to that repository and the next manifest to read, and every line that carries path = \"<dir>\" as an inner crate of the same repository whose manifest is read too. A repository or inner crate is read once. The answer is CARGO_GRAPH { key, crates, missing }: one entry per manifest with its package name, its repository, its folder and its dependencies, each marked build, dev or buildscript by the section that declares it and carrying the repository or the folder it points at (both empty for a registry dependency); missing lists every manifest that could not be read, so a broken read is never an empty graph."
+]
+;; @capabilities "crate dependency graph from manifests, walk Cargo.toml files across repositories, upstream and downstream of a Rust crate"
+
+uses Req from "std/behaviors/std-http-request"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+
+orbital CargoGraphOrbital {
+  type CargoPart = {
+    headers : Map string string!
+    text : string?
+    bytes : bytes?
+  }
+
+  type CargoItem = {
+    repo : string!
+    dir : string!
+  }
+
+  type CargoDep = {
+    name : string!
+    kind : "build" | "dev" | "buildscript"!
+    repo : string!
+    dir : string!
+  }
+
+  type CargoCrate = {
+    name : string!
+    repo : string!
+    dir : string!
+    deps : [CargoDep]!
+  }
+
+  type CargoParse = {
+    section : string!
+    name : string!
+    deps : [CargoDep]!
+  }
+
+  entity CargoWalkRun [runtime] {
+    id : string!
+    key : string = ""
+    queue : [CargoItem] = []
+    seen : [string] = []
+    current : CargoItem = { repo: "", dir: "" }
+    crates : [CargoCrate] = []
+    missing : [string] = []
+  }
+
+  trait CargoWalk -> @rebindable CargoWalkRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CARGO_WALK -> walking
+        (set @entity.key ?key)
+        (set @entity.queue (array/map @config.roots (fn r { repo: @r, dir: "" })))
+        (set @entity.seen (array/map @config.roots (fn r (str/concat @r ":"))))
+        (set @entity.crates [])
+        (set @entity.missing [])
+        (emit CARGO_NEXT { })
+    }
+
+    state walking {
+      INIT -> walking
+      CARGO_NEXT -> walking when (> (array/len @entity.queue) 0)
+        (let ((item : CargoItem (default (array/first @entity.queue) { repo: "", dir: "" })))
+          (do
+            (set @entity.current @item)
+            (set @entity.queue (array/drop @entity.queue 1))
+            (emit HTTP_REQUEST {
+              key: (str/concat @item.repo ":" @item.dir), method: "GET",
+              path: (str/concat "/" @config.owner "/" @item.repo "/" @config.branch "/" @item.dir "Cargo.toml"),
+              query: {}, headers: { Accept: "text/plain" },
+              form: {}, multipartParts: [], stream: "none",
+              retryMax: 2, retryOn: [429, 500, 502, 503], retryOnFailure: ["io"], retryDelaysMs: [800, 2000], paginate: "none", maxPages: 1
+            })))
+      CARGO_NEXT -> idle when (= (array/len @entity.queue) 0)
+        (emit CARGO_GRAPH { key: @entity.key, crates: @entity.crates, missing: @entity.missing })
+      CARGO_REPLIED -> walking when (= ?status 200)
+        (let (
+            (here : CargoItem @entity.current)
+            (base (str/concat @config.gitPrefix @config.owner "/"))
+            (start : CargoParse { section: "", name: "", deps: [] })
+            (noParts : [string] [])
+            (noItems : [CargoItem] [])
+            (parsed : CargoParse (array/reduce (str/split ?body "\n") @start (fn acc raw
+              (let (
+                  (s (str/trim @raw))
+                  (kind (if (validate/pattern @acc.section "^\\[(target\\..*\\.)?dev-dependencies\\]$") "dev" (if (validate/pattern @acc.section "^\\[(target\\..*\\.)?build-dependencies\\]$") "buildscript" (if (validate/pattern @acc.section "^\\[(target\\..*\\.)?dependencies\\]$") "build" ""))))
+                )
+                (if (str/startsWith @s "[")
+                  (if (validate/pattern @s "^\\[(target\\..*\\.)?(dev-|build-)?dependencies\\.[A-Za-z0-9_-]+\\]$")
+                    { section: @s, name: @acc.name, deps: (array/append @acc.deps { name: (str/replace-pattern (str/replace-pattern @s "^.*dependencies\\." "") "\\]$" ""), kind: (if (str/includes @s "dev-dependencies.") "dev" (if (str/includes @s "build-dependencies.") "buildscript" "build")), repo: "", dir: "" }) }
+                    { section: @s, name: @acc.name, deps: @acc.deps })
+                  (if (and (= @acc.section "[package]") (= @acc.name "") (validate/pattern @s "^name\\s*="))
+                    { section: @acc.section, name: (str/trim (str/replaceAll (str/replace-pattern @s "^name\\s*=\\s*" "") "\"" "")), deps: @acc.deps }
+                    (if (and (!= @kind "") (validate/pattern @s "^[A-Za-z0-9_-]+\\s*="))
+                      (let (
+                          (git (if (validate/pattern @s "[{,]\\s*git\\s*=\\s*\"") (str/replace-pattern (str/replace-pattern @s "^.*[{,]\\s*git\\s*=\\s*\"" "") "\".*$" "") ""))
+                          (rel (if (validate/pattern @s "[{,]\\s*path\\s*=\\s*\"") (str/replace-pattern (str/replace-pattern @s "^.*[{,]\\s*path\\s*=\\s*\"" "") "\".*$" "") ""))
+                        )
+                        { section: @acc.section, name: @acc.name, deps: (array/append @acc.deps {
+                          name: (str/replace-pattern @s "\\s*=.*$" ""),
+                          kind: @kind,
+                          repo: (if (str/startsWith @git @base) (str/replace-pattern (str/replace-pattern (str/slice @git (str/len @base)) "\\.git$" "") "/$" "") (if (!= @rel "") @here.repo "")),
+                          dir: (if (!= @rel "")
+                            (str/replace-pattern (str/concat (str/join (array/reduce (str/split (str/concat @here.dir @rel) "/") @noParts (fn parts seg
+                              (if (or (= @seg "") (= @seg ".")) @parts (if (= @seg "..") (array/dropLast @parts 1) (array/append @parts @seg))))) "/") "/") "^/$" "")
+                            "")
+                        }) })
+                      @acc)))))))
+            (found : [CargoItem] (array/map (array/filter @parsed.deps (fn d (!= @d.repo ""))) (fn d { repo: @d.repo, dir: @d.dir })))
+            (fresh : [CargoItem] (array/reduce @found @noItems (fn out i
+              (if (or (array/includes @entity.seen (str/concat @i.repo ":" @i.dir)) (array/some @out (fn o (and (= @o.repo @i.repo) (= @o.dir @i.dir))))) @out (array/append @out @i)))))
+          )
+          (do
+            (set @entity.crates (array/append @entity.crates { name: @parsed.name, repo: @here.repo, dir: @here.dir, deps: @parsed.deps }))
+            (set @entity.seen (array/concat @entity.seen (array/map @fresh (fn i (str/concat @i.repo ":" @i.dir)))))
+            (set @entity.queue (array/concat @entity.queue @fresh))
+            (emit CARGO_NEXT { })))
+      CARGO_REPLIED -> walking when (!= ?status 200)
+        (set @entity.missing (array/append @entity.missing (str/concat ?key " answered " ?status)))
+        (emit CARGO_NEXT { })
+      CARGO_NOT_SENT -> walking
+        (set @entity.missing (array/append @entity.missing (str/concat ?key " was not read: " (default ?error ""))))
+        (emit CARGO_NEXT { })
+    }
+
+    emits {
+      CARGO_GRAPH -> external { key : string! crates : [CargoCrate]! missing : [string]! }
+        @description "Every manifest the walk read, with its dependencies, and every manifest it could not read."
+        @tier "primary"
+      CARGO_NEXT { }
+        @description "Read the next manifest in the queue."
+      HTTP_REQUEST -> external { key : string! method : string! path : string! query : Map string string! headers : Map string string! form : Map string string! multipartParts : [CargoPart]! stream : string! retryMax : number! retryOn : [number]! retryOnFailure : [string]! retryDelaysMs : [number]! paginate : string! maxPages : number! }
+        @description "Internal: one manifest asked of the raw file host."
+        @tier "internal"
+    }
+
+    listens {
+      CARGO_WALK -> input { key : string! }
+        @description "Read the manifests again from the roots; key comes back on the answer."
+        @synonyms "refresh the crate graph, read the dependencies again"
+      CARGO_REPLIED { key : string! status : number! body : string! }
+      CargoRequest.HTTP_RESULT -> CARGO_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      CARGO_NOT_SENT { key : string! error : string }
+      CargoRequest.HTTP_REQUEST_FAILED -> CARGO_NOT_SENT
+      CargoRequest.HTTP_REQUEST_REFUSED -> CARGO_NOT_SENT
+    }
+
+    config {
+      owner : string = ""
+        @label "Owner"
+        @description "The account or organisation that holds every repository the walk reads."
+        @tier "domain"
+      roots : [string] = []
+        @label "Root repositories"
+        @description "The repositories the walk starts from; everything they depend on under the same owner is found from their manifests."
+        @tier "domain"
+      branch : string = "main"
+        @label "Branch"
+        @description "The branch whose manifests are read."
+        @tier "domain"
+      gitPrefix : string = "https://github.com/"
+        @label "Git address prefix"
+        @description "What a dependency's git address starts with before the owner; a git dependency elsewhere is kept as a dependency and not followed."
+        @tier "infra"
+    }
+  }
+
+  trait CargoRequest = Req.traits.HttpRequest {
+    listens {
+      CargoRequestDelay.ELAPSED -> RETRY_ELAPSED
+      CargoRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      CargoWalk.HTTP_REQUEST -> HTTP_REQUEST
+      CargoHttp.HTTP_REPLIED -> HTTP_REPLIED
+      CargoHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait CargoRequestDelay = Req.traits.RequestDelay {
+    listens {
+      CargoRequest.RETRY_WAIT -> START
+      CargoRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait CargoRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      CargoRequest.TIMEOUT_START -> START
+      CargoRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait CargoHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      CargoHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait CargoHttp = Http.traits.HttpClient {
+    config {
+      host: "raw.githubusercontent.com"
+      port: 443
+      tls: true
+      serverName: "raw.githubusercontent.com"
+    }
+    listens {
+      CargoRequest.HTTP_SEND -> HTTP_SEND
+      CargoRequest.HTTP_CANCEL -> HTTP_CANCEL
+      CargoHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      CargoHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      CargoHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  page boot as CargoGraphPage -> CargoWalk, CargoRequest, CargoRequestDelay, CargoRequestDeadline, CargoHttpFrame, CargoHttp
+}

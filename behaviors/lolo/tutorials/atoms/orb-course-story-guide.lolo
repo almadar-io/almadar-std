@@ -1,0 +1,252 @@
+app orb-course-story-guide [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "orb-course-story-guide — the guide of the course's first chapter, the trait the story page is run by. BEAT { index } says which passage the reader is on: the guide sets the canvas to that beat's step and focus (STAGE_STEP, STAGE_FOCUS), shows the code card from the beat the trait arrives at, puts a fresh request on the desk (DESK_RESET) and, on a beat that plays, sends the real desk program its event (DESK_SORT with the declared summary, or with none for the guard beat). What the desk program answers becomes the picture: REQUEST_CHANGED starts a move told in four parts, each held for its time by a clock the page composes (CLOCK_START, answered by TICK): a token along the event wire, the move on the state machine with the code card following it, a token along the set wire with the entity's lines taking their values, a token along the render wire with the page's line showing the state. REQUEST_REFUSED sends the token to the trait, the machine refuses it and the page's lines show the reason. PICK { event } is the reader pressing an event on the machine or a line of code; REPLAY plays the current beat again, TRY_EMPTY sorts with no summary and START_AGAIN resets the desk."
+]
+;; @capabilities "guide a scroll story over a node canvas, stage a state machine move in beats"
+
+orbital CourseStoryGuide {
+  entity StoryRun [runtime] {
+    id : string!
+    beat : number @description "The passage the reader is on, -1 before the first." = -1
+    codeShown : boolean @description "The code card is turned to the source." = false
+    phase : number @description "Where the staged move stands: 0 at rest, 1 the event travels to the trait, 2 the machine moves, 3 the effect travels to the entity, 4 the page repaints." = 0
+    refused : boolean @description "The staged move is a refusal." = false
+    state : string @description "The state the desk program rests in." = "new"
+    from : string @description "The state the staged move left." = "new"
+    event : string @description "The event of the staged move." = ""
+    reason : string @description "Why the guard refused the staged event." = ""
+  }
+
+  trait Story -> StoryRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BEAT -> ready
+        (set @entity.beat ?index)
+        (emit STAGE_STEP { flow: @config.flow, step: (default (array/nth @config.steps ?index) 0) })
+        (emit STAGE_FOCUS { flow: @config.flow, ids: (default (array/nth @config.focus ?index) []) })
+        (when (and (>= ?index @config.codeFrom) (not @entity.codeShown))
+          (do (set @entity.codeShown true) (emit CODE_TOGGLE { })))
+        (when (and (< ?index @config.codeFrom) @entity.codeShown)
+          (do (set @entity.codeShown false) (emit CODE_HIDE { })))
+        (emit DESK_RESET { })
+        (when (= (default (array/nth @config.plays ?index) "") "sort")
+          (emit DESK_SORT { summary: @config.summary, area: @config.area }))
+        (when (= (default (array/nth @config.plays ?index) "") "refuse")
+          (emit DESK_SORT { summary: "", area: "" }))
+      REPLAY -> ready when (>= @entity.beat 0)
+        (emit STAGE_REPLAY { flow: @config.flow })
+        (emit DESK_RESET { })
+        (when (= (default (array/nth @config.plays @entity.beat) "") "sort")
+          (emit DESK_SORT { summary: @config.summary, area: @config.area }))
+        (when (= (default (array/nth @config.plays @entity.beat) "") "refuse")
+          (emit DESK_SORT { summary: "", area: "" }))
+      REPLAY -> ready when (< @entity.beat 0)
+      START_AGAIN -> ready
+        (emit DESK_RESET { })
+      TRY_EMPTY -> ready
+        (emit DESK_RESET { })
+        (emit DESK_SORT { summary: "", area: "" })
+      PICK -> ready when (= ?event "SORT_REQUEST")
+        (emit DESK_SORT { summary: @config.summary, area: @config.area })
+      PICK -> ready when (= ?event "MARK_ANSWERED")
+        (emit DESK_ANSWER { })
+      PICK -> ready when (= ?event "CLOSE_REQUEST")
+        (emit DESK_CLOSE { })
+      PICK -> ready when (not (array/includes ["SORT_REQUEST", "MARK_ANSWERED", "CLOSE_REQUEST"] ?event))
+      MOVED -> ready when (= ?event "START_OVER")
+        (set @entity.phase 0)
+        (set @entity.refused false)
+        (set @entity.state "new")
+        (set @entity.from "new")
+        (set @entity.event "")
+        (emit STAGE_TRAVEL { flow: @config.flow, edges: [], delayMs: 0 })
+        (emit MACHINE_SHOW { state: "new", event: "START_OVER" })
+        (emit CODE_AT { state: "new", from: "", event: "" })
+        (emit STAGE_LINES { flow: @config.flow, id: @config.entityNode, lines: @config.entityLines })
+        (emit STAGE_LINES { flow: @config.flow, id: @config.pageNode, lines: [(str/concat @config.pageShows "new")] })
+      MOVED -> ready when (!= ?event "START_OVER")
+        (set @entity.from @entity.state)
+        (set @entity.state ?state)
+        (set @entity.event ?event)
+        (set @entity.refused false)
+        (set @entity.phase 1)
+        (emit STAGE_TRAVEL { flow: @config.flow, edges: [@config.eventEdge], delayMs: 0 })
+        (emit CLOCK_START { id: @config.clock, from: 0, to: 1, durationMs: @config.travelMs })
+      REFUSED -> ready
+        (set @entity.event ?event)
+        (set @entity.reason ?reason)
+        (set @entity.refused true)
+        (set @entity.phase 1)
+        (emit STAGE_TRAVEL { flow: @config.flow, edges: [@config.eventEdge], delayMs: 0 })
+        (emit CLOCK_START { id: @config.clock, from: 0, to: 1, durationMs: @config.travelMs })
+      TICK -> ready when (and (= @entity.phase 1) @entity.refused)
+        (set @entity.phase 0)
+        (emit MACHINE_REFUSE { event: @entity.event })
+        (emit STAGE_LINES { flow: @config.flow, id: @config.pageNode, lines: [(str/concat @config.pageShows @entity.state), (str/concat @config.pageRefused @entity.reason)] })
+      TICK -> ready when (and (= @entity.phase 1) (not @entity.refused))
+        (set @entity.phase 2)
+        (emit MACHINE_SHOW { state: @entity.state, event: @entity.event })
+        (emit CODE_AT { state: @entity.state, from: @entity.from, event: @entity.event })
+        (emit CLOCK_START { id: @config.clock, from: 0, to: 1, durationMs: @config.machineMs })
+      TICK -> ready when (= @entity.phase 2)
+        (set @entity.phase 3)
+        (emit STAGE_TRAVEL { flow: @config.flow, edges: [@config.writeEdge], delayMs: 0 })
+        (emit CLOCK_START { id: @config.clock, from: 0, to: 1, durationMs: @config.travelMs })
+      TICK -> ready when (= @entity.phase 3)
+        (set @entity.phase 4)
+        (emit STAGE_LINES { flow: @config.flow, id: @config.entityNode, lines: (if (= @entity.state "new") @config.entityLines @config.sortedLines) })
+        (emit STAGE_TRAVEL { flow: @config.flow, edges: [@config.renderEdge], delayMs: 0 })
+        (emit CLOCK_START { id: @config.clock, from: 0, to: 1, durationMs: @config.travelMs })
+      TICK -> ready when (= @entity.phase 4)
+        (set @entity.phase 0)
+        (emit STAGE_LINES { flow: @config.flow, id: @config.pageNode, lines: [(str/concat @config.pageShows @entity.state)] })
+      TICK -> ready when (= @entity.phase 0)
+    }
+
+    emits {
+      STAGE_STEP -> external { flow : string!  step : number! }
+        @description "The canvas step of the reader's beat."
+        @tier "domain"
+      STAGE_FOCUS -> external { flow : string!  ids : [string]! }
+        @description "The parts of the canvas the beat points at."
+        @tier "domain"
+      STAGE_REPLAY -> external { flow : string! }
+        @description "Play the entry of the current step again."
+        @tier "domain"
+      STAGE_TRAVEL -> external { flow : string!  edges : [string]!  delayMs : number! }
+        @description "Send a token along a wire of the canvas."
+        @tier "domain"
+      STAGE_LINES -> external { flow : string!  id : string!  lines : [string]! }
+        @description "The code lines a node of the canvas now shows."
+        @tier "domain"
+      MACHINE_SHOW -> external { state : string!  event : string! }
+        @description "The desk program moved: play the move on the state machine."
+        @tier "domain"
+      MACHINE_REFUSE -> external { event : string! }
+        @description "A guard of the desk program refused the event."
+        @tier "domain"
+      CODE_AT -> external { state : string!  from : string!  event : string! }
+        @description "Where the machine rests and the move that brought it there, for the code card."
+        @tier "domain"
+      CODE_TOGGLE -> external { }
+        @description "Turn the code card to the source."
+        @tier "domain"
+      CODE_HIDE -> external { }
+        @description "Turn the code card back."
+        @tier "domain"
+      CLOCK_START -> external { id : string!  from : number!  to : number!  durationMs : number! }
+        @description "Hold the current part of the staged move for its time; the clock answers with TICK."
+        @tier "domain"
+      DESK_RESET -> external { }
+        @description "Put a fresh request on the desk."
+        @tier "domain"
+      DESK_SORT -> external { summary : string!  area : string! }
+        @description "Send the desk program SORT_REQUEST."
+        @tier "domain"
+      DESK_ANSWER -> external { }
+        @description "Send the desk program MARK_ANSWERED."
+        @tier "domain"
+      DESK_CLOSE -> external { }
+        @description "Send the desk program CLOSE_REQUEST."
+        @tier "domain"
+    }
+
+    listens {
+      BEAT { index : number! }
+        @description "The reader reached a passage."
+      REPLAY { }
+        @description "Play the current beat again."
+      START_AGAIN { }
+        @description "Put a fresh request on the desk."
+      TRY_EMPTY { }
+        @description "Sort the request with no summary, to meet the guard."
+      PICK { event : string! }
+        @description "The reader pressed an event on the machine or a line of code."
+      MOVED { state : string!  event : string! }
+        @description "The desk program moved to a state by an event."
+      REFUSED { event : string!  reason : string! }
+        @description "A guard of the desk program refused an event."
+      TICK { }
+        @description "The clock finished holding the current part of the staged move."
+    }
+
+    config {
+      flow : string = "stage"
+        @label "Canvas id"
+        @description "The id of the node canvas the story plays on."
+        @tier "presentation"
+      clock : string = "storyClock"
+        @label "Clock id"
+        @description "The id of the tween the page composes as the story's clock."
+        @tier "presentation"
+      steps : [number] = []
+        @label "Steps"
+        @description "The canvas step of each beat, in beat order."
+        @tier "domain"
+      focus : [[string]] = []
+        @label "Focus"
+        @description "The canvas parts each beat points at, in beat order."
+        @tier "domain"
+      plays : [string] = []
+        @label "Plays"
+        @description "What each beat plays by itself: sort, refuse or nothing (an empty word), in beat order."
+        @tier "domain"
+      codeFrom : number = 2
+        @label "Code from beat"
+        @description "The first beat the code card is shown at."
+        @tier "domain"
+      summary : string = "Wrong amount on the invoice"
+        @label "Summary"
+        @description "The summary the story sorts the request with."
+        @tier "domain"
+      area : string = "billing"
+        @label "Area"
+        @description "The area the story sorts the request with."
+        @tier "domain"
+      entityNode : string = "entity"
+        @label "Entity node"
+        @tier "presentation"
+      pageNode : string = "page"
+        @label "Page node"
+        @tier "presentation"
+      eventEdge : string = "wireEvent"
+        @label "Event wire"
+        @tier "presentation"
+      writeEdge : string = "wireSet"
+        @label "Set wire"
+        @tier "presentation"
+      renderEdge : string = "wireRender"
+        @label "Render wire"
+        @tier "presentation"
+      entityLines : [string] = []
+        @label "Entity lines"
+        @description "The entity's code lines before the request is sorted."
+        @tier "domain"
+      sortedLines : [string] = []
+        @label "Sorted lines"
+        @description "The entity's code lines once the request is sorted."
+        @tier "domain"
+      pageShows : string = "shows: "
+        @label "Page line"
+        @description "The start of the page's line; the state follows it."
+        @tier "domain"
+      pageRefused : string = "refused: "
+        @label "Page refusal line"
+        @description "The start of the line the page shows after a refusal; the reason follows it."
+        @tier "domain"
+      travelMs : number = 700
+        @label "Travel time"
+        @description "How long a token takes along one wire, in ms; the same as the canvas's."
+        @tier "presentation"
+      machineMs : number = 1200
+        @label "Machine time"
+        @description "How long the state machine takes to play one move, in ms."
+        @tier "presentation"
+    }
+  }
+
+  page boot as CourseStoryGuideStart -> Story
+}

@@ -1,0 +1,1123 @@
+app orb-course [
+  version: "0.1.0",
+  description: "orb-course — Ship agentic workflows with Orb in a week: a signed-in course told as one scroll story in seven chapters, painted in Rasm. Each chapter keeps a node canvas pinned beside its passages and builds one picture on it in .lolo terms: a behavior (orbital, entity, trait, page), the inside of a transition, an agent as one more sender, two behaviors composed, a workflow with a person's stop, the checks that prove a behavior, and the hosts it runs on. The worked example is a support request and its reply, real programs that run in the page. Chapter 1 is at the root path and the others at /chapter/<n>, each also under /ar and /sl. The bench at /bench still runs the Support request reply workflow with a model, capped per learner per day.",
+  locales: [en, ar, sl],
+  store: Rows,
+  signIn: "/login",
+  env: ["CORS_ORIGIN", "PORT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME", "OPEN_ROUTER_API_KEY", "FIREBASE_SERVICE_ACCOUNT"],
+  fs: { cwd: "dist/client/**": [read], cwd: "data/documents/**": [read] },
+  net: { "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], "www.googleapis.com:443": [tcp], "firestore.googleapis.com:443": [tcp], "openrouter.ai:443": [tcp], "oauth2.googleapis.com:443": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
+  egress: ["https://securetoken.googleapis.com", "http://127.0.0.1:9099", "https://www.googleapis.com", "https://firestore.googleapis.com", "https://openrouter.ai", "https://oauth2.googleapis.com", "http://metadata.google.internal"]
+]
+;; @capabilities "run the support request reply workflow on three intelligent modules, agent per module, approval before the final reply, daily run cap per learner, course site hands-on bench"
+
+config {
+  runsPerDay : number = 5
+    @label "Runs a learner may start each day"
+    @tier "domain"
+  runsPerDayTotal : number = 200
+    @label "Runs all learners together may start each day"
+    @tier "domain"
+  llmModel : string = "qwen/qwen3.8-27b"
+    @label "The model every agent runs on"
+    @tier "infra"
+}
+
+type WorkflowField = { name : string!, label : string!, required : boolean! }
+type WorkflowStep = { title : string!, instructions : string, tools : [string], approval : boolean, kind : "agent" | "approval" }
+type WorkflowInput = Map string string
+type WorkflowInstant = instant
+type BenchRunRow = { id : string!, startedAt : instant! }
+type BenchDayRow = { id : string!, runs : number! }
+
+type AgentChatMessage = {
+  role : "user" | "assistant"!
+  content : string!
+}
+type AgentToolScope = {
+  scope : "declared"!
+  roles : [string]!
+  fireAndForget : boolean
+  orbitals : [string]
+  traits : [string]
+  events : [string]
+  entities : [string]
+}
+type AgentToolField = {
+  name : string!
+  type : string!
+  required : boolean
+  values : [string]
+  properties : [AgentToolField]
+  description : string
+}
+type AgentToolInput = {
+  event : EventAddress!
+  roles : [string]!
+  payload : [AgentToolField]
+  fireAndForget : boolean
+  reports : [string]
+}
+type AgentToolRead = {
+  read : string!
+  roles : [string]!
+  fields : [string]
+}
+type AgentTool = AgentToolScope | AgentToolInput | AgentToolRead
+type AgentToolKind = "input" | "read" | "invalid"
+type AgentToolCallActivity = {
+  type : "tool_call"!
+  tool : string!
+  kind : AgentToolKind
+  argsText : string!
+  timestamp : instant!
+  isExecuting : boolean
+}
+type AgentToolResultActivity = {
+  type : "tool_result"!
+  tool : string!
+  kind : AgentToolKind
+  success : boolean!
+  detail : string
+  rows : number
+  resultText : string!
+  timestamp : instant!
+}
+type AgentLlmCall = {
+  service : string!
+  provider : string!
+  model : string!
+  systemPrompt : string!
+  userPrompt : string!
+  toolCallsJson : string
+  attempt : number
+  durationMs : number!
+  promptTokens : number
+  completionTokens : number
+  cachedPromptTokens : number
+  costUSD : number
+}
+type AgentLlmResponseActivity = {
+  type : "llm_response"!
+  content : string!
+  llm : AgentLlmCall
+  timestamp : instant!
+}
+type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type AgentUsage = {
+  promptTokens : number!
+  completionTokens : number!
+  totalTokens : number!
+  modelCalls : number!
+}
+type JsonValue = string | number | boolean | [JsonValue] | Map string JsonValue
+type ToolArguments = Map string JsonValue
+type ToolCall = { id : string!, name : string!, arguments : ToolArguments }
+
+
+
+uses Story from "std/behaviors/orb-course-story"
+uses lazy Story2 from "std/behaviors/orb-course-story-2"
+uses lazy Story3 from "std/behaviors/orb-course-story-3"
+uses lazy Story4 from "std/behaviors/orb-course-story-4"
+uses lazy Story5 from "std/behaviors/orb-course-story-5"
+uses lazy Story6 from "std/behaviors/orb-course-story-6"
+uses lazy Story7 from "std/behaviors/orb-course-story-7"
+uses lazy StoryAr from "std/behaviors/orb-course-story"
+uses lazy Story2Ar from "std/behaviors/orb-course-story-2"
+uses lazy Story3Ar from "std/behaviors/orb-course-story-3"
+uses lazy Story4Ar from "std/behaviors/orb-course-story-4"
+uses lazy Story5Ar from "std/behaviors/orb-course-story-5"
+uses lazy Story6Ar from "std/behaviors/orb-course-story-6"
+uses lazy Story7Ar from "std/behaviors/orb-course-story-7"
+uses lazy StorySl from "std/behaviors/orb-course-story"
+uses lazy Story2Sl from "std/behaviors/orb-course-story-2"
+uses lazy Story3Sl from "std/behaviors/orb-course-story-3"
+uses lazy Story4Sl from "std/behaviors/orb-course-story-4"
+uses lazy Story5Sl from "std/behaviors/orb-course-story-5"
+uses lazy Story6Sl from "std/behaviors/orb-course-story-6"
+uses lazy Story7Sl from "std/behaviors/orb-course-story-7"
+uses Server from "std/behaviors/std-http-server"
+uses Firestore from "std/behaviors/std-firestore"
+uses NotFound from "std/behaviors/std-not-found"
+uses BenchPage from "std/behaviors/orb-course-bench-page"
+uses BenchPageAr from "std/behaviors/orb-course-bench-page"
+uses BenchPageSl from "std/behaviors/orb-course-bench-page"
+uses Flow from "std/behaviors/std-agent-workflow"
+uses Coord from "std/behaviors/std-agent-coordinator"
+uses Delegate from "std/behaviors/std-agent-delegate"
+uses Reqs from "std/behaviors/orb-course-requests"
+uses Reps from "std/behaviors/orb-course-replies"
+uses Kb from "std/behaviors/orb-course-knowledge"
+uses KbTools from "std/behaviors/std-agent-kb-tools"
+
+orbital CourseData {
+  entity Member [persistent: orbCourseMembers, identity] {
+    @read none "A learner's own row is read when they sign in, before any session exists."
+    @create none "A learner's row is written when they first sign in, before any row of theirs exists."
+    @update (= (object/get @entity id) @user.id)
+    @delete (= (object/get @entity id) @user.id)
+    id : string!
+    name : string = ""
+    email : email
+    role : string = "member"
+  }
+
+  trait Learners -> Member [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+    }
+  }
+
+  page boot as CourseDataBoot -> Learners
+}
+
+orbital CourseStory = Story.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/" } }
+    LangAr { config { href: "/ar" } }
+    LangSl { config { href: "/sl" } }
+    Next { config { href: "/chapter/2" } }
+  }
+  pages { "/": "/" [access: authenticated] }
+}
+
+orbital CourseStory2 = Story2.orbitals.CourseStory2 {
+  traits {
+    LangEn { config { href: "/chapter/2" } }
+    LangAr { config { href: "/ar/chapter/2" } }
+    LangSl { config { href: "/sl/chapter/2" } }
+    Prev { config { href: "/" } }
+    Next { config { href: "/chapter/3" } }
+  }
+  pages { "/chapter/2": "/chapter/2" [access: authenticated] }
+}
+
+orbital CourseStory3 = Story3.orbitals.CourseStory3 {
+  traits {
+    LangEn { config { href: "/chapter/3" } }
+    LangAr { config { href: "/ar/chapter/3" } }
+    LangSl { config { href: "/sl/chapter/3" } }
+    Prev { config { href: "/chapter/2" } }
+    Next { config { href: "/chapter/4" } }
+  }
+  pages { "/chapter/3": "/chapter/3" [access: authenticated] }
+}
+
+orbital CourseStory4 = Story4.orbitals.CourseStory4 {
+  traits {
+    LangEn { config { href: "/chapter/4" } }
+    LangAr { config { href: "/ar/chapter/4" } }
+    LangSl { config { href: "/sl/chapter/4" } }
+    Prev { config { href: "/chapter/3" } }
+    Next { config { href: "/chapter/5" } }
+  }
+  pages { "/chapter/4": "/chapter/4" [access: authenticated] }
+}
+
+orbital CourseStory5 = Story5.orbitals.CourseStory5 {
+  traits {
+    LangEn { config { href: "/chapter/5" } }
+    LangAr { config { href: "/ar/chapter/5" } }
+    LangSl { config { href: "/sl/chapter/5" } }
+    Prev { config { href: "/chapter/4" } }
+    Next { config { href: "/chapter/6" } }
+  }
+  pages { "/chapter/5": "/chapter/5" [access: authenticated] }
+}
+
+orbital CourseStory6 = Story6.orbitals.CourseStory6 {
+  traits {
+    LangEn { config { href: "/chapter/6" } }
+    LangAr { config { href: "/ar/chapter/6" } }
+    LangSl { config { href: "/sl/chapter/6" } }
+    Prev { config { href: "/chapter/5" } }
+    Next { config { href: "/chapter/7" } }
+  }
+  pages { "/chapter/6": "/chapter/6" [access: authenticated] }
+}
+
+orbital CourseStory7 = Story7.orbitals.CourseStory7 {
+  traits {
+    LangEn { config { href: "/chapter/7" } }
+    LangAr { config { href: "/ar/chapter/7" } }
+    LangSl { config { href: "/sl/chapter/7" } }
+    Prev { config { href: "/chapter/6" } }
+  }
+  pages { "/chapter/7": "/chapter/7" [access: authenticated] }
+}
+
+orbital CourseStoryAr = StoryAr.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/" } }
+    LangAr { config { href: "/ar" } }
+    LangSl { config { href: "/sl" } }
+    Next { config { href: "/ar/chapter/2" } }
+  }
+  pages { "/": "/ar" [access: authenticated] }
+}
+
+orbital CourseStory2Ar = Story2Ar.orbitals.CourseStory2 {
+  traits {
+    LangEn { config { href: "/chapter/2" } }
+    LangAr { config { href: "/ar/chapter/2" } }
+    LangSl { config { href: "/sl/chapter/2" } }
+    Prev { config { href: "/ar" } }
+    Next { config { href: "/ar/chapter/3" } }
+  }
+  pages { "/chapter/2": "/ar/chapter/2" [access: authenticated] }
+}
+
+orbital CourseStory3Ar = Story3Ar.orbitals.CourseStory3 {
+  traits {
+    LangEn { config { href: "/chapter/3" } }
+    LangAr { config { href: "/ar/chapter/3" } }
+    LangSl { config { href: "/sl/chapter/3" } }
+    Prev { config { href: "/ar/chapter/2" } }
+    Next { config { href: "/ar/chapter/4" } }
+  }
+  pages { "/chapter/3": "/ar/chapter/3" [access: authenticated] }
+}
+
+orbital CourseStory4Ar = Story4Ar.orbitals.CourseStory4 {
+  traits {
+    LangEn { config { href: "/chapter/4" } }
+    LangAr { config { href: "/ar/chapter/4" } }
+    LangSl { config { href: "/sl/chapter/4" } }
+    Prev { config { href: "/ar/chapter/3" } }
+    Next { config { href: "/ar/chapter/5" } }
+  }
+  pages { "/chapter/4": "/ar/chapter/4" [access: authenticated] }
+}
+
+orbital CourseStory5Ar = Story5Ar.orbitals.CourseStory5 {
+  traits {
+    LangEn { config { href: "/chapter/5" } }
+    LangAr { config { href: "/ar/chapter/5" } }
+    LangSl { config { href: "/sl/chapter/5" } }
+    Prev { config { href: "/ar/chapter/4" } }
+    Next { config { href: "/ar/chapter/6" } }
+  }
+  pages { "/chapter/5": "/ar/chapter/5" [access: authenticated] }
+}
+
+orbital CourseStory6Ar = Story6Ar.orbitals.CourseStory6 {
+  traits {
+    LangEn { config { href: "/chapter/6" } }
+    LangAr { config { href: "/ar/chapter/6" } }
+    LangSl { config { href: "/sl/chapter/6" } }
+    Prev { config { href: "/ar/chapter/5" } }
+    Next { config { href: "/ar/chapter/7" } }
+  }
+  pages { "/chapter/6": "/ar/chapter/6" [access: authenticated] }
+}
+
+orbital CourseStory7Ar = Story7Ar.orbitals.CourseStory7 {
+  traits {
+    LangEn { config { href: "/chapter/7" } }
+    LangAr { config { href: "/ar/chapter/7" } }
+    LangSl { config { href: "/sl/chapter/7" } }
+    Prev { config { href: "/ar/chapter/6" } }
+  }
+  pages { "/chapter/7": "/ar/chapter/7" [access: authenticated] }
+}
+
+orbital CourseStorySl = StorySl.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/" } }
+    LangAr { config { href: "/ar" } }
+    LangSl { config { href: "/sl" } }
+    Next { config { href: "/sl/chapter/2" } }
+  }
+  pages { "/": "/sl" [access: authenticated] }
+}
+
+orbital CourseStory2Sl = Story2Sl.orbitals.CourseStory2 {
+  traits {
+    LangEn { config { href: "/chapter/2" } }
+    LangAr { config { href: "/ar/chapter/2" } }
+    LangSl { config { href: "/sl/chapter/2" } }
+    Prev { config { href: "/sl" } }
+    Next { config { href: "/sl/chapter/3" } }
+  }
+  pages { "/chapter/2": "/sl/chapter/2" [access: authenticated] }
+}
+
+orbital CourseStory3Sl = Story3Sl.orbitals.CourseStory3 {
+  traits {
+    LangEn { config { href: "/chapter/3" } }
+    LangAr { config { href: "/ar/chapter/3" } }
+    LangSl { config { href: "/sl/chapter/3" } }
+    Prev { config { href: "/sl/chapter/2" } }
+    Next { config { href: "/sl/chapter/4" } }
+  }
+  pages { "/chapter/3": "/sl/chapter/3" [access: authenticated] }
+}
+
+orbital CourseStory4Sl = Story4Sl.orbitals.CourseStory4 {
+  traits {
+    LangEn { config { href: "/chapter/4" } }
+    LangAr { config { href: "/ar/chapter/4" } }
+    LangSl { config { href: "/sl/chapter/4" } }
+    Prev { config { href: "/sl/chapter/3" } }
+    Next { config { href: "/sl/chapter/5" } }
+  }
+  pages { "/chapter/4": "/sl/chapter/4" [access: authenticated] }
+}
+
+orbital CourseStory5Sl = Story5Sl.orbitals.CourseStory5 {
+  traits {
+    LangEn { config { href: "/chapter/5" } }
+    LangAr { config { href: "/ar/chapter/5" } }
+    LangSl { config { href: "/sl/chapter/5" } }
+    Prev { config { href: "/sl/chapter/4" } }
+    Next { config { href: "/sl/chapter/6" } }
+  }
+  pages { "/chapter/5": "/sl/chapter/5" [access: authenticated] }
+}
+
+orbital CourseStory6Sl = Story6Sl.orbitals.CourseStory6 {
+  traits {
+    LangEn { config { href: "/chapter/6" } }
+    LangAr { config { href: "/ar/chapter/6" } }
+    LangSl { config { href: "/sl/chapter/6" } }
+    Prev { config { href: "/sl/chapter/5" } }
+    Next { config { href: "/sl/chapter/7" } }
+  }
+  pages { "/chapter/6": "/sl/chapter/6" [access: authenticated] }
+}
+
+orbital CourseStory7Sl = Story7Sl.orbitals.CourseStory7 {
+  traits {
+    LangEn { config { href: "/chapter/7" } }
+    LangAr { config { href: "/ar/chapter/7" } }
+    LangSl { config { href: "/sl/chapter/7" } }
+    Prev { config { href: "/sl/chapter/6" } }
+  }
+  pages { "/chapter/7": "/sl/chapter/7" [access: authenticated] }
+}
+
+orbital CourseBench {
+  expects entity Member [identity]
+
+  entity BenchDesk [runtime] {
+    id : string!
+    runId : string @description "The run in flight; empty when none is." = ""
+    request : string @description "The request the learner asked to run, kept while the day's count is read." = ""
+    finalKept : boolean @description "The Replies module announced a reply made final during this run." = false
+    denyReason : string @description "Why the learner did not approve, kept while the run row is read." = ""
+    left : number @description "The runs the learner has left today once this one starts." = 0
+  }
+
+  entity BenchDay [persistent: orbCourseBenchDays] {
+    @read (!= @user.role "anonymous")
+    @create (!= @user.role "anonymous")
+    @update (!= @user.role "anonymous")
+    @delete (= @user.role "owner")
+    id : string! @description "The UTC date, YYYY-MM-DD."
+    runs : number @description "How many runs all learners started on that date." = 0
+  }
+
+  entity WorkflowRun [persistent: workflowRuns] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["workflowId", "ownerId"], orderBy: "startedAt:desc" }
+    @index { fields: ["ownerId"], orderBy: "startedAt:desc" }
+    id : string!
+    ownerId : Member! @description "Who started the run."
+    workflow : string = ""
+    workflowId : string = ""
+    status : "running" | "awaitingApproval" | "done" | "denied" | "failed" | "cancelled" = running
+    input : Map string string = {}
+    stepIndex : number = 0
+    stepTotal : number = 0
+    answer : string = ""
+    error : string = ""
+    startedAt : instant
+    finishedAt : instant? = null
+  }
+
+  entity AgentTask [persistent: agentTasks] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    id : string!
+    ownerId : Member! @description "Who started the task."
+    task : string = ""
+    status : "planning" | "working" | "done" | "failed" = planning
+    answer : string = ""
+    error : string = ""
+  }
+
+  entity AgentTaskStep [persistent: agentTaskSteps] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["taskId"], orderBy: "index:asc" }
+    @index { fields: ["taskId", "ownerId"], orderBy: "index:asc" }
+    id : string!
+    ownerId : Member! @description "Who started the task this step belongs to."
+    taskId : string = ""
+    index : number = 0
+    instruction : string = ""
+    status : "pending" | "done" | "failed" = pending
+    result : string = ""
+    error : string = ""
+    hold : boolean = false
+    limited : boolean = false
+    tools : [string] = []
+  }
+
+  trait AgentWorkflow = Flow.traits.AgentWorkflow {
+    config {
+      name: "Support request reply"
+      instructions: "Read one customer support request, sort it, and draft a reply a person approves before it is final."
+      inputFields: [{ name: "request", label: "The support request", required: true }]
+      steps: [
+        { title: "Sort the request", instructions: "Ask the Requests agent to record the request and to sort it with a one-line summary of what the customer wants, the product area and how urgent it is. End your result with the request id the Requests agent gave you.", tools: ["RequestsAgent.RequestsAgentAgentDelegate.ASK"], approval: false, kind: "agent" },
+        { title: "Draft the reply", instructions: "First ask the Knowledge agent which rules a reply must follow for this request. Then write a short, polite reply that follows them and promises nothing that was not asked. Then ask the Replies agent to keep that exact text as a draft for the request id from the step before. Your step is not done until the Replies agent has confirmed the draft and given you its reply id. End your result with the draft text and the reply id.", tools: ["KnowledgeAgent.KnowledgeAgentAgentDelegate.ASK", "RepliesAgent.RepliesAgentAgentDelegate.ASK"], approval: false, kind: "agent" },
+        { title: "Approve the draft", instructions: "", tools: [], approval: false, kind: "approval" },
+        { title: "Make the approved draft final", instructions: "Call the Replies agent tool now and ask it to make the approved draft final, using the reply id and the draft text from the step before. Then ask the Requests agent to mark the request answered, using its request id. Do not send anything. End your result with the final reply text.", tools: ["RepliesAgent.RepliesAgentAgentDelegate.ASK", "RequestsAgent.RequestsAgentAgentDelegate.ASK"], approval: false, kind: "agent" }
+      ]
+    }
+    listens {
+      BenchGate.RUN_START -> WORKFLOW_RUN
+      BenchGate.RUN_APPROVE -> WORKFLOW_APPROVED
+      BenchGate.RUN_DENY -> WORKFLOW_DENIED
+      BenchGate.RUN_CANCEL -> WORKFLOW_CANCEL
+      AgentCoordinator.TASK_PROGRESS -> TaskProgress
+      AgentCoordinator.TASK_HELD -> TaskHeld
+      AgentCoordinator.TASK_RELEASED -> TaskReleased
+      AgentCoordinator.TASK_DONE -> TaskDone
+      AgentCoordinator.TASK_FAILED -> TaskFailed
+    }
+  }
+
+  trait AgentCoordinator = Coord.traits.AgentCoordinator {
+    config {
+      tools: [
+        { event: "RequestsAgent.RequestsAgentAgentDelegate.ASK", roles: ["owner", "member"] },
+        { event: "KnowledgeAgent.KnowledgeAgentAgentDelegate.ASK", roles: ["owner", "member"] },
+        { event: "RepliesAgent.RepliesAgentAgentDelegate.ASK", roles: ["owner", "member"] }
+      ]
+      maxSteps: 12
+      stepInstructions: "You carry out one step of a larger task. Do only this step. You cannot record, sort, keep, finalise or mark anything yourself: the only way anything is done is by asking the agents you are offered as tools. When the step tells you to ask an agent, call that agent's tool; writing that it was done without calling the tool is a failure. Ask each agent in the order the step names them, and give each one everything it needs, since it sees only what you write. When every agent the step names has answered, report a concise, self-contained result: the facts and ids a later step needs, with no preamble."
+    }
+    listens {
+      AgentWorkflow.TASK_START -> TASK_START
+      AgentWorkflow.TASK_RELEASE -> TASK_RELEASE
+      AgentWorkflow.TASK_CANCEL -> TASK_CANCEL
+      CoordLlm.LLM_EXTRACT_RESULT -> PlanExtracted
+      CoordLlm.LLM_GENERATE_RESULT -> AnswerGenerated
+      CoordLlm.LLM_FAILED -> LlmFailed
+      CoordContext.CONTEXT_NOTICE -> CONTEXT_NOTICE
+      CoordLoop.ASSISTANT_REPLIED -> StepReplied
+      CoordLoop.ASSISTANT_REPLY_FAILED -> StepReplyFailed
+    }
+  }
+
+  trait CoordLlm = Coord.traits.CoordLlm {
+    config {
+      provider: openrouter
+      basePath: "/api/v1"
+      model: @config.llmModel
+      reasoningEffort: "none"
+      toolMaxTokens: 4096
+      firstToolChoice: required
+    }
+  }
+
+  trait CoordChatRequest = Coord.traits.CoordChatRequest {
+    config {
+      timeoutMs: 180000
+    }
+  }
+
+  trait CoordChatRequestDelay = Coord.traits.CoordChatRequestDelay {}
+
+  trait CoordChatRequestDeadline = Coord.traits.CoordChatRequestDeadline {}
+
+  trait CoordChatHttpFrame = Coord.traits.CoordChatHttpFrame {}
+
+  trait CoordChatHttp = Coord.traits.CoordChatHttp {
+    config {
+      host: "openrouter.ai"
+      port: 443
+      tls: true
+      serverName: "openrouter.ai"
+      credential: "OPEN_ROUTER_API_KEY"
+      credentialOptional: false
+    }
+  }
+
+  trait CoordContext = Coord.traits.CoordContext {}
+
+  trait CoordLoop = Coord.traits.CoordLoop {
+    config {
+      quiet: true
+      caller: user
+    }
+    listens {
+      CoordContext.COMPACTED -> CONVERSE
+      CoordLlm.LLM_TOOLS_REQUESTED -> ToolsRequested
+      CoordLlm.LLM_TOOLS_STEP -> ToolsStep
+      CoordLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
+      CoordLlm.LLM_FAILED -> ToolsFailed
+      AgentCoordinator.STEP_CANCEL -> CANCEL
+      CoordLlm.LLM_CANCELLED -> ToolsCancelled
+      RequestsAgent.RequestsAgentAgentDelegate.ANSWERED -> TOOL_RESULT
+      RequestsAgent.RequestsAgentAgentDelegate.ANSWER_FAILED -> TOOL_FAILED
+      KnowledgeAgent.KnowledgeAgentAgentDelegate.ANSWERED -> TOOL_RESULT
+      KnowledgeAgent.KnowledgeAgentAgentDelegate.ANSWER_FAILED -> TOOL_FAILED
+      RepliesAgent.RepliesAgentAgentDelegate.ANSWERED -> TOOL_RESULT
+      RepliesAgent.RepliesAgentAgentDelegate.ANSWER_FAILED -> TOOL_FAILED
+      ToolsRequested {
+        session : string!
+        calls : [ToolCall]!
+      }
+      ToolsStep {
+        activity : AgentActivity!
+      }
+      ToolsReplied {
+        reply : string!
+        steps : [AgentActivity]!
+        usage : AgentUsage!
+      }
+      ToolsFailed {
+        code : string
+        message : string!
+      }
+      ToolsCancelled {
+        key : string!
+      }
+    }
+  }
+
+  trait BenchGate -> BenchDesk {
+    config {
+      cap : number = @config.runsPerDay
+        @label "Runs a learner may start each day"
+        @tier "domain"
+      totalCap : number = @config.runsPerDayTotal
+        @label "Runs all learners together may start each day"
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BENCH_OPEN -> ready
+        (emit KB_LOAD {})
+        (fetch WorkflowRun {
+          emit: { success: CountRead, failure: CountFailed }
+          filter: (= (object/get @entity ownerId) @user.id)
+          orderBy: "startedAt:desc"
+          limit: 200
+        })
+      CountRead -> ready
+        (emit BENCH_QUOTA { left: (math/max 0 (- @config.cap (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))))) })
+      CountFailed -> ready
+        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+      KbLoaded -> ready
+        (emit BENCH_READY {})
+      KbLoadFailed -> ready
+        (emit BENCH_KB_FAILED { error: ?error })
+      BENCH_APPROVE -> ready
+      BENCH_DENY -> ready
+      BENCH_CANCEL -> ready
+      BENCH_RUN -> ready when (= (str/trim ?request) "")
+        (emit BENCH_REFUSED { reason: "empty" })
+      BENCH_RUN -> checking when (!= (str/trim ?request) "")
+        (set @entity.request ?request)
+        (fetch WorkflowRun {
+          emit: { success: StartCounted, failure: CountFailed }
+          filter: (= (object/get @entity ownerId) @user.id)
+          orderBy: "startedAt:desc"
+          limit: 200
+        })
+    }
+
+    state checking {
+      INIT -> checking
+      BENCH_RUN -> checking
+        (emit BENCH_REFUSED { reason: "busy" })
+      KbLoaded -> checking
+        (emit BENCH_READY {})
+      KbLoadFailed -> checking
+        (emit BENCH_KB_FAILED { error: ?error })
+      StartCounted -> ready when (>= (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))) @config.cap)
+        (emit BENCH_REFUSED { reason: "quota" })
+        (emit BENCH_QUOTA { left: 0 })
+      StartCounted -> totalling when (< (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))) @config.cap)
+        (set @entity.left (- (- @config.cap (array/len (array/filter ?data (fn r (time/isToday @r.startedAt))))) 1))
+        (fetch BenchDay {
+          emit: { success: TotalRead, failure: CountFailed }
+          filter: (= (object/get @entity id) (time/format (time/now) "YYYY-MM-DD"))
+          limit: 1
+        })
+      CountFailed -> ready
+        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+    }
+
+    state totalling {
+      INIT -> totalling
+      BENCH_RUN -> totalling
+        (emit BENCH_REFUSED { reason: "busy" })
+      KbLoaded -> totalling
+        (emit BENCH_READY {})
+      KbLoadFailed -> totalling
+        (emit BENCH_KB_FAILED { error: ?error })
+      TotalRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
+        (emit BENCH_REFUSED { reason: "quota" })
+        (emit BENCH_QUOTA { left: 0 })
+      TotalRead -> running when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
+        (persist upsert BenchDay { id: (time/format (time/now) "YYYY-MM-DD"), runs: (+ (default (array/first (array/map ?data (fn r @r.runs))) 0) 1) } {
+          emit: { success: TotalSaved, failure: TotalSaveFailed }
+        })
+        (set @entity.finalKept false)
+        (set @entity.runId (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowInstant) @now) "ms")))
+        (emit RUN_START { runId: (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowInstant) @now) "ms")), input: { request: @entity.request } })
+        (emit BENCH_QUOTA { left: @entity.left })
+      CountFailed -> ready
+        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+    }
+
+    state running {
+      INIT -> running
+      TotalSaved -> running
+      TotalSaveFailed -> running
+        (log (str/concat "orb-course: the bench day total could not be saved: " (default ?error "")) "warn")
+        (emit BENCH_TOTAL_UNSAVED { error: (default ?error "") })
+      BENCH_RUN -> running
+        (emit BENCH_REFUSED { reason: "busy" })
+      BENCH_APPROVE -> running
+        (fetch WorkflowRun {
+          emit: { success: ApproveRead, failure: DecisionUnread }
+          filter: (= (object/get @entity ownerId) @user.id)
+          orderBy: "startedAt:desc"
+          limit: 1
+        })
+      ApproveRead -> running
+        (emit RUN_APPROVE { runId: @entity.runId })
+      BENCH_DENY -> running
+        (set @entity.denyReason (default ?reason "not approved"))
+        (fetch WorkflowRun {
+          emit: { success: DenyRead, failure: DecisionUnread }
+          filter: (= (object/get @entity ownerId) @user.id)
+          orderBy: "startedAt:desc"
+          limit: 1
+        })
+      DenyRead -> running
+        (emit RUN_DENY { runId: @entity.runId, reason: @entity.denyReason })
+      DecisionUnread -> running
+        (emit BENCH_FAILED { error: "decision-unread" })
+      BENCH_CANCEL -> ready
+        (emit RUN_CANCEL { runId: @entity.runId })
+      KbLoaded -> running
+        (emit BENCH_READY {})
+      KbLoadFailed -> running
+        (emit BENCH_KB_FAILED { error: ?error })
+      StepMoved -> running
+        (emit BENCH_STEP { index: ?index, total: ?total, node: (if (= ?index 0) "sort" (if (= ?index 1) "draft" "final")), status: ?status })
+      ApprovalNeeded -> running
+        (emit BENCH_APPROVAL_NEEDED { result: ?result })
+      ModuleAsked -> running when (= ?tool "RequestsAgent.RequestsAgentAgentDelegate.ASK")
+        (emit BENCH_MODULE { module: "requests", status: "asked" })
+      ModuleAsked -> running when (= ?tool "KnowledgeAgent.KnowledgeAgentAgentDelegate.ASK")
+        (emit BENCH_MODULE { module: "kb", status: "asked" })
+      ModuleAsked -> running when (= ?tool "RepliesAgent.RepliesAgentAgentDelegate.ASK")
+        (emit BENCH_MODULE { module: "replies", status: "asked" })
+      RequestsAnswered -> running
+        (emit BENCH_MODULE { module: "requests", status: "answered" })
+      KnowledgeAnswered -> running
+        (emit BENCH_MODULE { module: "kb", status: "answered" })
+      RepliesAnswered -> running
+        (emit BENCH_MODULE { module: "replies", status: "answered" })
+      ReplyMoved -> running when (= ?status "final")
+        (set @entity.finalKept true)
+      ReplyMoved -> running when (!= ?status "final")
+      RunDone -> ready when @entity.finalKept
+        (emit BENCH_DONE { answer: ?answer })
+      RunDone -> ready when (not @entity.finalKept)
+        (emit BENCH_FAILED { error: "final-not-kept" })
+      RunFailed -> ready
+        (emit BENCH_FAILED { error: ?error })
+    }
+
+    emits {
+      RUN_START -> internal {
+        runId : string!
+        input : Map string string!
+      }
+      RUN_APPROVE -> internal {
+        runId : string!
+      }
+      RUN_DENY -> internal {
+        runId : string!
+        reason : string
+      }
+      RUN_CANCEL -> internal {
+        runId : string!
+      }
+      KB_LOAD -> internal {}
+      BENCH_QUOTA -> external {
+        left : number!
+      }
+        @description "How many runs the learner may still start today."
+      BENCH_REFUSED -> external {
+        reason : "quota" | "busy" | "empty"!
+      }
+        @description "A run was not started: the daily limit is reached, a run is already going, or the request is empty."
+      BENCH_STEP -> external {
+        index : number!
+        total : number!
+        node : "sort" | "draft" | "final"!
+        status : "started" | "done"!
+      }
+        @description "A step of the learner's run started or finished; node names the step's node on the canvas."
+      BENCH_MODULE -> external {
+        module : "requests" | "kb" | "replies"!
+        status : "asked" | "answered"!
+      }
+        @description "A step asked a module's agent, or that agent answered."
+      BENCH_APPROVAL_NEEDED -> external {
+        result : string!
+      }
+        @description "The run waits for the learner to approve the draft reply."
+      BENCH_DONE -> external {
+        answer : string!
+      }
+        @description "The run finished; the final reply."
+      BENCH_TOTAL_UNSAVED -> external {
+        error : string!
+      }
+        @description "The run started but the day's total across all learners could not be saved, so the total cap may count one run too few."
+        @tier "secondary"
+      BENCH_FAILED -> external {
+        error : string!
+      }
+        @description "The run ended without finishing: a failed step, a denied approval, or a read that failed."
+      BENCH_READY -> external {}
+        @description "The knowledge base holds the reply rules; a run may start."
+      BENCH_KB_FAILED -> external {
+        error : string!
+      }
+        @description "The reply rules could not be loaded into the knowledge base."
+    }
+
+    listens {
+      CourseBenchPage.Bench.BENCH_OPEN -> BENCH_OPEN
+      CourseBenchPage.Bench.BENCH_RUN -> BENCH_RUN
+      CourseBenchPage.Bench.BENCH_APPROVE -> BENCH_APPROVE
+      CourseBenchPage.Bench.BENCH_DENY -> BENCH_DENY
+      CourseBenchPage.Bench.BENCH_CANCEL -> BENCH_CANCEL
+      CourseBenchPageAr.Bench.BENCH_OPEN -> BENCH_OPEN
+      CourseBenchPageAr.Bench.BENCH_RUN -> BENCH_RUN
+      CourseBenchPageAr.Bench.BENCH_APPROVE -> BENCH_APPROVE
+      CourseBenchPageAr.Bench.BENCH_DENY -> BENCH_DENY
+      CourseBenchPageAr.Bench.BENCH_CANCEL -> BENCH_CANCEL
+      CourseBenchPageSl.Bench.BENCH_OPEN -> BENCH_OPEN
+      CourseBenchPageSl.Bench.BENCH_RUN -> BENCH_RUN
+      CourseBenchPageSl.Bench.BENCH_APPROVE -> BENCH_APPROVE
+      CourseBenchPageSl.Bench.BENCH_DENY -> BENCH_DENY
+      CourseBenchPageSl.Bench.BENCH_CANCEL -> BENCH_CANCEL
+      BENCH_OPEN -> input {}
+        @description "The bench page opened: answer the quota and load the reply rules once."
+      BENCH_RUN -> input {
+        request : string!
+      }
+        @description "Run the support request reply workflow on this customer request."
+      BENCH_APPROVE -> input {}
+        @description "Approve the draft reply so the run goes on to the final reply."
+      BENCH_DENY -> input {
+        reason : string
+      }
+        @description "Do not approve the draft reply; the run ends."
+      BENCH_CANCEL -> input {}
+        @description "Stop the run."
+      CountRead {
+        data : [BenchRunRow]!
+      }
+      StartCounted {
+        data : [BenchRunRow]!
+      }
+      CountFailed {
+        error : string
+      }
+      TotalRead {
+        data : [BenchDayRow]!
+      }
+      ApproveRead {
+        data : [BenchRunRow]!
+      }
+      DenyRead {
+        data : [BenchRunRow]!
+      }
+      DecisionUnread {
+        error : string
+      }
+      TotalSaved
+      TotalSaveFailed {
+        error : string
+      }
+      AgentWorkflow.WORKFLOW_STEP -> StepMoved
+      StepMoved {
+        runId : string!
+        index : number!
+        total : number!
+        title : string!
+        status : "started" | "done"!
+      }
+      AgentWorkflow.WORKFLOW_APPROVAL_NEEDED -> ApprovalNeeded
+      ApprovalNeeded {
+        runId : string!
+        index : number!
+        title : string!
+        result : string!
+      }
+      CourseReplies.ReplyRules.REPLY_CHANGED -> ReplyMoved
+      ReplyMoved {
+        id : string!
+        status : string!
+      }
+      AgentWorkflow.WORKFLOW_DONE -> RunDone
+      RunDone {
+        runId : string!
+        answer : string!
+      }
+      AgentWorkflow.WORKFLOW_FAILED -> RunFailed
+      RunFailed {
+        runId : string!
+        index : number!
+        error : string!
+      }
+      CoordLoop.TOOL_PENDING -> ModuleAsked
+      ModuleAsked {
+        callId : string!
+        tool : string!
+      }
+      RequestsAgent.RequestsAgentAgentDelegate.ANSWERED -> RequestsAnswered
+      RequestsAnswered {
+        callId : string!
+        result : string!
+      }
+      KnowledgeAgent.KnowledgeAgentAgentDelegate.ANSWERED -> KnowledgeAnswered
+      KnowledgeAnswered {
+        callId : string!
+        result : string!
+      }
+      RepliesAgent.RepliesAgentAgentDelegate.ANSWERED -> RepliesAnswered
+      RepliesAnswered {
+        callId : string!
+        result : string!
+      }
+      CourseKbLoad.CourseKbLoader.COURSE_KB_LOADED -> KbLoaded
+      KbLoaded {
+        docId : string!
+        chunks : number!
+      }
+      CourseKbLoad.CourseKbLoader.COURSE_KB_LOAD_FAILED -> KbLoadFailed
+      KbLoadFailed {
+        error : string!
+      }
+    }
+  }
+
+  entity BenchEngineView [runtime] {
+    id : string!
+  }
+
+  trait BenchEngine -> BenchEngineView {
+    initial: showing
+
+    state showing {
+      INIT -> showing
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [{ type: typography, variant: h2, content: (i18n/t "engine.title") }, { type: typography, variant: body, content: (i18n/t "engine.body") }, { type: button, variant: primary, label: (i18n/t "engine.open"), action: ENGINE_OPEN_BENCH }, { type: button, variant: secondary, label: (i18n/t "engine.reload"), action: ENGINE_RELOAD }] })
+      ENGINE_OPEN_BENCH -> showing
+        (navigate "/bench")
+      ENGINE_RELOAD -> showing
+        (navigate "/bench/engine")
+    }
+
+    listens {
+      ENGINE_OPEN_BENCH { }
+        @description "Open the bench page."
+      ENGINE_RELOAD { }
+        @description "Open this page again."
+    }
+  }
+
+  page "/bench/engine" as CourseBenchEngine -> BenchEngine, BenchKbTools, BenchGate, AgentWorkflow, AgentCoordinator, CoordLlm, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame, CoordContext, CoordLoop [access: authenticated]
+
+}
+
+orbital CourseBenchKb {
+  entity BenchKbView [runtime] {
+    id : string!
+  }
+
+  trait BenchKbTools = KbTools.traits.AgentKbTools {
+    config {
+      rootDir: "data/documents/"
+    }
+    listens {
+      KnowledgeAgent.KnowledgeAgentDelegateLoop.TOOL_PENDING -> TOOL_PENDING
+      *.KB_ADDED -> KB_ADDED
+      *.KB_HITS -> KB_HITS
+      *.KB_ANSWERED -> KB_ANSWERED
+      *.KB_FAILED -> KB_FAILED
+      *.DOC_TEXT -> DOC_TEXT
+      *.DOC_TEXT_FAILED -> DOC_TEXT_FAILED
+    }
+  }
+}
+
+orbital CourseBenchPage = BenchPage.orbitals.CourseBenchPage {
+  traits {
+    CourseLink { config { href: "/" } }
+    BenchLink { config { href: "/bench" } }
+    AgReq { config { href: "/agents/requests" } }
+    AgKb { config { href: "/agents/knowledge" } }
+    AgRep { config { href: "/agents/replies" } }
+    EnglishLink { config { href: "/bench" } }
+    ArabicLink { config { href: "/ar/bench" } }
+    SlovenianLink { config { href: "/sl/bench" } }
+  }
+  pages { "/bench": "/bench" [access: authenticated] }
+}
+
+orbital CourseBenchPageAr = BenchPageAr.orbitals.CourseBenchPage {
+  traits {
+    CourseLink { config { href: "/ar" } }
+    BenchLink { config { href: "/ar/bench" } }
+    AgReq { config { href: "/agents/requests" } }
+    AgKb { config { href: "/agents/knowledge" } }
+    AgRep { config { href: "/agents/replies" } }
+    EnglishLink { config { href: "/bench" } }
+    ArabicLink { config { href: "/ar/bench" } }
+    SlovenianLink { config { href: "/sl/bench" } }
+  }
+  pages { "/bench": "/ar/bench" [access: authenticated] }
+}
+
+orbital CourseBenchPageSl = BenchPageSl.orbitals.CourseBenchPage {
+  traits {
+    CourseLink { config { href: "/sl" } }
+    BenchLink { config { href: "/sl/bench" } }
+    AgReq { config { href: "/agents/requests" } }
+    AgKb { config { href: "/agents/knowledge" } }
+    AgRep { config { href: "/agents/replies" } }
+    EnglishLink { config { href: "/bench" } }
+    ArabicLink { config { href: "/ar/bench" } }
+    SlovenianLink { config { href: "/sl/bench" } }
+  }
+  pages { "/bench": "/sl/bench" [access: authenticated] }
+}
+
+orbital RequestsAgent = Delegate.orbitals.AgentDelegateOrbital {
+  pages { "/agent-delegate": "/agents/requests" }
+  config {
+    instructions: "You are the agent of the Requests module: you record customer support requests, sort them with a summary, an area and an urgency, and mark them answered. Use only your tools. Read the requests when you need an id. If you have no action for what is asked, say plainly that you cannot do it and why. Answer in one or two sentences with exactly what you did, including the request id."
+    tools: [{ scope: declared, roles: ["owner", "member"], fireAndForget: true, orbitals: ["CourseRequests"], traits: ["RequestRules"], events: ["RECORD_REQUEST", "SORT_REQUEST", "MARK_ANSWERED"], entities: ["SupportRequest"] }]
+  }
+  traits {
+    DelegateLlm {
+      config { provider: openrouter basePath: "/api/v1" model: @config.llmModel reasoningEffort: "none" toolMaxTokens: 4096 }
+    }
+    DelegateChatHttp {
+      config { host: "openrouter.ai" serverName: "openrouter.ai" credential: "OPEN_ROUTER_API_KEY" credentialOptional: false }
+    }
+  }
+  listens {
+    CourseBench.CoordLoop.TOOL_PENDING -> AgentDelegate.CALL_PENDING
+  }
+}
+
+orbital KnowledgeAgent = Delegate.orbitals.AgentDelegateOrbital {
+  pages { "/agent-delegate": "/agents/knowledge" }
+  config {
+    instructions: "You are the agent of the Knowledge base module: it holds the reply rules document. Use only your tools: ask it a question to get an answer with its source and page, or search it for passages. If the rules do not answer, or you have no action for what is asked, say plainly that you cannot and why. Answer with the rules found and where they come from."
+    tools: [{ scope: declared, roles: ["owner", "member"], orbitals: ["CourseBenchKb"], traits: ["BenchKbTools"], events: ["ASK_KB", "SEARCH_KB"], entities: [] }]
+  }
+  traits {
+    DelegateLlm {
+      config { provider: openrouter basePath: "/api/v1" model: @config.llmModel reasoningEffort: "none" toolMaxTokens: 4096 }
+    }
+    DelegateChatHttp {
+      config { host: "openrouter.ai" serverName: "openrouter.ai" credential: "OPEN_ROUTER_API_KEY" credentialOptional: false }
+    }
+  }
+  listens {
+    CourseBench.CoordLoop.TOOL_PENDING -> AgentDelegate.CALL_PENDING
+    CourseBenchKb.BenchKbTools.TOOL_RESULT -> DelegateLoop.TOOL_RESULT
+    CourseBenchKb.BenchKbTools.TOOL_FAILED -> DelegateLoop.TOOL_FAILED
+  }
+}
+
+orbital RepliesAgent = Delegate.orbitals.AgentDelegateOrbital {
+  pages { "/agent-delegate": "/agents/replies" }
+  config {
+    instructions: "You are the agent of the Replies module: you keep a draft reply to a support request and mark a draft final. You can never send a reply. Use only your tools. Read the replies when you need an id. If you have no action for what is asked, say plainly that you cannot do it and why. Answer in one or two sentences with exactly what you did, including the reply id."
+    tools: [{ scope: declared, roles: ["owner", "member"], fireAndForget: true, orbitals: ["CourseReplies"], traits: ["ReplyRules"], events: ["KEEP_DRAFT", "MARK_FINAL"], entities: ["SupportReply"] }]
+  }
+  traits {
+    DelegateLlm {
+      config { provider: openrouter basePath: "/api/v1" model: @config.llmModel reasoningEffort: "none" toolMaxTokens: 4096 }
+    }
+    DelegateChatHttp {
+      config { host: "openrouter.ai" serverName: "openrouter.ai" credential: "OPEN_ROUTER_API_KEY" credentialOptional: false }
+    }
+  }
+  listens {
+    CourseBench.CoordLoop.TOOL_PENDING -> AgentDelegate.CALL_PENDING
+  }
+}
+
+orbital CourseRequests = Reqs.orbitals.CourseRequests {}
+
+orbital CourseReplies = Reps.orbitals.CourseReplies {}
+
+orbital CourseKnowledge = Kb.orbitals.CourseKnowledge {}
+
+orbital CourseDocText = Kb.orbitals.CourseDocText {}
+
+orbital CourseKbLoad = Kb.orbitals.CourseKbLoad {
+  listens {
+    CourseBench.BenchGate.KB_LOAD -> CourseKbLoader.COURSE_KB_LOAD
+  }
+}
+
+orbital Api = Server.orbitals.HttpServerOrbital {
+  config {
+    host: "0.0.0.0"
+    identityEntity: Member
+    createIdentity: true
+    createRole: "member"
+    portFromEnv: true
+    clientDir: "dist/client"
+  }
+}
+
+orbital Rows = Firestore.orbitals.FirestoreOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        projectId: "kflow-b3a39"
+        databaseId: "hosted"
+        auth: service-account
+        serviceAccountCredential: "FIREBASE_SERVICE_ACCOUNT"
+        fromEnv: true
+      }
+    }
+  }
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/" }
+}

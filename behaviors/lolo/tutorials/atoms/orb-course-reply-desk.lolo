@@ -1,0 +1,92 @@
+app orb-course-reply-desk [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "orb-course-reply-desk — the second behavior of the course story: the reply to the request on the desk. An entity (the reply's text) and a trait whose states are where the reply stands (none, draft, final). REQUEST_MOVED { state, event } is what it hears from the request desk: a request that reached sorted starts a draft, and one that went back to new clears the reply. DRAFT_REPLY { text } writes a draft by hand, MARK_FINAL makes a draft final, DISCARD_REPLY throws a draft away, START_OVER clears the reply from any state. Every move answers REPLY_CHANGED with the state reached and the event that moved it. It holds its reply in memory, so it runs wherever its page is open."
+]
+;; @capabilities "draft a reply to a support request, mark a reply final, discard a draft, a second state machine to compose with the request desk"
+
+orbital ReplyDesk {
+  entity Reply [runtime] {
+    id : string!
+    text : string @description "The reply to the customer." = ""
+  }
+
+  trait ReplyRules -> Reply [client] {
+    initial: none
+
+    state none {
+      INIT -> none
+      REQUEST_MOVED -> draft when (= ?state "sorted")
+        (set @entity.text "Thank you. We are looking into it.")
+        (emit REPLY_CHANGED { state: "draft", event: "REQUEST_MOVED" })
+      REQUEST_MOVED -> none when (!= ?state "sorted")
+      DRAFT_REPLY -> draft
+        (set @entity.text ?text)
+        (emit REPLY_CHANGED { state: "draft", event: "DRAFT_REPLY" })
+      START_OVER -> none
+        (emit REPLY_CHANGED { state: "none", event: "START_OVER" })
+    }
+
+    state draft {
+      INIT -> none
+      MARK_FINAL -> final
+        (emit REPLY_CHANGED { state: "final", event: "MARK_FINAL" })
+      DISCARD_REPLY -> none
+        (set @entity.text "")
+        (emit REPLY_CHANGED { state: "none", event: "DISCARD_REPLY" })
+      REQUEST_MOVED -> none when (= ?state "new")
+        (set @entity.text "")
+        (emit REPLY_CHANGED { state: "none", event: "START_OVER" })
+      REQUEST_MOVED -> draft when (!= ?state "new")
+      START_OVER -> none
+        (set @entity.text "")
+        (emit REPLY_CHANGED { state: "none", event: "START_OVER" })
+    }
+
+    state final {
+      INIT -> none
+      REQUEST_MOVED -> none when (= ?state "new")
+        (set @entity.text "")
+        (emit REPLY_CHANGED { state: "none", event: "START_OVER" })
+      REQUEST_MOVED -> final when (!= ?state "new")
+      START_OVER -> none
+        (set @entity.text "")
+        (emit REPLY_CHANGED { state: "none", event: "START_OVER" })
+    }
+
+    emits {
+      REPLY_CHANGED -> external {
+        state : "none" | "draft" | "final"!
+        event : string!
+      }
+        @description "The reply moved: the state it reached and the event that moved it."
+        @synonyms "reply moved, reply changed"
+        @tier "domain"
+    }
+
+    listens {
+      REQUEST_MOVED {
+        state : string! @description "The state the request reached."
+        event : string! @description "The event that moved the request."
+      }
+        @description "The request desk moved: a sorted request starts a draft, a request back at new clears the reply."
+        @tier "domain"
+      DRAFT_REPLY {
+        text : string! @description "The reply to keep as a draft."
+      }
+        @description "Write a draft by hand."
+        @tier "domain"
+      MARK_FINAL { }
+        @description "Make the draft final."
+        @tier "domain"
+      DISCARD_REPLY { }
+        @description "Throw the draft away."
+        @tier "domain"
+      START_OVER { }
+        @description "Clear the reply."
+        @tier "domain"
+    }
+  }
+
+  page boot as ReplyDeskStart -> ReplyRules
+}

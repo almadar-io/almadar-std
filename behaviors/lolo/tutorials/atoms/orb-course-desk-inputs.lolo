@@ -1,0 +1,97 @@
+app orb-course-desk-inputs [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "orb-course-desk-inputs — the desk of the course with one event open to an agent: the same request, trait and page as orb-course-desk, but SORT_REQUEST is declared as an input, so an agent may send it from outside. MARK_ANSWERED, CLOSE_REQUEST and START_OVER stay plain listens, so only a person or the page can send them. An input must be accepted from the trait's initial state (ORB_T_EXTERNAL_INPUT_NOT_RESTING), which is why only SORT_REQUEST can be one here. An entity (the request: the customer's text, a summary and an area), a trait whose states are where the request stands (new, sorted, answered, closed) and a page. SORT_REQUEST moves a new request to sorted when it carries a summary and is refused without one, MARK_ANSWERED moves a sorted request to answered, CLOSE_REQUEST closes an answered one, START_OVER puts a fresh request on the desk. Every move answers REQUEST_CHANGED with the state reached, a refusal answers REQUEST_REFUSED with its reason. It holds its request in memory, so it runs wherever its page is open."
+]
+;; @capabilities "sort a support request, mark a request answered, close a request, a first state machine to learn from"
+
+orbital RequestDeskInputs {
+  entity Request [runtime] {
+    id : string!
+    text : string @description "The customer's request, as it arrived." = "My invoice shows the wrong amount."
+    summary : string @description "One sentence saying what the customer wants." = ""
+    area : string @description "The part of the product the request is about." = ""
+  }
+
+  trait RequestRules -> Request [client] {
+    initial: new
+
+    state new {
+      INIT -> new
+      SORT_REQUEST -> sorted when (!= ?summary "")
+        (set @entity.summary ?summary)
+        (set @entity.area ?area)
+        (emit REQUEST_CHANGED { state: "sorted", event: "SORT_REQUEST" })
+      SORT_REQUEST -> new when (= ?summary "")
+        (emit REQUEST_REFUSED { event: "SORT_REQUEST", reason: "no-summary" })
+      START_OVER -> new
+        (emit REQUEST_CHANGED { state: "new", event: "START_OVER" })
+    }
+
+    state sorted {
+      INIT -> new
+      MARK_ANSWERED -> answered
+        (emit REQUEST_CHANGED { state: "answered", event: "MARK_ANSWERED" })
+      START_OVER -> new
+        (set @entity.summary "")
+        (set @entity.area "")
+        (emit REQUEST_CHANGED { state: "new", event: "START_OVER" })
+    }
+
+    state answered {
+      INIT -> new
+      CLOSE_REQUEST -> closed
+        (emit REQUEST_CHANGED { state: "closed", event: "CLOSE_REQUEST" })
+      START_OVER -> new
+        (set @entity.summary "")
+        (set @entity.area "")
+        (emit REQUEST_CHANGED { state: "new", event: "START_OVER" })
+    }
+
+    state closed {
+      INIT -> new
+      START_OVER -> new
+        (set @entity.summary "")
+        (set @entity.area "")
+        (emit REQUEST_CHANGED { state: "new", event: "START_OVER" })
+    }
+
+    emits {
+      REQUEST_CHANGED -> external {
+        state : "new" | "sorted" | "answered" | "closed"!
+        event : string!
+      }
+        @description "The request moved: the state it reached and the event that moved it."
+        @synonyms "request moved, request changed"
+        @tier "domain"
+      REQUEST_REFUSED -> external {
+        event : string!
+        reason : "no-summary"!
+      }
+        @description "A guard refused the event: which event and why."
+        @synonyms "guard refused"
+        @tier "domain"
+    }
+
+    listens {
+      SORT_REQUEST -> input {
+        summary : string! @description "One sentence saying what the customer wants."
+        area : string! @description "The part of the product the request is about."
+      }
+        @description "Sort the new request with a summary and an area; without a summary it is refused."
+        @synonyms "triage request, classify request"
+        @tier "domain"
+      MARK_ANSWERED { }
+        @description "Mark the sorted request answered."
+        @tier "domain"
+      CLOSE_REQUEST { }
+        @description "Close the answered request."
+        @tier "domain"
+      START_OVER { }
+        @description "Put a fresh request on the desk."
+        @tier "domain"
+    }
+  }
+
+  page boot as RequestDeskInputsStart -> RequestRules
+}

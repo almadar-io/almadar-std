@@ -1,0 +1,241 @@
+app orb-course-requests [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "orb-course-requests — the Requests module of the course: the support requests a learner's workflow works on. It holds the data (each request is private to the person who made it), the actions, the rule each action must pass, and the state machine. RECORD_REQUEST, SORT_REQUEST and MARK_ANSWERED are declared inputs an assistant may call; CLOSE_REQUEST is a person's action only. A rule that refuses answers REQUEST_REFUSED with the reason in a sentence, and every change answers REQUEST_CHANGED. Headless."
+]
+;; @capabilities "record a customer support request, sort a request by area and urgency, mark a request answered, close a request"
+
+orbital CourseRequests {
+  expects entity Member [identity]
+
+  entity SupportRequest [persistent: orbCourseRequests] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
+    id : string!
+    ownerId : Member! @description "Who made the request; only this person reads or changes the row."
+    text : string @description "The customer's request, as it arrived." @synonyms "message, question" = ""
+    summary : string @description "One sentence saying what the customer wants." = ""
+    area : string @description "The part of the product the request is about." @synonyms "topic, category" = ""
+    urgency : "low" | "normal" | "high" @description "How soon the request needs an answer." = normal
+    status : "new" | "sorted" | "answered" | "closed" @description "Where the request is: new, sorted, answered or closed." = new
+    createdAt : instant @description "When the request was recorded."
+  }
+
+  trait RequestRules -> SupportRequest {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RECORD_REQUEST -> saving
+        (persist create SupportRequest { ownerId: @user.id, text: ?text, summary: "", area: "", urgency: "normal", status: "new", createdAt: @now } {
+          emit: { success: REQUEST_STORED, failure: REQUEST_SAVE_FAILED }
+        })
+      SORT_REQUEST -> sorting
+        (set @entity.id ?id)
+        (set @entity.summary ?summary)
+        (set @entity.area ?area)
+        (set @entity.urgency ?urgency)
+        (fetch SupportRequest {
+          emit: { failure: REQUEST_SAVE_FAILED, success: SORT_ROW_READ }
+          limit: 1
+          filter: (= (object/get @entity id) ?id)
+        })
+      MARK_ANSWERED -> answering
+        (set @entity.id ?id)
+        (fetch SupportRequest {
+          emit: { failure: REQUEST_SAVE_FAILED, success: ANSWER_ROW_READ }
+          limit: 1
+          filter: (= (object/get @entity id) ?id)
+        })
+      CLOSE_REQUEST -> closing
+        (set @entity.id ?id)
+        (fetch SupportRequest {
+          emit: { failure: REQUEST_SAVE_FAILED, success: CLOSE_ROW_READ }
+          limit: 1
+          filter: (= (object/get @entity id) ?id)
+        })
+    }
+
+    state sorting {
+      INIT -> ready
+      REQUEST_SAVE_FAILED -> ready
+        (emit REQUEST_REFUSED { id: (default @entity.id ""), reason: "read-failed" })
+      SORT_ROW_READ -> saving when (array/some ?data (fn r (and (= @r.ownerId @user.id) (= @r.status "new"))))
+        (persist update SupportRequest { id: @entity.id, summary: @entity.summary, area: @entity.area, urgency: @entity.urgency, status: "sorted" } {
+          emit: { failure: REQUEST_SAVE_FAILED, success: SORT_SAVED }
+        })
+      SORT_ROW_READ -> ready when (not (array/some ?data (fn r (= @r.ownerId @user.id))))
+        (emit REQUEST_REFUSED { id: @entity.id, reason: "not-found" })
+      SORT_ROW_READ -> ready when (and (array/some ?data (fn r (= @r.ownerId @user.id))) (not (array/some ?data (fn r (= @r.status "new")))))
+        (emit REQUEST_REFUSED { id: @entity.id, reason: "not-new" })
+    }
+
+    state answering {
+      INIT -> ready
+      REQUEST_SAVE_FAILED -> ready
+        (emit REQUEST_REFUSED { id: (default @entity.id ""), reason: "read-failed" })
+      ANSWER_ROW_READ -> saving when (array/some ?data (fn r (and (= @r.ownerId @user.id) (= @r.status "sorted"))))
+        (persist update SupportRequest { id: @entity.id, status: "answered" } {
+          emit: { failure: REQUEST_SAVE_FAILED, success: ANSWER_SAVED }
+        })
+      ANSWER_ROW_READ -> ready when (not (array/some ?data (fn r (= @r.ownerId @user.id))))
+        (emit REQUEST_REFUSED { id: @entity.id, reason: "not-found" })
+      ANSWER_ROW_READ -> ready when (and (array/some ?data (fn r (= @r.ownerId @user.id))) (not (array/some ?data (fn r (= @r.status "sorted")))))
+        (emit REQUEST_REFUSED { id: @entity.id, reason: "not-sorted" })
+    }
+
+    state closing {
+      INIT -> ready
+      REQUEST_SAVE_FAILED -> ready
+        (emit REQUEST_REFUSED { id: (default @entity.id ""), reason: "read-failed" })
+      CLOSE_ROW_READ -> saving when (array/some ?data (fn r (and (= @r.ownerId @user.id) (not (= @r.status "closed")))))
+        (persist update SupportRequest { id: @entity.id, status: "closed" } {
+          emit: { failure: REQUEST_SAVE_FAILED, success: CLOSE_SAVED }
+        })
+      CLOSE_ROW_READ -> ready when (not (array/some ?data (fn r (= @r.ownerId @user.id))))
+        (emit REQUEST_REFUSED { id: @entity.id, reason: "not-found" })
+      CLOSE_ROW_READ -> ready when (and (array/some ?data (fn r (= @r.ownerId @user.id))) (not (array/some ?data (fn r (not (= @r.status "closed"))))))
+        (emit REQUEST_REFUSED { id: @entity.id, reason: "already-closed" })
+    }
+
+    state saving {
+      INIT -> ready
+      REQUEST_STORED -> ready
+        (emit REQUEST_CHANGED { id: (default ?id ""), status: "new" })
+      SORT_SAVED -> ready
+        (emit REQUEST_CHANGED { id: @entity.id, status: "sorted" })
+      ANSWER_SAVED -> ready
+        (emit REQUEST_CHANGED { id: @entity.id, status: "answered" })
+      CLOSE_SAVED -> ready
+        (emit REQUEST_CHANGED { id: @entity.id, status: "closed" })
+      REQUEST_SAVE_FAILED -> ready
+        (emit REQUEST_REFUSED { id: (default @entity.id ""), reason: "save-failed" })
+    }
+
+    emits {
+      REQUEST_CHANGED -> external {
+        id : string!
+        status : string!
+      }
+        @description "A support request was recorded or changed; carries its id and its new status."
+        @synonyms "request saved, request changed"
+        @tier "domain"
+      REQUEST_REFUSED -> external {
+        id : string!
+        reason : "not-new" | "not-sorted" | "read-failed" | "save-failed" | "not-found" | "already-closed"!
+      }
+        @description "A rule refused the action on a support request; carries the request id and the reason in a sentence."
+        @synonyms "request refused, rule refused"
+        @tier "domain"
+      REQUEST_STORED {
+        id : string
+      }
+        @tier "internal"
+      SORT_SAVED
+        @tier "internal"
+      ANSWER_SAVED
+        @tier "internal"
+      CLOSE_SAVED
+        @tier "internal"
+      SORT_ROW_READ {
+        data : [SupportRequest]!
+      }
+        @tier "internal"
+      ANSWER_ROW_READ {
+        data : [SupportRequest]!
+      }
+        @tier "internal"
+      CLOSE_ROW_READ {
+        data : [SupportRequest]!
+      }
+        @tier "internal"
+      REQUEST_SAVE_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      RECORD_REQUEST -> input {
+        text : string! @description "The customer's request, word for word."
+      }
+        @description "Record a new customer support request as it arrived; it starts as new."
+        @synonyms "add request, new request, log request"
+        @tier "domain"
+      SORT_REQUEST -> input {
+        id : string! @description "The id of the request to sort, read from the requests, never its text."
+        summary : string! @description "One sentence saying what the customer wants."
+        area : string! @description "The part of the product the request is about."
+        urgency : "low" | "normal" | "high"! @description "How soon the request needs an answer: low, normal or high."
+      }
+        @description "Sort a new request with a summary, an area and an urgency. Only a new request can be sorted."
+        @synonyms "triage request, classify request, label request"
+        @tier "domain"
+      MARK_ANSWERED -> input {
+        id : string! @description "The id of the request that has an answer."
+      }
+        @description "Mark a sorted request as answered. Only a sorted request can be marked answered."
+        @synonyms "answered, replied, done"
+        @tier "domain"
+      CLOSE_REQUEST {
+        id : string! @description "The id of the request to close."
+      }
+        @description "A person closes a request; no assistant may call this."
+        @synonyms "close, finish"
+        @tier "domain"
+      REQUEST_STORED {
+        id : string
+      }
+        @tier "internal"
+      SORT_SAVED
+        @tier "internal"
+      ANSWER_SAVED
+        @tier "internal"
+      CLOSE_SAVED
+        @tier "internal"
+      SORT_ROW_READ {
+        data : [SupportRequest]!
+      }
+        @tier "internal"
+      ANSWER_ROW_READ {
+        data : [SupportRequest]!
+      }
+        @tier "internal"
+      CLOSE_ROW_READ {
+        data : [SupportRequest]!
+      }
+        @tier "internal"
+      REQUEST_SAVE_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+  }
+
+  entity RequestsDeskView [runtime] {
+    id : string!
+  }
+
+  trait RequestsDesk -> RequestsDeskView {
+    initial: showing
+
+    state showing {
+      INIT -> showing
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [{ type: typography, variant: h2, content: (i18n/t "desk.title") }, { type: typography, variant: body, content: (i18n/t "desk.body") }, { type: button, variant: secondary, label: (i18n/t "desk.reload"), action: REQUESTS_DESK_RELOAD }] })
+      REQUESTS_DESK_RELOAD -> showing
+        (navigate "/modules/requests")
+    }
+
+    listens {
+      REQUESTS_DESK_RELOAD { }
+        @description "Open this page again."
+    }
+  }
+
+  page "/modules/requests" as CourseRequestsPage -> RequestsDesk, RequestRules
+}

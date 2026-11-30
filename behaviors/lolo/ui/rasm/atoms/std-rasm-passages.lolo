@@ -1,0 +1,43 @@
+app std-rasm-passages [
+  version: "0.1.0",
+  description: "std-rasm-passages — the words of a story page that arrive as data. STORY_PASSAGES { eyebrow, titles, bodies, turn } hands it the chapter's eyebrow line, each passage's title and body in order and the closing card's text; it keeps them and announces PASSAGES_TEXT with the same lists, which each text slot of the page reads its own entry from (a std-rasm-text whose catalog message is one placeholder, filled through RASM_TEXT_PARAMS). A page whose words come from its catalog never sends STORY_PASSAGES and the trait stays silent."
+]
+;; @capabilities "feed a story page its passages from data, lesson text from rows, generated passages on a Rasm page"
+
+orbital RasmPassagesOrbital {
+  entity RasmPassagesRun [runtime] {
+    id : string!
+    eyebrow : string = ""
+    titles : [string] = []
+    bodies : [string] = []
+    turn : string = ""
+  }
+
+  trait RasmPassages -> @rebindable RasmPassagesRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STORY_PASSAGES -> ready
+        (set @entity.eyebrow ?eyebrow)
+        (set @entity.titles ?titles)
+        (set @entity.bodies ?bodies)
+        (set @entity.turn ?turn)
+        (emit PASSAGES_TEXT { eyebrow: ?eyebrow, titles: ?titles, bodies: ?bodies, turn: ?turn })
+    }
+
+    emits {
+      PASSAGES_TEXT -> external { eyebrow : string! titles : [string]! bodies : [string]! turn : string! }
+        @description "The passages now on the page: each text slot takes the entry at its own position."
+        @tier "primary"
+    }
+
+    listens {
+      STORY_PASSAGES -> input { eyebrow : string! titles : [string]! bodies : [string]! turn : string! }
+        @description "The chapter's eyebrow, its passages' titles and bodies in order, and the closing card's text."
+        @synonyms "set the lesson text, show these passages"
+    }
+  }
+
+  page boot as RasmPassagesPage -> RasmPassages
+}

@@ -1,0 +1,1542 @@
+app orb-course-story-5 [
+  version: "0.1.0",
+  description: "orb-course-story-5 — chapter 5 of the course as one scroll story, A workflow. The opening view stays in place while the page scrolls: at the reading start the passage the reader is on (eight take turns over the scroll, std-rasm-spy in tabs mode, a numbered rail above them picks one), under it a card with the .lolo of the request desk's trait at the state it rests in, coloured by std-rasm-tones; beside them the node canvas (std-rasm-flow) that the passages build step by step: the two behaviors of the last chapter, each an orbital frame with its trait hosting its real state machine (std-rasm-machine over the request desk and the reply desk), then a workflow frame above them with its steps (sort, draft, final: agents; approve: a person), each wired down to the behavior it works through. Three real programs run in the page: the request desk, the reply desk (which drafts by itself when the request is sorted) and orb-course-run-steps, the small program whose states are where the run stands. The guide (orb-course-story-guide-5) sends the run RUN_START, and what the run does becomes the picture: each step is marked running, a token travels its wire, the guide sends the real desk its event (SORT_REQUEST, then MARK_ANSWERED and MARK_FINAL) and shows what the desk answers on its machine, and the step is marked done; the run waits at approve until a control sends APPROVE or DENY. A small program plays the steps and no model runs. Pressing an event on the request machine or its line in the code card takes it; four controls play the run again, start over, approve and do not approve.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "scroll story over a node canvas, fifth chapter of the Orb course, a workflow of steps across two behaviors with a stop for a person"
+
+uses Shell from "std/behaviors/std-rasm-system-orbit-night"
+uses GridAtom from "std/behaviors/std-rasm-grid"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses SpyAtom from "std/behaviors/std-rasm-spy"
+uses PresenceAtom from "std/behaviors/std-rasm-presence"
+uses FlowAtom from "std/behaviors/std-rasm-flow"
+uses MachineAtom from "std/behaviors/std-rasm-machine"
+uses LayoutAtom from "std/behaviors/std-graph-layout"
+uses SourceAtom from "std/behaviors/std-rasm-source"
+uses TonesAtom from "std/behaviors/std-rasm-tones"
+uses TweenAtom from "std/behaviors/std-rasm-tween"
+uses DeskAtom from "std/behaviors/orb-course-desk"
+uses ReplyAtom from "std/behaviors/orb-course-reply-desk"
+uses RunAtom from "std/behaviors/orb-course-run-steps"
+uses GuideAtom from "std/behaviors/orb-course-story-guide-5"
+
+orbital CourseStory5 = Shell.orbitals.RasmPage {
+  config {
+    transition: { durationMs: 320, distance: 0, staggerMs: 0, owners: ["stage"], still: [] }
+    switcher: false
+    sections: [{ id: "tour", size: "measure" }]
+  }
+
+  trait Tour = GridAtom.traits.RasmGrid {
+    config {
+      id: "tour"
+      rules: "none"
+      border: false
+      columns: [{ size: "fixed", main: 600 }, { size: "fr", main: 1 }]
+      rows: [{ size: "measure" }]
+      children: [{ id: "lead", col: 0, row: 0 }, { id: "right", col: 1, row: 0 }]
+      gap: 56
+      rowGap: 0
+      padding: 40
+      variantBy: "breakpoint"
+      variants: { wide: { columns: [{ size: "fixed", main: 600 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }], children: [{ id: "lead", col: 0, row: 0 }, { id: "right", col: 1, row: 0 }], gap: 56, rowGap: 0, padding: 40 }, desktop: { columns: [{ size: "fixed", main: 500 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }], children: [{ id: "lead", col: 0, row: 0 }, { id: "right", col: 1, row: 0 }], gap: 36, rowGap: 0, padding: 28 }, tablet: { columns: [{ size: "fr", main: 1 }], rows: [{ size: "fixed", main: 516 }, { size: "measure" }], children: [{ id: "right", col: 0, row: 0 }, { id: "lead", col: 0, row: 1 }], gap: 0, rowGap: 0, padding: 0 }, phone: { columns: [{ size: "fr", main: 1 }], rows: [{ size: "fixed", main: 408 }, { size: "measure" }], children: [{ id: "right", col: 0, row: 0 }, { id: "lead", col: 0, row: 1 }], gap: 0, rowGap: 0, padding: 0 } }
+    }
+    listens {
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+      Lead.RASM_EXTENT -> RASM_EXTENT
+      Right.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait Lead = StackAtom.traits.RasmStack {
+    config {
+      id: "lead"
+      axis: "vertical"
+      look: ""
+      gap: 72
+      padding: 0
+      children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "sec9", size: "measure" }, { id: "sec10", size: "measure" }, { id: "sec11", size: "measure" }, { id: "sec12", size: "measure" }, { id: "sec13", size: "measure" }, { id: "nextEnd", size: "fixed", main: 56 }, { id: "leadEnd", size: "fixed", main: 360 }]
+      variantBy: "breakpoint"
+      variants: { tablet: { axis: "vertical", gap: 56, padding: 32, look: "", children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "sec9", size: "measure" }, { id: "sec10", size: "measure" }, { id: "sec11", size: "measure" }, { id: "sec12", size: "measure" }, { id: "sec13", size: "measure" }, { id: "nextEnd", size: "fixed", main: 56 }, { id: "leadEnd", size: "fixed", main: 360 }] }, phone: { axis: "vertical", gap: 48, padding: 18, look: "", children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "sec9", size: "measure" }, { id: "sec10", size: "measure" }, { id: "sec11", size: "measure" }, { id: "sec12", size: "measure" }, { id: "sec13", size: "measure" }, { id: "nextEnd", size: "fixed", main: 56 }, { id: "leadEnd", size: "fixed", main: 360 }] } }
+    }
+    listens {
+      Head.RASM_EXTENT -> RASM_EXTENT
+      Sec1.RASM_EXTENT -> RASM_EXTENT
+      Sec2.RASM_EXTENT -> RASM_EXTENT
+      Sec3.RASM_EXTENT -> RASM_EXTENT
+      Sec4.RASM_EXTENT -> RASM_EXTENT
+      Sec5.RASM_EXTENT -> RASM_EXTENT
+      Sec6.RASM_EXTENT -> RASM_EXTENT
+      Sec7.RASM_EXTENT -> RASM_EXTENT
+      Sec8.RASM_EXTENT -> RASM_EXTENT
+      Sec9.RASM_EXTENT -> RASM_EXTENT
+      Sec10.RASM_EXTENT -> RASM_EXTENT
+      Sec11.RASM_EXTENT -> RASM_EXTENT
+      Sec12.RASM_EXTENT -> RASM_EXTENT
+      Sec13.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Tour.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec1 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec1"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b1t", size: "measure" }, { id: "b1p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec2 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec2"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b2t", size: "measure" }, { id: "b2p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec3 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec3"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b3t", size: "measure" }, { id: "b3p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec4 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec4"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b4t", size: "measure" }, { id: "b4p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec5 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec5"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b5t", size: "measure" }, { id: "b5p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec6 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec6"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b6t", size: "measure" }, { id: "b6p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec7 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec7"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b7t", size: "measure" }, { id: "b7p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec8 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec8"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b8t", size: "measure" }, { id: "b8p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec9 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec9"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b9t", size: "measure" }, { id: "b9p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec10 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec10"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b10t", size: "measure" }, { id: "b10p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec11 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec11"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b11t", size: "measure" }, { id: "b11p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec12 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec12"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b12t", size: "measure" }, { id: "b12p", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Sec13 = StackAtom.traits.RasmStack {
+    config {
+      id: "sec13"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      children: [{ id: "b13t", size: "measure" }, { id: "b13p", size: "measure" }, { id: "turnBox", size: "measure" }]
+    }
+    listens {
+      TurnBox.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait TurnBox = StackAtom.traits.RasmStack {
+    config {
+      id: "turnBox"
+      axis: "vertical"
+      look: "stack/inset/idle"
+      gap: 0
+      padding: 20
+      children: [{ id: "turnC", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec13.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Head = StackAtom.traits.RasmStack {
+    config {
+      id: "head"
+      axis: "horizontal"
+      look: ""
+      gap: 6
+      padding: 0
+      children: [{ id: "eyebrow", size: "fill" }, { id: "langEn", size: "fixed", main: 48 }, { id: "langAr", size: "fixed", main: 48 }, { id: "langSl", size: "fixed", main: 48 }, { id: "prev", size: "fixed", main: 48 }, { id: "next", size: "fixed", main: 48 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait LangEn = PressAtom.traits.RasmPressable {
+    config {
+      id: "langEn"
+      label: "lang.en"
+      intent: "secondary"
+      link: true
+      href: "/"
+      chrome: false
+      minTarget: 44
+      order: 4
+      z: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait LangAr = PressAtom.traits.RasmPressable {
+    config {
+      id: "langAr"
+      label: "lang.ar"
+      intent: "secondary"
+      link: true
+      href: "/"
+      chrome: false
+      minTarget: 44
+      order: 5
+      z: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait LangSl = PressAtom.traits.RasmPressable {
+    config {
+      id: "langSl"
+      label: "lang.sl"
+      intent: "secondary"
+      link: true
+      href: "/"
+      chrome: false
+      minTarget: 44
+      order: 6
+      z: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait Right = GridAtom.traits.RasmGrid {
+    config {
+      id: "right"
+      rules: "none"
+      border: false
+      columns: [{ size: "fr", main: 1 }]
+      rows: [{ size: "fixed", main: 470 }, { size: "fixed", main: 44 }, { size: "fixed", main: 280 }]
+      children: [{ id: "stage", col: 0, row: 0 }, { id: "ctl", col: 0, row: 1 }, { id: "code", col: 0, row: 2 }]
+      gap: 0
+      rowGap: 14
+      padding: 0
+      variantBy: "breakpoint"
+      variants: { wide: { columns: [{ size: "fr", main: 1 }], rows: [{ size: "fixed", main: 470 }, { size: "fixed", main: 44 }, { size: "fixed", main: 280 }], children: [{ id: "stage", col: 0, row: 0 }, { id: "ctl", col: 0, row: 1 }, { id: "code", col: 0, row: 2 }], gap: 0, rowGap: 14, padding: 0 }, desktop: { columns: [{ size: "fr", main: 1 }], rows: [{ size: "fixed", main: 400 }, { size: "fixed", main: 44 }, { size: "fixed", main: 232 }], children: [{ id: "stage", col: 0, row: 0 }, { id: "ctl", col: 0, row: 1 }, { id: "code", col: 0, row: 2 }], gap: 0, rowGap: 12, padding: 0 }, tablet: { columns: [{ size: "fr", main: 1 }], rows: [{ size: "fixed", main: 468 }, { size: "fixed", main: 48 }], children: [{ id: "stage", col: 0, row: 0 }, { id: "codeBack", col: 0, row: 0 }, { id: "ctl", col: 0, row: 1 }], gap: 0, rowGap: 0, padding: 0 }, phone: { columns: [{ size: "fr", main: 1 }], rows: [{ size: "fixed", main: 360 }, { size: "fixed", main: 48 }], children: [{ id: "stage", col: 0, row: 0 }, { id: "codeBack", col: 0, row: 0 }, { id: "ctl", col: 0, row: 1 }], gap: 0, rowGap: 0, padding: 0 } }
+    }
+    listens {
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Tour.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+      Ctl.RASM_EXTENT -> RASM_EXTENT
+      Code.RASM_EXTENT -> RASM_EXTENT
+      CodeBack.RASM_EXTENT -> RASM_EXTENT
+      Machine.RASM_EXTENT -> RASM_EXTENT
+      Machine2.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait Ctl = StackAtom.traits.RasmStack {
+    config {
+      id: "ctl"
+      axis: "horizontal"
+      look: ""
+      gap: 12
+      padding: 0
+      children: [{ id: "replay", size: "fixed", main: 200 }, { id: "reset", size: "fixed", main: 130 }, { id: "approveBtn", size: "fixed", main: 140 }, { id: "denyBtn", size: "fixed", main: 200 }]
+      variantBy: "breakpoint"
+      variants: { tablet: { axis: "horizontal", gap: 10, padding: 2, look: "surface/ground/idle", children: [{ id: "replay", size: "fixed", main: 44 }, { id: "reset", size: "fixed", main: 44 }, { id: "approveBtn", size: "fixed", main: 44 }, { id: "denyBtn", size: "fixed", main: 44 }, { id: "codeBtn", size: "fixed", main: 44 }] }, phone: { axis: "horizontal", gap: 10, padding: 2, look: "surface/ground/idle", children: [{ id: "replay", size: "fixed", main: 44 }, { id: "reset", size: "fixed", main: 44 }, { id: "approveBtn", size: "fixed", main: 44 }, { id: "denyBtn", size: "fixed", main: 44 }, { id: "codeBtn", size: "fixed", main: 44 }] } }
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Eyebrow = TextAtom.traits.RasmText {
+    config {
+      id: "eyebrow"
+      text: "ch.eyebrow"
+      intent: "eyebrow"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait Prev = PressAtom.traits.RasmPressable {
+    config {
+      id: "prev"
+      label: "nav.prev"
+      intent: "secondary"
+      link: true
+      href: "/"
+      iconOnly: true
+      icon: "M15 5 L8 12 L15 19"
+      minTarget: 44
+      order: 2
+      z: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait Next = PressAtom.traits.RasmPressable {
+    config {
+      id: "next"
+      label: "nav.next"
+      intent: "secondary"
+      link: true
+      href: "/"
+      iconOnly: true
+      icon: "M9 5 L16 12 L9 19"
+      minTarget: 44
+      order: 3
+      z: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait NextEnd = PressAtom.traits.RasmPressable {
+    config {
+      id: "nextEnd"
+      label: "nav.next"
+      intent: "primary"
+      link: true
+      href: "/"
+      minTarget: 44
+      order: 90
+      z: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Lead.RASM_PLACE -> RASM_PLACE
+    }
+  }
+  trait B1T = TextAtom.traits.RasmText {
+    config {
+      id: "b1t"
+      text: "b1.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec1.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B1P = TextAtom.traits.RasmText {
+    config {
+      id: "b1p"
+      text: "b1.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec1.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B2T = TextAtom.traits.RasmText {
+    config {
+      id: "b2t"
+      text: "b2.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec2.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B2P = TextAtom.traits.RasmText {
+    config {
+      id: "b2p"
+      text: "b2.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec2.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B3T = TextAtom.traits.RasmText {
+    config {
+      id: "b3t"
+      text: "b3.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec3.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B3P = TextAtom.traits.RasmText {
+    config {
+      id: "b3p"
+      text: "b3.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec3.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B4T = TextAtom.traits.RasmText {
+    config {
+      id: "b4t"
+      text: "b4.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec4.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B4P = TextAtom.traits.RasmText {
+    config {
+      id: "b4p"
+      text: "b4.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec4.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B5T = TextAtom.traits.RasmText {
+    config {
+      id: "b5t"
+      text: "b5.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec5.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B5P = TextAtom.traits.RasmText {
+    config {
+      id: "b5p"
+      text: "b5.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec5.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B6T = TextAtom.traits.RasmText {
+    config {
+      id: "b6t"
+      text: "b6.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec6.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B6P = TextAtom.traits.RasmText {
+    config {
+      id: "b6p"
+      text: "b6.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec6.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B7T = TextAtom.traits.RasmText {
+    config {
+      id: "b7t"
+      text: "b7.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec7.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B7P = TextAtom.traits.RasmText {
+    config {
+      id: "b7p"
+      text: "b7.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec7.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B8T = TextAtom.traits.RasmText {
+    config {
+      id: "b8t"
+      text: "b8.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec8.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B8P = TextAtom.traits.RasmText {
+    config {
+      id: "b8p"
+      text: "b8.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec8.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B9T = TextAtom.traits.RasmText {
+    config {
+      id: "b9t"
+      text: "b9.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec9.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B9P = TextAtom.traits.RasmText {
+    config {
+      id: "b9p"
+      text: "b9.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec9.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B10T = TextAtom.traits.RasmText {
+    config {
+      id: "b10t"
+      text: "b10.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec10.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B10P = TextAtom.traits.RasmText {
+    config {
+      id: "b10p"
+      text: "b10.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec10.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B11T = TextAtom.traits.RasmText {
+    config {
+      id: "b11t"
+      text: "b11.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec11.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B11P = TextAtom.traits.RasmText {
+    config {
+      id: "b11p"
+      text: "b11.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec11.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B12T = TextAtom.traits.RasmText {
+    config {
+      id: "b12t"
+      text: "b12.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec12.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B12P = TextAtom.traits.RasmText {
+    config {
+      id: "b12p"
+      text: "b12.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec12.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B13T = TextAtom.traits.RasmText {
+    config {
+      id: "b13t"
+      text: "b13.t"
+      intent: "title"
+      z: 4
+      headingLevel: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec13.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait B13P = TextAtom.traits.RasmText {
+    config {
+      id: "b13p"
+      text: "b13.p"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Sec13.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait TurnC = TextAtom.traits.RasmText {
+    config {
+      id: "turnC"
+      text: "turn.c"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      TurnBox.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+  trait Replay = PressAtom.traits.RasmPressable {
+    config {
+      id: "replay"
+      label: "ctl.replay"
+      intent: "secondary"
+      action: REPLAY_PRESSED
+      variantBy: "breakpoint"
+      variants: { phone: { iconOnly: true, icon: "M20 12 A8 8 0 1 1 17.7 6.3 M20 4 L20 9 L15 9" } }
+      minTarget: 44
+      order: 20
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait Reset = PressAtom.traits.RasmPressable {
+    config {
+      id: "reset"
+      label: "ctl.reset"
+      intent: "secondary"
+      action: RESET_PRESSED
+      variantBy: "breakpoint"
+      variants: { phone: { iconOnly: true, icon: "M6 5 L6 19 M19 6 L10 12 L19 18 Z" } }
+      minTarget: 44
+      order: 21
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait ApproveBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "approveBtn"
+      label: "ctl.approve"
+      intent: "secondary"
+      action: APPROVE_PRESSED
+      variantBy: "breakpoint"
+      variants: { phone: { iconOnly: true, icon: "M5 12 L10 17 L19 7" } }
+      minTarget: 44
+      order: 22
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait DenyBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "denyBtn"
+      label: "ctl.deny"
+      intent: "secondary"
+      action: DENY_PRESSED
+      variantBy: "breakpoint"
+      variants: { phone: { iconOnly: true, icon: "M6 6 L18 18 M18 6 L6 18" } }
+      minTarget: 44
+      order: 23
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait CodeBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "codeBtn"
+      label: "ctl.code"
+      intent: "secondary"
+      action: CODE_BACK_TOGGLE
+      variantBy: "breakpoint"
+      variants: { phone: { iconOnly: true, icon: "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17" } }
+      minTarget: 44
+      order: 24
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait Spy = SpyAtom.traits.RasmSpy {
+    config {
+      id: "spy"
+      mode: "toc"
+      headless: true
+      line: 0.6
+      rangeLead: 0.5
+      items: [{ id: "sec1", key: "b1.t", row: 0 }, { id: "sec2", key: "b2.t", row: 1 }, { id: "sec3", key: "b3.t", row: 2 }, { id: "sec4", key: "b4.t", row: 3 }, { id: "sec5", key: "b5.t", row: 4 }, { id: "sec6", key: "b6.t", row: 5 }, { id: "sec7", key: "b7.t", row: 6 }, { id: "sec8", key: "b8.t", row: 7 }, { id: "sec9", key: "b9.t", row: 8 }, { id: "sec10", key: "b10.t", row: 9 }, { id: "sec11", key: "b11.t", row: 10 }, { id: "sec12", key: "b12.t", row: 11 }, { id: "sec13", key: "b13.t", row: 12 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Lead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+    }
+  }
+
+  trait Enter = PresenceAtom.traits.RasmPresence {
+    config {
+      order: ["eyebrow"]
+      staggerMs: 90
+      viewAt: 0.88
+      onView: [{ anchor: "sec1", order: ["b1t", "b1p"] }, { anchor: "sec2", order: ["b2t", "b2p"] }, { anchor: "sec3", order: ["b3t", "b3p"] }, { anchor: "sec4", order: ["b4t", "b4p"] }, { anchor: "sec5", order: ["b5t", "b5p"] }, { anchor: "sec6", order: ["b6t", "b6p"] }, { anchor: "sec7", order: ["b7t", "b7p"] }, { anchor: "sec8", order: ["b8t", "b8p"] }, { anchor: "sec9", order: ["b9t", "b9p"] }, { anchor: "sec10", order: ["b10t", "b10p"] }, { anchor: "sec11", order: ["b11t", "b11p"] }, { anchor: "sec12", order: ["b12t", "b12p"] }, { anchor: "sec13", order: ["b13t", "b13p", "turnC"] }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Lead.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Stage = FlowAtom.traits.RasmFlow {
+    config {
+      id: "stage"
+      z: 10
+      order: 30
+      pan: true
+      controls: true
+      panOnNodes: true
+      playControls: true
+      refollow: true
+      popovers: [{ id: "entity", title: "kind.entity", body: "pop.entity" }, { id: "trait", title: "kind.trait", body: "pop.trait" }, { id: "page", title: "kind.page", body: "pop.page" }, { id: "traitReply", title: "kind.trait", body: "pop.trait" }, { id: "sortStep", title: "kind.agent", body: "pop.agent" }, { id: "draftStep", title: "kind.agent", body: "pop.agent" }, { id: "finalStep", title: "kind.agent", body: "pop.agent" }, { id: "approveStep", title: "kind.person", body: "pop.person" }]
+      wheelZoom: false
+      step: 0
+      codeFamily: "mono"
+      readableZoom: 0.8
+      minZoom: 0.2
+      spy: "spy"
+      spySteps: [0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3]
+      nodeWidth: 146
+      nodeHeight: 120
+      colGap: 30
+      rowGap: 40
+      pad: 20
+      markLabels: { running: "flow.mark.running", waiting: "flow.mark.waiting", done: "flow.mark.done", failed: "flow.mark.failed" }
+      frames: [
+        { id: "orbitalDesk", label: "kind.orbital", kind: "orbital", name: "RequestDesk", col: 0, row: 1, colSpan: 4, rowSpan: 3, step: 0, icon: "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z" },
+        { id: "orbitalReply", label: "kind.orbital", kind: "orbital", name: "ReplyDesk", col: 4, row: 1, colSpan: 3, rowSpan: 3, step: 0, icon: "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z" },
+        { id: "workflow", label: "kind.workflow", kind: "action", name: "SupportReply", col: 0, row: 0, colSpan: 7, rowSpan: 1, step: 1, icon: "M3 12 L18.3 12 M12.9 6.6 L19.2 12 L12.9 17.4" }
+      ]
+      nodes: [
+        { id: "entity", label: "kind.entity", kind: "entity", col: 0, row: 1, name: "Request", lines: ["text : string", "summary : string", "area : string"], step: 0, icon: "M12 6 A6 6 0 1 0 12 18 A6 6 0 1 0 12 6 Z M12 4 L12 1 M18.9 16 L21.5 17.5 M5.1 16 L2.5 17.5", iconDash: [3, 2] },
+        { id: "trait", label: "kind.trait", kind: "trait", col: 1, row: 1, colSpan: 3, rowSpan: 3, name: "RequestRules", slot: "machine", step: 0, icon: "M1 12 A11 5.5 0 1 0 23 12 A11 5.5 0 1 0 1 12 Z", iconDash: [4, 2] },
+        { id: "page", label: "kind.page", kind: "page", col: 0, row: 3, name: "RequestDeskStart", lines: ["shows: new"], step: 0, icon: "M5 5 H19 V19 H5 Z" },
+        { id: "traitReply", label: "kind.trait", kind: "trait", col: 4, row: 1, colSpan: 3, rowSpan: 3, name: "ReplyRules", slot: "machine2", step: 0, icon: "M1 12 A11 5.5 0 1 0 23 12 A11 5.5 0 1 0 1 12 Z", iconDash: [4, 2] },
+        { id: "sortStep", label: "kind.agent", kind: "agent", col: 1, row: 0, name: "sort", lines: ["SORT_REQUEST"], step: 1, icon: "M1 12 A11 5.5 0 1 0 23 12 A11 5.5 0 1 0 1 12 Z", iconDash: [4, 2] },
+        { id: "draftStep", label: "kind.agent", kind: "agent", col: 3, row: 0, colSpan: 2, name: "draft", lines: ["REQUEST_MOVED"], step: 1, icon: "M1 12 A11 5.5 0 1 0 23 12 A11 5.5 0 1 0 1 12 Z", iconDash: [4, 2] },
+        { id: "finalStep", label: "kind.agent", kind: "agent", col: 6, row: 0, name: "final", lines: ["MARK_ANSWERED", "MARK_FINAL"], step: 1, icon: "M1 12 A11 5.5 0 1 0 23 12 A11 5.5 0 1 0 1 12 Z", iconDash: [4, 2] },
+        { id: "approveStep", label: "kind.person", kind: "person", col: 5, row: 0, name: "approve", lines: ["APPROVE", "DENY"], step: 3, icon: "M12 4 A4 4 0 1 0 12 12 A4 4 0 1 0 12 4 Z M4 21 C4 15 20 15 20 21 Z" }
+      ]
+      edges: [
+        { id: "wireEvent", source: "page", target: "trait", down: false, step: 0, token: "M9 0 L18 0 L13.5 10.5 L19.5 10.5 L7.5 24 L12 13.5 L6 13.5 Z" },
+        { id: "wireSet", source: "trait", target: "entity", down: false, sourceSide: "left", targetSide: "right", step: 0, token: "M4.8 20.1 L3 13.8 L14.7 2.1 L21 8.4 Z" },
+        { id: "wireRender", source: "entity", target: "page", down: true, step: 0 },
+        { id: "wireChanged", source: "trait", target: "traitReply", down: false, sourceSide: "right", targetSide: "left", step: 0, token: "M9 0 L18 0 L13.5 10.5 L19.5 10.5 L7.5 24 L12 13.5 L6 13.5 Z" },
+        { id: "wireSort", source: "sortStep", target: "trait", down: true, step: 2 },
+        { id: "wireDraft", source: "draftStep", target: "traitReply", down: true, step: 2 },
+        { id: "wireFinal", source: "finalStep", target: "traitReply", down: true, step: 2 },
+        { id: "wireApprove", source: "approveStep", target: "traitReply", down: true, step: 3 }
+      ]
+      variants: { phone: { frames: [{ id: "workflow", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "orbitalDesk", col: 0, row: 3, colSpan: 2, rowSpan: 4 }, { id: "orbitalReply", col: 0, row: 8, colSpan: 2, rowSpan: 3 }], nodes: [{ id: "sortStep", col: 0, row: 0 }, { id: "draftStep", col: 1, row: 0, colSpan: 1, rowSpan: 1 }, { id: "approveStep", col: 0, row: 1 }, { id: "finalStep", col: 1, row: 1 }, { id: "entity", col: 0, row: 3 }, { id: "page", col: 1, row: 3 }, { id: "trait", col: 0, row: 4, colSpan: 2, rowSpan: 3 }, { id: "traitReply", col: 0, row: 8, colSpan: 2, rowSpan: 3 }], edges: [{ id: "wireEvent", down: true }, { id: "wireSet", down: false, sourceSide: "top", targetSide: "bottom" }, { id: "wireRender", down: false, sourceSide: "right", targetSide: "left" }, { id: "wireChanged", down: true }, { id: "wireSort", down: false, sourceSide: "left", targetSide: "left" }, { id: "wireDraft", down: false, sourceSide: "right", targetSide: "right" }, { id: "wireFinal", down: false, sourceSide: "right", targetSide: "right" }, { id: "wireApprove", down: false, sourceSide: "left", targetSide: "left" }] } }
+      scrollMarks: [{ item: 8, marks: [{ id: "sortStep", mark: "done" }, { id: "draftStep", mark: "done" }, { id: "approveStep", mark: "waiting" }, { id: "finalStep", mark: "done" }] }]
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_MOTION -> RASM_MOTION
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Story.STAGE_STEP -> FLOW_STEP
+      Story.STAGE_FOCUS -> FLOW_FOCUS
+      Story.STAGE_REPLAY -> FLOW_REPLAY
+      Story.STAGE_TRAVEL -> FLOW_TRAVEL
+      Story.STAGE_LINES -> FLOW_LINES
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Spy.RASM_SPY_RANGES -> RASM_SPY_RANGES
+      Story.STAGE_MARK -> FLOW_MARK
+      Story.STAGE_CLEAR -> FLOW_CLEAR
+    }
+  }
+
+  trait Machine = MachineAtom.traits.RasmMachine {
+    config {
+      id: "machine"
+      z: 22
+      subject: std/behaviors/orb-course-desk.traits.RequestRules
+      omit: ["INIT", "START_OVER"]
+      stackEvents: true
+      nowLabel: "machine.now"
+      fit: "both"
+      showEffects: true
+      maxScale: 1.2
+    }
+    listens {
+      Surface.RASM_MOTION -> RASM_MOTION
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Stage.FLOW_SLOT_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_ACCESS -> RASM_ACCESS
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Lay.LAYOUT_READY -> LAYOUT_READY
+      Lay.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Story.MACHINE_SHOW -> MACHINE_AT
+      Story.MACHINE_REFUSE -> MACHINE_REFUSED
+    }
+  }
+
+  trait Lay = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: down
+      routing: spine
+      laneSpacing: compact
+      nodeGap: 28
+      rankGap: 18
+      edgeGap: 6
+      padding: 8
+      portGap: 6
+    }
+    listens {
+      Machine.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Machine2 = MachineAtom.traits.RasmMachine {
+    config {
+      id: "machine2"
+      z: 22
+      subject: std/behaviors/orb-course-reply-desk.traits.ReplyRules
+      omit: ["INIT", "START_OVER"]
+      stackEvents: true
+      nowLabel: "machine.now"
+      fit: "both"
+      showEffects: true
+      maxScale: 1.2
+    }
+    listens {
+      Surface.RASM_MOTION -> RASM_MOTION
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Stage.FLOW_SLOT_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_ACCESS -> RASM_ACCESS
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Lay2.LAYOUT_READY -> LAYOUT_READY
+      Lay2.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Story.MACHINE2_SHOW -> MACHINE_AT
+      Story.MACHINE_REFUSE -> MACHINE_REFUSED
+    }
+  }
+
+  trait Lay2 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: down
+      routing: spine
+      laneSpacing: compact
+      nodeGap: 28
+      rankGap: 18
+      edgeGap: 6
+      padding: 8
+      portGap: 6
+    }
+    listens {
+      Machine2.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Code = SourceAtom.traits.RasmSource {
+    config {
+      id: "code"
+      subject: std/behaviors/orb-course-desk.traits.RequestRules
+      scope: moves
+      arrivedLabel: "src.arrived"
+      leavesLabel: "src.leaves"
+      fontFamily: "mono"
+      captionFamily: "body"
+      padding: 16
+      minFont: 12
+      maxFont: 15
+      pick: true
+      order: 40
+      z: 6
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      Lead.RASM_PLACE -> RASM_PLACE
+      Story.CODE_TOGGLE -> SOURCE_TOGGLE
+      Story.CODE_HIDE -> SOURCE_HIDE
+      Story.CODE_AT -> SOURCE_AT
+      Tones.SOURCE_TONES -> SOURCE_TONES
+      Surface.RASM_POINTER -> SOURCE_PRESS
+      Focus.RASM_ACTIVATE -> SOURCE_ACTIVATE
+    }
+  }
+
+  trait CodeBack = SourceAtom.traits.RasmSource {
+    config {
+      id: "codeBack"
+      subject: std/behaviors/orb-course-desk.traits.RequestRules
+      scope: moves
+      arrivedLabel: "src.arrived"
+      leavesLabel: "src.leaves"
+      fontFamily: "mono"
+      captionFamily: "body"
+      padding: 14
+      minFont: 11
+      maxFont: 14
+      pick: true
+      order: 41
+      z: 28
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      Right.RASM_PLACE -> RASM_PLACE
+      CodeBtn.CODE_BACK_TOGGLE -> SOURCE_TOGGLE
+      Story.CODE_AT -> SOURCE_AT
+      Tones.SOURCE_TONES -> SOURCE_TONES
+      Surface.RASM_POINTER -> SOURCE_PRESS
+      Focus.RASM_ACTIVATE -> SOURCE_ACTIVATE
+    }
+  }
+
+  trait Tones = TonesAtom.traits.RasmTones {
+    listens {
+      Code.SOURCE_TEXT -> SOURCE_TEXT
+      CodeBack.SOURCE_TEXT -> SOURCE_TEXT
+    }
+  }
+
+  trait Clock = TweenAtom.traits.RasmTween {
+    config {
+      id: "storyClock"
+      step: STORY_CLOCK_STEP
+      done: STORY_CLOCK_DONE
+    }
+    listens {
+      Story.CLOCK_START -> RASM_TWEEN_START
+      Surface.RASM_MOTION -> RASM_MOTION
+    }
+  }
+
+  trait Desk = DeskAtom.traits.RequestRules {
+    listens {
+      Story.DESK_SORT -> SORT_REQUEST
+      Story.DESK_ANSWER -> MARK_ANSWERED
+      Story.DESK_CLOSE -> CLOSE_REQUEST
+      Story.DESK_RESET -> START_OVER
+    }
+  }
+
+  trait Reply = ReplyAtom.traits.ReplyRules {
+    listens {
+      Desk.REQUEST_CHANGED -> REQUEST_MOVED
+      Story.REPLY_FINAL -> MARK_FINAL
+    }
+  }
+
+  trait Run = RunAtom.traits.RunSteps {
+    listens {
+      Story.RUN_START -> RUN_START
+      Story.RUN_STEP_DONE -> STEP_DONE
+      Story.RUN_APPROVE -> APPROVE
+      Story.RUN_DENY -> DENY
+      Story.RUN_RESET -> START_OVER
+    }
+  }
+
+  trait Story = GuideAtom.traits.Story {
+    config {
+      flow: "stage"
+      clock: "storyClock"
+      steps: [0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3]
+      focus: [["orbitalDesk", "orbitalReply"], [], ["workflow"], ["sortStep"], ["sortStep", "draftStep", "finalStep"], ["approveStep"], ["workflow"], [], ["approveStep"], [], ["workflow"], [], []]
+      plays: ["", "", "", "", "", "", "", "run", "run", "", "", "", ""]
+      codeFrom: 7
+      summary: "Wrong amount"
+      area: "billing"
+      entityLines: ["text : string", "summary : string", "area : string"]
+      sortedLines: ["text : string", "summary : filled", "area : filled"]
+      pageShows: "shows: "
+    }
+    listens {
+      Spy.RASM_SPY_ACTIVE -> BEAT with { index: ?index }
+      Clock.STORY_CLOCK_DONE -> TICK with { }
+      Code.SOURCE_PICK -> PICK with { event: ?event }
+      CodeBack.SOURCE_PICK -> PICK with { event: ?event }
+      Desk.REQUEST_CHANGED -> MOVED
+      Desk.REQUEST_REFUSED -> REFUSED with { event: ?event, reason: ?reason }
+      Reply.REPLY_CHANGED -> REPLY_MOVED
+      Run.RUN_MOVED -> RUN_STATE
+      Machine.MACHINE_PICK -> PICK with { event: ?event }
+      Replay.REPLAY_PRESSED -> REPLAY
+      Reset.RESET_PRESSED -> START_AGAIN
+      ApproveBtn.APPROVE_PRESSED -> APPROVE_ASKED
+      DenyBtn.DENY_PRESSED -> DENY_ASKED
+    }
+  }
+
+  traits {
+    Surface { config { fixed: ["stage", "machine", "machine2", "code", "codeBack", "ctl", "codeBtn", "replay", "reset", "approveBtn", "denyBtn"] } }
+    Focus { config { order: ["prev", "next", "langEn", "langAr", "langSl", "nextEnd", "replay", "reset", "approveBtn", "denyBtn", "codeBtn", "stage:n:entity", "stage:n:trait", "stage:n:page", "stage:n:traitReply", "stage:n:sortStep", "stage:n:draftStep", "stage:n:approveStep", "stage:n:finalStep"] } }
+  }
+
+  listens {
+    Tour.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Tour.RASM_PLACE -> Surface.RASM_PLACE
+    Lead.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Lead.RASM_PLACE -> Surface.RASM_PLACE
+    Head.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Head.RASM_PLACE -> Surface.RASM_PLACE
+    Right.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Right.RASM_PLACE -> Surface.RASM_PLACE
+    Ctl.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Ctl.RASM_PLACE -> Surface.RASM_PLACE
+    TurnBox.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    TurnBox.RASM_PLACE -> Surface.RASM_PLACE
+    Sec1.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec1.RASM_PLACE -> Surface.RASM_PLACE
+    Sec2.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec2.RASM_PLACE -> Surface.RASM_PLACE
+    Sec3.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec3.RASM_PLACE -> Surface.RASM_PLACE
+    Sec4.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec4.RASM_PLACE -> Surface.RASM_PLACE
+    Sec5.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec5.RASM_PLACE -> Surface.RASM_PLACE
+    Sec6.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec6.RASM_PLACE -> Surface.RASM_PLACE
+    Sec7.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec7.RASM_PLACE -> Surface.RASM_PLACE
+    Sec8.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec8.RASM_PLACE -> Surface.RASM_PLACE
+    Sec9.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec9.RASM_PLACE -> Surface.RASM_PLACE
+    Sec10.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec10.RASM_PLACE -> Surface.RASM_PLACE
+    Sec11.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec11.RASM_PLACE -> Surface.RASM_PLACE
+    Sec12.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec12.RASM_PLACE -> Surface.RASM_PLACE
+    Sec13.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Sec13.RASM_PLACE -> Surface.RASM_PLACE
+    Tour.RASM_PAINT -> Surface.RASM_PAINT
+    Lead.RASM_PAINT -> Surface.RASM_PAINT
+    Head.RASM_PAINT -> Surface.RASM_PAINT
+    Right.RASM_PAINT -> Surface.RASM_PAINT
+    Ctl.RASM_PAINT -> Surface.RASM_PAINT
+    TurnBox.RASM_PAINT -> Surface.RASM_PAINT
+    Eyebrow.RASM_PAINT -> Surface.RASM_PAINT
+    LangEn.RASM_PAINT -> Surface.RASM_PAINT
+    LangAr.RASM_PAINT -> Surface.RASM_PAINT
+    LangSl.RASM_PAINT -> Surface.RASM_PAINT
+    Prev.RASM_PAINT -> Surface.RASM_PAINT
+    Next.RASM_PAINT -> Surface.RASM_PAINT
+    NextEnd.RASM_PAINT -> Surface.RASM_PAINT
+    Sec1.RASM_PAINT -> Surface.RASM_PAINT
+    Sec2.RASM_PAINT -> Surface.RASM_PAINT
+    Sec3.RASM_PAINT -> Surface.RASM_PAINT
+    Sec4.RASM_PAINT -> Surface.RASM_PAINT
+    Sec5.RASM_PAINT -> Surface.RASM_PAINT
+    Sec6.RASM_PAINT -> Surface.RASM_PAINT
+    Sec7.RASM_PAINT -> Surface.RASM_PAINT
+    Sec8.RASM_PAINT -> Surface.RASM_PAINT
+    Sec9.RASM_PAINT -> Surface.RASM_PAINT
+    Sec10.RASM_PAINT -> Surface.RASM_PAINT
+    Sec11.RASM_PAINT -> Surface.RASM_PAINT
+    Sec12.RASM_PAINT -> Surface.RASM_PAINT
+    Sec13.RASM_PAINT -> Surface.RASM_PAINT
+    B1T.RASM_PAINT -> Surface.RASM_PAINT
+    B1P.RASM_PAINT -> Surface.RASM_PAINT
+    B2T.RASM_PAINT -> Surface.RASM_PAINT
+    B2P.RASM_PAINT -> Surface.RASM_PAINT
+    B3T.RASM_PAINT -> Surface.RASM_PAINT
+    B3P.RASM_PAINT -> Surface.RASM_PAINT
+    B4T.RASM_PAINT -> Surface.RASM_PAINT
+    B4P.RASM_PAINT -> Surface.RASM_PAINT
+    B5T.RASM_PAINT -> Surface.RASM_PAINT
+    B5P.RASM_PAINT -> Surface.RASM_PAINT
+    B6T.RASM_PAINT -> Surface.RASM_PAINT
+    B6P.RASM_PAINT -> Surface.RASM_PAINT
+    B7T.RASM_PAINT -> Surface.RASM_PAINT
+    B7P.RASM_PAINT -> Surface.RASM_PAINT
+    B8T.RASM_PAINT -> Surface.RASM_PAINT
+    B8P.RASM_PAINT -> Surface.RASM_PAINT
+    B9T.RASM_PAINT -> Surface.RASM_PAINT
+    B9P.RASM_PAINT -> Surface.RASM_PAINT
+    B10T.RASM_PAINT -> Surface.RASM_PAINT
+    B10P.RASM_PAINT -> Surface.RASM_PAINT
+    B11T.RASM_PAINT -> Surface.RASM_PAINT
+    B11P.RASM_PAINT -> Surface.RASM_PAINT
+    B12T.RASM_PAINT -> Surface.RASM_PAINT
+    B12P.RASM_PAINT -> Surface.RASM_PAINT
+    B13T.RASM_PAINT -> Surface.RASM_PAINT
+    B13P.RASM_PAINT -> Surface.RASM_PAINT
+    TurnC.RASM_PAINT -> Surface.RASM_PAINT
+    Replay.RASM_PAINT -> Surface.RASM_PAINT
+    Reset.RASM_PAINT -> Surface.RASM_PAINT
+    ApproveBtn.RASM_PAINT -> Surface.RASM_PAINT
+    DenyBtn.RASM_PAINT -> Surface.RASM_PAINT
+    CodeBtn.RASM_PAINT -> Surface.RASM_PAINT
+    Stage.RASM_PAINT -> Surface.RASM_PAINT
+    Machine.RASM_PAINT -> Surface.RASM_PAINT
+    Machine2.RASM_PAINT -> Surface.RASM_PAINT
+    Code.RASM_PAINT -> Surface.RASM_PAINT
+    CodeBack.RASM_PAINT -> Surface.RASM_PAINT
+    Stage.FLOW_SLOT_VISIBLE -> Surface.RASM_VISIBLE
+    Spy.RASM_PAINT -> Surface.RASM_PAINT
+    Spy.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Spy.RASM_SCROLL_TO -> Surface.RASM_SCROLL_TO
+    Stage.FLOW_SLOT_PLACE -> Surface.RASM_PLACE
+    Tour.RASM_EXTENT -> Page.RASM_EXTENT
+  }
+
+  pages { "/page": "/chapter/5" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Ctl, TurnBox, Eyebrow, LangEn, LangAr, LangSl, Prev, Next, NextEnd, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10, Sec11, Sec12, Sec13, B1T, B1P, B2T, B2P, B3T, B3P, B4T, B4P, B5T, B5P, B6T, B6P, B7T, B7P, B8T, B8P, B9T, B9P, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, TurnC, Replay, Reset, ApproveBtn, DenyBtn, CodeBtn, Stage, Machine, Machine2, Code, CodeBack, Spy, Enter, Lay, Lay2, Tones, Clock, Desk, Reply, Run, Story }
+}

@@ -1,0 +1,112 @@
+app orb-course-run-steps [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "orb-course-run-steps — the small program that plays the workflow of the course's fifth chapter: the steps of one support request reply, in a declared order, with a stop where a person decides. A trait whose states are where the run stands (idle, sorting, drafting, waiting, finishing, done, denied). RUN_START begins a run at sorting, STEP_DONE moves a finished step on to the next (sorting to drafting, drafting to waiting, finishing to done), APPROVE moves a waiting run to finishing and DENY moves it to denied, START_OVER puts the run back to idle from any state. Every move answers RUN_MOVED with the state reached and the event that moved it. It runs no model and touches no other behavior: the page that composes it sends STEP_DONE when a step has played, and does the work of each step itself. It holds its run in memory, so it runs wherever its page is open."
+]
+;; @capabilities "a workflow of ordered steps with a stop for a person's approval, a state machine to play a declared process"
+
+orbital RunDesk {
+  entity Run [runtime] {
+    id : string!
+    steps : number @description "How many steps have finished in this run." = 0
+  }
+
+  trait RunSteps -> Run [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RUN_START -> sorting
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "sorting", event: "RUN_START" })
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    state sorting {
+      INIT -> idle
+      STEP_DONE -> drafting
+        (set @entity.steps 1)
+        (emit RUN_MOVED { state: "drafting", event: "STEP_DONE" })
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    state drafting {
+      INIT -> idle
+      STEP_DONE -> waiting
+        (set @entity.steps 2)
+        (emit RUN_MOVED { state: "waiting", event: "STEP_DONE" })
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    state waiting {
+      INIT -> idle
+      APPROVE -> finishing
+        (emit RUN_MOVED { state: "finishing", event: "APPROVE" })
+      DENY -> denied
+        (emit RUN_MOVED { state: "denied", event: "DENY" })
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    state finishing {
+      INIT -> idle
+      STEP_DONE -> done
+        (set @entity.steps 4)
+        (emit RUN_MOVED { state: "done", event: "STEP_DONE" })
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    state done {
+      INIT -> idle
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    state denied {
+      INIT -> idle
+      START_OVER -> idle
+        (set @entity.steps 0)
+        (emit RUN_MOVED { state: "idle", event: "START_OVER" })
+    }
+
+    emits {
+      RUN_MOVED -> external {
+        state : "idle" | "sorting" | "drafting" | "waiting" | "finishing" | "done" | "denied"!
+        event : string!
+      }
+        @description "The run moved: the state it reached and the event that moved it."
+        @synonyms "run moved, workflow moved"
+        @tier "domain"
+    }
+
+    listens {
+      RUN_START { }
+        @description "Begin a run at its first step."
+        @tier "domain"
+      STEP_DONE { }
+        @description "The step the run is on has finished: go on to the next."
+        @tier "domain"
+      APPROVE { }
+        @description "A person approves: the waiting run goes on to its last step."
+        @tier "domain"
+      DENY { }
+        @description "A person does not approve: the waiting run ends denied."
+        @tier "domain"
+      START_OVER { }
+        @description "Put the run back to idle."
+        @tier "domain"
+    }
+  }
+
+  page boot as RunDeskStart -> RunSteps
+}
