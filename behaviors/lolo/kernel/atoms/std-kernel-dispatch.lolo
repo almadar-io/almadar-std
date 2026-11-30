@@ -40,19 +40,20 @@ type KLegRun = { kind : "targeted" | "mount" | "discover" | "completion" | "tick
 type KOpenAnswer = { guest : string!, outcomes : [KNativeOutcome]! }
 type KRun = { q : [KItem]!, states : Map string string!, frames : Map string KFrame!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, seen : [string]!, pending : [string]!, later : [KItem]!, scopes : [string]!, refused : string!, next : [KItem]!, nextPending : [string]!, held : [KItem]!, paints : [KPaint]!, navs : [KNav]!, directives : [KDirective]! }
 type KStepEmit = { event : string!, payload : SExpr?, completion : boolean?, seen : SExpr? }
-type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean? }
+type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean?, session : string?, now : number | string }
 type KTickRan = { trait : string!, tick : string!, rows : [string]!, session : string?, asker : string? }
 type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]! }
-type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean? }
+type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean?, ownerId : string?, session : string? }
 type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit] }
 type KNativeOpen = { guest : string!, states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit] }
 type KNativeEmit = { event : string!, payload : SExpr? }
 type KRowOut = { trait : string!, row : string!, entity : SExpr?, session : string? }
-type KNativeRow = { trait : string!, entityId : string!, state : string!, entity : SExpr? }
+type KNativeRow = { trait : string!, entityId : string!, state : string!, entity : SExpr?, session : string? }
 type KNativeState = { orbital : string!, traits : [KNativeRow]! }
 type KNativeReflect = { state : KNativeState! }
-type KCompare = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeStates : Map string string!, loloStates : Map string string!, nativeOutcomes : [KNativeOutcome]!, loloOutcomes : [KOutcome]!, nativeEmitted : [KNativeEmit]!, loloEmitted : [KEmit]!, nativeRows : [KNativeRow]!, loloRows : [KRowOut]!, nativeRefused : string!, loloRefused : string! }
-type KStep = { fired : boolean!, to : string!, before : SExpr?, entity : SExpr?, emits : [KStepEmit]!, delivered : boolean!, key : string?, keyRequired : boolean?, rejected : string?, deliveryRejected : SExpr?, quiet : boolean?, rendered : [KPaint]?, navigations : [KNav]?, failure : string?, queue : [KDirective]?, effects : [SExpr]? }
+type KCompare = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeStates : Map string string!, loloStates : Map string string!, nativeOutcomes : [KNativeOutcome]!, loloOutcomes : [KOutcome]!, nativeEmitted : [KNativeEmit]!, loloEmitted : [KEmit]!, nativeRows : [KNativeRow]!, loloRows : [KRowOut]!, nativeRefused : string!, loloRefused : string!, nativeRefusal : KRefusal?, loloRefusal : KRefusal? }
+type KRefusal = { code : string!, trait : string!, event : string! }
+type KStep = { fired : boolean!, to : string!, before : SExpr?, entity : SExpr?, emits : [KStepEmit]!, delivered : boolean!, key : string?, keyRequired : boolean?, rejected : string?, deliveryRejected : SExpr?, quiet : boolean?, rendered : [KPaint]?, navigations : [KNav]?, failure : string?, queue : [KDirective]?, effects : [SExpr]?, refusal : KRefusal? }
 type KDirective = { event : string!, front : boolean! }
 type KAskAt = { at : number! }
 type KStepAsk = { trait : string!, from : string, event : string, payload : SExpr, entity : SExpr, entityId : string, entry : boolean, delivery : KAskAt, mount : KMountAsk, emitter : string, tick : string, leg : string, run : string }
@@ -115,6 +116,7 @@ orbital KernelDispatchOrbital {
     byPoint : boolean! = false
     unitStop : boolean! = false
     current : number? @description "The id of a resumed open run in hand; null when the run in hand is the latest started." = null
+    refusal : KRefusal? @description "The refused keyed delivery that stopped the run in hand, as kernel/step answered its reason (code, trait, event), apart from the envelope id its text names." = null
   }
 
   trait KernelMachine = Machine.traits.Machine {
@@ -457,6 +459,7 @@ orbital KernelDispatchOrbital {
         (set @entity.last { q: ?items, states: @entity.states, frames: @entity.frames, outcomes: [], emitted: [], collapsed: [], seen: [], pending: (if (= (array/len ?next) 0) ?pending []), later: [], scopes: (array/map (array/filter ?items (fn x @x.seed)) (fn x @x.trait)), refused: "", next: ?next, nextPending: ?pending, held: [], paints: [], navs: [], directives: [] })
         (set @entity.runLeft 2000)
         (set @entity.current null)
+        (set @entity.refusal null)
         (emit KERNEL_NEXT { left: @entity.runLeft })
       KERNEL_NEXT -> ready when (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0)))
         (set @entity.states @entity.last.states)
@@ -470,7 +473,7 @@ orbital KernelDispatchOrbital {
             (set @entity.legSettle false)
             (set @entity.legRow "")
             (set @entity.legFallback "")
-            (emit KERNEL_DISPATCHED { states: (let ((held : Map string string @entity.states)) (array/reduce @entity.last.outcomes @held (fn (acc o) (if (str/startsWith @o.ownerId "session:") @acc (object/set @acc @o.trait @o.to))))), outcomes: @entity.last.outcomes, emitted: @entity.last.emitted, collapsed: @entity.last.collapsed, cut: (> (+ (array/len @entity.last.q) (array/len @entity.last.later)) 0), refused: @entity.last.refused, rendered: @entity.last.paints, navigations: @entity.last.navs })
+            (emit KERNEL_DISPATCHED { states: (let ((held : Map string string @entity.states)) (array/reduce @entity.last.outcomes @held (fn (acc o) (if (str/startsWith @o.ownerId "session:") @acc (object/set @acc @o.trait @o.to))))), outcomes: @entity.last.outcomes, emitted: @entity.last.emitted, collapsed: @entity.last.collapsed, cut: (> (+ (array/len @entity.last.q) (array/len @entity.last.later)) 0), refused: @entity.last.refused, refusal: @entity.refusal, rendered: @entity.last.paints, navigations: @entity.last.navs })
             (when @entity.scheduling
               (do
                 (set @entity.ran (array/append @entity.ran { owner: @entity.mailOwner, kind: @entity.mailKind, key: @entity.mailKey, outcomes: @entity.last.outcomes }))
@@ -643,6 +646,7 @@ orbital KernelDispatchOrbital {
                           ))))
                          (do
                           (set @entity.last @after)
+                          (when (!= (default @r.rejected "") "") (set @entity.refusal @r.refusal))
                           (let ((fresh : [KHeldAsk] (if (not (and @r.delivered (not (default @r.keyRequired false)))) []
                               (array/map (array/filter (array/map (default @r.effects []) (fn e (default (as @e KAskEffect) { type: "", key: "" })))
                                            (fn e (and (array/includes ["call-service", "os", "random-bytes"] @e.type) (!= (default @e.key "") "") (!= @e.emit null)
@@ -689,8 +693,8 @@ orbital KernelDispatchOrbital {
       KERNEL_SESSION_ENDED -> external { session : string!, dropped : [string]! }
         @description "A session ended: the state and frame slots it owned (each <session>::<slot>) are dropped, and a later tick or completion naming it runs nothing."
         @tier "domain"
-      KERNEL_DISPATCHED -> external { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, rendered : [KPaint]!, navigations : [KNav]! }
-        @description "One dispatch ran: every delivery considered in order, what was emitted, what was collapsed, whether the cap cut it, and the refusal that stopped it (empty when none): an entry payload that breaks its declared event, or an emit that breaks its emitter's declaration."
+      KERNEL_DISPATCHED -> external { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, refusal : KRefusal?, rendered : [KPaint]!, navigations : [KNav]! }
+        @description "One dispatch ran: every delivery considered in order, what was emitted, what was collapsed, whether the cap cut it, and the refusal that stopped it (empty when none): an entry payload that breaks its declared event, an emit that breaks its emitter's declaration, or a keyed delivery whose per key is not a non-empty string, whose reason refusal also gives as data (code, trait, event), apart from the envelope id the text names."
         @tier "domain"
     }
 
@@ -789,15 +793,19 @@ orbital KernelDispatchOrbital {
     judging : number! @description "The step being judged: -1 the mount, else the script step." = -1
     orbitals : [string]! = []
     orbitalAt : number! = 0
+    sessions : [string]! @description "The client sessions the script names, in first-named order: each judge reads the native rows of every one of them." = []
+    sessionAt : number! @description "The session whose native rows are being read: -1 the program session, else its index in sessions." = -1
     nativeStates : Map string string! = {}
     nativeOutcomes : [KNativeOutcome]! = []
     nativeEmitted : [KNativeEmit]! = []
     nativeRows : [KNativeRow]! = []
     nativeRefused : string! = ""
+    nativeRefusal : KRefusal? @description "The reason a native dispatch answered for a refused keyed delivery (its first error: code, trait, event)." = null
     loloStates : Map string string! = {}
     loloOutcomes : [KOutcome]! = []
     loloEmitted : [KEmit]! = []
     loloRefused : string! = ""
+    loloRefusal : KRefusal? = null
     results : [KCompare]! = []
   }
 
@@ -809,6 +817,7 @@ orbital KernelDispatchOrbital {
       PARITY_RUN -> opening
         (set @entity.route (default ?route ""))
         (set @entity.script ?script)
+        (set @entity.sessions (array/unique (array/filter (array/map ?script (fn s (default @s.session ""))) (fn n (!= @n "")))))
         (set @entity.at 0)
         (set @entity.results [])
         (set @entity.orbitals (array/map (object/get (default (as ?program KProgram) { orbitals: [] }) "orbitals") (fn o (object/get @o "name"))))
@@ -826,6 +835,7 @@ orbital KernelDispatchOrbital {
         (set @entity.nativeOutcomes ?result.outcomes)
         (set @entity.nativeEmitted (default ?result.emitted []))
         (set @entity.nativeRefused "")
+        (set @entity.nativeRefusal null)
         (if (= @entity.route "")
           (program/open @entity.program { mount: false, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
           (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
@@ -847,45 +857,67 @@ orbital KernelDispatchOrbital {
         (set @entity.loloOutcomes ?outcomes)
         (set @entity.loloEmitted ?emitted)
         (set @entity.loloRefused ?refused)
+        (set @entity.loloRefusal ?refusal)
         (set @entity.nativeRows [])
         (set @entity.orbitalAt 0)
+        (set @entity.sessionAt -1)
         (emit PARITY_ROWS_NEXT { })
     }
 
     state judging {
       INIT -> judging
-      PARITY_ROWS_NEXT -> judging when (and (= @entity.nativeRefused "") (< @entity.orbitalAt (array/len @entity.orbitals)))
+      PARITY_ROWS_NEXT -> judging when (and (= @entity.nativeRefused "") (< @entity.orbitalAt (array/len @entity.orbitals)) (< @entity.sessionAt 0))
         (program/inputs { state: (default (array/nth @entity.orbitals @entity.orbitalAt) ""), frames: true, guest: @entity.native, emit: { success: PARITY_NATIVE_ROWS, failure: PARITY_FAILED_IN } })
+      PARITY_ROWS_NEXT -> judging when (and (= @entity.nativeRefused "") (< @entity.orbitalAt (array/len @entity.orbitals)) (>= @entity.sessionAt 0))
+        (program/inputs { state: (default (array/nth @entity.orbitals @entity.orbitalAt) ""), frames: true, guest: @entity.native, session: (default (array/nth @entity.sessions @entity.sessionAt) ""), emit: { success: PARITY_NATIVE_ROWS, failure: PARITY_FAILED_IN } })
       PARITY_NATIVE_ROWS -> judging
-        (set @entity.nativeRows (array/concat @entity.nativeRows (object/get (object/get (default (as ?result KNativeReflect) { state: { orbital: "", traits: [] } }) "state") "traits")))
-        (set @entity.orbitalAt (+ @entity.orbitalAt 1))
+        (let ((read : string (if (< @entity.sessionAt 0) "" (default (array/nth @entity.sessions @entity.sessionAt) ""))))
+          (set @entity.nativeRows (array/concat @entity.nativeRows (array/map (object/get (object/get (default (as ?result KNativeReflect) { state: { orbital: "", traits: [] } }) "state") "traits")
+            (fn x { trait: @x.trait, entityId: @x.entityId, state: @x.state, entity: @x.entity, session: @read })))))
+        (if (and (>= (+ @entity.orbitalAt 1) (array/len @entity.orbitals)) (< (+ @entity.sessionAt 1) (array/len @entity.sessions)))
+          (do
+            (set @entity.sessionAt (+ @entity.sessionAt 1))
+            (set @entity.orbitalAt 0))
+          (set @entity.orbitalAt (+ @entity.orbitalAt 1)))
         (emit PARITY_ROWS_NEXT { })
       PARITY_ROWS_NEXT -> judging when (or (!= @entity.nativeRefused "") (>= @entity.orbitalAt (array/len @entity.orbitals)))
         (emit KERNEL_FRAMES_READ { })
       PARITY_LOLO_ROWS -> stepping
-        (let ((s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "mount", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} })))
-              (statesEqual : boolean (= (value/key (object/fromEntries (array/map (object/keys @entity.nativeStates) (fn k [@k (object/get @entity.loloStates @k "")])))) (value/key @entity.nativeStates)))
-              (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired (default @o.owner "") (default @o.crossing false)])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired @o.owner @o.crossing]))))))
-              (emitsEqual : boolean (= (value/key (array/map @entity.nativeEmitted (fn e (value/key [@e.event (default @e.payload {})]))))
-                                       (value/key (array/map @entity.loloEmitted (fn e (value/key [@e.event (default @e.payload {})]))))))
-              (rowsOff : [KRowOut] (array/filter ?rows (fn l
-                (let ((n : KNativeRow (default (array/find @entity.nativeRows (fn x (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row))))) { trait: "", entityId: "", state: "" })))
-                  (or (= @n.trait "") (!= (value/key (default @n.entity {})) (value/key (default @l.entity {})))))))))
+        (let ((s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "mount", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} }))))
+         (let ((named : boolean (!= (default @s.session "") "")))
+          (let ((statesEqual : boolean (= (value/key (object/fromEntries (array/map (object/keys @entity.nativeStates) (fn k
+                                            [@k (object/get @entity.loloStates
+                                                  (let ((o : KNativeOutcome (default (array/last (array/filter @entity.nativeOutcomes (fn x (= @x.trait @k)))) { trait: "", from: "", to: "", fired: false })))
+                                                    (if (and (= (default @o.owner "") "session") (!= (default @o.session "") "")) (str/concat (default @o.session "") "::" @k) @k))
+                                                  "")]))))
+                                          (value/key @entity.nativeStates)))
+                (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired (default @o.owner "") (default @o.crossing false) (if @named (default @o.ownerId "") "")])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired @o.owner @o.crossing (if @named @o.ownerId "")]))))))
+                (emitsEqual : boolean (= (value/key (array/map @entity.nativeEmitted (fn e (value/key [@e.event (default @e.payload {})]))))
+                                         (value/key (array/map @entity.loloEmitted (fn e (value/key [@e.event (default @e.payload {})]))))))
+                (refusalEqual : boolean (if (= @entity.nativeRefusal null)
+                                          (and (= @entity.loloRefusal null) (= @entity.nativeRefused (str/concat "program/dispatch: " @entity.loloRefused)))
+                                          (= (value/key @entity.nativeRefusal) (value/key @entity.loloRefusal))))
+                (rowsOff : [KRowOut] (array/filter ?rows (fn l
+                  (let ((n : KNativeRow (default (array/find @entity.nativeRows (fn x (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row)) (= (default @x.session "") (default @l.session ""))))) { trait: "", entityId: "", state: "" })))
+                    (or (= @n.trait "")
+                        (!= (value/key (default @n.entity {})) (value/key (default @l.entity {})))
+                        (and (!= (default @l.session "") "")
+                             (!= @n.state (object/get @entity.loloStates (str/concat (default @l.session "") "::" @l.trait (if (= @l.row "") "" (str/concat "#" @l.row))) "")))))))))
           (let ((differs : [string] (if (!= @entity.nativeRefused "")
-                                      (if (= @entity.nativeRefused (str/concat "program/dispatch: " @entity.loloRefused)) [] ["refusal"])
+                                      (if @refusalEqual [] ["refusal"])
                                       (array/concat
                                         (if (= @entity.loloRefused "") [] ["refusal"])
                                         (if @statesEqual [] ["states"])
                                         (if @outcomesEqual [] ["outcomes"])
                                         (if @emitsEqual [] ["emits"])
-                                        (array/map @rowsOff (fn l (str/concat "row " @l.trait (if (= @l.row "") "" (str/concat "#" @l.row)))))))))
+                                        (array/map @rowsOff (fn l (str/concat "row " @l.trait (if (= @l.row "") "" (str/concat "#" @l.row)) (if (= (default @l.session "") "") "" (str/concat " in session " (default @l.session ""))))))))))
             (set @entity.results (array/concat @entity.results [{ step: @entity.judging, trait: @s.trait, event: @s.event,
               equal: (= (array/len @differs) 0), differs: @differs,
               nativeStates: @entity.nativeStates, loloStates: @entity.loloStates, nativeOutcomes: @entity.nativeOutcomes, loloOutcomes: @entity.loloOutcomes,
               nativeEmitted: @entity.nativeEmitted, loloEmitted: @entity.loloEmitted,
-              nativeRows: (array/filter @entity.nativeRows (fn x (array/some @rowsOff (fn l (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row))))))),
+              nativeRows: (array/filter @entity.nativeRows (fn x (array/some @rowsOff (fn l (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row)) (= (default @x.session "") (default @l.session ""))))))),
               loloRows: @rowsOff,
-              nativeRefused: @entity.nativeRefused, loloRefused: @entity.loloRefused }]))))
+              nativeRefused: @entity.nativeRefused, loloRefused: @entity.loloRefused, nativeRefusal: @entity.nativeRefusal, loloRefusal: @entity.loloRefusal }]))))))
         (set @entity.at (+ @entity.judging 1))
         (emit PARITY_NEXT { })
       PARITY_FAILED_IN -> idle
@@ -897,37 +929,51 @@ orbital KernelDispatchOrbital {
       PARITY_NEXT -> idle when (>= @entity.at (array/len @entity.script))
         (emit PARITY_ANSWERED { equal: (array/every @entity.results (fn c (object/get @c "equal"))), results: @entity.results })
       PARITY_NEXT -> stepping when (and (< @entity.at (array/len @entity.script)) (default (object/get (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} }) "tickPass") false))
-        (program/tick { guest: @entity.native, emit: { success: PARITY_NATIVE_TICKED, failure: PARITY_NATIVE_REFUSED } })
+        (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
+          (if (= (default @s.session "") "")
+            (program/tick { guest: @entity.native, emit: { success: PARITY_NATIVE_TICKED, failure: PARITY_NATIVE_REFUSED } })
+            (program/tick { guest: @entity.native, session: (default @s.session ""), emit: { success: PARITY_NATIVE_TICKED, failure: PARITY_NATIVE_REFUSED } })))
       PARITY_NATIVE_TICKED -> stepping
         (set @entity.nativeStates ?result.states)
         (set @entity.nativeOutcomes ?result.outcomes)
         (set @entity.nativeEmitted (default ?result.emitted []))
         (set @entity.nativeRefused "")
+        (set @entity.nativeRefusal null)
         (emit KERNEL_TICK { ticks: ?result.ran })
       PARITY_NEXT -> stepping when (and (< @entity.at (array/len @entity.script)) (not (default (object/get (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} }) "tickPass") false)))
         (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
-          (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } }))
+          (if (= (default @s.session "") "")
+            (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })
+            (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, session: (default @s.session ""), emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })))
       PARITY_NATIVE_DONE -> stepping
         (set @entity.nativeStates ?result.states)
         (set @entity.nativeOutcomes ?result.outcomes)
         (set @entity.nativeEmitted (default ?result.emitted []))
         (set @entity.nativeRefused "")
+        (set @entity.nativeRefusal null)
         (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
-          (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload }))
+          (if (= (default @s.session "") "")
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload })
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session "") })))
       PARITY_NATIVE_REFUSED -> stepping
         (set @entity.nativeOutcomes [])
         (set @entity.nativeEmitted [])
         (set @entity.nativeRefused (default ?error "the native dispatch failed"))
+        (set @entity.nativeRefusal (as (array/first (default ?errors [])) KRefusal))
         (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
-          (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload }))
+          (if (= (default @s.session "") "")
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload })
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session "") })))
       PARITY_KERNEL_DONE -> judging
         (set @entity.judging @entity.at)
         (set @entity.loloStates ?states)
         (set @entity.loloOutcomes ?outcomes)
         (set @entity.loloEmitted ?emitted)
         (set @entity.loloRefused ?refused)
+        (set @entity.loloRefusal ?refusal)
         (set @entity.nativeRows [])
         (set @entity.orbitalAt 0)
+        (set @entity.sessionAt -1)
         (emit PARITY_ROWS_NEXT { })
       PARITY_FAILED_IN -> idle
         (emit PARITY_FAILED { error: (default ?error "a native dispatch failed") })
@@ -936,13 +982,13 @@ orbital KernelDispatchOrbital {
     emits {
       KERNEL_ATTACH -> internal { program : KHeldProgram!, guest : string!, browser : [string]? }
       KERNEL_MOUNT_SEEDS -> internal { route : string, seeds : [KSeed]! }
-      KERNEL_DISPATCH -> internal { trait : string!, event : string!, payload : SExpr! }
+      KERNEL_DISPATCH -> internal { trait : string!, event : string!, payload : SExpr!, session : string? }
       KERNEL_TICK -> internal { ticks : [KTickRan]! }
       KERNEL_FRAMES_READ -> internal { }
       PARITY_NEXT -> internal { }
       PARITY_ROWS_NEXT -> internal { }
       PARITY_ANSWERED -> external { equal : boolean!, results : [KCompare]! }
-        @description "The program ran on both kernels: equal when, after the mount and after each step, every trait the native answer reports is in the same state on the .lolo kernel, the outcome lists match, the emits match in order with their payloads, and every row the .lolo kernel holds equals the native kernel's row of that trait; each result is the mount (step -1) or one script step, and differs names what did not match (states, outcomes, emits, refusal, row <Trait>[#<row>])."
+        @description "The program ran on both kernels: equal when, after the mount and after each step, every trait the native answer reports is in the same state on the .lolo kernel (a session trait's state read from that session's instance), the outcome lists match (with each outcome's owner id when the step names a session), the emits match in order with their payloads, every row the .lolo kernel holds equals the native kernel's row of that trait in the same session (a session's row in the same state too), and a refusal is the same refusal (a refused keyed delivery compared by its reason, apart from its envelope id); each result is the mount (step -1) or one script step, and differs names what did not match (states, outcomes, emits, refusal, row <Trait>[#<row>][ in session <id>])."
         @tier "domain"
       PARITY_FAILED -> external { error : string! }
         @description "A native open, dispatch or row read failed, so parity could not be judged."
@@ -951,16 +997,16 @@ orbital KernelDispatchOrbital {
 
     listens {
       PARITY_RUN -> input { program : SExpr!, route : string?, script : [KScriptStep]! }
-        @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step."
+        @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step. A step naming a session runs in that client session on both kernels (program/dispatch and program/tick { session }, KERNEL_DISPATCH { session }; a tick pass's ran rows carry the session each ran in), and the rows of every session the script names are read and compared after each step."
       PARITY_NATIVE_OPENED { result : KNativeOpen! }
       PARITY_LOLO_OPENED { result : KLoloOpen! }
       PARITY_NATIVE_DONE { result : KNative! }
       PARITY_FAILED_IN { error : string }
-      PARITY_NATIVE_REFUSED { error : string }
+      PARITY_NATIVE_REFUSED { error : string, errors : [SExpr]? }
       PARITY_NATIVE_TICKED { result : KNativeTick! }
       PARITY_NATIVE_ROWS { result : SExpr }
       PARITY_LOADED { initial : Map string string! }
-      PARITY_KERNEL_DONE { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, rendered : [KPaint]!, navigations : [KNav]! }
+      PARITY_KERNEL_DONE { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, refusal : KRefusal?, rendered : [KPaint]!, navigations : [KNav]! }
       PARITY_LOLO_ROWS { rows : [KRowOut]! }
       KernelDispatch.KERNEL_OPENED -> PARITY_LOADED
       KernelDispatch.KERNEL_DISPATCHED -> PARITY_KERNEL_DONE

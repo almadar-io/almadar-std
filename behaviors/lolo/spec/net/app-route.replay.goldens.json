@@ -334,7 +334,14 @@
      "payload": {
       "key": "9-auth",
       "result": {
-       "success": true
+       "success": true,
+       "reply": {
+        "event": "IDENTITY_BOUND",
+        "payload": {
+         "requestId": 9,
+         "subject": "u1"
+        }
+       }
       }
      },
      "expect": {
@@ -361,7 +368,76 @@
    ]
   },
   {
-   "id": "auth-failed-still-sends-the-held-request",
+   "id": "g-cross-659-a-refused-bearer-answers-401-and-never-sends-the-held-request",
+   "entity": {
+    "id": "app-9",
+    "req": {
+     "requestId": 9,
+     "key": "9",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
+     "responseHeaders": [],
+     "authorization": "Bearer t1",
+     "awaitingAuth": true,
+     "request": {
+      "key": "9",
+      "app": "shop",
+      "address": "Cart.CartFlow.ADD",
+      "payload": {
+       "sku": "a"
+      },
+      "options": {
+       "wire": true,
+       "clientId": "c1"
+      },
+      "clientId": "c3"
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ANSWERED",
+     "payload": {
+      "key": "9-auth",
+      "result": {
+       "success": true,
+       "reply": {
+        "event": "IDENTITY_REFUSED",
+        "payload": {
+         "requestId": 9,
+         "reason": "jws-expired"
+        }
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 9,
+         "status": 401
+        }
+       }
+      ],
+      "neverEmits": [
+       "APP_REQUEST"
+      ],
+      "entity": {
+       "req": null
+      }
+     }
+    }
+   ],
+   "note": "A refused bearer is answered as std-http-dispatch answers it; the request never runs as the anonymous viewer."
+  },
+  {
+   "id": "g-cross-659-a-missing-sign-in-outcome-refuses-the-held-request-and-never-sends-it",
    "entity": {
     "id": "app-9",
     "req": {
@@ -395,29 +471,29 @@
      "event": "APP_FAILED",
      "payload": {
       "key": "9-auth",
-      "error": "refused"
+      "error": "program/dispatch: no IDENTITY_BOUND or IDENTITY_ANONYMOUS or IDENTITY_REFUSED for requestId 9 within 30000 ms"
      },
      "expect": {
       "fired": true,
       "emits": [
        {
-        "event": "APP_REQUEST",
+        "event": "RESPOND",
         "payload": {
-         "key": "9",
-         "app": "shop",
-         "address": "Cart.CartFlow.ADD",
-         "payload": {
-          "sku": "a"
-         }
+         "requestId": 9,
+         "status": 502
         }
        }
       ],
       "neverEmits": [
-       "RESPOND"
-      ]
+       "APP_REQUEST"
+      ],
+      "entity": {
+       "req": null
+      }
      }
     }
-   ]
+   ],
+   "note": "The held request is sent only once its sign-in outcome has arrived; a wait that ends without one (its bound) answers the failure and never runs the request as the anonymous viewer."
   },
   {
    "id": "control-no-authorization-goes-straight-through",
@@ -632,7 +708,15 @@
      "event": "APP_ANSWERED",
      "payload": {
       "key": "11-mintauth",
-      "result": {}
+      "result": {
+       "reply": {
+        "event": "IDENTITY_BOUND",
+        "payload": {
+         "requestId": 11,
+         "subject": "u1"
+        }
+       }
+      }
      },
      "expect": {
       "fired": true,
@@ -650,7 +734,71 @@
    ]
   },
   {
-   "id": "bearer-failed-still-mints-the-held-ticket",
+   "id": "g-cross-659-a-refused-bearer-on-a-ticket-mint-answers-401-and-mints-nothing",
+   "entity": {
+    "id": "app-11",
+    "req": {
+     "requestId": 11,
+     "key": "11",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "Bearer t1",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "kind": "mint",
+     "ticket": "",
+     "clientId": "c1",
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ANSWERED",
+     "payload": {
+      "key": "11-mintauth",
+      "result": {
+       "reply": {
+        "event": "IDENTITY_REFUSED",
+        "payload": {
+         "requestId": 11,
+         "reason": "jws-expired"
+        }
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 11,
+         "status": 401
+        }
+       }
+      ],
+      "neverEmits": [
+       "APP_TICKET_MINT"
+      ],
+      "entity": {
+       "req": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "g-cross-659-a-failed-bearer-wait-on-a-ticket-mint-answers-the-failure-and-mints-nothing",
    "entity": {
     "id": "app-11",
     "req": {
@@ -682,19 +830,25 @@
      "event": "APP_FAILED",
      "payload": {
       "key": "11-mintauth",
-      "error": "refused"
+      "error": "program/dispatch: no IDENTITY_BOUND or IDENTITY_ANONYMOUS or IDENTITY_REFUSED for requestId 11 within 30000 ms"
      },
      "expect": {
       "fired": true,
       "emits": [
        {
-        "event": "APP_TICKET_MINT",
+        "event": "RESPOND",
         "payload": {
          "requestId": 11,
-         "clientId": "c1"
+         "status": 502
         }
        }
-      ]
+      ],
+      "neverEmits": [
+       "APP_TICKET_MINT"
+      ],
+      "entity": {
+       "req": null
+      }
      }
     }
    ]

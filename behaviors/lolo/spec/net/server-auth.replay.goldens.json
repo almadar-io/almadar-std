@@ -1029,6 +1029,163 @@
      }
     }
    ]
+  },
+  {
+   "id": "g-cross-659-a-dispatch-request-is-held-until-its-own-sign-in-and-another-request-is-not-held-by-it",
+   "defaults": [
+    "ServerBinding",
+    "ServerBearer",
+    "ServerBearerKeys",
+    "ApiKeys",
+    "BearerX509",
+    "BearerHttp",
+    "BearerHttpFrame",
+    "ServerRouter",
+    "ServerDispatch"
+   ],
+   "steps": [
+    {
+     "trait": "ServerBearerKeys",
+     "event": "INIT",
+     "from": "fetching",
+     "payload": {},
+     "entity": {
+      "ready": true,
+      "reading": true,
+      "issuer": "https://issuer.test",
+      "audience": "app-client",
+      "keys": [
+       {
+        "kty": "RSA",
+        "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+        "e": "AQAB",
+        "kid": "k-rsa",
+        "alg": "RS256",
+        "use": "sig"
+       }
+      ],
+      "expiresAt": "2100-01-01T00:00:00.000Z",
+      "waiting": []
+     },
+     "expect": {
+      "state": "fetching"
+     }
+    },
+    {
+     "trait": "ServerDispatch",
+     "event": "ROUTE_EXTERNAL",
+     "from": "serving",
+     "entity": {
+      "id": "req-21"
+     },
+     "payload": {
+      "requestId": 21,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/api/orbitals/KflowDashboard/events",
+       "query": "",
+       "headers": {
+        "content-type": "application/json",
+        "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw"
+       },
+       "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6InRhYi0xIiwibW91bnQiOlt7InRyYWl0IjoiRGFzaGJvYXJkTWFwIiwiZXZlbnQiOiJJTklUIn1dLCJyb3V0ZSI6Ii9ob21lIn0=",
+       "peer": "127.0.0.1:5000"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "BEARER_KEYS_ASK",
+        "payload": {
+         "key": "bv-21"
+        }
+       }
+      ],
+      "emitCounts": {
+       "BEARER_VERIFIED": 0,
+       "IDENTITY_BOUND": 0,
+       "DISPATCH_ADMITTED": 0,
+       "DISPATCH_REQUESTED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerDispatch",
+     "event": "ROUTE_EXTERNAL",
+     "from": "serving",
+     "entity": {
+      "id": "req-22"
+     },
+     "payload": {
+      "requestId": 22,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/api/orbitals/KflowDashboard/events",
+       "query": "",
+       "headers": {
+        "content-type": "application/json",
+        "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg"
+       },
+       "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6InRhYi0yIiwibW91bnQiOlt7InRyYWl0IjoiRGFzaGJvYXJkTWFwIiwiZXZlbnQiOiJJTklUIn1dLCJyb3V0ZSI6Ii9ob21lIn0=",
+       "peer": "127.0.0.1:5000"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "BEARER_VERIFIED",
+        "payload": {
+         "requestId": 22
+        }
+       }
+      ],
+      "emitCounts": {
+       "BEARER_VERIFIED": 1,
+       "IDENTITY_BOUND": 0,
+       "DISPATCH_ADMITTED": 0,
+       "DISPATCH_REQUESTED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerBearerKeys",
+     "event": "JWKS_REPLIED",
+     "from": "fetching",
+     "payload": {
+      "status": 200,
+      "headers": {
+       "cache-control": "max-age=60"
+      },
+      "body": "{\"keys\": [{\"kty\": \"RSA\", \"n\": \"wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w\", \"e\": \"AQAB\", \"kid\": \"k-rsa\", \"alg\": \"RS256\", \"use\": \"sig\"}, {\"kty\": \"EC\", \"x\": \"wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw\", \"y\": \"1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4\", \"crv\": \"P-256\", \"kid\": \"k-ec\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "BEARER_KEYS_GIVEN",
+        "payload": {
+         "key": "bv-21",
+         "outcome": "fetched"
+        }
+       },
+       {
+        "event": "BEARER_VERIFIED",
+        "payload": {
+         "requestId": 21
+        }
+       }
+      ],
+      "emitCounts": {
+       "BEARER_VERIFIED": 1,
+       "IDENTITY_BOUND": 0,
+       "DISPATCH_ADMITTED": 0,
+       "DISPATCH_REQUESTED": 0
+      }
+     }
+    }
+   ],
+   "note": "Two signed-in mounts interleaved. Request 21 waits on the key fetch; request 22, whose key is cached, gets its own verdict at once and is not held by 21; neither is dispatched on a verdict alone: std-http-dispatch sends a request to the program only on IDENTITY_BOUND (or IDENTITY_ANONYMOUS) for its own requestId, after the sign-in of its client session."
   }
  ]
 }
