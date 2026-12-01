@@ -54632,6 +54632,492 @@
      }
     }
    ]
+  },
+  {
+   "id": "parity-a-signed-out-viewers-persist-is-refused-alike-under-exec-field-4",
+   "note": "EXEC-FIELD-4: a program that declares an [identity] entity; a client session with no identity bound creates a Note (no write rule): both kernels refuse it before the store is asked (the native executor runs under kernel/commit), so the outcomes are equal.",
+   "steps": [
+    {
+     "trait": "KernelParity",
+     "event": "PARITY_RUN",
+     "payload": {
+      "program": {
+       "typeContractVersion": 1,
+       "name": "anonymous-write-refused",
+       "version": "1.0.0",
+       "description": "EXEC-FIELD-4 parity fixture: a signed-out viewer's create of an entity with no `anyone` is refused on both kernels.",
+       "orbitals": [
+        {
+         "name": "Main",
+         "entity": {
+          "name": "Note",
+          "persistence": "persistent",
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "nullable": false
+           },
+           {
+            "name": "body",
+            "type": "string",
+            "nullable": false
+           }
+          ]
+         },
+         "auxiliaryEntities": [
+          {
+           "name": "Person",
+           "identity": true,
+           "persistence": "runtime",
+           "fields": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true,
+             "nullable": false
+            }
+           ]
+          },
+          {
+           "name": "Ticket",
+           "persistence": "persistent",
+           "collection": "tickets",
+           "access_waivers": {
+            "create_anyone": true
+           },
+           "fields": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true,
+             "nullable": false
+            },
+            {
+             "name": "body",
+             "type": "string",
+             "nullable": false
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "name": "Composer",
+           "linkedEntity": "Note",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "events": [
+             {
+              "key": "INIT",
+              "name": "Initialize"
+             },
+             {
+              "key": "ADD_NOTE",
+              "name": "Add note",
+              "payloadSchema": [
+               {
+                "name": "data",
+                "type": "object",
+                "properties": [
+                 {
+                  "name": "id",
+                  "type": "string"
+                 },
+                 {
+                  "name": "body",
+                  "type": "string"
+                 }
+                ],
+                "required": true,
+                "nullable": false
+               }
+              ],
+              "input": true,
+              "listened": true
+             },
+             {
+              "key": "ADD_TICKET",
+              "name": "Add ticket",
+              "payloadSchema": [
+               {
+                "name": "data",
+                "type": "object",
+                "properties": [
+                 {
+                  "name": "id",
+                  "type": "string"
+                 },
+                 {
+                  "name": "body",
+                  "type": "string"
+                 }
+                ],
+                "required": true,
+                "nullable": false
+               }
+              ],
+              "input": true,
+              "listened": true
+             },
+             {
+              "key": "SAVED",
+              "name": "Saved"
+             },
+             {
+              "key": "SAVE_FAILED",
+              "name": "Save failed"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ADD_NOTE",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Note",
+                "@payload.data",
+                {
+                 "emit": {
+                  "success": "SAVED",
+                  "failure": "SAVE_FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ADD_TICKET",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Ticket",
+                "@payload.data",
+                {
+                 "emit": {
+                  "success": "SAVED",
+                  "failure": "SAVE_FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "SAVED",
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "SAVE_FAILED",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Start",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Composer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "route": "/",
+      "script": [
+       {
+        "trait": "Composer",
+        "event": "ADD_NOTE",
+        "session": "visitor",
+        "payload": {
+         "data": {
+          "id": "n1",
+          "body": "hi"
+         }
+        }
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "PARITY_FAILED": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-parity-a-signed-out-viewers-persist-is-accepted-alike-where-anyone-opens-it",
+   "note": "The same session creates a Ticket, whose `@create anyone` opens it: both kernels write it.",
+   "steps": [
+    {
+     "trait": "KernelParity",
+     "event": "PARITY_RUN",
+     "payload": {
+      "program": {
+       "typeContractVersion": 1,
+       "name": "anonymous-write-anyone",
+       "version": "1.0.0",
+       "description": "EXEC-FIELD-4 parity fixture: `@create anyone` opens the create to a signed-out viewer on both kernels.",
+       "orbitals": [
+        {
+         "name": "Main",
+         "entity": {
+          "name": "Note",
+          "persistence": "persistent",
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "nullable": false
+           },
+           {
+            "name": "body",
+            "type": "string",
+            "nullable": false
+           }
+          ]
+         },
+         "auxiliaryEntities": [
+          {
+           "name": "Person",
+           "identity": true,
+           "persistence": "runtime",
+           "fields": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true,
+             "nullable": false
+            }
+           ]
+          },
+          {
+           "name": "Ticket",
+           "persistence": "persistent",
+           "collection": "tickets",
+           "access_waivers": {
+            "create_anyone": true
+           },
+           "fields": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true,
+             "nullable": false
+            },
+            {
+             "name": "body",
+             "type": "string",
+             "nullable": false
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "name": "Composer",
+           "linkedEntity": "Note",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "events": [
+             {
+              "key": "INIT",
+              "name": "Initialize"
+             },
+             {
+              "key": "ADD_NOTE",
+              "name": "Add note",
+              "payloadSchema": [
+               {
+                "name": "data",
+                "type": "object",
+                "properties": [
+                 {
+                  "name": "id",
+                  "type": "string"
+                 },
+                 {
+                  "name": "body",
+                  "type": "string"
+                 }
+                ],
+                "required": true,
+                "nullable": false
+               }
+              ],
+              "input": true,
+              "listened": true
+             },
+             {
+              "key": "ADD_TICKET",
+              "name": "Add ticket",
+              "payloadSchema": [
+               {
+                "name": "data",
+                "type": "object",
+                "properties": [
+                 {
+                  "name": "id",
+                  "type": "string"
+                 },
+                 {
+                  "name": "body",
+                  "type": "string"
+                 }
+                ],
+                "required": true,
+                "nullable": false
+               }
+              ],
+              "input": true,
+              "listened": true
+             },
+             {
+              "key": "SAVED",
+              "name": "Saved"
+             },
+             {
+              "key": "SAVE_FAILED",
+              "name": "Save failed"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ADD_NOTE",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Note",
+                "@payload.data",
+                {
+                 "emit": {
+                  "success": "SAVED",
+                  "failure": "SAVE_FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ADD_TICKET",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Ticket",
+                "@payload.data",
+                {
+                 "emit": {
+                  "success": "SAVED",
+                  "failure": "SAVE_FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "SAVED",
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "SAVE_FAILED",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Start",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Composer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "route": "/",
+      "script": [
+       {
+        "trait": "Composer",
+        "event": "ADD_TICKET",
+        "session": "visitor",
+        "payload": {
+         "data": {
+          "id": "t1",
+          "body": "hi"
+         }
+        }
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "PARITY_FAILED": 0
+      }
+     }
+    }
+   ]
   }
  ]
 }

@@ -806,8 +806,8 @@ orbital KernelDispatchOrbital {
         @description "Run a split guest's server leg (what program/dispatch { lolo: \"begin\" } answered for the attached guest): its states first, then the run as KERNEL_DISPATCH (targeted), KERNEL_MOUNT_SEEDS (mount), one seed per trait (discover), or a completion the guest's host held (completion: its route event as a seed that is never collapsed; a run its kernel refuses, by the payload or by an emit, runs the completion's failure route instead with { error, kind: invalid, key }, EXEC-QUEUE-10), or a tick the guest's host held (tick: one run per row its begin named, as KERNEL_TICK runs one), every step committed into the leg (kernel/commit { leg }); answers KERNEL_DISPATCHED, and program/dispatch { lolo: \"finish\", leg } answers the leg."
       KERNEL_TICK -> input { ticks : [KTickRan]! }
         @description "Run ticks: each named tick of its trait, in order, each as its own run, once per row the host named in rows (an empty id runs on no row); a keyed trait's state is held per row, another's on the trait; the host's clock decides which ticks are due (EXEC-TICK-5)."
-      KERNEL_FRAMES_READ -> input { }
-        @description "Answer KERNEL_FRAMES: the rows the .lolo kernel holds (a session's instance names its session)."
+      KERNEL_FRAMES_READ -> input { step : number? }
+        @description "Answer KERNEL_FRAMES: the rows the .lolo kernel holds (a session's instance names its session). step names the asker's read, so a second read in one dispatch with nothing stepped between is its own delivery (EXEC-QUEUE-4)."
       KERNEL_SESSION_END -> input { session : string! }
         @description "End a session: drop every state and frame slot it owned, its held asks and its mail, and record it as ended, so a tick or completion that names it afterwards runs nothing and a request to it is refused; answers KERNEL_SESSION_ENDED. Asked for while a run is in flight or a run of the session is open, it answers KERNEL_SESSION_ENDING, drops the session's mail and refuses its requests at once, and ends once no run holds it (EXEC-DIST-9)."
       KERNEL_COMPLETE -> input { key : string!, outcome : "success" | "failure" | "cancelled" | "message", payload : SExpr?, session : string? }
@@ -1009,7 +1009,7 @@ orbital KernelDispatchOrbital {
           (set @entity.orbitalAt (+ @entity.orbitalAt 1)))
         (emit PARITY_ROWS_NEXT { })
       PARITY_ROWS_NEXT -> judging when (or (!= @entity.nativeRefused "") (>= @entity.orbitalAt (array/len @entity.orbitals)))
-        (emit KERNEL_FRAMES_READ { })
+        (emit KERNEL_FRAMES_READ { step: @entity.judging })
       PARITY_LOLO_ROWS -> stepping
         (let ((s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "mount", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} }))))
          (let ((named : boolean (!= (default @s.session "") "")))
@@ -1155,7 +1155,7 @@ orbital KernelDispatchOrbital {
       KERNEL_SESSION_END -> internal { session : string! }
       PARITY_LOLO_STEP -> internal { }
       KERNEL_TICK -> internal { ticks : [KTickRan]! }
-      KERNEL_FRAMES_READ -> internal { }
+      KERNEL_FRAMES_READ -> internal { step : number! }
       PARITY_NEXT -> internal { }
       PARITY_ROWS_NEXT -> internal { }
       PARITY_ANSWERED -> external { equal : boolean!, results : [KCompare]! }

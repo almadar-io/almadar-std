@@ -384,7 +384,7 @@
     },
     {
       "id": "control-a-signed-out-viewer-may-not-mint-a-link-its-create-is-not-open-to-anyone",
-      "note": "EXEC-FIELD-4: ReviewLink states `@create (!= @user.role \"anonymous\")`, not `anyone`, so the kernel refuses the signed-out viewer's create before its predicate is read.",
+      "note": "ReviewLink states `@create (!= @user.role \"anonymous\")`, not `anyone`. The atom alone only expects its [identity] entity, so it keeps no roster and EXEC-FIELD-4's own refusal does not apply: the predicate refuses the signed-out viewer's create, the persist fails denied and no link is saved.",
       "now": 1700000000000,
       "steps": [
         {
@@ -416,9 +416,13 @@
                 "type": "persist",
                 "status": "failed",
                 "arg0": "create",
-                "error": "@Create denied: the anonymous viewer may not write `ReviewLink` rows; `@create anyone` on `ReviewLink` allows it"
+                "error": "@Create denied: the declared access policy for `ReviewLink` rejected this row",
+                "code": "denied"
               }
-            ]
+            ],
+            "emitCounts": {
+              "TOKEN_SAVED": 0
+            }
           }
         }
       ]

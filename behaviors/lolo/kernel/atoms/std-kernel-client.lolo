@@ -178,7 +178,7 @@ orbital ClientPlanOrbital {
         ;; EXEC-DIST-17: a step of a server-run trait a browser-run trait's emit delivered is the host's to decide
         (set @entity.ownerAt (array/map @entity.fired (fn s (and (= (object/get @entity.modes @s.trait "server") "server") (!= (default @s.emitter "") "") (!= (default @s.emitter "") @s.trait) (= (object/get @entity.modes (default @s.emitter "") "server") "client")))))
         (set @entity.carried (array/reduce (array/filter @entity.steps (fn s (or @s.fired (= @s.trait @entity.seed)))) [] (fn (acc s)
-          (if (array/some @acc (fn c (= @c.trait @s.trait))) @acc (array/append @acc { trait: @s.trait, from: @s.from, event: @s.event })))))
+          (if (array/some @acc (fn c (= @c.trait @s.trait))) @acc (array/append @acc { trait: @s.trait, from: @s.from, event: (if @s.fired @s.event null) })))))
         (set @entity.ridesAt (array/map (array/range (array/len @entity.fired)) (fn i
           (array/reduce @entity.fired [(object/get (default (array/nth @entity.fired @i) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} }) "trait")] (fn (acc s)
             (if (and (!= (object/get @entity.modes @s.trait "server") "client") (array/includes @acc (default @s.emitter ""))) (array/unique (array/append @acc @s.trait)) @acc))))))
@@ -339,10 +339,15 @@ orbital ClientPlanOrbital {
     state judging {
       INIT -> judging
       CLIENT_PARITY_JUDGE -> judging
-        (let ((legKey : SExpr (fn l (value/key [@l.kind @l.orbital @l.request.event @l.request.targetTrait @l.request.sourceTrait (default @l.request.payload null)
-                                                (array/map (default @l.request.traits []) (fn c [@c.trait @c.from (default @c.event null)]))
-                                                (default @l.request.entityByTrait null) (default @l.request.residence null)]))))
-          (let ((legsEqual : boolean (= (value/key (array/map ?nativeLegs (fn l (legKey @l)))) (value/key (array/map ?loloLegs (fn l (legKey @l))))))
+        (let ((nativeKey : string (value/key (array/map ?nativeLegs (fn l
+                                    [@l.kind @l.orbital @l.request.event @l.request.targetTrait @l.request.sourceTrait (default @l.request.payload null)
+                                     (array/map (default @l.request.traits []) (fn c [@c.trait @c.from (default @c.event null)]))
+                                     (default @l.request.entityByTrait null) (default @l.request.residence null)]))))
+              (loloKey : string (value/key (array/map ?loloLegs (fn l
+                                  [@l.kind @l.orbital @l.request.event @l.request.targetTrait @l.request.sourceTrait (default @l.request.payload null)
+                                   (array/map (default @l.request.traits []) (fn c [@c.trait @c.from (default @c.event null)]))
+                                   (default @l.request.entityByTrait null) (default @l.request.residence null)])))))
+          (let ((legsEqual : boolean (= @nativeKey @loloKey))
                 (statesEqual : boolean (= (value/key ?nativeStates) (value/key (object/pick ?loloStates (object/keys ?nativeStates))))))
             (let ((differs : [string] (array/concat (if @legsEqual [] ["legs"]) (if @statesEqual [] ["states"]))))
               (emit CLIENT_PARITY_JUDGED { step: ?step, trait: ?trait, event: ?event, equal: (= (array/len @differs) 0), differs: @differs,
