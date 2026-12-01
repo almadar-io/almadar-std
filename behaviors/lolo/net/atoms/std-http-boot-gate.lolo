@@ -1,5 +1,6 @@
 app std-http-boot-gate [
   version: "1.0.0",
+  locales: [en, ar, sl],
   stdio: [err],
   sys: [self-signal],
   env: ["NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "ALMADAR_INTEGRATIONS_MODE"],
@@ -371,7 +372,7 @@ orbital HttpBootGateOrbital {
     state idle {
       INIT -> idle
       CATALOG_FAILED -> idle when (!= @payload.error "")
-        (notify error (str/concat "Couldn't read the credential catalog — " @payload.error))
+        (notify error (str/concat (i18n/t "catalogReadFailed") " " @payload.error))
     }
 
     listens {

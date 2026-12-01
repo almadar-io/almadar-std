@@ -1,6 +1,6 @@
 app std-chat-workspace [
   version: "0.1.0",
-  locales: [en],
+  locales: [en, ar, sl],
   description: "std-chat-workspace — a team-chat workspace laid out like Slack, for any conversation data; every trait reads only its own entity, so a consumer rebinds each one onto its own message, membership, person and channel entities (the field names here are the contract) and wires the emits to its persistor. WorkspaceShell lays out the columns: the rail (ChannelRail over PeopleRail), the open conversation (ConversationHeader, MessageFeed, MessageComposer) and the side panels (ThreadPanel, MembersPanel, PeoplePicker), which open beside the conversation and never cover it; on a phone the rail and the conversation take turns, with a back button in the header. ChannelRail lists the viewer's channel memberships under Channels with a New channel button (CHANNEL_PICKED opens one, NEW_CHANNEL_REQUESTED asks the consumer for a create form) and hands the direct messages' unread counts to PeopleRail, which lists everyone else under Direct messages; clicking a person emits PERSON_PICKED, for std-conversation's DirectMessageOpener, with no menu in between. ConversationHeader shows the name, topic, Private and Archived badges, the member count (opens the members) and Pinned. MessageFeed lists the conversation's messages (not thread replies) through the data-list feed variant: grouped per author, day dividers, hover actions (Reply in thread, Pin, plus the consumer's extraActions) and an N replies line that opens the thread. MessageComposer writes a message (Message #name) with an emoji picker and the consumer's tools as icon buttons and emits SEND_MESSAGE { data } for std-conversation's MessagePersistor. ThreadPanel shows the thread (first message, replies, a reply box that sends with threadRootId) or the pinned messages; MembersPanel the members with Add people; PeoplePicker the roster to add from (MEMBER_PICKED, for MemberAdder). REFRESH reloads after a write.",
 ]
 ;; @capabilities "slack-like chat, team chat workspace, channel rail, direct messages list, message feed, thread side panel, channel members, add people, pinned messages, message composer"
@@ -272,10 +272,10 @@ orbital ChatWorkspaceOrbital {
       searchPanelTrait : trait = @trait.SearchPanel
         @label "Message search panel"
         @tier "presentation"
-      pickTitle : string = "Pick a conversation"
+      pickTitle : string = (i18n/t "pickConversation")
         @label "Title shown before a conversation is open"
         @tier "presentation"
-      pickDescription : string = "Choose a channel or a person on the left."
+      pickDescription : string = (i18n/t "pickDescription")
         @label "Text shown before a conversation is open"
         @tier "presentation"
     }
@@ -337,7 +337,7 @@ orbital ChatWorkspaceOrbital {
           } { type: typography, variant: caption, color: muted, content: @config.noChannels, className: "px-3 py-1" })]
         })
       RailLoadFailed -> listing
-        (render-ui main { type: alert, variant: error, title: "Couldn't load the channels", message: ?error })
+        (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadChannels"), message: ?error })
       CHANNEL_ROW -> listing
         (emit CHANNEL_PICKED { channel: (default ?row.channel ""), name: (default ?row.channelName ""), isDirect: false })
       NEW_CHANNEL -> listing
@@ -405,13 +405,13 @@ orbital ChatWorkspaceOrbital {
         @label "Channel opened on entry"
         @description "The channel name the rail opens on the first visit when the viewer has read none yet; afterwards it opens the channel read last. Empty opens nothing."
         @tier "presentation"
-      channelsTitle : string = "Channels"
+      channelsTitle : string = (i18n/t "channels")
         @label "Title over the channels"
         @tier "presentation"
-      newChannelLabel : string = "New channel"
+      newChannelLabel : string = (i18n/t "newChannel")
         @label "Label of the new-channel button"
         @tier "presentation"
-      noChannels : string = "You are in no channel yet; join one below."
+      noChannels : string = (i18n/t "noChannels")
         @label "Shown when the viewer belongs to no channel"
         @tier "presentation"
       maxRows : number = 500
@@ -464,7 +464,7 @@ orbital ChatWorkspaceOrbital {
       JOIN_ROW -> listing
         (emit CHANNEL_JOIN { channel: ?row.id, channelName: ?row.name, id: @user.id, name: (default @user.name "") })
       BrowseLoadFailed -> listing
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the channels to join — " ?error) "Couldn't load the channels to join"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadChannelsToJoin") " — " ?error) (i18n/t "couldntLoadChannelsToJoin")))
     }
 
     emits {
@@ -558,7 +558,7 @@ orbital ChatWorkspaceOrbital {
           }]
         })
       PeopleLoadFailed -> listing
-        (render-ui main { type: alert, variant: error, title: "Couldn't load the people", message: ?error })
+        (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadPeople"), message: ?error })
       PERSON_ROW -> listing
         (set @entity.openPerson ?row.id)
         (emit PERSON_PICKED { id: ?row.id, name: ?row.name })
@@ -603,10 +603,10 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      directTitle : string = "Direct messages"
+      directTitle : string = (i18n/t "directMessages")
         @label "Title over the people"
         @tier "presentation"
-      noPeople : string = "No one else here yet"
+      noPeople : string = (i18n/t "noPeople")
         @label "Shown when nobody else is in the roster"
         @tier "presentation"
       maxRows : number = 500
@@ -674,7 +674,7 @@ orbital ChatWorkspaceOrbital {
           }]
         })
       HeaderLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the conversation — " ?error) "Couldn't load the conversation"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadConversation") " — " ?error) (i18n/t "couldntLoadConversation")))
       MEMBERS_COUNTED -> idle when (= ?channel @entity.shownChannel)
         (set @entity.memberCounts (object/set @entity.memberCounts ?channel ?count))
         (set @entity.shownCount ?count)
@@ -732,17 +732,17 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      searchLabel : string = "Search messages"
+      searchLabel : string = (i18n/t "searchMessages")
         @tier "presentation"
-      privateLabel : string = "Private"
+      privateLabel : string = (i18n/t "private")
         @tier "presentation"
-      archivedLabel : string = "Archived"
+      archivedLabel : string = (i18n/t "archived")
         @tier "presentation"
-      backLabel : string = "Back to conversations"
+      backLabel : string = (i18n/t "backToConversations")
         @tier "presentation"
-      membersLabel : string = "Members"
+      membersLabel : string = (i18n/t "members")
         @tier "presentation"
-      pinnedLabel : string = "Pinned messages"
+      pinnedLabel : string = (i18n/t "pinnedMessages")
         @tier "presentation"
     }
   }
@@ -792,7 +792,7 @@ orbital ChatWorkspaceOrbital {
           emptyDescription: @config.emptyDescription
         })
       FeedLoadFailed -> idle
-        (render-ui main { type: alert, variant: error, title: "Couldn't load the messages", message: ?error })
+        (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadMessages"), message: ?error })
     }
 
     emits {
@@ -839,13 +839,13 @@ orbital ChatWorkspaceOrbital {
         @label "More actions on each message"
         @description "Actions the consumer adds after Reply in thread and Pin (react, delete, open the linked record)."
         @tier "presentation"
-      replyLabel : string = "Reply in thread"
+      replyLabel : string = (i18n/t "replyInThread")
         @tier "presentation"
-      pinLabel : string = "Pin"
+      pinLabel : string = (i18n/t "pin")
         @tier "presentation"
-      emptyTitle : string = "This is the very beginning of the conversation"
+      emptyTitle : string = (i18n/t "conversationBeginning")
         @tier "presentation"
-      emptyDescription : string = "Send the first message below."
+      emptyDescription : string = (i18n/t "sendFirstMessage")
         @tier "presentation"
       maxMessages : number = 200
         @label "Most messages shown"
@@ -1035,7 +1035,7 @@ orbital ChatWorkspaceOrbital {
       maxSuggestions : number = 8
         @label "How many records the @ list shows"
         @tier "presentation"
-      placeholder : string = "Message"
+      placeholder : string = (i18n/t "message")
         @label "Composer placeholder"
         @description "Shown in the empty composer; forward the open conversation's name, as Slack's Message #name."
         @tier "presentation"
@@ -1043,13 +1043,13 @@ orbital ChatWorkspaceOrbital {
         @label "Composer tools"
         @description "Icon buttons beside the emoji picker (mention, link a record, attach). An entry with a tagKind types @ and offers only that kind's records; any other emits TOOL_USED { tool } with the entry's event, which the consumer routes with a filtered listen (`Composer.TOOL_USED -> OPEN when (= ?tool \"X\")`)."
         @tier "presentation"
-      emojiLabel : string = "Add emoji"
+      emojiLabel : string = (i18n/t "addEmoji")
         @tier "presentation"
-      sendLabel : string = "Send"
+      sendLabel : string = (i18n/t "send")
         @tier "presentation"
-      attachmentLabel : string = "Attachment"
+      attachmentLabel : string = (i18n/t "attachment")
         @tier "presentation"
-      detachLabel : string = "Remove the attachment"
+      detachLabel : string = (i18n/t "removeAttachment")
         @tier "presentation"
     }
   }
@@ -1069,7 +1069,7 @@ orbital ChatWorkspaceOrbital {
       TagRowsLoaded -> idle
         (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)) })) })
       TagLoadFailed -> idle
-        (notify error (str/concat "Couldn't load the " @config.badge " records @ can name"))
+        (notify error (str/concat (i18n/t "couldntLoadThe") " " @config.badge " " (i18n/t "recordsAtCanName")))
     }
 
     emits {
@@ -1209,7 +1209,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.threadRoot "")
         (render-ui main null)
       PanelLoadFailed -> thread
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the thread — " ?error) "Couldn't load the thread"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadThread") " — " ?error) (i18n/t "couldntLoadThread")))
     }
 
     state pinned {
@@ -1270,7 +1270,7 @@ orbital ChatWorkspaceOrbital {
       PANEL_CLOSE -> closed
         (render-ui main null)
       PanelLoadFailed -> pinned
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the pinned messages — " ?error) "Couldn't load the pinned messages"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadPinned") " — " ?error) (i18n/t "couldntLoadPinned")))
     }
 
     emits {
@@ -1329,17 +1329,17 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      threadTitle : string = "Thread"
+      threadTitle : string = (i18n/t "thread")
         @tier "presentation"
-      pinnedTitle : string = "Pinned messages"
+      pinnedTitle : string = (i18n/t "pinnedMessages")
         @tier "presentation"
-      noPinned : string = "Nothing is pinned yet"
+      noPinned : string = (i18n/t "nothingPinned")
         @tier "presentation"
-      replyPlaceholder : string = "Reply…"
+      replyPlaceholder : string = (i18n/t "replyPlaceholder")
         @tier "presentation"
-      closeLabel : string = "Close"
+      closeLabel : string = (i18n/t "close")
         @tier "presentation"
-      sendLabel : string = "Send"
+      sendLabel : string = (i18n/t "send")
         @tier "presentation"
       maxRows : number = 500
         @tier "policy"
@@ -1422,7 +1422,7 @@ orbital ChatWorkspaceOrbital {
       HIDE -> closed
         (render-ui main null)
       MembersLoadFailed -> open
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the members — " ?error) "Couldn't load the members"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadMembers") " — " ?error) (i18n/t "couldntLoadMembers")))
     }
 
     emits {
@@ -1479,11 +1479,11 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      membersTitle : string = "Members"
+      membersTitle : string = (i18n/t "members")
         @tier "presentation"
-      addPeopleLabel : string = "Add people"
+      addPeopleLabel : string = (i18n/t "addPeople")
         @tier "presentation"
-      closeLabel : string = "Close"
+      closeLabel : string = (i18n/t "close")
         @tier "presentation"
       maxRows : number = 500
         @tier "policy"
@@ -1513,7 +1513,7 @@ orbital ChatWorkspaceOrbital {
       CountMembersLoaded -> idle
         (emit MEMBERS_COUNTED { channel: @entity.countChannel, count: (array/len (array/unique (array/map ?data (fn r @r.member)))) })
       CountLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't count the members — " ?error) "Couldn't count the members"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntCountMembers") " — " ?error) (i18n/t "couldntCountMembers")))
     }
 
     emits {
@@ -1645,7 +1645,7 @@ orbital ChatWorkspaceOrbital {
       HIDE -> closed
         (render-ui main null)
       SearchLoadFailed -> open
-        (notify error (if (validate/required ?error) (str/concat "Couldn't search the messages — " ?error) "Couldn't search the messages"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSearchMessages") " — " ?error) (i18n/t "couldntSearchMessages")))
     }
 
     emits {
@@ -1697,17 +1697,17 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      searchTitle : string = "Search messages"
+      searchTitle : string = (i18n/t "searchMessages")
         @tier "presentation"
-      searchPlaceholder : string = "Search every conversation…"
+      searchPlaceholder : string = (i18n/t "searchEveryConversation")
         @tier "presentation"
-      startTitle : string = "Find a message"
+      startTitle : string = (i18n/t "findMessage")
         @tier "presentation"
-      startDescription : string = "Type words from the message and press Enter."
+      startDescription : string = (i18n/t "findMessageHint")
         @tier "presentation"
-      noResults : string = "No messages match"
+      noResults : string = (i18n/t "noMessagesMatch")
         @tier "presentation"
-      closeLabel : string = "Close"
+      closeLabel : string = (i18n/t "close")
         @tier "presentation"
       maxResults : number = 100
         @tier "policy"
@@ -1777,7 +1777,7 @@ orbital ChatWorkspaceOrbital {
           direction: vertical
           gap: sm
           className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4"
-          children: [{ type: typography, variant: h4, weight: semibold, content: @config.title }, { type: typography, variant: body, color: error, content: (if (validate/required ?error) (str/concat "Couldn't load the people — " ?error) "Couldn't load the people") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: secondary, size: sm, label: @config.retryLabel, action: PICK, actionPayload: { channel: @entity.pickChannel, name: @entity.pickName } }, { type: button, variant: ghost, size: sm, label: @config.closeLabel, action: HIDE }] }]
+          children: [{ type: typography, variant: h4, weight: semibold, content: @config.title }, { type: typography, variant: body, color: error, content: (if (validate/required ?error) (str/concat (i18n/t "couldntLoadPeople") " — " ?error) (i18n/t "couldntLoadPeople")) }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: secondary, size: sm, label: @config.retryLabel, action: PICK, actionPayload: { channel: @entity.pickChannel, name: @entity.pickName } }, { type: button, variant: ghost, size: sm, label: @config.closeLabel, action: HIDE }] }]
         })
     }
 
@@ -1823,11 +1823,11 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      title : string = "Add people"
+      title : string = (i18n/t "addPeople")
         @tier "presentation"
-      closeLabel : string = "Close"
+      closeLabel : string = (i18n/t "close")
         @tier "presentation"
-      retryLabel : string = "Try again"
+      retryLabel : string = (i18n/t "tryAgain")
         @tier "presentation"
       maxRows : number = 500
         @tier "policy"

@@ -1,5 +1,6 @@
 app std-home [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-home — the home page of an app: a welcome header, then an actionable overview gathered from the app's other pages. `homeLook` picks one of five layouts. Every look puts the headline figures directly under the greeting. For staff running the business: command (then actions, sections and shortcut tiles), briefing (then sections in the main column with actions and shortcut links in a side rail), launchpad (then big shortcut tiles before the sections). For customers: spotlight (a photo or gradient hero with a curved edge, then actions, shortcut tiles and their own items) and concierge (a centred greeting, then a grid of shortcut tiles and their items). Everything is actionable: `shortcuts` are links to other pages, `actions` are the organism's own operation triggers (open a create form, start a flow), and `sections` are lists whose rows act. When there are no sections yet the page shows an empty state that still offers every shortcut. Pick as the first page of any back office or customer experience."
 ]
 type HomeShortcut = { label : string!, href : string!, icon : string, description : string, actionLabel : string, primary : boolean }
@@ -77,7 +78,7 @@ orbital HomeOrbital {
         @description "Figures always sit right under the greeting. Staff: command = then actions and sections; briefing = then sections in the main column with actions and shortcut links in a side rail; launchpad = then big shortcut tiles. Customers: spotlight = photo or gradient hero, then actions, tiles and their items; concierge = centred greeting, then shortcut tiles."
         @synonyms "dashboard style, home layout, overview layout, admin home, customer home"
         @tier "presentation"
-      greeting : string = "Welcome back"
+      greeting : string = (i18n/t "welcomeBack")
         @label "Greeting"
         @description "Headline at the top of the home page"
         @synonyms "welcome, title, headline"
@@ -132,11 +133,11 @@ orbital HomeOrbital {
         @description "Short actionable lists and panels gathered from the app's pages (needs attention, recent, upcoming); each entry is a @trait reference"
         @synonyms "widgets, panels, recent, upcoming, activity, needs attention"
         @tier "domain"
-      emptyTitle : string = "Nothing here yet"
+      emptyTitle : string = (i18n/t "nothingHereYet")
         @label "Empty title"
         @description "Shown in place of the sections while there are none"
         @tier "presentation"
-      emptyDescription : string = "Start with one of the shortcuts above."
+      emptyDescription : string = (i18n/t "startWithShortcuts")
         @label "Empty description"
         @description "Tells people what will appear here and how to start"
         @tier "presentation"
@@ -169,7 +170,7 @@ orbital HomeOrbital {
               content: (object/get @s description "")
             }, {
               type: button
-              label: (object/get @s actionLabel "Open")
+              label: (object/get @s actionLabel (i18n/t "open"))
               href: (object/get @s href "#")
               variant: (if (object/get @s primary false) primary secondary)
               size: sm

@@ -1,5 +1,6 @@
 app std-gallery [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-gallery — image gallery primitive. Browses GalleryItems in a media-gallery grid; opens a lightbox modal for full-size viewing."
 ]
 type FilterSpec = { field : string!, label : string, options : [string] }
@@ -40,7 +41,7 @@ orbital GalleryItemOrbital {
   trait LoadingCaption = Typography.traits.TypographyRender -> GalleryItem {
     config {
       color: muted
-      content: "Loading gallery…"
+      content: (i18n/t "loadingGallery")
       variant: caption
     }
   }
@@ -57,7 +58,7 @@ orbital GalleryItemOrbital {
 
   trait ErrorAlert = Alert.traits.AlertRender -> GalleryItem {
     config {
-      message: "Failed to load gallery items"
+      message: (i18n/t "failedToLoad")
       variant: error
     }
   }
@@ -71,7 +72,7 @@ orbital GalleryItemOrbital {
   trait ReloadCaption = Typography.traits.TypographyRender -> GalleryItem {
     config {
       color: muted
-      content: "Loading gallery…"
+      content: (i18n/t "loadingGallery")
       variant: caption
     }
   }
@@ -235,7 +236,7 @@ orbital GalleryItemOrbital {
           limit: @config.relatedMaxRows
         })
       GalleryItemLoadFailed -> browsing
-        (notify error (if (validate/required ?error) (str/concat "Couldn't refresh the gallery — " ?error) "Couldn't refresh the gallery"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntRefresh") " — " ?error) (i18n/t "couldntRefresh")))
       GalleryItemPageLoaded -> browsing
         (set @entity.galleryTotalCount ?totalCount)
         (render-ui main {
@@ -448,7 +449,7 @@ orbital GalleryItemOrbital {
     }
 
     config {
-      title : string = Gallery
+      title : string = (i18n/t "gallery")
         @label "Section title"
         @description "Heading shown above the image gallery"
         @tier "presentation"
@@ -489,7 +490,7 @@ orbital GalleryItemOrbital {
         @description "Embeds a search box above the gallery grid. Set false (the default) when the page already provides a search affordance (a toolbar Search molecule), so the surface shows one search box instead of two."
         @synonyms "inline search, list search, built-in search, show search, duplicate search"
         @tier "presentation"
-      searchPlaceholder : string = "Search…"
+      searchPlaceholder : string = (i18n/t "search")
         @label "Search box placeholder text"
         @description "Hint text inside the gallery search box (e.g. 'Search photos…')."
         @synonyms "search hint, placeholder, search box text, search label"

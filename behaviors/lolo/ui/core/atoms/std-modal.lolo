@@ -1,5 +1,6 @@
 app std-modal [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-modal as a Function"
 ]
 ;;
@@ -45,7 +46,7 @@ orbital ModalRecordOrbital {
           emit: { failure: ModalRecordLoadFailed, success: ModalRecordLoaded }
         })
       ModalRecordLoadFailed -> closed
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the record — " ?error) "Couldn't load the record"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       ;; stash only — a SEED never opens anything; OPEN reads it on demand
       SEED -> closed
         (set @entity.seedRow ?row)
@@ -103,7 +104,7 @@ orbital ModalRecordOrbital {
       SAVED -> closed when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (render-ui @config.detailSlot null)
-        (notify success (if (!= @config.savedMessage "") @config.savedMessage (if (= @config.mode create) "Added." "Saved.")))
+        (notify success (if (!= @config.savedMessage "") @config.savedMessage (if (= @config.mode create) (i18n/t "added") (i18n/t "saved"))))
       SAVE_REJECTED -> open when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (set @entity.saveError (default ?error ""))

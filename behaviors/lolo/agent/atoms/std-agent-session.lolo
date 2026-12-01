@@ -140,17 +140,17 @@ orbital AgentConversationOrbital {
 
   trait AgentConversation -> @rebindable AgentConversationView [client] {
     config {
-      placeholder : string = "Ask the assistant…"
+      placeholder : string = (i18n/t "askAssistant")
         @label "Message placeholder"
         @tier "presentation"
-      emptyTitle : string = "Ask me to do something in this app"
+      emptyTitle : string = (i18n/t "askMeToDo")
         @label "Empty conversation title"
         @tier "presentation"
       toolLabels : [AgentToolLabel] = []
         @label "Tool step labels"
         @description "The short label each tool's steps are shown under while the assistant works, by tool address; a tool not listed shows its address."
         @tier "presentation"
-      links : [AgentLink] = [{ label: "All conversations", href: "/agent-session/chats" }, { label: "Stored messages", href: "/agent-session/messages" }]
+      links : [AgentLink] = [{ label: (i18n/t "allConversations"), href: "/agent-session/chats" }, { label: (i18n/t "storedMessages"), href: "/agent-session/messages" }]
         @label "Links above the conversation"
         @description "Related pages (e.g. the run history)."
         @tier "presentation"
@@ -173,13 +173,13 @@ orbital AgentConversationOrbital {
       untitledLabel : string = (i18n/t "untitled")
         @label "Title of a conversation with no messages yet"
         @tier "presentation"
-      chatsEmptyTitle : string = "No conversations yet"
+      chatsEmptyTitle : string = (i18n/t "noConversations")
         @label "Empty conversation list"
         @tier "presentation"
-      memoryEmptyTitle : string = "Nothing remembered yet"
+      memoryEmptyTitle : string = (i18n/t "nothingRemembered")
         @label "Empty memory list"
         @tier "presentation"
-      backLabel : string = "Back"
+      backLabel : string = (i18n/t "back")
         @label "Back to the conversation"
         @tier "presentation"
       entryPoints : "toolbar" | "none" = toolbar
@@ -1301,8 +1301,8 @@ orbital AgentSessionOrbital {
       bodySearch: false
       itemClickEvent: ""
       orderBy: "createdAt:desc"
-      emptyTitle: "No stored messages yet"
-      emptyDescription: "Messages you send to the assistant are kept here."
+      emptyTitle: (i18n/t "noStoredMessages")
+      emptyDescription: (i18n/t "messagesKeptHere")
       emptyIcon: message-square
       columns: []
       detailFields: []
@@ -1617,10 +1617,10 @@ orbital AgentChatsOrbital {
         @description "Conversations fetched per page request, most recently used first; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      newChatLabel : string = "New conversation"
+      newChatLabel : string = (i18n/t "newChat")
         @label "New conversation button"
         @tier "presentation"
-      untitledLabel : string = "New conversation"
+      untitledLabel : string = (i18n/t "newChat")
         @label "Name of a conversation with no messages yet"
         @tier "presentation"
     }
@@ -1648,9 +1648,9 @@ orbital AgentChatsOrbital {
             type: button
             variant: secondary
           }, {
-            emptyDescription: "Your conversations with the assistant appear here."
+            emptyDescription: (i18n/t "conversationsAppearHere")
             emptyIcon: messages-square
-            emptyTitle: "No conversations yet"
+            emptyTitle: (i18n/t "noConversations")
             entity: (array/sort ?data lastActiveAt desc)
             itemClickEvent: OPEN_CHAT
             renderItem: (fn item {
@@ -1679,7 +1679,7 @@ orbital AgentChatsOrbital {
           type: stack
         })
       AgentChatsLoadFailed -> browsing
-        (render-ui main { message: ?error, title: "Couldn't load your conversations", type: alert, variant: error })
+        (render-ui main { message: ?error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
     }
 
     state browsing {
@@ -1713,9 +1713,9 @@ orbital AgentChatsOrbital {
             type: button
             variant: secondary
           }, {
-            emptyDescription: "Your conversations with the assistant appear here."
+            emptyDescription: (i18n/t "conversationsAppearHere")
             emptyIcon: messages-square
-            emptyTitle: "No conversations yet"
+            emptyTitle: (i18n/t "noConversations")
             entity: (array/sort ?data lastActiveAt desc)
             itemClickEvent: OPEN_CHAT
             renderItem: (fn item {
@@ -1753,7 +1753,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       AgentChatsLoadFailed -> browsing
-        (render-ui main { message: ?error, title: "Couldn't load your conversations", type: alert, variant: error })
+        (render-ui main { message: ?error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
       OPEN_CHAT -> browsing
         (emit ASSISTANT_CHAT_SELECTED { chatId: ?id })
       NEW_CHAT_CLICKED -> browsing

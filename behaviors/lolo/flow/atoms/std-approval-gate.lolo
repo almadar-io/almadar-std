@@ -1,5 +1,6 @@
 app std-approval-gate [
   version: "1.1.0",
+  locales: [en, ar, sl],
   description: "std-approval-gate — generic approval gate / approver workflow. Use when a user voices that an action must be reviewed, approved, signed off, or authorized by a privileged role before it proceeds (admin approval, supervisor sign-off, manager approval, gatekeeper review, editor approval, senior editor approval, reviewer approval, publishing approval, draft approval, content review, submit drafts then editors review and approve or reject, needs approval before going live, requires sign-off before publish). Persists ApprovalRequest rows + surfaces the PENDING ones in a review queue showing what is being approved and who asked, with Approve / Deny actions — Deny captures a written reason. approverRoles is ENFORCED by the review transitions themselves: an APPROVE/DENY from a viewer whose role is not listed does not fire. blockSelfApproval additionally stops a reviewer approving their own request (four-eyes) — DENY stays allowed as self-withdrawal. On approval emits ApprovalGranted; on denial emits ApprovalDenied (with the reason). Hosts that replay the gated action MUST route a failed replay back via APPROVAL_REPLAY_FAILED so the request reopens instead of being silently consumed. Compose onto any orbital whose action you want to gate: the target orbital emits an external event, an ApprovalRequest row is created (stamp subjectLabel/subjectId/requestedBy so reviewers see what they are judging), and downstream effects wait on ApprovalGranted. Differs from std-mod-queue, which is content-moderation-specific."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
@@ -67,7 +68,7 @@ orbital ApprovalGateOrbital {
   trait LoadingText = Typography.traits.TypographyRender -> ApprovalRequest {
     config {
       color: muted
-      content: "Loading approval queue…"
+      content: (i18n/t "loadingQueue")
       variant: caption
     }
   }
@@ -80,14 +81,14 @@ orbital ApprovalGateOrbital {
 
   trait ApprovalQueueTitle = Typography.traits.TypographyRender -> ApprovalRequest {
     config {
-      content: "Approval queue"
+      content: (i18n/t "approvalQueue")
       variant: h3
     }
   }
 
   trait DenyReasonTitle = Typography.traits.TypographyRender -> ApprovalRequest {
     config {
-      content: "Deny request"
+      content: (i18n/t "denyRequest")
       variant: h3
     }
   }
@@ -95,7 +96,7 @@ orbital ApprovalGateOrbital {
   trait DenyReasonHint = Typography.traits.TypographyRender -> ApprovalRequest {
     config {
       color: muted
-      content: "Tell the submitter why — the reason is recorded on the request."
+      content: (i18n/t "denyHint")
       variant: caption
     }
   }
@@ -104,7 +105,7 @@ orbital ApprovalGateOrbital {
     config {
       action: CLOSE
       icon: x
-      label: Close
+      label: (i18n/t "close")
       variant: ghost
     }
   }
@@ -137,7 +138,7 @@ orbital ApprovalGateOrbital {
         })
       ApprovalRequestLoaded -> idle
       ApprovalRequestLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the approval request — " ?error) "Couldn't load the approval request"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadWith") " " ?error) (i18n/t "couldntLoad")))
       ;; A replay failure can also arrive while the queue is closed.
       APPROVAL_REPLAY_FAILED -> idle
         (set @entity.id ?requestId)
@@ -147,9 +148,9 @@ orbital ApprovalGateOrbital {
         (persist update ApprovalRequest @entity {
           emit: { failure: ApprovalRequestReviewFailed, success: ApprovalRequestReviewed }
         })
-        (notify error "Approval could not be applied — the request was reopened.")
+        (notify error (i18n/t "approvalNotApplied"))
       ApprovalRequestReviewFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't reopen the approval request — " ?error) "Couldn't reopen the approval request"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntReopenWith") " " ?error) (i18n/t "couldntReopen")))
       OPEN -> loading when @config.enabled
         (set @entity.page 1)
         (fetch ApprovalRequest {
@@ -197,19 +198,19 @@ orbital ApprovalGateOrbital {
             cols: 1
             entity: ?data
             fields: [{
-              label: What
+              label: (i18n/t "what")
               name: subjectLabel
               variant: h4
             }, {
-              label: Action
+              label: (i18n/t "action")
               name: gatedEvent
               variant: badge
             }, {
-              label: "Requested by"
+              label: (i18n/t "requestedBy")
               name: requestedByName
               variant: caption
             }, {
-              label: Requested
+              label: (i18n/t "requested")
               format: date
               name: requestedAt
               variant: caption
@@ -289,7 +290,7 @@ orbital ApprovalGateOrbital {
           }, @trait.DenyReasonHint, @trait.ApprovalDivider, {
             cancelEvent: CANCEL_DENY
             entity: { id: @entity.id }
-            fields: [{ name: "notes", label: "notes" }]
+            fields: [{ name: "notes", label: (i18n/t "notes") }]
             mode: edit
             submitEvent: CONFIRM_DENY
             type: form-section
@@ -322,7 +323,7 @@ orbital ApprovalGateOrbital {
         (persist update ApprovalRequest @entity {
           emit: { failure: ApprovalRequestReviewFailed, success: ApprovalRequestReviewed }
         })
-        (notify error "Approval could not be applied — the request was reopened.")
+        (notify error (i18n/t "approvalNotApplied"))
       CLOSE -> idle
         (render-ui @config.reviewSlot null)
     }
@@ -595,17 +596,17 @@ orbital ApprovalGateOrbital {
       itemActions : [ItemAction] = [{
         event: OPEN_SUBJECT
         icon: eye
-        label: View
+        label: (i18n/t "view")
         variant: ghost
       }, {
         event: APPROVE
         icon: check
-        label: Approve
+        label: (i18n/t "approve")
         variant: primary
       }, {
         event: DENY
         icon: x
-        label: Deny
+        label: (i18n/t "deny")
         variant: danger
       }]
         @label "Row actions"

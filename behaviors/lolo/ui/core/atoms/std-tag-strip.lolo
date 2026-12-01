@@ -1,5 +1,6 @@
 app std-tag-strip [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-tag-strip — inline tag editing ON the document surface: the record's tags render as removable chips with a type-to-add input (a typed name that matches an existing tag attaches it; an unknown name is created in the shared taxonomy first), plus one-click chips for every existing tag not yet attached. Emits TAGS_CHANGED { id, tagIds } — the host organism routes it into its persistor's update; the document's refetch re-scopes the strip. Binds any record carrying a tagIds relation array; the tag store is the shared `tags` collection (std-tag-taxonomy's)."
 ]
 ;; @capabilities "inline tags, tag chips on a document, add tag from taxonomy, create tag by typing, remove tag chip, tag editing in place"
@@ -42,7 +43,7 @@ orbital TagStripOrbital {
       ;; Pre-scope paint: the store is warm but no record is open yet.
       TagStripOptions -> idle
       TagStripLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load tags — " ?error) "Couldn't load tags"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       SHOW_TAG_STRIP -> loading
         (set @entity.docId ?id)
         (set @entity.docTagIds (array/flatten (array/map ?tagIds (fn t (let ((s : string? (as @t string))) (if (= @s null) (let ((r : TagRef? (as @t TagRef))) (if (= @r null) [] [@r.id])) [@s]))))))
@@ -346,7 +347,7 @@ orbital TagStripOrbital {
     }
 
     config {
-      title : string = Tags
+      title : string = (i18n/t "tags")
         @label "Strip caption"
         @description "Small caption above the chips; empty hides it"
         @tier "presentation"
@@ -355,7 +356,7 @@ orbital TagStripOrbital {
         @description "When true the strip renders nothing — no add input, no remove, no suggestion chips. Hosts pass a role condition here so read-only viewers rely on the record's read-only rails (which keep showing the tags) instead of an editing surface."
         @synonyms "read only tags, viewer mode, no tag editing, hide tag input"
         @tier "policy"
-      placeholder : string = "Add a tag…"
+      placeholder : string = (i18n/t "addTag")
         @label "Input placeholder"
         @description "Placeholder in the type-to-add input"
         @tier "presentation"

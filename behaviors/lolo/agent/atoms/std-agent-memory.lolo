@@ -1,5 +1,6 @@
 app std-agent-memory [
   version: "2.0.0",
+  locales: [en, ar, sl],
   description: "std-agent-memory — what an in-app assistant remembers across conversations. Owns AgentMemory rows (content + its embedding, ownerId = the real @user). RECALL { messages } embeds the last turn with std-llm (LLM_EMBED), ranks the stored memories whose embedding is comparable (same length as the query's) by cosine similarity and emits RECALLED { messages, context } with the closest `recallLimit` memories at or above `minSimilarity` joined into one context string (empty when nothing is stored or close enough); if embedding fails it emits RECALLED with an empty context, so a memory outage never blocks the assistant. REMEMBER { reply } stores the exchange it just recalled for (asked + answered) with its embedding; AgentMemoryStore learns the turn from AgentMemoryRecall's RECALLED, so a composer that binds both wires that listen. AgentMemoryRecall (RECALL) and AgentMemoryStore (REMEMBER) are headless data traits that report failures as MEMORY_RECALL_NOTICE / MEMORY_STORE_NOTICE; AgentMemoryView renders those notices as toasts, so a composer that wants them composes it; AgentMemoryBrowse is the list view. Rows are meant to be private to their owner: the binding organism declares the @read scoping.",
   net: { "openrouter.ai:443": [tcp] },
 ]
@@ -341,7 +342,7 @@ orbital AgentMemoryOrbital {
       MEMORY_STORED -> ready
         (set @entity.pendingContent "")
       MEMORY_WRITE_FAILED -> ready
-        (notify error (str/concat "Couldn't store the memory — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntStore") " — " (default ?error "")))
       ExchangeRecalled -> ready when (or (default ?ephemeral false) (= @user.role "anonymous"))
       ExchangeRecalled -> ready when (and (not (default ?ephemeral false)) (!= @user.role "anonymous"))
         (set @entity.pendingQuery (object/get (default (array/last ?messages) {}) content ""))
@@ -481,7 +482,7 @@ orbital AgentMemoryOrbital {
       AgentMemoriesLoaded -> browsing
         (render-ui main {
           children: [{
-            emptyTitle: "Nothing remembered yet"
+            emptyTitle: (i18n/t "nothingRemembered")
             entity: (array/sort ?data createdAt desc)
             fields: []
             gap: sm

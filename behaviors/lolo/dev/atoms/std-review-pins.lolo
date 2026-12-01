@@ -2,7 +2,7 @@ app std-review-pins [
   version: "1.0.0",
   locales: [en, ar, sl],
   fs: { "/srv/orb/apps/**": [read] },
-  description: "std-review-pins — comments pinned on a live view, and actions on them. ReviewPinsBoard wraps the trait its contentTrait knob names in the annotated-media pattern's content mode, so the view stays usable. A bar always sits at the view's bottom right: Comment (with the subject's comment count) and List; Comment turns the cursor into the inspector, and one click drops a pin there (x and y as percentages of the view, plus what the inspector picked under it: targetTrait, targetPattern and targetText; ROUTE_SEEN { page } or the opened program's traits, REVIEW_PROGRAM, name what it may outline) and opens a nonmodal card at the pin with the text box, Cancel, Save and every compose action of the actions knob the viewer's role may use. Every comment of the page the view shows is drawn as a numbered pin with a checkbox (shift-click also selects) and a chip with its state; selecting turns the bar into k selected, Clear and every selection action. List opens a side drawer with the bar, every comment of the subject on every route (resolved ones only when shown) and, for an open comment, its replies, a reply box, resolve or reopen, and the actions its state offers; a comment on another route sends the guest there (GUEST_NAVIGATE { guest, route }). An action is asked with PIN_ACTION { action, pins, replies, traits } (a compose action once its pin is written and read back), and the composer answers PIN_STATES { states } ({ pin, status, label, detail, actions }). ReviewPinStateStore, a program-wide trait, writes each state onto its pin (actionStatus, actionLabel, actionDetail, actionOffers), so every viewer reads the same chips and open-pin actions; while any state has a status in the board's liveStatuses knob, ReviewPinsRefresh (on the page beside the board) asks it to re-read the pins every 10 seconds. The board knows no action of its own: what an action does is the composer's. A pin is one ReviewPin row (subject, route, x, y, kind, text, target, author, open or resolved); a reply is a row whose parentId names its pin. The atom states no access policy of its own: the composing program declares who may read and write ReviewPin rows."
+  description: "std-review-pins — comments pinned on a live view, and actions on them. ReviewPinsBoard wraps the trait its contentTrait knob names in the annotated-media pattern's content mode, so the view stays usable. A bar always sits at the view's bottom right: Comment (with the subject's comment count) and List; Comment turns the cursor into the inspector, and one click drops a pin there (x and y as percentages of the view, plus what the inspector picked under it: targetTrait, targetPattern and targetText; ROUTE_SEEN { page } or the opened program's traits, REVIEW_PROGRAM, name what it may outline) and opens a nonmodal card at the pin with the text box, Cancel, Save and every compose action of the actions knob the viewer's role may use. Every comment of the page the view shows is drawn as a numbered pin with a checkbox (shift-click also selects) and a chip with its state; selecting turns the bar into k selected, Clear and every selection action. List opens a side drawer with the bar, every comment of the subject on every route (resolved ones only when shown) and, for an open comment, its replies, a reply box, resolve or reopen, and the actions its state offers; a comment on another route sends the guest there (GUEST_NAVIGATE { guest, route }). An action is asked with PIN_ACTION { action, pins, replies, traits } (a compose action once its pin is written and read back), and the composer answers PIN_STATES { states } ({ pin, status, label, detail, actions }). ReviewPinStateStore, a program-wide trait, writes each state onto its pin (actionStatus, actionLabel, actionDetail, actionOffers), so every viewer reads the same chips and open-pin actions, and answers PINS_BY_STATUS_ASKED { statuses } with PINS_BY_STATUS { pins }, the pins whose stored state has one of them (a composer whose work did not survive a restart uses it to settle those pins); while any state has a status in the board's liveStatuses knob, ReviewPinsRefresh (on the page beside the board) asks it to re-read the pins every 10 seconds. The board knows no action of its own: what an action does is the composer's. A pin is one ReviewPin row (subject, route, x, y, kind, text, target, author, open or resolved); a reply is a row whose parentId names its pin. The atom states no access policy of its own: the composing program declares who may read and write ReviewPin rows."
 ]
 ;; @capabilities "pin feedback on a live app, review comments on a prototype, client questions on a page, design review pins, annotate a running screen"
 
@@ -560,6 +560,11 @@ orbital ReviewPinsOrbital {
         (persist batch (array/map ?states (fn st ["update" "ReviewPin" @st.pin { actionStatus: @st.status, actionLabel: @st.label, actionDetail: (default @st.detail ""), actionOffers: @st.actions }])) { emit: { success: STATES_STORED, failure: STATES_NOT_STORED } })
       STATES_STORED -> ready
       STATES_NOT_STORED -> ready
+      PINS_BY_STATUS_ASKED -> ready when (> (array/len ?statuses) 0)
+        (fetch ReviewPin { filter: (array/includes ?statuses (object/get @entity actionStatus)), limit: @config.statusLimit, emit: { success: PINS_IN_STATUS, failure: PINS_STATUS_UNREAD } })
+      PINS_IN_STATUS -> ready
+        (emit PINS_BY_STATUS { pins: (array/map ?data (fn r @r.id)) })
+      PINS_STATUS_UNREAD -> ready
     }
 
     emits {
@@ -567,6 +572,14 @@ orbital ReviewPinsOrbital {
         @tier "internal"
       STATES_NOT_STORED
         @tier "internal"
+      PINS_IN_STATUS
+        @tier "internal"
+      PINS_STATUS_UNREAD
+        @tier "internal"
+      PINS_BY_STATUS -> external {
+        pins : [string]!
+      }
+        @description "The ids of every pin whose stored state has one of the asked statuses."
     }
 
     listens {
@@ -574,10 +587,27 @@ orbital ReviewPinsOrbital {
         states : [ReviewPinState]!
       }
         @description "A composer's word on pins it acts on: each state is written onto its pin, so every viewer reads it."
+      PINS_BY_STATUS_ASKED {
+        statuses : [string]!
+      }
+        @description "A composer asks which pins carry one of these statuses (for one whose work did not survive a restart), answered by PINS_BY_STATUS."
       STATES_STORED { }
       STATES_NOT_STORED {
         error : string
       }
+      PINS_IN_STATUS {
+        data : [ReviewPin]!
+      }
+      PINS_STATUS_UNREAD {
+        error : string
+      }
+    }
+
+    config {
+      statusLimit : number = 500
+        @label "Pins read by status"
+        @description "The most pins one PINS_BY_STATUS_ASKED reads."
+        @tier "policy"
     }
   }
 

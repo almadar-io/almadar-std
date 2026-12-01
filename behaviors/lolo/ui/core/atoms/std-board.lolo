@@ -1,5 +1,6 @@
 app std-board [
   version: "1.3.0",
+  locales: [en, ar, sl],
   description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and filter bar (config.filters, default []); no pagination control is rendered — a board's columns are not a paged list."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
@@ -46,7 +47,7 @@ orbital BoardOrbital {
     currentNotes : string @intrinsic = ""
     currentRow : BoardView @intrinsic
     errorMessage : string @intrinsic = ""
-    filterBarFilters : [FilterSpec] @intrinsic @description "The filters as drawn: config.filters with every data-driven facet's options and labels filled from its fetched rows." = []
+    filterBarFilters : [FilterSpec] @intrinsic @description "The data-driven facets as fetched, by field (options and option labels); the bar draws config.filters with these filled in, so labels written in config stay render-time text." = []
     childRows : [BoardView] @intrinsic @description "The rows whose childRowsField holds a card's id, for cardChildGroups to list under that card." = []
     boardParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
@@ -75,7 +76,6 @@ orbital BoardOrbital {
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
-        (set @entity.filterBarFilters @config.filters)
         (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded2 } }))
@@ -87,7 +87,7 @@ orbital BoardOrbital {
         (set @entity.errorMessage ?error)
         (render-ui main {
           message: @entity.errorMessage
-          title: "Failed to load board"
+          title: (i18n/t "failedToLoadBoard")
           type: error-state
         })
       ;; Card move/delete and add-card save all land here from their own
@@ -114,7 +114,7 @@ orbital BoardOrbital {
         (set @entity.errorMessage ?error)
         (render-ui main {
           message: @entity.errorMessage
-          title: "Save failed"
+          title: (i18n/t "saveFailed")
           type: error-state
         })
     }
@@ -142,7 +142,7 @@ orbital BoardOrbital {
             children: [{
               action: CLOSE_CARD
               icon: arrow-left
-              label: Back
+              label: (i18n/t "back")
               type: button
               variant: ghost
             }, { name: credit-card, size: lg, type: icon }, {
@@ -161,7 +161,7 @@ orbital BoardOrbital {
             children: [{
               children: [{
                 color: muted
-                content: Description
+                content: (i18n/t "description")
                 type: typography
                 variant: caption
               }, {
@@ -170,7 +170,7 @@ orbital BoardOrbital {
                 variant: body
               }, { type: divider }, {
                 color: muted
-                content: Notes
+                content: (i18n/t "notes")
                 type: typography
                 variant: caption
               }, {
@@ -186,8 +186,8 @@ orbital BoardOrbital {
             type: card
           }, { type: divider }, {
             action: MOVE_PICKED
-            label: "Move to stage"
-            placeholder: "Pick a stage"
+            label: (i18n/t "moveToStage")
+            placeholder: (i18n/t "pickAStage")
             options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value @entity.currentStage)))
             type: select
           }, @config.cardActionsContent]
@@ -208,11 +208,11 @@ orbital BoardOrbital {
             children: [{
               action: CANCEL_ADD
               icon: x
-              label: Cancel
+              label: (i18n/t "cancel")
               type: button
               variant: ghost
             }, { name: plus, size: lg, type: icon }, {
-              content: "New board item"
+              content: (i18n/t "newBoardItem")
               type: typography
               variant: h3
             }]
@@ -325,21 +325,21 @@ orbital BoardOrbital {
       BoardFilterOptionsLoaded1 -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
       BoardFilterOptionsLoaded1 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/map @entity.filterBarFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))), optionLabels: (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) "")))) }])))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
       BoardFilterOptionsLoaded2 -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
       BoardFilterOptionsLoaded2 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/map @entity.filterBarFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))), optionLabels: (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) "")))) }])))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
       BoardFilterOptionsLoaded3 -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
       BoardFilterOptionsLoaded3 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/map @entity.filterBarFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))), optionLabels: (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) "")))) }])))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
@@ -354,10 +354,10 @@ orbital BoardOrbital {
         })))
       BoardItemsSaveFailed -> viewing_board
         (set @entity.errorMessage ?error)
-        (notify error (if (validate/required ?error) (str/concat "Couldn't save the board — " ?error) "Couldn't save the board"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSaveBoardDash") " " ?error) (i18n/t "couldntSaveBoard")))
       BoardItemsLoadFailed -> viewing_board
         (set @entity.errorMessage ?error)
-        (notify error (if (validate/required ?error) (str/concat "Couldn't refresh the board — " ?error) "Couldn't refresh the board"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntRefreshBoardDash") " " ?error) (i18n/t "couldntRefreshBoard")))
     }
 
     state viewing_card {
@@ -383,7 +383,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
         })
         (render-ui main {
-          title: "Moving item…"
+          title: (i18n/t "movingItem")
           type: loading-state
         })
       MOVE_PICKED -> loading
@@ -391,7 +391,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
         })
         (render-ui main {
-          title: "Moving item…"
+          title: (i18n/t "movingItem")
           type: loading-state
         })
       DELETE_CARD -> loading
@@ -416,7 +416,7 @@ orbital BoardOrbital {
         })
       CANCEL_ADD -> viewing_board
         (render-ui main {
-          title: "Cancelling…"
+          title: (i18n/t "cancelling")
           type: loading-state
         })
     }
@@ -740,7 +740,7 @@ orbital BoardOrbital {
         @label "Show the board's own title row?"
         @description "Off when the page already carries a page header naming the same thing, so the page shows one title."
         @tier "presentation"
-      title : string = Board
+      title : string = (i18n/t "board")
         @label "Board title"
         @description "Heading shown above the column board"
         @tier "presentation"
@@ -882,7 +882,7 @@ orbital BoardOrbital {
         @description "Renders an inline search box above the columns. Defaults false: unlike std-browse, std-board has never had a search box, so defaulting this true would silently add one to every existing consumer. The wired path — composing std-search beside the board and routing its FILTER/SEARCH event to REFETCH_QUERY — works regardless of this knob; set true only for a standalone board with no page-level search affordance."
         @synonyms "inline search, board search, built-in search, show search, duplicate search"
         @tier "presentation"
-      searchPlaceholder : string = "Search…"
+      searchPlaceholder : string = (i18n/t "search")
         @label "Search box placeholder text"
         @description "Hint text inside the board's embedded search box (e.g. 'Search cards…'). Only shown when bodySearch is true."
         @synonyms "search hint, placeholder, search box text, search label"
@@ -937,7 +937,7 @@ orbital BoardOrbital {
       cardActions : [ItemAction] = [{
         event: DELETE_CARD
         icon: trash-2
-        label: Delete
+        label: (i18n/t "delete")
         variant: danger
       }]
         @label "Card panel action list"
@@ -976,7 +976,7 @@ orbital BoardOrbital {
           })) (if (= @config.addPlacement "inline") [{
             action: ADD_CARD
             icon: plus
-            label: (if (validate/required @config.addLabel) @config.addLabel "Add item")
+            label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addItem"))
             size: sm
             type: button
             variant: secondary
@@ -1013,7 +1013,7 @@ orbital BoardOrbital {
             })) (if (= @config.addPlacement "inline") [{
               action: ADD_CARD
               icon: plus
-              label: (if (validate/required @config.addLabel) @config.addLabel "Add item")
+              label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addItem"))
               size: sm
               type: button
               variant: secondary
@@ -1059,7 +1059,7 @@ orbital BoardOrbital {
           children: [{
             entity: BoardView
             event: REFETCH_FILTER
-            filters: @entity.filterBarFilters
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.filterBarFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
             look: @config.filterBarLook
             type: filter-group
           }]
@@ -1143,21 +1143,21 @@ orbital BoardOrbital {
                         action: QUICK_EDIT_CARD
                         actionPayload: { id: @config.cardIdBinding, row: @item }
                         icon: edit
-                        aria-label: "Edit"
+                        aria-label: (i18n/t "edit")
                         type: button
                         variant: ghost
                       }, {
                         action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         icon: arrow-right
-                        label: Open
+                        label: (i18n/t "open")
                         type: button
                         variant: ghost
                       }] [{
                         action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         icon: arrow-right
-                        label: Open
+                        label: (i18n/t "open")
                         type: button
                         variant: ghost
                       }])
@@ -1188,7 +1188,7 @@ orbital BoardOrbital {
         }, (if (= @config.addPlacement "floating") {
           action: ADD_CARD
           icon: plus
-          label: (if (validate/required @config.addLabel) @config.addLabel "Add item")
+          label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addItem"))
           type: floating-action-button
           variant: primary
         } {
@@ -1215,7 +1215,7 @@ orbital BoardOrbital {
           })) (if (= @config.addPlacement "inline") [{
             action: ADD_CARD
             icon: plus
-            label: (if (validate/required @config.addLabel) @config.addLabel "Add card")
+            label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addCard"))
             size: sm
             type: button
             variant: secondary
@@ -1252,7 +1252,7 @@ orbital BoardOrbital {
             })) (if (= @config.addPlacement "inline") [{
               action: ADD_CARD
               icon: plus
-              label: (if (validate/required @config.addLabel) @config.addLabel "Add card")
+              label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addCard"))
               size: sm
               type: button
               variant: secondary
@@ -1300,7 +1300,7 @@ orbital BoardOrbital {
           children: [{
             entity: BoardView
             event: REFETCH_FILTER
-            filters: @entity.filterBarFilters
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.filterBarFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
             look: @config.filterBarLook
             type: filter-group
           }]
@@ -1360,7 +1360,7 @@ orbital BoardOrbital {
                       }, {
                         action: QUICK_EDIT_CARD
                         actionPayload: { id: @config.cardIdBinding, row: @item }
-                        aria-label: "Edit"
+                        aria-label: (i18n/t "edit")
                         icon: edit
                         size: sm
                         type: button
@@ -1420,7 +1420,7 @@ orbital BoardOrbital {
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         className: ml-auto
                         icon: arrow-right
-                        label: Open
+                        label: (i18n/t "open")
                         size: sm
                         type: button
                         variant: ghost
@@ -1443,7 +1443,7 @@ orbital BoardOrbital {
                 sortable: @config.draggable
                 itemEnter: @config.cardEnter
                 type: data-list
-                emptyTitle: "Nothing here yet"
+                emptyTitle: (i18n/t "nothingHereYet")
               }]
               className: "flex min-h-0 flex-1 flex-col"
               direction: vertical
@@ -1461,7 +1461,7 @@ orbital BoardOrbital {
         }, (if (= @config.addPlacement "floating") {
           action: ADD_CARD
           icon: plus
-          label: (if (validate/required @config.addLabel) @config.addLabel "Add card")
+          label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addCard"))
           type: floating-action-button
           variant: primary
         } {

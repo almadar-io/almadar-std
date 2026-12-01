@@ -1,5 +1,6 @@
 app std-agent-trace [
   version: "2.0.0",
+  locales: [en, ar, sl],
   description: "std-agent-trace — the persisted record of what an in-app assistant did. Each REPLIED (from std-agent-tool-loop) stores one AgentRun row (the reply, the tokens, the model calls and how many steps it took) and one AgentRunStep row per step (each model call, each tool used with its arguments, whether it took effect and why not), written in one batch after it, so a long run never outgrows a store's row size (a step write that fails is reported as RUN_RECORD_FAILED and leaves the run row without its steps); each REPLY_FAILED stores a failed run with its error and its steps the same way. AgentRunBrowse lists the runs and loads a run's steps when it is opened. The record verification grades and later optimisation reads, in one format for tests and production. AgentTraceRecorder is headless; AgentRunBrowse is the run list. Rows carry ownerId (the real @user); the binding organism scopes @read."
 ]
 
@@ -106,7 +107,7 @@ orbital AgentTraceOrbital {
         (set @entity.outcome answered)
       RUN_STEPS_RECORDED -> recording
       RUN_RECORD_FAILED -> recording
-        (notify error (str/concat "Couldn't record the run — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntRecordTheRun") " " (default ?error "")))
     }
 
     emits {
@@ -162,7 +163,7 @@ orbital AgentTraceOrbital {
           direction: vertical
           gap: md
           children: [{
-              emptyTitle: "No runs yet"
+              emptyTitle: (i18n/t "noRunsYet")
               entity: (array/sort ?data recordedAt desc)
               fields: []
               gap: sm
@@ -177,13 +178,13 @@ orbital AgentTraceOrbital {
                   type: typography
                   variant: body
                 }, {
-                  content: (str/concat @item.modelCalls " model calls, " @item.totalTokens " tokens, " @item.stepCount " steps")
+                  content: (i18n/t "runSummary" { calls: @item.modelCalls, tokens: @item.totalTokens, steps: @item.stepCount })
                   type: typography
                   variant: caption
                 }, {
                   action: RUN_OPENED
                   actionPayload: { runId: @item.id, stepCount: @item.stepCount }
-                  label: (str/concat "Show " @item.stepCount " steps")
+                  label: (i18n/t "showSteps" { steps: @item.stepCount })
                   size: sm
                   type: button
                   variant: ghost
@@ -233,7 +234,7 @@ orbital AgentTraceOrbital {
             action: REFETCH_PAGE
             actionPayload: { page: @entity.page }
             icon: arrow-left
-            label: "All runs"
+            label: (i18n/t "allRuns")
             size: sm
             type: button
             variant: ghost

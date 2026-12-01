@@ -1,5 +1,6 @@
 app std-quick-search [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
 ]
 type QuickSearchRow = { id : string!, label : string }
@@ -42,7 +43,7 @@ orbital QuickSearchOrbital {
           suggestionEvent: QUICK_SEARCH_PICKED
           submitEvent: QUICK_SEARCH_SUBMITTED
           expandOnCompact: @config.expandOnPhone
-          suggestions: (if (= (str/trim @entity.query) "") [] (array/concat [{ value: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query))), label: (str/concat "See all results for “" (str/trim @entity.query) "”"), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, badge: @h.description, badgeVariant: @h.tone }))))
+          suggestions: (if (= (str/trim @entity.query) "") [] (array/concat [{ value: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query))), label: (i18n/t "seeAllResultsFor" { query: (str/trim @entity.query) }), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, badge: @h.description, badgeVariant: @h.tone }))))
         })
       QUICK_SEARCH_PICKED -> idle when (!= (default ?value "") "")
         (navigate ?value)
@@ -96,7 +97,7 @@ orbital QuickSearchOrbital {
         @label "Suggest as the viewer types?"
         @description "False draws nothing and asks the app for nothing, for a library that embeds the box but lets its host turn it on."
         @tier "presentation"
-      placeholder : string = "Search…"
+      placeholder : string = (i18n/t "searchPlaceholder")
         @label "Placeholder text"
         @description "Hint shown in the empty box."
         @tier "presentation"
@@ -104,7 +105,7 @@ orbital QuickSearchOrbital {
         @label "Results page path"
         @description "The first suggestion opens <resultsPath>/<the typed text>."
         @tier "presentation"
-      resultsLabel : string = "Search"
+      resultsLabel : string = (i18n/t "search")
         @label "Results suggestion kind"
         @description "The small label under the first suggestion, the one that opens the full results."
         @tier "presentation"

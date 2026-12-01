@@ -1,5 +1,6 @@
 app std-esign-request [
   version: "1.1.0",
+  locales: [en, ar, sl],
   description: "std-esign-request — specialized e-signature request tracker: send a document out for signing and track its status (draft/sent/viewed/signed/declined/expired). Just the request list + send/revoke; signature capture is std-signature-capture's job."
 ]
 orbital ESignRequestOrbital {
@@ -35,8 +36,8 @@ orbital ESignRequestOrbital {
 
   trait ErrorAlert = Alert.traits.AlertRender -> ESignRequest {
     config {
-      message: "Failed to load signature requests"
-      title: "Failed to load signature requests"
+      message: (i18n/t "failedToLoad")
+      title: (i18n/t "failedToLoad")
       variant: error
     }
   }
@@ -64,33 +65,33 @@ orbital ESignRequestOrbital {
             type: data-grid
             entity: ?data
             fields: [{
-              label: Document
+              label: (i18n/t "document")
               name: documentName
               variant: h4
             }, {
-              label: Recipient
+              label: (i18n/t "recipient")
               name: recipientName
               variant: body
             }, {
-              label: Email
+              label: (i18n/t "email")
               name: recipientEmail
               variant: caption
             }, {
-              label: Status
+              label: (i18n/t "status")
               name: status
               variant: badge
             }, {
-              label: Sent
+              label: (i18n/t "sent")
               name: sentAt
               variant: caption
             }]
             itemActions: (let ((noRoles : [string] [])) (array/filter [{
               event: SEND_REQUEST
-              label: Send
+              label: (i18n/t "send")
               variant: primary
             }, {
               event: REVOKE_REQUEST
-              label: Revoke
+              label: (i18n/t "revoke")
               variant: danger
             }] (fn action (or (= (array/len (object/get @action roles @noRoles)) 0) (array/includes (object/get @action roles @noRoles) @config.viewerRole)))))
             look: @config.tableLook
@@ -136,10 +137,10 @@ orbital ESignRequestOrbital {
         })
       SEND_REQUEST -> browsing
         (set @entity.id ?id)
-        (notify success "Signature request sent")
+        (notify success (i18n/t "requestSent"))
       REVOKE_REQUEST -> browsing
         (set @entity.id ?id)
-        (notify info "Signature request revoked")
+        (notify info (i18n/t "requestRevoked"))
     }
 
     state error {
@@ -228,7 +229,7 @@ orbital ESignRequestOrbital {
         @description "Signature request rows fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      title : string = "Signature Requests"
+      title : string = (i18n/t "signatureRequests")
         @label "Section title"
         @description "Heading shown above the signature-request list"
         @tier "presentation"

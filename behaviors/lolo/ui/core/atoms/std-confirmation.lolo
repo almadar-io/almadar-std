@@ -1,5 +1,6 @@
 app std-confirmation [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-confirmation as a Function"
 ]
 ;;
@@ -32,7 +33,7 @@ orbital ConfirmActionOrbital {
           emit: { failure: ConfirmActionLoadFailed, success: ConfirmActionLoaded }
         })
       ConfirmActionLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the item to confirm — " ?error) "Couldn't load the item to confirm"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       REQUEST -> confirming
         (set @entity.pendingId ?id)
         (set @entity.name ?row.name)
@@ -63,7 +64,7 @@ orbital ConfirmActionOrbital {
           }, {
             children: [{
               action: CANCEL
-              label: Cancel
+              label: (i18n/t "cancel")
               type: button
               variant: ghost
             }, {
@@ -143,15 +144,15 @@ orbital ConfirmActionOrbital {
         @label "Icon"
         @description "Icon name displayed in the confirmation modal header"
         @tier "presentation"
-      title : string = "Confirm Action"
+      title : string = (i18n/t "confirmAction")
         @label "Modal title"
         @description "Heading shown at the top of the confirmation modal"
         @tier "presentation"
-      alertMessage : string = "Are you sure?"
+      alertMessage : string = (i18n/t "areYouSure")
         @label "Alert message"
         @description "Body text explaining what the user is confirming"
         @tier "presentation"
-      confirmLabel : string = Confirm
+      confirmLabel : string = (i18n/t "confirm")
         @label "Confirm button"
         @description "Label on the primary confirm action button"
         @tier "presentation"

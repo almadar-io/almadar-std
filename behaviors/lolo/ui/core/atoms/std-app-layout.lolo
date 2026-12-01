@@ -107,7 +107,7 @@ orbital AppLayoutOrbital {
         })
       LAYOUT_MOUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
         (set @entity.layoutRoute (default ?route ""))
-        (when (!= @config.viewerLanguage "") (locale/set @config.viewerLanguage { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED } }))
+        (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
           data-theme: @config.theme
           className: "min-h-screen w-full"
@@ -143,7 +143,7 @@ orbital AppLayoutOrbital {
         })
       LAYOUT_MOUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
         (set @entity.layoutRoute (default ?route ""))
-        (when (!= @config.viewerLanguage "") (locale/set @config.viewerLanguage { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED } }))
+        (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
           data-theme: @config.theme
           className: "min-h-screen w-full"
@@ -220,7 +220,7 @@ orbital AppLayoutOrbital {
         })
       UNREAD_COUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
       AppLayoutStateLoadFailed -> composing
-        (notify error (if (validate/required ?error) (str/concat "Couldn't load the layout — " ?error) "Couldn't load the layout"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadLayout") " — " ?error) (i18n/t "couldntLoadLayout")))
       SEARCH_PICKED -> composing when (or (= @config.searchPath "") (= (str/trim (default ?value "")) ""))
         (emit LAYOUT_SEARCH { value: (default ?value "") })
       SEARCH_PICKED -> composing when (and (not (= @config.searchPath "")) (not (= (str/trim (default ?value "")) "")))

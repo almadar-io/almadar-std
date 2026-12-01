@@ -1,4 +1,5 @@
 app std-notify-on-event [
+  locales: [en, ar, sl],
   version: "2.0.0",
   description: "std-notify-on-event — cross-orbital wiring atom. Subscribes to events from another orbital (e.g. CheckoutOrbital emits OrderPlaced, OrderRecordOrbital reacts via this atom) and dispatches a notification. Use when one orbital needs to react to or be notified about events that happen in another orbital — the wiring goes through this atom's `EventOccurred` listener which the molecule renames via traitOverrides.events to the upstream event name. Dispatch gates on `guardOp`: `eq` (default) does string-equality on `triggerStatus` against the upstream event's `status` field; `gt`/`lt`/`gte`/`lte` instead numerically compare `guardField` (read from the event's `data` payload) against `guardValue`, for threshold-crossing asks such as low-stock alerts. Resolves recipients from `recipients` (every entry, notified one after another through the per-recipient checks; `audience: subscribers` instead notifies every user holding a PushSubscription row, and `excludeActor` leaves out the acting user), falling back to `fallbackRecipient` when set, or `@user.id` otherwise. Skips dispatch when the recipient is in `suppressionList`. Delivery consults std-notification-center data before dispatching: per-person NotificationPreference rows (matched on `personId` = recipient and `eventKey` = this listener's `eventKey`, blank = all) can mute (`mode: off`), defer to the digest drain (`mode: digest`), override the channel, or impose per-user quiet hours (a 'HH:MM-HH:MM' window, blank = none); the atom-level `quietStartHour`/`quietEndHour` window and the `frequencyCapPerWeek` rolling cap (counted against dispatched NotificationRecord audit rows for the same recipient + channel) suppress likewise. Every suppression persists an honest audit row (`dispatched: false` with the reason in `error`: quiet-hours / digest-deferred / muted-by-preference / frequency-cap / no-push-subscription) which std-notification-center's digest cycle drains later. Channels: `in-app` emits the `notify` toast; `email` and `sms` dispatch through std-email (EMAIL_SEND) and std-twilio (TWILIO_SEND_SMS), `webhook` through call-service (webhook.send); `push` looks up the recipient's PushSubscription row (owned by std-notification-center) and dispatches web-push through std-push (PUSH_SEND) (`pushTitle` falls back to `template`; `pushDeepLink`/`pushIcon` optional). The audit row's `dispatched` flag is honest — true only once the service call succeeds.",
   egress: ["https://fcm.googleapis.com", "https://android.googleapis.com", "https://updates.push.services.mozilla.com", "https://web.push.apple.com"],
@@ -428,7 +429,7 @@ orbital NotifyOnEventOrbital {
           recordedAt: @now
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (str/concat "Couldn't send the email notification — " ?message))
+        (notify error (str/concat (i18n/t "couldntSendEmailWithError") " " ?message))
       NOTIFY_SMS_SENT -> idle
         (set @entity.dispatched true)
         (persist create NotificationRecord {
@@ -451,7 +452,7 @@ orbital NotifyOnEventOrbital {
           recordedAt: @now
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (str/concat "Couldn't send the text message — " ?message))
+        (notify error (str/concat (i18n/t "couldntSendTextWithError") " " ?message))
       NOTIFY_WEBHOOK_SENT -> idle
         (set @entity.dispatched true)
         (persist create NotificationRecord {
@@ -474,7 +475,7 @@ orbital NotifyOnEventOrbital {
           recordedAt: @now
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (str/concat "Couldn't send the webhook notification — " ?message))
+        (notify error (str/concat (i18n/t "couldntSendWebhookWithError") " " ?message))
       NOTIFY_PUSH_SENT -> idle
         (set @entity.dispatched true)
         (persist create NotificationRecord {
@@ -497,7 +498,7 @@ orbital NotifyOnEventOrbital {
           recordedAt: @now
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (str/concat "Couldn't send the push notification — " ?message))
+        (notify error (str/concat (i18n/t "couldntSendPushWithError") " " ?message))
       NOTIFY_LOOKUP_FAILED -> idle
         (set @entity.dispatched false)
         (set @entity.error ?error)
@@ -510,9 +511,9 @@ orbital NotifyOnEventOrbital {
           recordedAt: @now
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't look up notification preferences — " ?error) "Couldn't look up notification preferences"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLookUpPreferencesWithError") " " ?error) (i18n/t "couldntLookUpPreferences")))
       NOTIFY_WRITE_FAILED -> idle
-        (notify error (str/concat "Couldn't record the notification — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntRecordWithError") " " (default ?error "")))
         (emit NOTIFY_NEXT {})
     }
 
@@ -902,8 +903,8 @@ orbital NotifyOnEventOrbital {
       scopeField: recipient
       browseLook: dense
       searchField: message
-      emptyTitle: "You're all caught up"
-      emptyDescription: "Notifications meant for you land here."
+      emptyTitle: (i18n/t "allCaughtUp")
+      emptyDescription: (i18n/t "notificationsLandHere")
       emptyIcon: inbox
       columns: [{
         align: left
@@ -941,7 +942,7 @@ orbital NotifyOnEventOrbital {
         when: (fn row (!= (object/get @row link) ""))
       }, {
         event: MARK_READ
-        label: "Mark read"
+        label: (i18n/t "markRead")
         variant: ghost
         when: (fn row (= (object/get @row read) false))
       }]
@@ -966,7 +967,7 @@ orbital NotifyOnEventOrbital {
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (navigate ?row.link)
       INBOX_WRITE_FAILED -> idle
-        (notify error (str/concat "Couldn't update the notification — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntUpdateWithError") " " (default ?error "")))
     }
 
     emits {
