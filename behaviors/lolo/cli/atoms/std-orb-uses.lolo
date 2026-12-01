@@ -2,14 +2,14 @@ app std-orb-uses [
   version: "1.0.0",
   inbound: ["cli-uses"],
   fs: { cwd: "**": [read], "/**": [read] },
-  description: "std-orb-uses — the `orb uses <file.lolo>` command. It resolves the program at the file (a relative file is taken at the call's working directory) and answers, as one compact JSON line, the sorted absolute paths of every file the resolution read: the program's own file and each file it reaches through `uses`, at any depth, each once. The list is the kernel resolver's own (program/read { references: true }), so it is what `orb resolve` would read and nothing else. A program that does not resolve answers the reason, status 500; a call without exactly one file answers the usage, status 400."
+  description: "std-orb-uses — the `orb uses <file.lolo>` command. It resolves the program at the file (a relative file is taken at the call's working directory) and answers, as one compact JSON line, the sorted absolute paths of every file the resolution read: the program's own file and each file it reaches through `uses`, at any depth, each once. The list is the kernel resolver's own (the imports program/read { inspect: true } answers: every file the resolution's loader read), so it is what `orb resolve` reads and nothing else. A program that does not resolve answers the reason, status 500; a call without exactly one file answers the usage, status 400."
 ]
 ;; @capabilities "files a program reaches through uses, the uses closure of a lolo file, which files an app is built from"
 uses Args from "std/behaviors/std-args"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
-type ImportedFile = { orbitals : [orbital]! }
-type UsesRead = { files : Map string ImportedFile! }
+type UsesImport = { path : string!, specifier : string! }
+type UsesRead = { imports : [UsesImport]! }
 
 orbital OrbUsesOrbital {
   entity UsesRun [runtime] {
@@ -105,15 +105,21 @@ orbital OrbUsesOrbital {
       INIT -> idle
       USES_START -> reading
         (set @entity.path (default (if (os/path-is-absolute @payload.file) (os/path-normalize @payload.file) (os/path-join @payload.cwd @payload.file)) ""))
-        (program/read "" { references: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
+        (os/read-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) { key: "file" emit: { success: USES_FILE, failure: USES_REFUSED } })
     }
 
     state reading {
       INIT -> reading
+      USES_FILE -> inspecting
+        (program/read (default (bytes/to-string @payload.data) "") { inspect: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
+      USES_REFUSED -> idle
+        (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
+    }
+
+    state inspecting {
+      INIT -> inspecting
       USES_READ -> idle
-        (let ((dir (os/path-dir @entity.path))
-              (reached (array/map (object/keys @payload.result.files) (fn k (default (os/path-join @dir (default (array/first (str/split @k "#")) "")) "")))))
-          (emit USES_ANSWERED { status: 200, body: (json/stringify (array/sort (array/unique (array/append @reached @entity.path)))) }))
+        (emit USES_ANSWERED { status: 200, body: (json/stringify (array/sort (array/unique (array/append (array/map @payload.result.imports (fn i @i.path)) @entity.path)))) })
       USES_REFUSED -> idle
         (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
     }
@@ -126,15 +132,20 @@ orbital OrbUsesOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
+      USES_FILE {
+        data : bytes!
+      }
+        @description "os/read-file: the program's source."
+        @tier "internal"
       USES_READ {
         result : UsesRead!
       }
-        @description "program/read: the files the resolution read."
+        @description "program/read inspect: every file the resolution loaded."
         @tier "internal"
       USES_REFUSED {
         error : string
       }
-        @description "The program did not resolve."
+        @description "The file could not be read or the program did not resolve."
         @tier "internal"
     }
 
