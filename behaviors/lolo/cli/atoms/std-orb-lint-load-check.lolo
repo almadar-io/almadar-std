@@ -1,0 +1,152 @@
+app std-orb-lint-load-check [
+  version: "1.0.0",
+  inbound: ["cli-lint-load-check"],
+  fs: { cwd: "**": [read], "/**": [read] },
+  description: "std-orb-lint-load-check — the `orb lint load-check <file>` command: the kernel's check at load (EXEC-LOAD-3) as validate findings, so validate refuses what registration would refuse. It asks the kernel for the file's resolved program and its lazy children with program/read { resolve: true, text: false, loadCheck: true } (the kernel's own load_check::check, nothing registered) and answers every finding as an error with the kernel's code and path: ORB_LOAD_EFFECT_UNPARSEABLE, ORB_LOAD_HEAD_UNKNOWN, ORB_LOAD_ARITY, ORB_LOAD_ROW_SHAPE, ORB_LOAD_SHAPE_TEXT, ORB_LOAD_DEFAULT_MISFIT and ORB_LOAD_OPTION_SHAPE. Clean answers `lint load-check: clean` (status 200, exit 0); findings are status 500, exit 1. Anything but one file argument is the usage (status 400, exit 2); a file the compiler cannot resolve is skipped here: validate reports that failure itself."
+]
+uses Spec from "almadar-std/lint-load-check"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type LcNode = string | number | boolean | [LcNode?] | Map string LcNode?
+type LcFinding = { code : string!, path : string!, message : string! }
+type LcChecked = { program : string!, findings : [LcFinding]! }
+type LcAnswer = { loadCheck : [LcChecked]! }
+type LcRefRow = { kind : string!, path : string!, callSite : LcNode!, declaration : LcNode! }
+type LcKept = { orbital : number!, traits : [string]! }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintLoadCheckCodes = { effectUnparseable : LintCodeDecl!, headUnknown : LintCodeDecl!, arity : LintCodeDecl!, rowShape : LintCodeDecl!, shapeText : LintCodeDecl!, defaultMisfit : LintCodeDecl!, optionShape : LintCodeDecl! }
+
+orbital OrbLintLoadCheckOrbital {
+  uses CsInput from "std/behaviors/std-orb-lint-call-site-input"
+
+  entity OrbLintLoadCheckRun [runtime] {
+    id : string!
+    file : string = ""
+    findings : [OrbFinding] = []
+    shown : [OrbFinding] = []
+  }
+
+  trait OrbLintLoadCheck -> OrbLintLoadCheckRun [optimistic] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALL_SITES -> reading
+        (set @entity.file @payload.file)
+        (os/realpath { anchor: "cwd" path: "." } { key: "load-check-cwd" emit: { success: LINT_CWD, failure: LINT_LOAD_FAILED } })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "load-check", scope: "", findings: @entity.findings })
+    }
+
+    state reading {
+      INIT -> reading
+      LINT_CWD -> checking
+        (set @entity.file (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @payload.path @entity.file)))
+        (program/read "" { resolve: true, path: (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @payload.path @entity.file)), text: false, loadCheck: true } { key: "load-check-read" emit: { success: LINT_CHECKED, failure: LINT_LOAD_FAILED } })
+      LINT_LOAD_FAILED -> ready
+        (set @entity.findings [])
+        (emit LINT_FINISH { })
+    }
+
+    state checking {
+      INIT -> checking
+      LINT_CHECKED -> ready
+        (set @entity.findings (array/flatten (array/map (object/get @payload.result "loadCheck") (fn p (array/map (object/get @p "findings") (fn f { code: (object/get @f "code"), path: (object/get @f "path"), message: (object/get @f "message"), suggestion: (str/join (array/map (array/filter (object/values @config.codes) (fn d (= (object/get @d "code") (object/get @f "code")))) (fn d (object/get @d "description"))) ""), severity: "error" }))))))
+        (emit LINT_FINISH { })
+      LINT_LOAD_FAILED -> ready
+        (set @entity.findings [])
+        (emit LINT_FINISH { })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella under rule load-check."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdicts."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALL_SITES { file : string!  program : LcNode!  kept : [LcKept]!  references : [LcRefRow]!  stamped : LcNode? }
+        @description "The call sites input: the file the lint run is for."
+      CallSiteInput.LINT_CALL_SITES -> LINT_CALL_SITES
+      LINT_CWD { path : string! }
+        @description "Internal: the working directory."
+      LINT_CHECKED { result : LcAnswer! }
+        @description "Internal: the kernel's load-check findings for the program and each lazy child."
+      LINT_LOAD_FAILED { error : string }
+        @description "Internal: the file could not be resolved or checked."
+      LINT_FINISH { }
+        @description "Internal: answer with the verdicts."
+    }
+    config {
+      codes : LintLoadCheckCodes = { effectUnparseable: { code: "ORB_LOAD_EFFECT_UNPARSEABLE", category: "load", description: "An effect the step cannot read, so it would be skipped without a word (a literal null is no effect and is not one)" }, headUnknown: { code: "ORB_LOAD_HEAD_UNKNOWN", category: "load", description: "A call head no installed operator answers: a namespaced head, bare concat, or an effect position nothing else could run" }, arity: { code: "ORB_LOAD_ARITY", category: "load", description: "A call whose operand count falls outside the operator's declared minArity/maxArity" }, rowShape: { code: "ORB_LOAD_ROW_SHAPE", category: "load", description: "An entity, or a program type an entity may name, whose row shape cannot be built, so its rows cannot be checked" }, shapeText: { code: "ORB_LOAD_SHAPE_TEXT", category: "load", description: "A shape operand that is not a string literal, or declared-shape text that is not a type" }, defaultMisfit: { code: "ORB_LOAD_DEFAULT_MISFIT", category: "load", description: "A field default that does not fit its field's type (a @now default fits only a createdAt/updatedAt field the kernel stamps)" }, optionShape: { code: "ORB_LOAD_OPTION_SHAPE", category: "load", description: "A literal record handed to a closed record parameter with a field missing, undeclared or outside a closed set" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration. The kernel names each finding's code; this rule passes it through."
+    }
+
+  }
+
+  trait OrbLintLoadCheckCli -> OrbLintLoadCheckRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint load-check <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint load-check <file>" }) (emit LINT_CALL_SITES_REQUEST { file: @argFile, stamp: false, references: false })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "load-check") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint load-check: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "load-check") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message")))) "\n") })
+      LINT_CALL_SITES_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint load-check: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_CALL_SITES_REQUEST -> external { file : string!  stamp : boolean!  references : boolean! }
+        @description "Ask the call sites input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_CALL_SITES_UNREAD -> external { file : string!  error : string! }
+        @description "The call sites input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-load-check" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint load-check` with its arguments and working directory."
+        @synonyms "orb lint load-check"
+      OrbLintLoadCheck.LINT_FOUND -> LINT_FOUND
+      LINT_CALL_SITES_UNREAD { file : string!  error : string! }
+        @description "The call sites input could not read or lower the file."
+      CallSiteInput.LINT_CALL_SITES_UNREAD -> LINT_CALL_SITES_UNREAD
+    }
+  }
+
+  trait CallSiteInput = CsInput.traits.CallSiteInput {
+    listens {
+      OrbLintLoadCheckCli.LINT_CALL_SITES_REQUEST -> LINT_CALL_SITES_REQUEST
+    }
+  }
+
+  page boot as OrbLintLoadCheckOrbitalStart -> OrbLintLoadCheck, OrbLintLoadCheckCli, CallSiteInput
+}
