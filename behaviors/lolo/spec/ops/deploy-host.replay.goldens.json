@@ -3241,6 +3241,438 @@
         "DeployHost",
         "AppRelease"
       ]
+    },
+    {
+      "id": "a release with a data folder makes the app's data folder before linking",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "packages/x/data",
+            "owner": "10001:10001"
+          },
+          "event": "AR_RSYNC_DONE",
+          "payload": {
+            "stage": "docs|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "dataFolder",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "docs|data-folder",
+                  "cmd": "mkdir -p '/srv/orb/data/docs'"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a release without a data folder links at once",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": ""
+          },
+          "event": "AR_RSYNC_DONE",
+          "payload": {
+            "stage": "docs|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "docs|link"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the data folder is copied without deleting what the app wrote there",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "dataFolder",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "packages/x/data",
+            "owner": "10001:10001"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "docs|data-folder",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "dataUploading",
+            "emits": [
+              {
+                "event": "AR_RSYNC_RUN",
+                "payload": {
+                  "stage": "docs|data",
+                  "argv": [
+                    "-a",
+                    "--",
+                    "packages/x/data/",
+                    "deploy@box:/srv/orb/data/docs/"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the copied data is handed to the owner before linking",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "dataUploading",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "packages/x/data",
+            "owner": "10001:10001"
+          },
+          "event": "AR_RSYNC_DONE",
+          "payload": {
+            "stage": "docs|data",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "dataOwning",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "docs|data-owner",
+                  "cmd": "chown -R '10001:10001' '/srv/orb/data/docs'"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no owner the copied data links at once",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "dataUploading",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "packages/x/data",
+            "owner": ""
+          },
+          "event": "AR_RSYNC_DONE",
+          "payload": {
+            "stage": "docs|data",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "docs|link"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the owned data links the release",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "dataOwning",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "packages/x/data",
+            "owner": "10001:10001"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "docs|data-owner",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "docs|link"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed data copy answers at data and never links",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "dataUploading",
+          "entity": {
+            "id": "docs",
+            "app": "docs",
+            "localDir": "/w/docs",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "packages/x/data",
+            "owner": "10001:10001"
+          },
+          "event": "AR_RSYNC_DONE",
+          "payload": {
+            "stage": "docs|data",
+            "exitCode": 23,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "denied"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "docs",
+                  "step": "data",
+                  "error": "denied"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an app deploy hands its data folder and the owner to its release row",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "owner": "10001:10001"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_APP",
+          "payload": {
+            "app": "docs",
+            "localDir": "/w/docs",
+            "dataDir": "packages/x/data"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DH_APP_START",
+                "payload": {
+                  "app": "docs",
+                  "dataDir": "packages/x/data",
+                  "owner": "10001:10001"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

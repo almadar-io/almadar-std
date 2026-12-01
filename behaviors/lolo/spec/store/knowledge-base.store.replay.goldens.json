@@ -187,6 +187,220 @@
     }
    ],
    "config": {}
+  },
+  {
+   "id": "a-write-longer-than-the-batch-size-lands-in-batches-and-is-answered-once",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "KB_WRITE",
+     "payload": {
+      "req": 1,
+      "rows": [
+       {
+        "id": "d#0",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t0"
+       },
+       {
+        "id": "d#1",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t1"
+       },
+       {
+        "id": "d#2",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t2"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "KB_WRITTEN",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "rows": []
+      }
+     }
+    }
+   ],
+   "config": {
+    "writeBatchMax": 2
+   }
+  },
+  {
+   "id": "control-with-no-batch-size-a-write-is-one-batch",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "KB_WRITE",
+     "payload": {
+      "req": 1,
+      "rows": [
+       {
+        "id": "d#0",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t0"
+       },
+       {
+        "id": "d#1",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t1"
+       },
+       {
+        "id": "d#2",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t2"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "KB_WRITTEN",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "rows": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-clear-longer-than-the-batch-size-removes-in-batches-and-is-answered-once",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "KB_WRITE",
+     "payload": {
+      "req": 1,
+      "rows": [
+       {
+        "id": "d#0",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t0"
+       },
+       {
+        "id": "d#1",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t1"
+       },
+       {
+        "id": "d#2",
+        "graphId": "g",
+        "docId": "d",
+        "source": "s",
+        "kind": "doc",
+        "page": 0,
+        "sha256": "h",
+        "text": "t2"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "KB_WRITTEN",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "KB_CLEAR",
+     "payload": {
+      "req": 2,
+      "ids": [
+       "d#0",
+       "d#1",
+       "d#2"
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "KB_CLEARED",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "ids": []
+      }
+     }
+    }
+   ],
+   "config": {
+    "writeBatchMax": 2
+   }
   }
  ]
 }

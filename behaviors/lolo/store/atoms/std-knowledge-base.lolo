@@ -118,6 +118,7 @@ orbital KnowledgeBaseOrbital {
     @create none "This program declares no identity entity, so no signed-in viewer exists to own these rows: the app's own server traits create them for every visitor."
     @index { fields: ["graphId", "nodeType"], nearest: { field: "embedding", dimension: 1024 } }
     @index { fields: ["docId"] }
+    @index { fields: ["kind"] }
     id : string!
     graphId : string @description "The knowledge base the chunk belongs to." @synonyms "knowledge base" = ""
     nodeId : string @description "The chunk's own id inside its document." @synonyms "chunk id" = ""
@@ -298,11 +299,21 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbStore -> KbChunk [server] {
+  entity KbStoreRun [runtime] {
+    id : string!
+    rows : [KbNewRow] @description "The rows of a write still to be stored, in batches of writeBatchMax." = []
+    ids : [string] @description "The ids of a clear still to be removed, in batches of writeBatchMax." = []
+  }
+
+  trait KbStore -> KbStoreRun [server] {
     @description "Keeps the knowledge base's chunk rows: reads a document's rows, deletes rows, writes new rows with their source, page, fetch time and hash, reads rows by id, and reads every row of some kinds in document, page and chunk order."
     initial: idle
 
     config {
+      writeBatchMax : number = 0
+        @label "Rows per write"
+        @description "At most this many rows go in one write or clear; a longer one is sent in batches, one after another, and answered once (KB_WRITTEN or KB_CLEARED) when every batch has landed, or with the failure of the batch that failed (the batches before it stay). 0 writes every row in one batch. A store whose transaction takes a bounded number of writes (Firestore commits at most 500) needs it."
+        @tier "policy"
       maxChunks : number = 5000
         @label "Most chunks"
         @description "Most chunk rows of one document read back. A document with more is refused rather than handled in part."
@@ -320,14 +331,26 @@ orbital KnowledgeBaseOrbital {
         (emit KB_LOOKED_UP { rows: (array/map ?data (fn r { id: @r.id, sha256: (default @r.sha256 "") })) })
 
       KB_CLEAR -> idle
-        (persist batch (array/map ?ids (fn i ["delete", "KbChunk", @i])) { emit: { success: ClearDone, failure: StoreFailed } })
-      ClearDone -> idle
+        (set @entity.ids (if (> @config.writeBatchMax 0) (array/drop ?ids @config.writeBatchMax) []))
+        (persist batch (array/map (if (> @config.writeBatchMax 0) (array/take ?ids @config.writeBatchMax) ?ids) (fn i ["delete", "KbChunk", @i])) { emit: { success: ClearDone, failure: StoreFailed } })
+      ClearDone -> idle when (= (array/len @entity.ids) 0)
         (emit KB_CLEARED)
+      ClearDone -> idle when (> (array/len @entity.ids) 0)
+        (let ((next (array/take @entity.ids @config.writeBatchMax)))
+          (do
+            (set @entity.ids (array/drop @entity.ids @config.writeBatchMax))
+            (persist batch (array/map @next (fn i ["delete", "KbChunk", @i])) { emit: { success: ClearDone, failure: StoreFailed } })))
 
       KB_WRITE -> idle
-        (persist batch (array/map ?rows (fn c ["create", "KbChunk", { id: @c.id, graphId: @c.graphId, nodeId: @c.id, nodeType: @c.kind, name: @c.id, docId: @c.docId, source: @c.source, kind: @c.kind, page: @c.page, fetchedAt: @now, sha256: @c.sha256, text: @c.text }])) { emit: { success: WriteDone, failure: StoreFailed } })
-      WriteDone -> idle
+        (set @entity.rows (if (> @config.writeBatchMax 0) (array/drop ?rows @config.writeBatchMax) []))
+        (persist batch (array/map (if (> @config.writeBatchMax 0) (array/take ?rows @config.writeBatchMax) ?rows) (fn c ["create", "KbChunk", { id: @c.id, graphId: @c.graphId, nodeId: @c.id, nodeType: @c.kind, name: @c.id, docId: @c.docId, source: @c.source, kind: @c.kind, page: @c.page, fetchedAt: @now, sha256: @c.sha256, text: @c.text }])) { emit: { success: WriteDone, failure: StoreFailed } })
+      WriteDone -> idle when (= (array/len @entity.rows) 0)
         (emit KB_WRITTEN)
+      WriteDone -> idle when (> (array/len @entity.rows) 0)
+        (let ((next (array/take @entity.rows @config.writeBatchMax)))
+          (do
+            (set @entity.rows (array/drop @entity.rows @config.writeBatchMax))
+            (persist batch (array/map @next (fn c ["create", "KbChunk", { id: @c.id, graphId: @c.graphId, nodeId: @c.id, nodeType: @c.kind, name: @c.id, docId: @c.docId, source: @c.source, kind: @c.kind, page: @c.page, fetchedAt: @now, sha256: @c.sha256, text: @c.text }])) { emit: { success: WriteDone, failure: StoreFailed } })))
 
       KB_FETCH -> idle
         (fetch KbChunk { filter: (array/includes ?ids (object/get @entity id)), limit: (array/len ?ids), emit: { success: IdsFetched, failure: StoreFailed } })

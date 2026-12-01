@@ -1,0 +1,456 @@
+{
+  "atom": "store/atoms/std-daily-quota.lolo",
+  "trait": "DailyQuota",
+  "cases": [
+    {
+      "id": "a-claim-under-both-caps-reads-the-subject-count",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "QUOTA_CLAIM",
+          "payload": {
+            "key": "q1",
+            "subject": "v1"
+          },
+          "expect": {
+            "state": "claimingMine",
+            "emits": [
+              {
+                "event": "QUOTA_READ",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "a-subject-at-its-cap-is-refused-and-nothing-is-counted",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "claimingMine",
+          "event": "QuotaMineRead",
+          "payload": {
+            "data": [
+              {
+                "id": "d|v1",
+                "runs": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_REFUSED",
+                "payload": {
+                  "key": "q1",
+                  "scope": "subject"
+                }
+              }
+            ],
+            "neverEmits": [
+              "QUOTA_GRANTED"
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "control-a-subject-under-its-cap-reads-the-total",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "claimingMine",
+          "event": "QuotaMineRead",
+          "payload": {
+            "data": [
+              {
+                "id": "d|v1",
+                "runs": 1
+              }
+            ]
+          },
+          "expect": {
+            "state": "claimingTotal",
+            "neverEmits": [
+              "QUOTA_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "QUOTA_READ_TOTAL",
+                "payload": {
+                  "id": "d|*"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "edge-a-subject-with-no-row-yet-counts-as-zero",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "claimingMine",
+          "event": "QuotaMineRead",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "claimingTotal"
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "the-total-at-its-cap-is-refused-for-everyone",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "claimingTotal",
+          "event": "QuotaTotalRead",
+          "payload": {
+            "data": [
+              {
+                "id": "d|*",
+                "runs": 3
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_REFUSED",
+                "payload": {
+                  "key": "q1",
+                  "scope": "total"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d",
+            "mine": 0
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "control-a-total-under-its-cap-saves-the-subject-count-plus-one",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "claimingTotal",
+          "event": "QuotaTotalRead",
+          "payload": {
+            "data": [
+              {
+                "id": "d|*",
+                "runs": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "savingMine",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d",
+            "mine": 1
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "the-saved-total-grants-the-claim-with-what-is-left",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "savingTotal",
+          "event": "QuotaTotalSaved",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_GRANTED",
+                "payload": {
+                  "key": "q1",
+                  "left": 0
+                }
+              }
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d",
+            "mine": 1,
+            "total": 2
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "a-peek-answers-what-the-subject-has-left",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "peeking",
+          "event": "QuotaMineRead",
+          "payload": {
+            "data": [
+              {
+                "id": "d|v1",
+                "runs": 1
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_LEFT",
+                "payload": {
+                  "key": "p1",
+                  "left": 1
+                }
+              }
+            ]
+          },
+          "entity": {
+            "key": "p1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "edge-a-peek-never-answers-below-zero",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "peeking",
+          "event": "QuotaMineRead",
+          "payload": {
+            "data": [
+              {
+                "id": "d|v1",
+                "runs": 5
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_LEFT",
+                "payload": {
+                  "key": "p1",
+                  "left": 0
+                }
+              }
+            ]
+          },
+          "entity": {
+            "key": "p1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "edge-an-empty-or-star-subject-fails",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "QUOTA_CLAIM",
+          "payload": {
+            "key": "q2",
+            "subject": "*"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_FAILED",
+                "payload": {
+                  "key": "q2",
+                  "error": "the subject is empty or *"
+                }
+              }
+            ]
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "a-claim-while-another-runs-is-refused-as-busy-under-its-own-key",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "claimingTotal",
+          "event": "QUOTA_CLAIM",
+          "payload": {
+            "key": "q3",
+            "subject": "v2"
+          },
+          "expect": {
+            "state": "claimingTotal",
+            "emits": [
+              {
+                "event": "QUOTA_REFUSED",
+                "payload": {
+                  "key": "q3",
+                  "scope": "busy"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "a-count-that-cannot-be-saved-fails-the-claim",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "savingMine",
+          "event": "QuotaUnsaved",
+          "payload": {
+            "error": "disk full"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "QUOTA_FAILED",
+                "payload": {
+                  "key": "q1",
+                  "error": "disk full"
+                }
+              }
+            ],
+            "neverEmits": [
+              "QUOTA_GRANTED"
+            ]
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "the-day-row-is-read-by-its-literal-id",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "trait": "DailyQuota",
+          "from": "claimingMine",
+          "event": "QUOTA_READ",
+          "payload": {
+            "id": "2026-12-01|v1"
+          },
+          "expect": {
+            "state": "claimingMine",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

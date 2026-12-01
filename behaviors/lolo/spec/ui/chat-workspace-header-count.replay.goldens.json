@@ -1,0 +1,107 @@
+{
+ "atom": "ui/core/atoms/std-chat-workspace.lolo",
+ "trait": "ConversationHeader",
+ "note": "A member count that lands before its conversation is shown is kept and shown when the conversation opens",
+ "cases": [
+  {
+   "id": "a-count-that-arrives-first-is-shown-when-its-conversation-opens",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "shownChannel": "general",
+    "memberCounts": {}
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEMBERS_COUNTED",
+     "payload": {
+      "channel": "design",
+      "count": 7
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "memberCounts": {
+        "design": 7
+       }
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "CONVERSATION_SHOWN",
+     "payload": {
+      "channel": "design",
+      "name": "design",
+      "isDirect": false
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "shownCount": 7,
+       "shownChannel": "design"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-count-for-the-open-conversation-is-shown-at-once",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "shownChannel": "design",
+    "memberCounts": {}
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEMBERS_COUNTED",
+     "payload": {
+      "channel": "design",
+      "count": 8
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "shownCount": 8
+      },
+      "emits": [
+       {
+        "event": "PAINT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

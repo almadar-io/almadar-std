@@ -8,6 +8,7 @@ app std-cargo-graph [
 uses Req from "std/behaviors/std-http-request"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
+uses Toml from "std/behaviors/std-toml"
 
 orbital CargoGraphOrbital {
   type CargoPart = {
@@ -35,10 +36,25 @@ orbital CargoGraphOrbital {
     deps : [CargoDep]!
   }
 
-  type CargoParse = {
-    section : string!
+  type CargoDepSpec = {
+    git : string?
+    path : string?
+  }
+
+  type CargoDepValue = string | CargoDepSpec
+  type CargoDeps = Map string CargoDepValue
+  type CargoTargets = Map string CargoDeps
+
+  type CargoPkg = {
     name : string!
-    deps : [CargoDep]!
+  }
+
+  type CargoToml = string | number | boolean | [CargoToml] | Map string CargoToml
+  type CargoDoc = Map string CargoToml
+  type CargoTargetMap = Map string CargoTargets
+  type CargoSection = {
+    kind : "build" | "dev" | "buildscript"!
+    table : CargoDeps!
   }
 
   entity CargoWalkRun [runtime] {
@@ -82,47 +98,55 @@ orbital CargoGraphOrbital {
       CARGO_NEXT -> idle when (= (array/len @entity.queue) 0)
         (emit CARGO_GRAPH { key: @entity.key, crates: @entity.crates, missing: @entity.missing })
       CARGO_REPLIED -> walking when (= ?status 200)
+        (emit TOML_PARSE { requestId: ?key, text: ?body })
+      CARGO_TOML -> walking
         (let (
             (here : CargoItem @entity.current)
             (base (str/concat @config.gitPrefix @config.owner "/"))
-            (start : CargoParse { section: "", name: "", deps: [] })
+            (doc : CargoDoc ?value)
             (noParts : [string] [])
             (noItems : [CargoItem] [])
-            (parsed : CargoParse (array/reduce (str/split ?body "\n") @start (fn acc raw
-              (let (
-                  (s (str/trim @raw))
-                  (kind (if (validate/pattern @acc.section "^\\[(target\\..*\\.)?dev-dependencies\\]$") "dev" (if (validate/pattern @acc.section "^\\[(target\\..*\\.)?build-dependencies\\]$") "buildscript" (if (validate/pattern @acc.section "^\\[(target\\..*\\.)?dependencies\\]$") "build" ""))))
-                )
-                (if (str/startsWith @s "[")
-                  (if (validate/pattern @s "^\\[(target\\..*\\.)?(dev-|build-)?dependencies\\.[A-Za-z0-9_-]+\\]$")
-                    { section: @s, name: @acc.name, deps: (array/append @acc.deps { name: (str/replace-pattern (str/replace-pattern @s "^.*dependencies\\." "") "\\]$" ""), kind: (if (str/includes @s "dev-dependencies.") "dev" (if (str/includes @s "build-dependencies.") "buildscript" "build")), repo: "", dir: "" }) }
-                    { section: @s, name: @acc.name, deps: @acc.deps })
-                  (if (and (= @acc.section "[package]") (= @acc.name "") (validate/pattern @s "^name\\s*="))
-                    { section: @acc.section, name: (str/trim (str/replaceAll (str/replace-pattern @s "^name\\s*=\\s*" "") "\"" "")), deps: @acc.deps }
-                    (if (and (!= @kind "") (validate/pattern @s "^[A-Za-z0-9_-]+\\s*="))
-                      (let (
-                          (git (if (validate/pattern @s "[{,]\\s*git\\s*=\\s*\"") (str/replace-pattern (str/replace-pattern @s "^.*[{,]\\s*git\\s*=\\s*\"" "") "\".*$" "") ""))
-                          (rel (if (validate/pattern @s "[{,]\\s*path\\s*=\\s*\"") (str/replace-pattern (str/replace-pattern @s "^.*[{,]\\s*path\\s*=\\s*\"" "") "\".*$" "") ""))
-                        )
-                        { section: @acc.section, name: @acc.name, deps: (array/append @acc.deps {
-                          name: (str/replace-pattern @s "\\s*=.*$" ""),
-                          kind: @kind,
-                          repo: (if (str/startsWith @git @base) (str/replace-pattern (str/replace-pattern (str/slice @git (str/len @base)) "\\.git$" "") "/$" "") (if (!= @rel "") @here.repo "")),
-                          dir: (if (!= @rel "")
-                            (str/replace-pattern (str/concat (str/join (array/reduce (str/split (str/concat @here.dir @rel) "/") @noParts (fn parts seg
-                              (if (or (= @seg "") (= @seg ".")) @parts (if (= @seg "..") (array/dropLast @parts 1) (array/append @parts @seg))))) "/") "/") "^/$" "")
-                            "")
-                        }) })
-                      @acc)))))))
-            (found : [CargoItem] (array/map (array/filter @parsed.deps (fn d (!= @d.repo ""))) (fn d { repo: @d.repo, dir: @d.dir })))
+            (none : CargoDeps {})
+            (noTargets : CargoTargetMap {})
+            (pkg : CargoPkg (default (as (object/get @doc "package" null) CargoPkg) { name: "" }))
+            (root : [CargoSection] [
+              { kind: "build", table: (default (as (object/get @doc "dependencies" null) CargoDeps) @none) },
+              { kind: "dev", table: (default (as (object/get @doc "dev-dependencies" null) CargoDeps) @none) },
+              { kind: "buildscript", table: (default (as (object/get @doc "build-dependencies" null) CargoDeps) @none) }])
+            (targets : [CargoSection] (array/flatten (array/map (object/values (default (as (object/get @doc "target" null) CargoTargetMap) @noTargets)) (fn t [
+              { kind: "build", table: (default (object/get @t "dependencies" null) @none) },
+              { kind: "dev", table: (default (object/get @t "dev-dependencies" null) @none) },
+              { kind: "buildscript", table: (default (object/get @t "build-dependencies" null) @none) }]))))
+            (deps : [CargoDep] (array/flatten (array/map (array/concat @root @targets) (fn s
+              (array/map (object/keys @s.table) (fn k
+                (let (
+                    (spec : CargoDepSpec (default (as (object/get @s.table @k null) CargoDepSpec) { }))
+                  )
+                  (let (
+                      (git (default @spec.git ""))
+                      (rel (default @spec.path ""))
+                    )
+                    {
+                      name: @k,
+                      kind: @s.kind,
+                      repo: (if (str/startsWith @git @base) (str/replace-pattern (str/replace-pattern (str/slice @git (str/len @base)) "\\.git$" "") "/$" "") (if (!= @rel "") @here.repo "")),
+                      dir: (if (!= @rel "")
+                        (str/replace-pattern (str/concat (str/join (array/reduce (str/split (str/concat @here.dir @rel) "/") @noParts (fn parts seg
+                          (if (or (= @seg "") (= @seg ".")) @parts (if (= @seg "..") (array/dropLast @parts 1) (array/append @parts @seg))))) "/") "/") "^/$" "")
+                        "")
+                    }))))))))
+            (found : [CargoItem] (array/map (array/filter @deps (fn d (!= @d.repo ""))) (fn d { repo: @d.repo, dir: @d.dir })))
             (fresh : [CargoItem] (array/reduce @found @noItems (fn out i
               (if (or (array/includes @entity.seen (str/concat @i.repo ":" @i.dir)) (array/some @out (fn o (and (= @o.repo @i.repo) (= @o.dir @i.dir))))) @out (array/append @out @i)))))
           )
           (do
-            (set @entity.crates (array/append @entity.crates { name: @parsed.name, repo: @here.repo, dir: @here.dir, deps: @parsed.deps }))
+            (set @entity.crates (array/append @entity.crates { name: @pkg.name, repo: @here.repo, dir: @here.dir, deps: @deps }))
             (set @entity.seen (array/concat @entity.seen (array/map @fresh (fn i (str/concat @i.repo ":" @i.dir)))))
             (set @entity.queue (array/concat @entity.queue @fresh))
             (emit CARGO_NEXT { })))
+      CARGO_TOML_REFUSED -> walking
+        (set @entity.missing (array/append @entity.missing (str/concat ?requestId " is not valid TOML at line " ?line ": " ?code)))
+        (emit CARGO_NEXT { })
       CARGO_REPLIED -> walking when (!= ?status 200)
         (set @entity.missing (array/append @entity.missing (str/concat ?key " answered " ?status)))
         (emit CARGO_NEXT { })
@@ -137,6 +161,9 @@ orbital CargoGraphOrbital {
         @tier "primary"
       CARGO_NEXT { }
         @description "Read the next manifest in the queue."
+      TOML_PARSE -> external { requestId : string! text : string! }
+        @description "Internal: one manifest handed to the TOML reader."
+        @tier "internal"
       HTTP_REQUEST -> external { key : string! method : string! path : string! query : Map string string! headers : Map string string! form : Map string string! multipartParts : [CargoPart]! stream : string! retryMax : number! retryOn : [number]! retryOnFailure : [string]! retryDelaysMs : [number]! paginate : string! maxPages : number! }
         @description "Internal: one manifest asked of the raw file host."
         @tier "internal"
@@ -149,6 +176,10 @@ orbital CargoGraphOrbital {
       CARGO_REPLIED { key : string! status : number! body : string! }
       CargoRequest.HTTP_RESULT -> CARGO_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
       CARGO_NOT_SENT { key : string! error : string }
+      CARGO_TOML { requestId : string! value : CargoDoc! }
+      CargoToml.TOML_PARSED -> CARGO_TOML
+      CARGO_TOML_REFUSED { requestId : string! code : string! line : number! detail : string! }
+      CargoToml.TOML_REFUSED -> CARGO_TOML_REFUSED
       CargoRequest.HTTP_REQUEST_FAILED -> CARGO_NOT_SENT
       CargoRequest.HTTP_REQUEST_REFUSED -> CARGO_NOT_SENT
     }
@@ -219,5 +250,11 @@ orbital CargoGraphOrbital {
     }
   }
 
-  page boot as CargoGraphPage -> CargoWalk, CargoRequest, CargoRequestDelay, CargoRequestDeadline, CargoHttpFrame, CargoHttp
+  trait CargoToml = Toml.traits.Toml [server] {
+    listens {
+      CargoWalk.TOML_PARSE -> TOML_PARSE
+    }
+  }
+
+  page boot as CargoGraphPage -> CargoWalk, CargoToml, CargoRequest, CargoRequestDelay, CargoRequestDeadline, CargoHttpFrame, CargoHttp
 }

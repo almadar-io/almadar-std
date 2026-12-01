@@ -1,0 +1,85 @@
+app std-rasm-views [
+  version: "0.1.0",
+  description: "std-rasm-views — one area of a Rasm page that shows one of several named views at a time (a code block or a diagram, a list or a map). Each view names the paint ids it is made of and, when the area has a large copy inside an overlay, the ids of its large copy. RASM_VIEW_SHOW { view } shows that view's ids and hides the ids of the others (RASM_VIEWS_VISIBLE, to route to the surface's RASM_VISIBLE); on mount the view knob is shown. RASM_VIEW_REVIEW, routed from the overlay's visibility, hides the large copies of the views that are not current, so the overlay shows the large copy of the view the reader is on. A control named by hoverShow is hidden on mount and shown only while the pointer is over a region whose hit id starts with one of hoverOf (route the surface's RASM_POINTER to RASM_VIEW_HOVER): a control on a picture that appears on hover, not a button in a row."
+]
+;; @capabilities "switch one area between a code view and a diagram view, show an expand control on hover, keep a large overlay copy on the current view"
+
+orbital RasmViewsOrbital {
+  type RasmView = {
+    name : string!
+    ids : [string]!
+    big : [string]!
+  }
+
+  entity RasmViewsRun [runtime] {
+    id : string!
+    view : string = ""
+    over : string = ""
+  }
+
+  trait RasmViews -> @rebindable RasmViewsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit RASM_VIEW_SHOW { view: @config.view })
+        (emit RASM_VIEWS_VISIBLE { owner: "viewsHover", shown: [], hidden: (if (= @config.hoverShow "") [] [@config.hoverShow]) })
+      RASM_VIEW_SHOW -> ready
+        (set @entity.view ?view)
+        (emit RASM_VIEWS_VISIBLE {
+          owner: "viewsView",
+          shown: (array/flatten (array/map (array/filter @config.views (fn v (= @v.name ?view))) (fn v @v.ids))),
+          hidden: (array/flatten (array/map (array/filter @config.views (fn v (!= @v.name ?view))) (fn v @v.ids)))
+        })
+      RASM_VIEW_REVIEW -> ready
+        (emit RASM_VIEWS_VISIBLE {
+          owner: "viewsBig",
+          shown: [],
+          hidden: (array/flatten (array/map (array/filter @config.views (fn v (!= @v.name @entity.view))) (fn v @v.big)))
+        })
+      RASM_VIEW_HOVER -> ready when (and (!= @config.hoverShow "") (or (= ?kind "enter") (= ?kind "move")) (!= ?id @entity.over) (array/some @config.hoverOf (fn p (str/startsWith ?id @p))))
+        (set @entity.over ?id)
+        (emit RASM_VIEWS_VISIBLE { owner: "viewsHover", shown: [@config.hoverShow], hidden: [] })
+      RASM_VIEW_HOVER -> ready when (and (!= @config.hoverShow "") (= ?kind "leave") (= ?id @entity.over))
+        (set @entity.over "")
+        (emit RASM_VIEWS_VISIBLE { owner: "viewsHover", shown: [], hidden: [@config.hoverShow] })
+      RASM_VIEW_HOVER -> ready when (not (or (and (!= @config.hoverShow "") (or (= ?kind "enter") (= ?kind "move")) (!= ?id @entity.over) (array/some @config.hoverOf (fn p (str/startsWith ?id @p)))) (and (!= @config.hoverShow "") (= ?kind "leave") (= ?id @entity.over))))
+    }
+
+    emits {
+      RASM_VIEWS_VISIBLE -> external { owner : string! shown : [string]! hidden : [string]! }
+        @description "The paint ids to show and to hide, for the surface's RASM_VISIBLE."
+        @tier "primary"
+      RASM_VIEW_SHOW { view : string! }
+        @description "Show the named view and hide the others; also sent by the atom to itself on mount with the view knob."
+    }
+
+    listens {
+      RASM_VIEW_HOVER { kind : string! id : string! }
+        @description "The surface's pointer events: entering one of the hoverOf regions shows the hoverShow control, leaving it hides the control."
+      RASM_VIEW_REVIEW { owner : string }
+        @description "The overlay holding the large copies opened or closed: hide the large copies of the views that are not current."
+    }
+
+    config {
+      view : string = ""
+        @label "First view"
+        @description "The name of the view shown when the page opens."
+        @tier "presentation"
+      views : [RasmView] = []
+        @label "Views"
+        @description "The views of the area: each one's name, the paint ids it is made of, and the paint ids of its large copy (empty when it has none)."
+        @tier "presentation"
+      hoverOf : [string] = []
+        @label "Hover regions"
+        @description "The start of the hit ids of the area's pictures (and of the hover control itself): while the pointer is over one, the hoverShow control is shown."
+        @tier "presentation"
+      hoverShow : string = ""
+        @label "Hover control"
+        @description "The paint id of the control shown only while the pointer is over the area; empty for none."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmViewsPage -> RasmViews
+}

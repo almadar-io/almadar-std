@@ -11,13 +11,15 @@ orbital GraphItemOrbital {
   entity GraphItem [runtime] {
     id : string!
     status : string = ""
-    chartData : [ChartPoint] @intrinsic @description "The data points used to render the chart." @synonyms "data, values, points" = [{ label: Active, value: 6 }, { label: Pending, value: 3 }, { label: Inactive, value: 1 }]
+    chartData : [ChartPoint] @intrinsic @description "The data points used to render the chart." @synonyms "data, values, points" = []
   }
 
   trait GraphItemGraph -> @rebindable GraphItem   [client]{
     initial: idle
 
     state idle {
+      INIT -> idle when (and (= (array/len @entity.chartData) 0) (= (array/len @config.series) 0))
+        (render-ui main { type: skeleton, variant: card, rows: 4 })
       INIT -> idle
         (render-ui main {
           chartType: @config.chartType

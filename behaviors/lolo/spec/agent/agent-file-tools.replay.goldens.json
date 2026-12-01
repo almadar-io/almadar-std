@@ -1,1565 +1,2003 @@
 {
- "atom": "agent/atoms/std-agent-file-tools.lolo",
- "trait": "AgentFileTools",
- "note": "root work under cwd; host answers are played as the next step's event; effect arguments are not asserted, the refusal controls prove no effect fires",
- "cases": [
-  {
-   "id": "the loop's call id is what the answer carries",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+  "atom": "agent/atoms/std-agent-file-tools.lolo",
+  "trait": "AgentFileTools",
+  "note": "root work under cwd; host answers are played as the next step's event; effect arguments are not asserted, the refusal controls prove no effect fires",
+  "cases": [
     {
-     "trait": "AgentFileTools",
-     "event": "TOOL_PENDING",
-     "from": "ready",
-     "payload": {
-      "callId": "c9",
-      "tool": "AgentFileTools.READ_FILE"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready"
-     }
+      "id": "the loop's call id is what the answer carries",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c9",
+            "tool": "AgentFileTools.READ_FILE"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        },
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_FAILED",
+          "from": "ready",
+          "payload": {
+            "error": "gone"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c9",
+                  "error": "gone"
+                }
+              }
+            ]
+          }
+        }
+      ]
     },
     {
-     "trait": "AgentFileTools",
-     "event": "FILE_FAILED",
-     "from": "ready",
-     "payload": {
-      "error": "gone"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c9",
-         "error": "gone"
+      "id": "a text path reads the file through os/read-file",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "notes/a.txt"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/read-file: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a text path reads the file through os/read-file",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "notes/a.txt"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/read-file",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/read-file: no os host configured",
-         "kind": "unsupported"
+      "id": "control: read of ../x.txt leaves the root and is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "../x.txt"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: read of ../x.txt leaves the root and is refused before any file is touched",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "../x.txt"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
+      "id": "control: read of /etc/passwd leaves the root and is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "/etc/passwd"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: read of /etc/passwd leaves the root and is refused before any file is touched",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "/etc/passwd"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: read of a/../../x.txt leaves the root and is refused before any file is touched",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "a/../../x.txt"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: read of .. leaves the root and is refused before any file is touched",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": ".."
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: read of a/../b.txt stays in the root and reads",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "a/../b.txt"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/read-file",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/read-file: no os host configured",
-         "kind": "unsupported"
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: read of ..hidden.txt stays in the root and reads",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "..hidden.txt"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/read-file",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/read-file: no os host configured",
-         "kind": "unsupported"
+      "id": "control: read of a/../../x.txt leaves the root and is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "a/../../x.txt"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a .pdf path resolves its real path for std-pdf-text",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "docs/a.pdf"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/realpath",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/realpath: no os host configured",
-         "kind": "unsupported"
+      "id": "control: read of .. leaves the root and is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": ".."
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the .pdf suffix is matched in any case",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "docs/A.PDF"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/realpath",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/realpath: no os host configured",
-         "kind": "unsupported"
+      "id": "control: read of a/../b.txt stays in the root and reads",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "a/../b.txt"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/read-file: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a path that only mentions pdf reads as a text file",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "docs/pdf.txt"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/read-file",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/read-file: no os host configured",
-         "kind": "unsupported"
+      "id": "control: read of ..hidden.txt stays in the root and reads",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "..hidden.txt"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/read-file: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a PDF path that leaves the root is refused",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "READ_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "../a.pdf"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
+      "id": "a .pdf path resolves its real path for std-pdf-text",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "docs/a.pdf"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/realpath",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/realpath: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "valid UTF-8 bytes answer their text",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+      ]
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "FILE_READ",
-     "from": "ready",
-     "payload": {
-      "data": "aGVsbG8="
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "hello"
+      "id": "the .pdf suffix is matched in any case",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "docs/A.PDF"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/realpath",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/realpath: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "bytes that are not UTF-8 text and not a PDF answer binary file",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "FILE_READ",
-     "from": "ready",
-     "payload": {
-      "data": "//4="
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "binary file"
+      "id": "control: a path that only mentions pdf reads as a text file",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "docs/pdf.txt"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/read-file: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the resolved PDF path goes to std-pdf-text under the call id",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "PDF_PATH",
-     "from": "ready",
-     "payload": {
-      "path": "/ws/work/docs/a.pdf"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PDF_REQUEST",
-        "payload": {
-         "key": "c1",
-         "path": "/ws/work/docs/a.pdf"
+      "id": "a PDF path that leaves the root is refused",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "../a.pdf"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "PDF pages answer in order, each under a page marker line, joined by a blank line",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "PDF_TEXT",
-     "from": "ready",
-     "payload": {
-      "key": "c1",
-      "pages": [
-       {
-        "page": 1,
-        "text": "Hello page one\n"
-       },
-       {
-        "page": 2,
-        "text": "Second page text\n"
-       }
-      ]
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "--- page 1 ---\nHello page one\n\n--- page 2 ---\nSecond page text\n"
+      "id": "valid UTF-8 bytes answer their text",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "aGVsbG8="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "hello"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a page without text keeps its marker",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "PDF_TEXT",
-     "from": "ready",
-     "payload": {
-      "key": "c1",
-      "pages": [
-       {
-        "page": 1,
-        "text": ""
-       },
-       {
-        "page": 2,
-        "text": "x\n"
-       }
-      ]
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "--- page 1 ---\n\n--- page 2 ---\nx\n"
+      "id": "bytes that are not UTF-8 text and not a PDF answer binary file",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "//4="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "binary file"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a PDF with no text answers TOOL_FAILED",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "PDF_NO_TEXT",
-     "from": "ready",
-     "payload": {
-      "key": "c1",
-      "pageCount": 3
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the PDF has 3 pages and none has text"
+      "id": "the resolved PDF path goes to std-pdf-text under the call id",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "PDF_PATH",
+          "from": "ready",
+          "payload": {
+            "path": "/ws/work/docs/a.pdf"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PDF_REQUEST",
+                "payload": {
+                  "key": "c1",
+                  "path": "/ws/work/docs/a.pdf"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a failed PDF read answers TOOL_FAILED with its code and message",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "PDF_FAILED",
-     "from": "ready",
-     "payload": {
-      "key": "c1",
-      "error": "pdftotext exited 1: no such file",
-      "code": "pdf_unreadable"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "pdf_unreadable: pdftotext exited 1: no such file"
+      "id": "PDF pages answer in order, each under a page marker line, joined by a blank line",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "PDF_TEXT",
+          "from": "ready",
+          "payload": {
+            "key": "c1",
+            "pages": [
+              {
+                "page": 1,
+                "text": "Hello page one\n"
+              },
+              {
+                "page": 2,
+                "text": "Second page text\n"
+              }
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "--- page 1 ---\nHello page one\n\n--- page 2 ---\nSecond page text\n"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a write goes through os/write-file",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "WRITE_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "out/b.txt",
-      "content": "hi"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/write-file",
-        "optionsAt": 2,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/write-file: no os host configured",
-         "kind": "unsupported"
+      "id": "a page without text keeps its marker",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "PDF_TEXT",
+          "from": "ready",
+          "payload": {
+            "key": "c1",
+            "pages": [
+              {
+                "page": 1,
+                "text": ""
+              },
+              {
+                "page": 2,
+                "text": "x\n"
+              }
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "--- page 1 ---\n\n--- page 2 ---\nx\n"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: write to ../b.txt leaves the root and is refused",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "WRITE_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "../b.txt",
-      "content": "hi"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
+      "id": "a PDF with no text answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "PDF_NO_TEXT",
+          "from": "ready",
+          "payload": {
+            "key": "c1",
+            "pageCount": 3
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the PDF has 3 pages and none has text"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: write to /tmp/b.txt leaves the root and is refused",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "WRITE_FILE",
-     "from": "ready",
-     "payload": {
-      "path": "/tmp/b.txt",
-      "content": "hi"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "a finished write answers written",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "FILE_WROTE",
-     "from": "ready",
-     "payload": {},
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "written"
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a listing reads the directory through os/list-dir",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "LIST_FILES",
-     "from": "ready",
-     "payload": {
-      "path": "src"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/list-dir",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/list-dir: no os host configured",
-         "kind": "unsupported"
+      "id": "a failed PDF read answers TOOL_FAILED with its code and message",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "PDF_FAILED",
+          "from": "ready",
+          "payload": {
+            "key": "c1",
+            "error": "pdftotext exited 1: no such file",
+            "code": "pdf_unreadable"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "pdf_unreadable: pdftotext exited 1: no such file"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the root itself is listed by an empty path",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "LIST_FILES",
-     "from": "ready",
-     "payload": {
-      "path": ""
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/list-dir",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/list-dir: no os host configured",
-         "kind": "unsupported"
+      "id": "a write goes through os/write-file",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "out/b.txt",
+            "content": "hi"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "optionsAt": 2,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/write-file: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: listing ../ leaves the root and is refused",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "LIST_FILES",
-     "from": "ready",
-     "payload": {
-      "path": "../"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the path is outside the workspace"
+      "id": "control: write to ../b.txt leaves the root and is refused",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "../b.txt",
+            "content": "hi"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "the listed entries are kept and the first is sized",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "DIR_LISTED",
-     "from": "ready",
-     "payload": {
-      "entries": [
-       {
-        "name": "a.txt",
-        "kind": "file"
-       },
-       {
-        "name": "sub",
-        "kind": "dir"
-       }
       ]
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "LIST_NEXT",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an unsized entry is stat-ed",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "LIST_NEXT",
-     "from": "ready",
-     "payload": {},
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "src",
-      "entries": [
-       {
-        "name": "a.txt",
-        "kind": "file"
-       }
-      ],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "effects": [
-       {
-        "type": "let",
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/stat: no os host configured",
-         "kind": "unsupported"
+      "id": "control: write to /tmp/b.txt leaves the root and is refused",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "/tmp/b.txt",
+            "content": "hi"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a stat answer sized the entry and moves on",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "ENTRY_STAT",
-     "from": "ready",
-     "payload": {
-      "size": 12
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "src",
-      "entries": [
-       {
-        "name": "a.txt",
-        "kind": "file"
-       }
-      ],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "LIST_NEXT",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: when every entry is sized the listing answers name, kind and size",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "LIST_NEXT",
-     "from": "ready",
-     "payload": {},
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [
-       {
-        "name": "a.txt",
-        "kind": "file"
-       },
-       {
-        "name": "sub",
-        "kind": "dir"
-       }
-      ],
-      "sized": [
-       {
-        "name": "a.txt",
-        "kind": "file",
-        "size": 12
-       },
-       {
-        "name": "sub",
-        "kind": "dir",
-        "size": 96
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "[{\"name\":\"a.txt\",\"kind\":\"file\",\"size\":12},{\"name\":\"sub\",\"kind\":\"dir\",\"size\":96}]"
+      "id": "a finished write answers written",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_WROTE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "written"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "an empty directory answers an empty list",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "LIST_NEXT",
-     "from": "ready",
-     "payload": {},
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "[]"
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a glob expands through os/glob",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "GLOB",
-     "from": "ready",
-     "payload": {
-      "pattern": "**/*.lolo"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/glob",
-        "optionsAt": 1,
-        "routed": true
-       }
-      ],
-      "emits": [
-       {
-        "event": "FILE_FAILED",
-        "payload": {
-         "error": "os/glob: no os host configured",
-         "kind": "unsupported"
+      "id": "a listing reads the directory through os/list-dir",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "LIST_FILES",
+          "from": "ready",
+          "payload": {
+            "path": "src"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/list-dir",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/list-dir: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: glob ../*.lolo leaves the root and is refused",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "GLOB",
-     "from": "ready",
-     "payload": {
-      "pattern": "../*.lolo"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the pattern is outside the workspace"
+      "id": "the root itself is listed by an empty path",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "LIST_FILES",
+          "from": "ready",
+          "payload": {
+            "path": ""
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/list-dir",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/list-dir: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: glob /etc/* leaves the root and is refused",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "GLOB",
-     "from": "ready",
-     "payload": {
-      "pattern": "/etc/*"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the pattern is outside the workspace"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "matches answer relative to the root",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
-    {
-     "trait": "AgentFileTools",
-     "event": "GLOBBED",
-     "from": "ready",
-     "payload": {
-      "paths": [
-       "work/src/a.lolo",
-       "work/b.lolo"
       ]
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "[\"src/a.lolo\",\"b.lolo\"]"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "no match answers an empty list",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "GLOBBED",
-     "from": "ready",
-     "payload": {
-      "paths": []
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "[]"
+      "id": "control: listing ../ leaves the root and is refused",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "LIST_FILES",
+          "from": "ready",
+          "payload": {
+            "path": "../"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a failed operation hands the host's reason back",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "FILE_FAILED",
-     "from": "ready",
-     "payload": {
-      "error": "not-found"
-     },
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "not-found"
+      "id": "the listed entries are kept and the first is sized",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "DIR_LISTED",
+          "from": "ready",
+          "payload": {
+            "entries": [
+              {
+                "name": "a.txt",
+                "kind": "file"
+              },
+              {
+                "name": "sub",
+                "kind": "dir"
+              }
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LIST_NEXT",
+                "payload": {}
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a failure with no reason still answers TOOL_FAILED",
-   "config": {
-    "rootDir": "work/"
-   },
-   "steps": [
+    },
     {
-     "trait": "AgentFileTools",
-     "event": "FILE_FAILED",
-     "from": "ready",
-     "payload": {},
-     "entity": {
-      "id": "f",
-      "callId": "c1",
-      "dir": "",
-      "entries": [],
-      "sized": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the file operation failed"
+      "id": "an unsized entry is stat-ed",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "LIST_NEXT",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "src",
+            "entries": [
+              {
+                "name": "a.txt",
+                "kind": "file"
+              }
+            ],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "let",
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/stat: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  }
- ]
+    },
+    {
+      "id": "a stat answer sized the entry and moves on",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "ENTRY_STAT",
+          "from": "ready",
+          "payload": {
+            "size": 12
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "src",
+            "entries": [
+              {
+                "name": "a.txt",
+                "kind": "file"
+              }
+            ],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LIST_NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: when every entry is sized the listing answers name, kind and size",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "LIST_NEXT",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [
+              {
+                "name": "a.txt",
+                "kind": "file"
+              },
+              {
+                "name": "sub",
+                "kind": "dir"
+              }
+            ],
+            "sized": [
+              {
+                "name": "a.txt",
+                "kind": "file",
+                "size": 12
+              },
+              {
+                "name": "sub",
+                "kind": "dir",
+                "size": 96
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "[{\"name\":\"a.txt\",\"kind\":\"file\",\"size\":12},{\"name\":\"sub\",\"kind\":\"dir\",\"size\":96}]"
+                }
+              }
+            ],
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty directory answers an empty list",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "LIST_NEXT",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "[]"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a glob expands through os/glob",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "GLOB",
+          "from": "ready",
+          "payload": {
+            "pattern": "**/*.lolo"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/glob",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/glob: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: glob ../*.lolo leaves the root and is refused",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "GLOB",
+          "from": "ready",
+          "payload": {
+            "pattern": "../*.lolo"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the pattern is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: glob /etc/* leaves the root and is refused",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "GLOB",
+          "from": "ready",
+          "payload": {
+            "pattern": "/etc/*"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the pattern is outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "matches answer relative to the root",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "GLOBBED",
+          "from": "ready",
+          "payload": {
+            "paths": [
+              "work/src/a.lolo",
+              "work/b.lolo"
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "[\"src/a.lolo\",\"b.lolo\"]"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no match answers an empty list",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "GLOBBED",
+          "from": "ready",
+          "payload": {
+            "paths": []
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "[]"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed operation hands the host's reason back",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_FAILED",
+          "from": "ready",
+          "payload": {
+            "error": "not-found"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "not-found"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a failure with no reason still answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_FAILED",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the file operation failed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search reads the file through os/read-file",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "SEARCH_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "a.lolo",
+            "text": "foo"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search answers every line holding the text, numbered from 1",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "search",
+            "needle": "foo",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "2: b foo\n4: foo"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a search with no match says so",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "search",
+            "needle": "zzz",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "no line of a.lolo holds \"zzz\""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a search outside the root is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "SEARCH_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "../a.lolo",
+            "text": "foo"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a line range answers those lines numbered",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "lines",
+            "fromLine": 2,
+            "toLine": 3,
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "2: b foo\n3: c"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a line range past the end stops at the last line",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "lines",
+            "fromLine": 3,
+            "toLine": 99,
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "3: c\n4: foo"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an edit of text found once writes the file through os/write-file",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "edit",
+            "oldText": "b foo",
+            "newText": "b bar",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/write-file",
+                "optionsAt": 2,
+                "routed": true
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILE_FAILED",
+                "payload": {
+                  "error": "os/write-file: no os host configured",
+                  "kind": "unsupported"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit of text not in the file is refused and writes nothing",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "edit",
+            "oldText": "nope",
+            "newText": "x",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the text to replace is not in a.lolo"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit of text found twice is refused and writes nothing",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "YQpiIGZvbwpjCmZvbw=="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "edit",
+            "oldText": "foo",
+            "newText": "x",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the text to replace is in a.lolo 2 times; include more of the surrounding lines so it is found once"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a finished edit answers edited",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_WROTE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "edit",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "edited a.lolo"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit outside the root is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "EDIT_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "/etc/x",
+            "oldText": "a",
+            "newText": "b"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the path is outside the workspace"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {"id": "a scope set by the composer is held", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "SCOPE_SET", "from": "ready", "payload": {"paths": ["a/app.lolo", "b/x.lolo"]}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": []}, "expect": {"fired": true, "entity": {"scope": ["a/app.lolo", "b/x.lolo"]}}}]},
+    {"id": "an edit of a file in the scope reads it", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "EDIT_FILE", "from": "ready", "payload": {"path": "a/app.lolo", "oldText": "x", "newText": "y"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [{"type": "os/read-file", "optionsAt": 1, "routed": true}]}}]},
+    {"id": "control: an edit of a file outside the scope is refused before any file is touched", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "EDIT_FILE", "from": "ready", "payload": {"path": "c/other.lolo", "oldText": "x", "newText": "y"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [], "emits": [{"event": "TOOL_FAILED", "payload": {"callId": "c1", "error": "c/other.lolo is outside the files this change may touch"}}]}}]},
+    {"id": "control: a write outside the scope is refused before any file is touched", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "WRITE_FILE", "from": "ready", "payload": {"path": "c/other.lolo", "content": "x"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [], "emits": [{"event": "TOOL_FAILED", "payload": {"callId": "c1", "error": "c/other.lolo is outside the files this change may touch"}}]}}]},
+    {"id": "a path that normalizes into the scope may be written", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "WRITE_FILE", "from": "ready", "payload": {"path": "a/../a/app.lolo", "content": "x"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [{"type": "os/write-file", "optionsAt": 2, "routed": true}]}}]},
+    {"id": "control: with no scope every workspace file may be written", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "WRITE_FILE", "from": "ready", "payload": {"path": "c/other.lolo", "content": "x"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": []}, "expect": {"fired": true, "effects": [{"type": "os/write-file", "optionsAt": 2, "routed": true}]}}]},
+    {"id": "control: a read outside the scope still reads", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "READ_FILE", "from": "ready", "payload": {"path": "c/other.lolo"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [{"type": "os/read-file", "optionsAt": 1, "routed": true}]}}]}
+  ]
 }

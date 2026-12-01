@@ -1,6 +1,6 @@
 app std-rasm-tones [
   version: "0.1.0",
-  description: "std-rasm-tones — the tokenizer a Rasm code card asks for its colours. It answers SOURCE_TEXT { id, text } (the lines a std-rasm-source card paints) with SOURCE_TONES { id, ranges }: one range per match of each declared rule on each line, in the order of the rules, so where two rules match the same characters the earlier rule keeps them (the card drops a range that overlaps an earlier one). A rule is a regex pattern of the shared dialect, the tone its matches take (the card paints a tone in the text/code-<tone>/idle look) and how many leading characters of a match stay uncoloured (an operator is matched with its opening parenthesis and skips it). The default rules read .lolo: comments, strings, bindings, the block and clause keywords, events, operators, type names and numbers. A rule whose pattern is outside the dialect matches nothing."
+  description: "std-rasm-tones — the tokenizer a Rasm code card asks for its colours. It answers SOURCE_TEXT { id, text } (the lines a std-rasm-source card paints) with SOURCE_TONES { id, ranges }: one range per match of each declared rule on each line, in the order of the rules, so where two rules match the same characters the earlier rule keeps them (the card drops a range that overlaps an earlier one). A rule is a regex pattern of the shared dialect, the tone its matches take (the card paints a tone in the text/code-<tone>/idle look) and how many leading characters of a match stay uncoloured (an operator is matched with its opening parenthesis and skips it). SOURCE_LANGUAGE { language } names the language of the texts that follow: the languages knob holds rules for rust, swift, kotlin, typescript and python, and a language it does not list colours nothing. With no language named the rules knob is used, and its default rules read .lolo: comments, strings, bindings, the block and clause keywords, events, operators, type names and numbers. A rule whose pattern is outside the dialect matches nothing."
 ]
 
 type ToneRule = { pattern : string!, tone : string!, skip : number! }
@@ -10,6 +10,7 @@ orbital RasmTonesOrbital {
   entity RasmTonesRun [runtime] {
     id : string!
     answered : number @description "How many texts were answered." = 0
+    language : string @description "The language SOURCE_LANGUAGE named, empty for the rules knob." = ""
   }
 
   trait RasmTones -> RasmTonesRun [client] {
@@ -17,9 +18,11 @@ orbital RasmTonesOrbital {
 
     state ready {
       INIT -> ready
+      SOURCE_LANGUAGE -> ready
+        (set @entity.language ?language)
       SOURCE_TEXT -> ready
         (set @entity.answered (+ @entity.answered 1))
-        (emit SOURCE_TONES { id: ?id, ranges: (let ((rows (str/split ?text "\n"))) (array/flatten (array/map @config.rules (fn rule (array/flatten (array/map (array/range (array/len @rows)) (fn r (array/map (default (str/find-pattern (default (array/nth @rows @r) "") @rule.pattern) []) (fn m { fromRow: @r, fromCol: (+ @m.start @rule.skip), toRow: @r, toCol: @m.end, tone: @rule.tone }))))))))) })
+        (emit SOURCE_TONES { id: ?id, ranges: (let ((rows (str/split ?text "\n")) (none : [ToneRule] [])) (array/flatten (array/map (if (= @entity.language "") @config.rules (default (object/get @config.languages @entity.language null) @none)) (fn rule (array/flatten (array/map (array/range (array/len @rows)) (fn r (array/map (default (str/find-pattern (default (array/nth @rows @r) "") @rule.pattern) []) (fn m { fromRow: @r, fromCol: (+ @m.start @rule.skip), toRow: @r, toCol: @m.end, tone: @rule.tone }))))))))) })
     }
 
     emits {
@@ -35,12 +38,26 @@ orbital RasmTonesOrbital {
     listens {
       SOURCE_TEXT { id : string!  text : string! }
         @description "The lines a code card paints, joined by a newline: tokenize them and answer with their tone ranges."
+      SOURCE_LANGUAGE { language : string! }
+        @description "Name the language of the texts that follow: its rules in the languages knob are used; a language the knob does not list colours nothing; empty goes back to the rules knob."
+        @synonyms "set the language, highlight as rust"
     }
 
     config {
       rules : [ToneRule] = [{ pattern: ";;.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "[@?][A-Za-z_][A-Za-z0-9_.]*", tone: "binding", skip: 0 }, { pattern: "\\b(app|uses|from|orbital|entity|trait|state|page|initial|when|emits|listens|config|expects|external|internal|input|as)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b[A-Z][A-Z0-9_]{2,}\\b", tone: "event", skip: 0 }, { pattern: "\\([a-z!=<>+*/-][a-z0-9!=<>/-]*", tone: "operator", skip: 1 }, { pattern: "\\b(string|number|boolean|instant|[A-Z][a-z][A-Za-z0-9]*)\\b", tone: "type", skip: 0 }, { pattern: "\\b[0-9]+(\\.[0-9]+)?\\b", tone: "number", skip: 0 }]
         @label "Rules"
         @description "The rules in priority order: a regex pattern, the tone its matches take and how many leading characters of a match stay uncoloured."
+        @tier "domain"
+      languages : Map string [ToneRule] = {
+        rust: [{ pattern: "//.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "#!?\\[[^\\]]*\\]", tone: "binding", skip: 0 }, { pattern: "\\b(as|async|await|break|const|continue|crate|dyn|else|enum|extern|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|type|unsafe|use|where|while)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b(true|false)\\b", tone: "number", skip: 0 }, { pattern: "\\b[a-z_][a-z0-9_]*!", tone: "function", skip: 0 }, { pattern: "\\b[a-z_][a-z0-9_]*\\(", tone: "function", skip: 0 }, { pattern: "\\b(u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64|bool|char|str)\\b", tone: "type", skip: 0 }, { pattern: "\\b[A-Z][A-Za-z0-9]*\\b", tone: "type", skip: 0 }, { pattern: "'[a-z_]+\\b", tone: "variable", skip: 0 }, { pattern: "\\b[0-9][0-9_]*(\\.[0-9]+)?\\b", tone: "number", skip: 0 }, { pattern: "->|=>|::|&", tone: "operator", skip: 0 }],
+        swift: [{ pattern: "//.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "\\x40[A-Za-z_][A-Za-z0-9_]*", tone: "binding", skip: 0 }, { pattern: "\\b(actor|as|associatedtype|async|await|break|case|catch|class|continue|default|defer|do|else|enum|extension|fileprivate|final|for|func|guard|if|import|in|init|inout|internal|is|lazy|let|mutating|override|private|protocol|public|repeat|return|self|Self|some|static|struct|super|switch|throw|throws|try|typealias|var|weak|where|while)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b(true|false|nil)\\b", tone: "number", skip: 0 }, { pattern: "\\b[a-z_][A-Za-z0-9_]*\\(", tone: "function", skip: 0 }, { pattern: "\\b[A-Z][A-Za-z0-9]*\\b", tone: "type", skip: 0 }, { pattern: "\\b[0-9][0-9_]*(\\.[0-9]+)?\\b", tone: "number", skip: 0 }, { pattern: "->|\\?\\?", tone: "operator", skip: 0 }],
+        kotlin: [{ pattern: "//.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "\\x40[A-Za-z_][A-Za-z0-9_]*", tone: "binding", skip: 0 }, { pattern: "\\b(abstract|as|break|by|catch|class|companion|const|constructor|continue|data|do|else|enum|finally|for|fun|if|import|in|init|inline|interface|internal|is|lateinit|object|open|override|package|private|protected|public|return|sealed|super|suspend|this|throw|try|typealias|val|var|when|while)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b(true|false|null)\\b", tone: "number", skip: 0 }, { pattern: "\\b[a-z_][A-Za-z0-9_]*\\(", tone: "function", skip: 0 }, { pattern: "\\b[A-Z][A-Za-z0-9]*\\b", tone: "type", skip: 0 }, { pattern: "\\b[0-9][0-9_]*(\\.[0-9]+)?[fL]?\\b", tone: "number", skip: 0 }, { pattern: "->|\\?:|::", tone: "operator", skip: 0 }],
+        typescript: [{ pattern: "//.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "'[^']*'", tone: "string", skip: 0 }, { pattern: "`[^`]*`", tone: "string", skip: 0 }, { pattern: "\\x40[A-Za-z_][A-Za-z0-9_]*", tone: "binding", skip: 0 }, { pattern: "\\b(abstract|as|async|await|break|case|catch|class|const|continue|declare|default|delete|do|else|enum|export|extends|finally|for|from|function|if|implements|import|in|instanceof|interface|keyof|let|new|of|private|protected|public|readonly|return|satisfies|static|super|switch|this|throw|try|type|typeof|var|void|while|yield)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b(true|false|null|undefined)\\b", tone: "number", skip: 0 }, { pattern: "\\b[a-z_$][A-Za-z0-9_$]*\\(", tone: "function", skip: 0 }, { pattern: "\\b(string|number|boolean|unknown|never|object|symbol|bigint)\\b", tone: "type", skip: 0 }, { pattern: "\\b[A-Z][A-Za-z0-9]*\\b", tone: "type", skip: 0 }, { pattern: "\\b[0-9][0-9_]*(\\.[0-9]+)?\\b", tone: "number", skip: 0 }, { pattern: "=>|\\?\\?|\\?\\.", tone: "operator", skip: 0 }],
+        python: [{ pattern: "#.*", tone: "comment", skip: 0 }, { pattern: "\"[^\"]*\"", tone: "string", skip: 0 }, { pattern: "'[^']*'", tone: "string", skip: 0 }, { pattern: "\\x40[A-Za-z_][A-Za-z0-9_.]*", tone: "binding", skip: 0 }, { pattern: "\\b(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\\b", tone: "keyword", skip: 0 }, { pattern: "\\b(True|False|None)\\b", tone: "number", skip: 0 }, { pattern: "\\b[a-z_][A-Za-z0-9_]*\\(", tone: "function", skip: 0 }, { pattern: "\\b(int|float|str|bool|bytes|list|dict|set|tuple)\\b", tone: "type", skip: 0 }, { pattern: "\\b[A-Z][A-Za-z0-9]*\\b", tone: "type", skip: 0 }, { pattern: "\\b[0-9][0-9_]*(\\.[0-9]+)?\\b", tone: "number", skip: 0 }, { pattern: "->", tone: "operator", skip: 0 }]
+      }
+        @label "Language rules"
+        @description "Per language name, the rules in priority order, used for the texts that follow a SOURCE_LANGUAGE naming it. Matching is line by line, so a comment or string that runs over several lines is coloured only on the lines that match by themselves."
+        @synonyms "rust syntax, swift syntax, kotlin syntax, typescript syntax, python syntax"
         @tier "domain"
     }
   }

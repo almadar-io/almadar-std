@@ -1,0 +1,157 @@
+{
+ "atom": "ui/core/atoms/std-chat-workspace.lolo",
+ "trait": "MemberCounter",
+ "note": "Friday 1.2 feedback: the chat showed the wrong number of people; the count is the distinct members of the open conversation's membership rows",
+ "cases": [
+  {
+   "id": "the-count-is-the-distinct-members",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "countChannel": "design"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CountMembersLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "design:a",
+        "channel": "design",
+        "member": "a"
+       },
+       {
+        "id": "r1",
+        "channel": "design",
+        "member": "a"
+       },
+       {
+        "id": "design:b",
+        "channel": "design",
+        "member": "b"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEMBERS_COUNTED",
+        "payload": {
+         "channel": "design",
+         "count": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-distinct-members-each-count-once",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "countChannel": "design"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CountMembersLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "design:a",
+        "channel": "design",
+        "member": "a"
+       },
+       {
+        "id": "design:b",
+        "channel": "design",
+        "member": "b"
+       },
+       {
+        "id": "design:c",
+        "channel": "design",
+        "member": "c"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEMBERS_COUNTED",
+        "payload": {
+         "channel": "design",
+         "count": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-recount-for-another-conversation-is-ignored",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "countChannel": "design"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RECOUNT",
+     "payload": {
+      "channel": "general"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  }
+ ]
+}

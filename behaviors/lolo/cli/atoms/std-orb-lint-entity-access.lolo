@@ -199,7 +199,7 @@ orbital OrbLintEntityAccessOrbital {
            (let ((idF (if (= @declared null) (if @hasShape (object/get @exp "shape" []) []) (object/get @declared "fields" [])))
                  (idNm (if (= @declared null) (if @hasShape (if (object/has @exp "name") (object/get @exp "name" "") (quote "@user")) (quote "@user")) (object/get @declared "name" "")))
                  (idDecl (or @hasDecl @hasExp)))
-            (let ((idNames (array/unique (array/concat (array/concat [@idNm] @allIdNames) (if (and @hasExp (object/has @exp "name")) [(object/get @exp "name" "")] [])))))
+            (let ((idNames (array/unique (array/concat (array/concat [@idNm (quote "@user")] @allIdNames) (if (and @hasExp (object/has @exp "name")) [(object/get @exp "name" "")] [])))))
              (array/flatten (array/map (array/flatten (array/map (array/concat [(object/get @orb "entity" {})] (object/get @orb "auxiliaryEntities" [])) (fn xe (if (validate/object @xe) [@xe] [])))) (fn en
               (let ((ofields (object/get @en "fields" [])) (enn (object/get @en "name" "")))
                (array/flatten (array/map (array/filter [{ sig: "read", has: (object/has @en "read_policy"), ex: (object/get @en "read_policy" "") } { sig: "create", has: (object/has @en "create_policy"), ex: (object/get @en "create_policy" "") } { sig: "update", has: (object/has @en "update_policy"), ex: (object/get @en "update_policy" "") } { sig: "delete", has: (object/has @en "delete_policy"), ex: (object/get @en "delete_policy" "") }] (fn d (object/get @d "has"))) (fn d
@@ -267,7 +267,7 @@ orbital OrbLintEntityAccessOrbital {
  (if (> (array/len @fm) 0)
   (if (= (object/get (array/first @fm) "intrinsic" false) true) [{ rel: "", kind: "intrinsic", a: @n, b: @ef, vv: @nov }] [])
   [{ rel: "", kind: "unknown-field", a: @n, b: @ef, vv: @nov }]))))
-   (if (= @root "user") [{ rel: "", kind: "user", a: "", b: "", vv: @nov }] [{ rel: "", kind: "invalid-binding", a: @root, b: "", vv: @nov }])))
+   (if (= @root "user") [{ rel: "", kind: (if (= @n (quote "@user.roster")) "roster" "user"), a: "", b: "", vv: @nov }] [{ rel: "", kind: "invalid-binding", a: @root, b: "", vv: @nov }])))
  [])
    (if (validate/object @n)
     (array/flatten (array/map (object/keys @k) (fn key (let ((r (object/get @k @key))) (if (validate/array @r) (array/map @r (fn h { rel: (str/concat "." @key (let ((s6 (object/get @h "rel" ""))) (if (validate/string @s6) @s6 ""))), kind: (let ((s7 (object/get @h "kind" ""))) (if (validate/string @s7) @s7 "")), a: (let ((s8 (object/get @h "a" ""))) (if (validate/string @s8) @s8 "")), b: (let ((s9 (object/get @h "b" ""))) (if (validate/string @s9) @s9 "")), vv: (let ((v0 (object/get @h "vv" @nov))) (if (validate/array @v0) (array/map @v0 (fn x (if (validate/string @x) @x ""))) @nov)) })) [])))))
@@ -291,7 +291,7 @@ orbital OrbLintEntityAccessOrbital {
       (let ((vv (let ((v0 (object/get @h "vv" @nov))) (if (validate/array @v0) (array/map @v0 (fn x (if (validate/string @x) @x ""))) @nov))))
        [{ code: @config.codes.sRoleLiteralNotMember.code, path: @path, message: (str/concat "\"" @a "\" is not a declared value of `@user." @b "` on the [identity] entity `" @idNm "`. This comparison can never be true — the branch is dead."), entity: @idNm, field: @b, suggestion: (str/concat "Use one of: " (str/join @vv ", ") ", or add \"" @a "\" to `" @idNm "." @b "`."), severity: "error", validValues: @vv }])
       []))))))))))
-     (if (and (array/some @hs (fn h (= (let ((s14 (object/get @h "kind" ""))) (if (validate/string @s14) @s14 "")) "user"))) (not @idDecl)) [{ code: @config.codes.sAccessPolicyRequiresIdentity.code, path: @bp, message: (str/concat "`@" @sig "` on entity `" @enn "` reads `@user`, but this program declares no [identity] entity. An access directive needs a real roster to resolve against — declare `[identity]` on the entity that models your app's viewer."), suggestion: "Tag your user-directory entity `[persistent: <collection>, identity]`.", severity: "error" }] [])))))))) ))))))))))))))))))))
+     (if (and (array/some @hs (fn h (= (let ((s14 (object/get @h "kind" ""))) (if (validate/string @s14) @s14 "")) "user"))) (not @idDecl) (not (array/some @hs (fn h (= (let ((s15 (object/get @h "kind" ""))) (if (validate/string @s15) @s15 "")) "roster"))))) [{ code: @config.codes.sAccessPolicyRequiresIdentity.code, path: @bp, message: (str/concat "`@" @sig "` on entity `" @enn "` reads `@user`, but this program declares no [identity] entity. An access directive needs a real roster to resolve against — declare `[identity]` on the entity that models your app's viewer."), suggestion: "Tag your user-directory entity `[persistent: <collection>, identity]`.", severity: "error" }] [])))))))) ))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "entity-access", scope: @entity.scope, findings: @entity.findings })

@@ -167,9 +167,10 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       LAYOUT_REJECTED -> laying
         (set @entity.error ?reason)
-      RASM_THEME -> measuring
+      RASM_THEME -> laying when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
         (set @entity.looks ?looks)
-        (set @entity.widths {})
+      RASM_THEME -> measuring when (not (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font))))
+        (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
@@ -186,9 +187,12 @@ orbital RasmMachineOrbital {
       INIT -> describing
         (set @entity.widths {})
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
-      RASM_THEME -> measuring
+      RASM_THEME -> showing when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
         (set @entity.looks ?looks)
-        (set @entity.widths {})
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_THEME -> measuring when (not (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font))))
+        (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))

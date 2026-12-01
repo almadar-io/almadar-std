@@ -2,6 +2,9 @@ app std-permission-matrix [
   version: "1.0.0",
   description: "std-permission-matrix — role × module permission grant table / capability matrix admin surface. Use when a user voices that permissions must be managed per role and module (permission matrix, role permissions, capability matrix, permission grants, access matrix, who can see finance, hide margins, module-level permissions, admin permission screen, grant management, finance visibility by role, restrict modules by role). Persists PermissionGrant rows (workspaceId + role + module + capability flags canReadFinance / canSeeOthersHours / canSeeMargins) with full CRUD on an admin page mounted at /admin/permissions — create/edit forms are the std-modal ModalRecordModal substrate (the corpus's two-trait CRUD shape, mirroring std-list), persists live in a sibling coordinator trait, and adminRoles is ENFORCED at the persist boundary (a viewer whose role is not listed cannot fire a write, from the button or from the bus). Ships a query trait other traits consult event-wise: CHECK_GRANT { role, module } fetches the matching grant(s) and re-emits GRANT_RESOLVED { role, module, canReadFinance, canSeeOthersHours, canSeeMargins, found }. Grant SURFACE only — entity-layer @read/@update gate integration is a recorded core gap (gates are pure @entity/@user S-expressions and cannot consult another entity's rows), so enforcement stays with the consumer until that core lands."
 ]
+type HolderPermissions = { id : string!, permissions : [string]? }
+type GrantRow = { id : string!, role : string!, module : string, canView : boolean, canCreate : boolean, canEdit : boolean, canApprove : boolean, canReadFinance : boolean, canSeeOthersHours : boolean, canSeeMargins : boolean }
+type HolderRow = { id : string!, role : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital PermissionMatrixOrbital {
     uses Modal from "std/behaviors/std-modal"
@@ -46,8 +49,22 @@ orbital PermissionMatrixOrbital {
     canReadFinance : boolean @description "Whether the role may read finance data in this module." @synonyms "see finance, read financials, view finance, finance access" = false
     canSeeOthersHours : boolean @description "Whether the role may see other people's logged hours in this module." @synonyms "see others hours, view team hours, timesheet visibility, other people's time" = false
     canSeeMargins : boolean @description "Whether the role may see margin / profit figures in this module." @synonyms "see margins, view profit, margin visibility, profitability" = false
+    canView : boolean @description "Whether the role may see every record of this module, not only its own." @synonyms "view, read, see, browse" = false
+    canCreate : boolean @description "Whether the role may add records in this module." @synonyms "create, add, new" = false
+    canEdit : boolean @description "Whether the role may change any record of this module, not only its own." @synonyms "edit, change, update, modify" = false
+    canApprove : boolean @description "Whether the role may approve or reject records in this module, and delete them." @synonyms "approve, reject, sign off, delete" = false
     createdAt : number @description "Timestamp indicating when the grant was created." @synonyms "creation time, created, date added" = 0
     page : number @intrinsic @description "The page the list shows." = 1
+  }
+
+  entity PermissionHolder [persistent: permission_holders] {
+    @create none "A substrate atom: the composing program owns the rows that hold permissions (its identity entity) and who creates them."
+    @read none "A substrate atom: the composing program rebinds this to its identity entity and states who reads it."
+    id : string!
+    role : string @description "The holder's role; the grants of this role become the holder's permissions." @synonyms "user role, group" = ""
+    permissions : [string]? @description "The holder's permissions as module:capability texts, written by PermissionHolderSync from the grants of the holder's role; absent while the matrix lists no grant for that role." @synonyms "grants, capabilities, access list"
+    syncGrants : [GrantRow] @intrinsic @description "The grant rows the running sync computes from." = []
+    syncWrites : [HolderPermissions] @intrinsic @description "Each holder's computed permissions, written by the running sync." = []
   }
 
   trait LoadingSpinner = Spinner.traits.SpinnerRender -> PermissionGrant {
@@ -169,6 +186,26 @@ orbital PermissionMatrixOrbital {
               format: boolean
               label: Margins
               name: canSeeMargins
+              variant: caption
+            }, {
+              format: boolean
+              label: View
+              name: canView
+              variant: caption
+            }, {
+              format: boolean
+              label: Create
+              name: canCreate
+              variant: caption
+            }, {
+              format: boolean
+              label: Edit
+              name: canEdit
+              variant: caption
+            }, {
+              format: boolean
+              label: Approve
+              name: canApprove
               variant: caption
             }]
             gap: sm
@@ -342,7 +379,7 @@ orbital PermissionMatrixOrbital {
     config {
       icon: plus-circle
       title: "Create grant"
-      fields: (workspaceId role module canReadFinance canSeeOthersHours canSeeMargins)
+      fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
       mode: create
     }
 
@@ -379,7 +416,7 @@ orbital PermissionMatrixOrbital {
     config {
       icon: pencil
       title: "Edit grant"
-      fields: (workspaceId role module canReadFinance canSeeOthersHours canSeeMargins)
+      fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
       mode: edit
     }
 
@@ -603,5 +640,143 @@ orbital PermissionMatrixOrbital {
     }
   }
 
-  page "/admin/permissions" as PermissionMatrixPage -> PermissionMatrixAdmin, PermissionGrantCreate, PermissionGrantEdit, PermissionGrantPersistor, PermissionGrantQuery
+  ;; Copies each role's grants onto the rows of the people who hold that role,
+  ;; so entity policies read them as @user.permissions. A role the matrix lists
+  ;; no grant for gets no list, and its holders keep the program's role rules.
+  trait PermissionHolderSync -> @rebindable PermissionHolder {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SYNC_PERMISSIONS -> idle
+        (fetch PermissionGrant {
+          limit: @config.maxGrants
+          emit: { failure: PermissionSyncFailed, success: SyncGrantsLoaded }
+        })
+      SyncGrantsLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit PermissionSyncFailed { error: (str/concat "PermissionGrant has " ?totalCount " rows, over the maxGrants cap of " @config.maxGrants), code: "GRANTS_OVER_CAP" })
+      SyncGrantsLoaded -> idle
+        (set @entity.syncGrants ?data)
+        (fetch PermissionHolder {
+          limit: @config.maxHolders
+          emit: { failure: PermissionSyncFailed, success: SyncHoldersLoaded }
+        })
+      SyncHoldersLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit PermissionSyncFailed { error: (str/concat "There are " ?totalCount " permission holders, over the maxHolders cap of " @config.maxHolders), code: "HOLDERS_OVER_CAP" })
+      SyncHoldersLoaded -> idle when (= (array/len ?data) 0)
+        (emit PERMISSIONS_SYNCED { count: 0 })
+      SyncHoldersLoaded -> idle
+        (set @entity.syncWrites (let ((grants : [GrantRow] @entity.syncGrants)
+              (holders : [HolderRow] ?data)
+              (named : [string] (array/filter (array/map @grants (fn g (default (object/get @g module) ""))) (fn m (!= @m ""))))
+              (modules : [string] (array/unique (array/concat @config.modules @named)))
+              (writes : [HolderPermissions] (array/map @holders (fn h
+                (let ((rows : [GrantRow] (array/filter @grants (fn g (= (object/get @g role) (default (object/get @h role) ""))))))
+                  { id: (object/get @h id), permissions: (if (= (array/len @rows) 0) null
+                    (array/flatten (array/map @modules (fn m
+                      (let ((g : GrantRow? (default (array/find @rows (fn r (= (default (object/get @r module) "") @m))) (array/find @rows (fn r (= (default (object/get @r module) "") ""))))))
+                        (if (= @g null) []
+                          (array/filter [(if (object/get @g canView false) (str/concat @m ":view") "")
+                                         (if (object/get @g canCreate false) (str/concat @m ":create") "")
+                                         (if (object/get @g canEdit false) (str/concat @m ":edit") "")
+                                         (if (object/get @g canApprove false) (str/concat @m ":approve") "")
+                                         (if (object/get @g canReadFinance false) (str/concat @m ":finance") "")
+                                         (if (object/get @g canSeeOthersHours false) (str/concat @m ":others-hours") "")
+                                         (if (object/get @g canSeeMargins false) (str/concat @m ":margins") "")]
+                            (fn c (!= @c ""))))))))) })))))
+          @writes))
+        (persist batch (array/map @entity.syncWrites (fn w ["update" "PermissionHolder" (object/get @w id) { permissions: (object/get @w permissions) }])) {
+          emit: { failure: PermissionSyncFailed, success: PermissionsWritten }
+        })
+      PermissionsWritten -> idle
+        (emit PERMISSIONS_SYNCED { count: ?completedCount })
+      PermissionSyncFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't update people's permissions — " ?error) "Couldn't update people's permissions"))
+    }
+
+    emits {
+      PERMISSIONS_SYNCED -> external {
+        count : number
+      }
+        @description "Every holder's permissions now match the grants of their role."
+        @synonyms "permissions updated, grants applied, access refreshed"
+        @tier "domain"
+      PermissionSyncFailed {
+        error : string
+        code : string
+      }
+        @description "Reading the grants or holders, or writing the permissions, failed."
+        @synonyms "sync error, failed update"
+        @tier "internal"
+      SyncGrantsLoaded {
+        data : [PermissionGrant]!
+        totalCount : number!
+      }
+        @description "The grant rows the sync computes from are loaded."
+        @tier "internal"
+      SyncHoldersLoaded {
+        data : [PermissionHolder]!
+        totalCount : number!
+      }
+        @description "The holder rows the sync writes are loaded."
+        @tier "internal"
+      PermissionsWritten {
+        completedCount : number
+        totalCount : number
+      }
+        @description "The holders' permissions were written."
+        @tier "internal"
+    }
+
+    listens {
+      SYNC_PERMISSIONS { }
+        @description "Recomputes every holder's permissions from the grant table, for example after a person's role changes."
+        @synonyms "apply grants, refresh permissions, sync permissions"
+        @tier "domain"
+      SyncGrantsLoaded {
+        data : [PermissionGrant]!
+        totalCount : number!
+      }
+        @description "The grant rows are loaded."
+        @tier "internal"
+      SyncHoldersLoaded {
+        data : [PermissionHolder]!
+        totalCount : number!
+      }
+        @description "The holder rows are loaded."
+        @tier "internal"
+      PermissionsWritten {
+        completedCount : number
+        totalCount : number
+      }
+        @description "The holders' permissions were written."
+        @tier "internal"
+      PermissionSyncFailed {
+        error : string
+        code : string
+      }
+        @description "The sync failed."
+        @tier "internal"
+      PermissionGrantPersistor.PermissionGrantSaved -> SYNC_PERMISSIONS
+      PermissionGrantPersistor.PermissionGrantDeleted -> SYNC_PERMISSIONS
+    }
+
+    config {
+      modules : [string] = []
+        @label "Modules"
+        @description "The module keys a grant with a blank module applies to; modules named on grant rows are added."
+        @synonyms "module keys, feature areas"
+        @tier "policy"
+      maxGrants : number = 500
+        @label "Grant rows per sync"
+        @description "Most grant rows one sync reads; more is refused through PermissionSyncFailed rather than computed from a partial set."
+        @tier "policy"
+      maxHolders : number = 500
+        @label "Holders per sync"
+        @description "Most holder rows one sync writes; more is refused through PermissionSyncFailed rather than leaving some people stale."
+        @tier "policy"
+    }
+  }
+
+  page "/admin/permissions" as PermissionMatrixPage -> PermissionMatrixAdmin, PermissionGrantCreate, PermissionGrantEdit, PermissionGrantPersistor, PermissionGrantQuery, PermissionHolderSync
 }

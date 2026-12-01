@@ -1,0 +1,49 @@
+{
+  "atom": "cli/atoms/std-orb-uses.lolo",
+  "trait": "UsesEngine",
+  "note": "orb uses answers the absolute paths of every file the program's resolution loaded through `uses`, at any depth, as the kernel's resolver reports them (program/read { inspect: true } imports); host answers are played as the next step's event.",
+  "cases": [
+    {
+      "id": "a relative file is read at the call's working directory",
+      "steps": [
+        { "trait": "UsesEngine", "event": "USES_START", "from": "idle", "payload": { "file": "org/app.lolo", "cwd": "/w/repo" }, "entity": { "id": "u" },
+          "expect": { "fired": true, "state": "reading", "effects": [{ "type": "os/read-file" }] } }
+      ]
+    },
+    {
+      "id": "the read source is inspected at its absolute path",
+      "steps": [
+        { "trait": "UsesEngine", "event": "USES_FILE", "from": "reading", "payload": { "data": "YXBw" }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
+          "expect": { "fired": true, "state": "inspecting", "effects": [{ "type": "program/read", "routed": true }] } }
+      ]
+    },
+    {
+      "id": "the program's own file and every file its resolution loaded answer as sorted absolute paths, each once",
+      "steps": [
+        { "trait": "UsesEngine", "event": "USES_READ", "from": "inspecting", "payload": { "result": { "imports": [{ "path": "/w/repo/atoms/b.lolo", "specifier": "./b" }, { "path": "/w/std/a.lolo", "specifier": "std/a" }, { "path": "/w/repo/atoms/b.lolo", "specifier": "./b" }] } }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 200, "body": "[\"/w/repo/atoms/b.lolo\",\"/w/repo/org/app.lolo\",\"/w/std/a.lolo\"]" } }] } }
+      ]
+    },
+    {
+      "id": "control: a program that uses nothing answers only its own file",
+      "steps": [
+        { "trait": "UsesEngine", "event": "USES_READ", "from": "inspecting", "payload": { "result": { "imports": [] } }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
+          "expect": { "fired": true, "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 200, "body": "[\"/w/repo/org/app.lolo\"]" } }] } }
+      ]
+    },
+    {
+      "id": "control: a program that does not resolve answers the reason, status 500",
+      "steps": [
+        { "trait": "UsesEngine", "event": "USES_REFUSED", "from": "inspecting", "payload": { "error": "Failed to resolve" }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 500, "body": "", "stderr": "Error: orb uses: Failed to resolve" } }] } }
+      ]
+    },
+    {
+      "id": "control: a file that cannot be read answers the reason, status 500",
+      "steps": [
+        { "trait": "UsesEngine", "event": "USES_REFUSED", "from": "reading", "payload": { "error": "not found" }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 500, "body": "", "stderr": "Error: orb uses: not found" } }] } }
+      ]
+    }
+  ]
+}

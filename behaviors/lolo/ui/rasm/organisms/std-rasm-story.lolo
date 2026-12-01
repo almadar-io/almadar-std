@@ -13,6 +13,12 @@ uses PressAtom from "std/behaviors/std-rasm-pressable"
 uses SpyAtom from "std/behaviors/std-rasm-spy"
 uses PresenceAtom from "std/behaviors/std-rasm-presence"
 uses PassagesAtom from "std/behaviors/std-rasm-passages"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses CardsAtom from "std/behaviors/std-rasm-cards"
+uses ScrollAtom from "std/behaviors/std-rasm-scroll"
+uses SourceAtom from "std/behaviors/std-rasm-source"
+uses TonesAtom from "std/behaviors/std-rasm-tones"
+uses ViewsAtom from "std/behaviors/std-rasm-views"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
   config {
@@ -377,7 +383,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       look: ""
       gap: 6
       padding: 0
-      children: [{ id: "eyebrow", size: "fill" }, { id: "langEn", size: "fixed", main: 48 }, { id: "langAr", size: "fixed", main: 48 }, { id: "langSl", size: "fixed", main: 48 }, { id: "prev", size: "fixed", main: 48 }, { id: "next", size: "fixed", main: 48 }]
+      children: [{ id: "menuBtn", size: "fixed", main: 48 }, { id: "eyebrow", size: "fill" }, { id: "langEn", size: "fixed", main: 48 }, { id: "langAr", size: "fixed", main: 48 }, { id: "langSl", size: "fixed", main: 48 }, { id: "prev", size: "fixed", main: 48 }, { id: "next", size: "fixed", main: 48 }]
     }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
@@ -1038,8 +1044,153 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       Passages.PASSAGES_TEXT -> RASM_TEXT_PARAMS with { id: "turnC", params: { t: ?turn } }
     }
   }
-  trait Passages = PassagesAtom.traits.RasmPassages {
+  trait MenuBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "menuBtn"
+      label: "menu.open"
+      intent: "secondary"
+      icon: "M4 7 L20 7 M4 12 L20 12 M4 17 L20 17"
+      iconOnly: true
+      iconSize: 22
+      action: MENU_PRESSED
+      minTarget: 44
+      order: 1
+      z: 5
+    }
     listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Head.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Menu = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "menu"
+      labelledBy: "menuTitle"
+      placement: "start"
+      width: 340
+      height: 640
+      padding: 20
+      content: "menuList"
+      contents: ["menuList", "menuTitle", "menuCards", "menuScroll"]
+      z: 40
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      MenuBtn.MENU_PRESSED -> RASM_OVERLAY_OPEN with { id: "menu" }
+    }
+  }
+
+  trait MenuTitle = TextAtom.traits.RasmText {
+    config {
+      id: "menuTitle"
+      text: "menu.title"
+      intent: "eyebrow"
+      z: 42
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MenuList.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MenuList = StackAtom.traits.RasmStack {
+    config {
+      id: "menuList"
+      axis: "vertical"
+      look: ""
+      gap: 12
+      padding: 0
+      z: 41
+      children: [{ id: "menuTitle", size: "measure" }, { id: "menuCards", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Menu.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      MenuCards.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait MenuCards = CardsAtom.traits.RasmCards {
+    config {
+      id: "menuCards"
+      z: 42
+      cols: 1
+      gap: 8
+      cardH: 52
+      padding: 12
+      titleTop: 14
+      titleLines: 1
+      titleLineH: 24
+      titleMinSize: 13
+      interactive: true
+      wheel: true
+      action: STORY_MENU_PICK
+      order: 9
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      MenuList.RASM_PLACE -> RASM_PLACE
+      Passages.RASM_CARDS -> RASM_CARDS
+    }
+  }
+
+  trait MenuScroll = ScrollAtom.traits.RasmScroll {
+    config {
+      id: "menuScroll"
+      rectOf: "menuCards"
+      extentOf: "menuCardsRows"
+      items: []
+      step: 60
+      order: 10
+      z: 41
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Theme.RASM_THEME -> RASM_THEME
+      MenuList.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Passages.RASM_EXTENT -> RASM_EXTENT
+      Focus.RASM_STEP -> RASM_STEP
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+    }
+  }
+
+  trait Passages = PassagesAtom.traits.RasmPassages {
+    config {
+      menuRows: 9
+      menuRowH: 60
+    }
+    listens {
+      MenuCards.STORY_MENU_PICK -> STORY_MENU_PICK
+      MenuScroll.RASM_SCROLLED -> STORY_MENU_SCROLL with { offset: ?offset }
     }
   }
 
@@ -1081,10 +1232,291 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   traits {
     Surface { config { fixed: ["ctl"] } }
-    Focus { config { order: ["prev", "next", "langEn", "langAr", "langSl", "nextEnd"] } }
+    Focus { config { order: ["menuBtn", "prev", "next", "langEn", "langAr", "langSl", "nextEnd"] } }
+  }
+
+  trait Views = ViewsAtom.traits.RasmViews {
+    config {
+      view: "code"
+      views: [{ name: "code", ids: ["code", "codeScroll"], big: ["bigCode", "bigCodeScroll"] }, { name: "diagram", ids: ["figure"], big: ["bigFigure"] }]
+      hoverOf: ["codeScroll", "figure", "code", "showBig"]
+      hoverShow: "showBig"
+    }
+    listens {
+      ShowCode.SHOW_CODE -> RASM_VIEW_SHOW with { view: "code" }
+      ShowDiagram.SHOW_DIAGRAM -> RASM_VIEW_SHOW with { view: "diagram" }
+      Big.RASM_VISIBLE -> RASM_VIEW_REVIEW
+      Surface.RASM_POINTER -> RASM_VIEW_HOVER with { kind: ?kind, id: ?id }
+    }
+  }
+
+  trait ShowCode = PressAtom.traits.RasmPressable {
+    config {
+      id: "showCode"
+      label: "view.code"
+      intent: "secondary"
+      action: SHOW_CODE
+      minTarget: 44
+      order: 20
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait ShowDiagram = PressAtom.traits.RasmPressable {
+    config {
+      id: "showDiagram"
+      label: "view.diagram"
+      intent: "secondary"
+      action: SHOW_DIAGRAM
+      minTarget: 44
+      order: 21
+      z: 24
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Ctl.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait ShowBig = PressAtom.traits.RasmPressable {
+    config {
+      id: "showBig"
+      label: "view.expand"
+      intent: "secondary"
+      iconOnly: true
+      icon: "M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15"
+      action: SHOW_BIG
+      minTarget: 44
+      order: 22
+      z: 30
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Right.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Big = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "big"
+      labelledBy: "b1t"
+      placement: "center"
+      width: 2400
+      height: 1600
+      padding: 28
+      content: "bigCell"
+      contents: ["bigCell", "bigCode", "bigCodeScroll", "bigFigure", "bigClose"]
+      z: 60
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      ShowBig.SHOW_BIG -> RASM_OVERLAY_OPEN with { id: "big" }
+      BigClose.BIG_CLOSE -> RASM_OVERLAY_CLOSE with { id: "big" }
+    }
+  }
+
+  trait BigCell = GridAtom.traits.RasmGrid {
+    config {
+      id: "bigCell"
+      rules: "none"
+      border: false
+      columns: [{ size: "fr", main: 1 }, { size: "fixed", main: 44 }]
+      rows: [{ size: "fixed", main: 44 }, { size: "fr", main: 1 }]
+      children: [{ id: "bigFigure", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigCode", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigCodeScroll", col: 0, row: 0, colSpan: 2, rowSpan: 2 }, { id: "bigClose", col: 1, row: 0 }]
+      gap: 0
+      rowGap: 0
+      padding: 0
+      variants: {}
+    }
+    listens {
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Big.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait BigClose = PressAtom.traits.RasmPressable {
+    config {
+      id: "bigClose"
+      label: "view.close"
+      intent: "secondary"
+      iconOnly: true
+      icon: "M6 6 L18 18 M18 6 L6 18"
+      action: BIG_CLOSE
+      minTarget: 44
+      order: 32
+      z: 68
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      BigCell.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait BigCode = SourceAtom.traits.RasmSource {
+    config {
+      id: "bigCode"
+      given: true
+      window: true
+      scope: whole
+      look: ""
+      fontFamily: "mono"
+      captionFamily: "body"
+      padding: 20
+      minFont: 14
+      maxFont: 14
+      staggerMs: 0
+      z: 64
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      BigCell.RASM_PLACE -> RASM_PLACE
+      Tones.SOURCE_TONES -> SOURCE_TONES
+      BigCodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "bigCode", offset: ?offset }
+    }
+  }
+
+  trait BigCodeScroll = ScrollAtom.traits.RasmScroll {
+    config {
+      id: "bigCodeScroll"
+      extentOf: "bigCode"
+      items: []
+      step: 60
+      order: 31
+      z: 63
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Theme.RASM_THEME -> RASM_THEME
+      BigCell.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      BigCode.RASM_EXTENT -> RASM_EXTENT
+      BigCode.SOURCE_SEEK -> RASM_SCROLL_SET with { id: "bigCodeScroll", offset: ?offset }
+      Focus.RASM_STEP -> RASM_STEP
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+    }
+  }
+
+  trait Code = SourceAtom.traits.RasmSource {
+    config {
+      id: "code"
+      given: true
+      window: true
+      scope: whole
+      look: ""
+      fontFamily: "mono"
+      captionFamily: "body"
+      padding: 16
+      minFont: 13
+      maxFont: 13
+      staggerMs: 0
+      z: 6
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      Right.RASM_PLACE -> RASM_PLACE
+      Tones.SOURCE_TONES -> SOURCE_TONES
+      CodeScroll.RASM_SCROLLED -> SOURCE_SCROLL with { id: "code", offset: ?offset }
+    }
+  }
+
+  trait Tones = TonesAtom.traits.RasmTones {
+    listens {
+      Code.SOURCE_TEXT -> SOURCE_TEXT
+      BigCode.SOURCE_TEXT -> SOURCE_TEXT
+    }
+  }
+
+  trait CodeScroll = ScrollAtom.traits.RasmScroll {
+    config {
+      id: "codeScroll"
+      extentOf: "code"
+      items: []
+      step: 60
+      order: 30
+      z: 5
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Theme.RASM_THEME -> RASM_THEME
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Code.RASM_EXTENT -> RASM_EXTENT
+      Code.SOURCE_SEEK -> RASM_SCROLL_SET with { id: "codeScroll", offset: ?offset }
+      Focus.RASM_STEP -> RASM_STEP
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+    }
   }
 
   listens {
+    ShowCode.RASM_PAINT -> Surface.RASM_PAINT
+    ShowDiagram.RASM_PAINT -> Surface.RASM_PAINT
+    ShowBig.RASM_PAINT -> Surface.RASM_PAINT
+    Big.RASM_PAINT -> Surface.RASM_PAINT
+    BigClose.RASM_PAINT -> Surface.RASM_PAINT
+    Big.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    BigCell.RASM_PLACE -> Surface.RASM_PLACE
+    BigCell.RASM_EXTENT -> Surface.RASM_EXTENT
+    BigCell.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    BigCell.RASM_PAINT -> Surface.RASM_PAINT
+    Big.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    Big.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+    BigCode.RASM_PAINT -> Surface.RASM_PAINT
+    BigCodeScroll.RASM_PAINT -> Surface.RASM_PAINT
+    BigCodeScroll.RASM_PLACE -> Surface.RASM_PLACE
+    BigCodeScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Views.RASM_VIEWS_VISIBLE -> Surface.RASM_VISIBLE
+    Code.RASM_PAINT -> Surface.RASM_PAINT
+    CodeScroll.RASM_PAINT -> Surface.RASM_PAINT
+    CodeScroll.RASM_PLACE -> Surface.RASM_PLACE
+    CodeScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
     Tour.RASM_ORIGIN -> Surface.RASM_ORIGIN
     Tour.RASM_PLACE -> Surface.RASM_PLACE
     Lead.RASM_ORIGIN -> Surface.RASM_ORIGIN
@@ -1135,6 +1567,21 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     LangEn.RASM_PAINT -> Surface.RASM_PAINT
     LangAr.RASM_PAINT -> Surface.RASM_PAINT
     LangSl.RASM_PAINT -> Surface.RASM_PAINT
+    MenuBtn.RASM_PAINT -> Surface.RASM_PAINT
+    Menu.RASM_PLACE -> Surface.RASM_PLACE
+    Menu.RASM_PAINT -> Surface.RASM_PAINT
+    Menu.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Menu.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    Menu.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+    MenuTitle.RASM_PAINT -> Surface.RASM_PAINT
+    MenuList.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MenuList.RASM_PLACE -> Surface.RASM_PLACE
+    MenuList.RASM_PAINT -> Surface.RASM_PAINT
+    MenuList.RASM_EXTENT -> Surface.RASM_EXTENT
+    MenuCards.RASM_PAINT -> Surface.RASM_PAINT
+    MenuScroll.RASM_PAINT -> Surface.RASM_PAINT
+    MenuScroll.RASM_PLACE -> Surface.RASM_PLACE
+    MenuScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
     Prev.RASM_PAINT -> Surface.RASM_PAINT
     Next.RASM_PAINT -> Surface.RASM_PAINT
     NextEnd.RASM_PAINT -> Surface.RASM_PAINT
@@ -1187,5 +1634,5 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     Tour.RASM_EXTENT -> Page.RASM_EXTENT
   }
 
-  pages { "/page": "/page" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Ctl, TurnBox, Eyebrow, LangEn, LangAr, LangSl, Prev, Next, NextEnd, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10, Sec11, Sec12, Sec13, Sec14, B1T, B1P, B2T, B2P, B3T, B3P, B4T, B4P, B5T, B5P, B6T, B6P, B7T, B7P, B8T, B8P, B9T, B9P, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P, TurnC, Passages, Spy, Enter }
+  pages { "/page": "/page" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Ctl, TurnBox, Eyebrow, LangEn, LangAr, LangSl, Prev, Next, NextEnd, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10, Sec11, Sec12, Sec13, Sec14, B1T, B1P, B2T, B2P, B3T, B3P, B4T, B4P, B5T, B5P, B6T, B6P, B7T, B7P, B8T, B8P, B9T, B9P, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P, TurnC, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Spy, Enter, Views, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, Code, Tones, CodeScroll }
 }

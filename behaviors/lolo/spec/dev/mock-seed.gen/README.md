@@ -1,6 +1,6 @@
-`gen_atom.py` writes `dev/atoms/std-mock-seed.lolo` whole: the field-tree sampler (a stack machine in one `array/reduce`, repeated in each arm that samples) and the dataset program, using `sampler.py`.
-Regenerate with `python3 packages/almadar-std/behaviors/lolo/spec/dev/mock-seed.gen/gen_atom.py` from the repo root (it needs only python3 and writes the atom beside the generator's `../../../dev/atoms`).
-The atom is generated output: never hand-edit it, change the generator and regenerate (`orb validate` and `orb goldens` on `spec/dev/mock-seed.replay.goldens.json` are the checks).
+`dev/atoms/std-mock-seed.lolo` is hand-authored (owner 2026-12-01): the generator that wrote it whole (`gen_atom.py`) is archived at `archive/almadar-std/behaviors/lolo/spec/dev/mock-seed.gen/gen_atom.py`; `sampler.py` stays for the check scripts. Fix the atom in place.
+A relative mock date is a signed count and a unit: `m`, `h`, `d`, `w`, `W`, a week anchored to its Monday, or `S`, a week anchored to its Sunday (`-1W` and `-1S` are the Monday and the Sunday of the week one week ago, so seeded weekly rows run Monday to Sunday).
+The checks are `orb validate` and `orb goldens` on `spec/dev/mock-seed.replay.goldens.json`.
 
 `DATASET_INPUT` accepts `{ program: SeedProgram, count, seed, nowMs, viewerId, ownerPairs: [{ entity, column }], locale? }`. It enters the same dataset continuation as `DATASET_START`, without reading a program or environment. Both entrypoints use one owner-pair rule; the source entrypoint parses `ALMADAR_PERSONA_OWNS` into the same typed pairs. Kernel `access-check` still decides policy admission, so the embedded host must register the app's policies and share its row source.
 

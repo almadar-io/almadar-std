@@ -1,6 +1,6 @@
 app std-rasm-scroll [
   version: "0.1.0",
-  description: "std-rasm-scroll — a Rasm scrolling region that virtualizes. It holds a declared list of items sized along one axis; on RASM_PLACE for its own id it measures the content and places only the items inside the viewport (with edge whole, only items that fit entirely) and emits RASM_VISIBLE for the shown and the hidden ones. A press on the region and a drag moves the content, a drag on the thumb moves it in proportion, RASM_STEP for its id moves it by the step, Page Up, Page Down, Home and End on its id jump, and RASM_SCROLL_BY moves it by a delta. It paints the region, a track and a thumb when the content overflows, and emits RASM_SCROLLED. With direction rtl the scrollbar sits on the left and a horizontal region starts at the right edge. Looks are scroll/<intent>/body, track, thumb and thumb-dragging."
+  description: "std-rasm-scroll — a Rasm scrolling region that virtualizes. It holds a declared list of items sized along one axis, or, with extentOf, one long thing whose reported height is the content length and which paints its own part from RASM_SCROLLED; on RASM_PLACE for its own id it measures the content and places only the items inside the viewport (with edge whole, only items that fit entirely) and emits RASM_VISIBLE for the shown and the hidden ones. A press on the region and a drag moves the content, a drag on the thumb moves it in proportion, RASM_STEP for its id moves it by the step, Page Up, Page Down, Home and End on its id jump, and RASM_SCROLL_BY moves it by a delta. It paints the region, a track and a thumb when the content overflows, and emits RASM_SCROLLED. With direction rtl the scrollbar sits on the left and a horizontal region starts at the right edge. Looks are scroll/<intent>/body, track, thumb and thumb-dragging."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -22,6 +22,7 @@ orbital RasmScrollOrbital {
     origin : string @description "The origin this scroll was placed in, empty for the page: it places its children in the same origin." = ""
     hasRect : boolean = false
     content : number @description "The content length along the axis in px." = 0
+    measured : number @description "With extentOf set, the content length that item last reported." = 0
     maxOffset : number @description "The largest scroll offset in px." = 0
     thumbLen : number @description "The thumb length along the axis in px." = 0
     offset : number @description "How far the content is scrolled along the axis in px." = 0
@@ -55,16 +56,16 @@ orbital RasmScrollOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit SCROLL_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
-        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
-        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.hasRect true)
         (set @entity.layouts (+ @entity.layouts 1))
         (emit SCROLL_METRICS { n: @entity.layouts })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))))
       SCROLL_METRICS -> ready when @entity.hasRect
-        (set @entity.content (+ (array/sum @config.items "size") (* @config.gap (math/max 0 (- (array/len @config.items) 1)))))
-        (set @entity.thumbLen (math/min (math/max @config.minThumb (/ (* (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (math/max 1 (+ (array/sum @config.items "size") (* @config.gap (math/max 0 (- (array/len @config.items) 1))))))) (/ (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) 2)))
+        (set @entity.content (if (= @config.extentOf "") (+ (array/sum @config.items "size") (* @config.gap (math/max 0 (- (array/len @config.items) 1)))) @entity.measured))
+        (set @entity.thumbLen (math/min (math/max @config.minThumb (/ (* (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (math/max 1 (if (= @config.extentOf "") (+ (array/sum @config.items "size") (* @config.gap (math/max 0 (- (array/len @config.items) 1)))) @entity.measured)))) (/ (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) 2)))
         (set @entity.layouts (+ @entity.layouts 1))
         (emit SCROLL_FIT { n: @entity.layouts })
       SCROLL_FIT -> ready when @entity.hasRect
@@ -83,8 +84,18 @@ orbital RasmScrollOrbital {
             (emit RASM_VISIBLE { owner: @config.id, shown: @out.shown, hidden: @out.hidden })
             (set @entity.paints (+ @entity.paints 1))
             (emit SCROLL_PAINT { n: @entity.paints })))
-      RASM_WHEEL -> ready when (and (and (>= ?x @entity.rect.x) (< ?x (+ @entity.rect.x @entity.rect.w))) (and (>= ?y @entity.rect.y) (< ?y (+ @entity.rect.y @entity.rect.h))))
+      RASM_WHEEL -> ready when (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (= ?target @config.extentOf) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":")))) 
         (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) })
+      RASM_WHEEL -> ready when (and (not (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (= ?target @config.extentOf) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":"))))) (and (>= ?x @entity.rect.x) (< ?x (+ @entity.rect.x @entity.rect.w))) (and (>= ?y @entity.rect.y) (< ?y (+ @entity.rect.y @entity.rect.h))))
+        (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) })
+      RASM_EXTENT -> ready when (and (!= @config.extentOf "") (= ?id @config.extentOf) (!= ?h @entity.measured))
+        (set @entity.measured ?h)
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit SCROLL_METRICS { n: @entity.layouts })
+      RASM_EXTENT -> ready when (not (and (!= @config.extentOf "") (= ?id @config.extentOf) (!= ?h @entity.measured)))
+      RASM_SCROLL_SET -> ready when (= ?id @config.id)
+        (emit SCROLL_TO { offset: ?offset })
+      RASM_SCROLL_SET -> ready when (!= ?id @config.id)
       RASM_SCROLL_BY -> ready when (= ?id @config.id)
         (emit SCROLL_TO { offset: (+ @entity.offset ?delta) })
       RASM_STEP -> ready when (= ?id @config.id)
@@ -201,6 +212,10 @@ orbital RasmScrollOrbital {
         @description "Scroll by step times delta."
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number! }
         @description "Scroll by the wheel's delta along the axis when the point is over this region."
+      RASM_EXTENT { id : string!  w : number!  h : number! }
+        @description "With extentOf set: the height that item needs, taken as the content length."
+      RASM_SCROLL_SET { id : string!  offset : number! }
+        @description "For this region's id: scroll to this offset, kept within the content."
       RASM_SCROLL_BY { id : string!  delta : number! }
         @description "Scroll by a delta in px."
     }
@@ -222,6 +237,14 @@ orbital RasmScrollOrbital {
         @label "Items"
         @description "In order: each item's id and its size in px along the axis; its cross size is the viewport's minus the scrollbar."
         @tier "presentation"
+      rectOf : string = ""
+        @label "Rect from"
+        @description "The id of another placed thing whose rect this region takes instead of its own id's, for a region laid over something a layout already places (a list of cards); the wheel over that thing's parts then scrolls the region. Empty takes the rect placed for its own id."
+        @tier "presentation"
+      extentOf : string = ""
+        @label "Content from"
+        @description "The id of one painted thing whose reported height (RASM_EXTENT) is the content length, for a region that scrolls a single long thing, such as a windowed std-rasm-source, instead of declared items; it follows RASM_SCROLLED to show its part. Empty measures the declared items."
+        @tier "domain"
       gap : number = 0
         @label "Gap"
         @description "Space between items in px."

@@ -33,7 +33,7 @@ type EmbedErrorObject = { message : string }
 type EmbedUsage = { prompt_tokens : number, total_tokens : number }
 type EmbedReply = { data : [EmbedDatum], error : EmbedErrorObject, usage : EmbedUsage }
 type LlmWirePart = { headers : Map string string!, text : string?, bytes : bytes? }
-type EmbedJob = { generic : number!, limited : number!, model : string!, texts : [string]!, callKey : string, delayMs : number }
+type EmbedJob = { generic : number!, limited : number!, model : string!, texts : [string]!, callKey : string, delayMs : number, rest : [string], done : [[number]], prompt : number, total : number }
 type JevJob = { values : [string] }
 type JevAnswer = { type : string, choice : string, confidence : number }
 type JevUsage = { input_tokens : number, output_tokens : number, cost : number }
@@ -73,7 +73,7 @@ orbital LlmOrbital {
   }
 
   entity LlmCacheRow [persistent: llm_cache] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read server "Read only by the LLM step on the server, which looks up its own cached answers."
     @create none "The LLM step writes its own cache rows, server side, as the program; no viewer creates them."
     id : string! @description "The request key: hash/sha 256 of the canonical request text."
     result : string! @description "The validated reply text: the generated content, or the JSON the extract, classify or classify-many call answered."
@@ -940,10 +940,10 @@ orbital LlmOrbital {
         })
 
       LLM_TOOLS_TURN -> idle when (and (= (object/get (default (json/parse @payload.session ToolsSession) {}) finish "") "length") (> (array/len (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) 0))
-        (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) })
+        (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
         (emit LLM_FAILED { code: "output-cut", message: "The model's reply was cut off at the output cap before it finished", key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
       LLM_TOOLS_TURN -> idle when (and (!= (object/get (default (json/parse @payload.session ToolsSession) {}) finish "") "length") (= (array/len (object/get (default (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) messages [])) {}) tool_calls [])) 0) (> (array/len (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) 0))
-        (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) })
+        (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
         (emit LLM_CALL_TOOLS_RESULT {
           reply: (let ((lm (default (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) messages [])) {}))) (if (= (object/get @lm content null) null) "" (object/get @lm content ""))),
           steps: (object/get (default (json/parse @payload.session ToolsSession) {}) steps []),
@@ -951,9 +951,10 @@ orbital LlmOrbital {
           key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "")
         })
       LLM_TOOLS_TURN -> idle when (and (!= (object/get (default (json/parse @payload.session ToolsSession) {}) finish "") "length") (> (array/len (object/get (default (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) messages [])) {}) tool_calls [])) 0) (> (array/len (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) 0))
-        (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) })
+        (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
         (emit LLM_TOOLS_REQUESTED {
           session: @payload.session,
+          key: (object/get (default (json/parse @payload.session ToolsSession) {}) key ""),
           calls: (array/map (object/get (default (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) messages [])) {}) tool_calls []) (fn c { id: @c.id, name: @c.function.name, arguments: (if (= (str/trim (default @c.function.arguments "")) "") {} (default (json/parse (default @c.function.arguments "") ToolArguments) {})) }))
         })
 
@@ -990,7 +991,7 @@ orbital LlmOrbital {
             })))
 
       LLM_TOOLS_REPORT -> idle when (and (let ((s (json/parse @payload.session ToolsSession))) (< @payload.index (array/len @s.steps))) (> (array/len (array/drop (object/get (default (json/parse @payload.session ToolsSession) {}) steps []) @payload.index)) 0))
-        (emit LLM_TOOLS_STEP { activity: (array/first (array/drop (object/get (default (json/parse @payload.session ToolsSession) {}) steps []) @payload.index)) })
+        (emit LLM_TOOLS_STEP { activity: (array/first (array/drop (object/get (default (json/parse @payload.session ToolsSession) {}) steps []) @payload.index)), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
         (emit LLM_TOOLS_REPORT { session: @payload.session, index: (+ @payload.index 1) })
       LLM_TOOLS_REPORT -> idle when (let ((s (json/parse @payload.session ToolsSession))) (>= @payload.index (array/len @s.steps)))
         (emit LLM_TOOLS_SEND { session: @payload.session })
@@ -1002,7 +1003,9 @@ orbital LlmOrbital {
           job: (json/stringify {
             generic: 0, limited: 0,
             model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.embedModel),
-            texts: @payload.texts,
+            texts: (if (> @config.embedBatchMax 0) (array/take @payload.texts @config.embedBatchMax) @payload.texts),
+            rest: (if (> @config.embedBatchMax 0) (array/drop @payload.texts @config.embedBatchMax) []),
+            done: [], prompt: 0, total: 0,
             callKey: (if (object/has @payload "key") @payload.key "")
           })
         })
@@ -1081,13 +1084,27 @@ orbital LlmOrbital {
           job: @payload.key, status: 0,
           message: (str/concat "EmbeddingClient: provider returned " (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) " embeddings for " (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts [])) " inputs")
         })
-      LLM_EMBED_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body EmbedReply) null) (!= (object/get (default (json/parse @payload.body EmbedReply) {}) data null) null)
-          (= (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts []))))
-        (emit LLM_EMBED_RESULT {
-          embeddings: (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
+      LLM_EMBED_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body EmbedReply) null) (!= (object/get (default (json/parse @payload.body EmbedReply) {}) data null) null)
+          (= (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts [])))) (> (array/len (default (object/get (default (json/parse @payload.key EmbedJob) {}) rest []) [])) 0))
+        (let ((j (default (json/parse @payload.key EmbedJob) {})) (u (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {})))
+          (emit LLM_EMBED_SEND {
+            job: (json/stringify { generic: 0, limited: 0, model: @j.model, texts: (array/take (default @j.rest []) @config.embedBatchMax), rest: (array/drop (default @j.rest []) @config.embedBatchMax), done: (array/concat (default @j.done []) (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
             (let ((n (array/len @data)))
-              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding []))))),
-          usage: { promptTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0), totalTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) total_tokens 0) },
+              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding [])))))), prompt: (+ (default @j.prompt 0) (object/get @u prompt_tokens 0)), total: (+ (default @j.total 0) (object/get @u total_tokens 0)), callKey: (object/get @j callKey "") })
+          }))
+        (emit LLM_USAGE_REPORTED {
+          provider: @config.embedProvider,
+          model: (object/get (default (json/parse @payload.key EmbedJob) {}) model ""),
+          action: "embed",
+          inputTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)
+        })
+      LLM_EMBED_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body EmbedReply) null) (!= (object/get (default (json/parse @payload.body EmbedReply) {}) data null) null)
+          (= (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts [])))) (= (array/len (default (object/get (default (json/parse @payload.key EmbedJob) {}) rest []) [])) 0))
+        (emit LLM_EMBED_RESULT {
+          embeddings: (array/concat (default (object/get (default (json/parse @payload.key EmbedJob) {}) done []) []) (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
+            (let ((n (array/len @data)))
+              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding [])))))),
+          usage: { promptTokens: (+ (default (object/get (default (json/parse @payload.key EmbedJob) {}) prompt 0) 0) (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)), totalTokens: (+ (default (object/get (default (json/parse @payload.key EmbedJob) {}) total 0) 0) (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) total_tokens 0)) },
           key: (object/get (default (json/parse @payload.key EmbedJob) {}) callKey ""),
           model: (object/get (default (json/parse @payload.key EmbedJob) {}) model "")
         })
@@ -1107,7 +1124,7 @@ orbital LlmOrbital {
       LLM_EMBED_ERROR -> idle when (and (= @payload.status 429) (< (object/get (default (json/parse @payload.job EmbedJob) {}) limited 0) 3)
           (not (or (str/includes (str/lower @payload.message) "context length") (str/includes (str/lower @payload.message) "maximum input length") (str/includes (str/lower @payload.message) "reduce the length of the input") (str/includes (str/lower @payload.message) "input_tokens"))))
         (emit LLM_EMBED_SEND {
-          job: (let ((j (default (json/parse @payload.job EmbedJob) {}))) (json/stringify { generic: @j.generic, limited: (+ @j.limited 1), model: @j.model, texts: @j.texts, callKey: (object/get @j callKey ""), delayMs: (if (!= (object/get @payload retryAfterMs null) null) (object/get @payload retryAfterMs null) (if (>= @j.limited 0) (array/nth [2000, 5000, 15000] @j.limited) null)) }))
+          job: (let ((j (default (json/parse @payload.job EmbedJob) {}))) (json/stringify { generic: @j.generic, limited: (+ @j.limited 1), model: @j.model, texts: @j.texts, rest: (default @j.rest []), done: (default @j.done []), prompt: (default @j.prompt 0), total: (default @j.total 0), callKey: (object/get @j callKey ""), delayMs: (if (!= (object/get @payload retryAfterMs null) null) (object/get @payload retryAfterMs null) (if (>= @j.limited 0) (array/nth [2000, 5000, 15000] @j.limited) null)) }))
         })
       LLM_EMBED_ERROR -> idle when (and (!= @payload.status 429) (>= (+ (object/get (default (json/parse @payload.job EmbedJob) {}) generic 0) 1) 3)
           (not (or (str/includes (str/lower @payload.message) "context length") (str/includes (str/lower @payload.message) "maximum input length") (str/includes (str/lower @payload.message) "reduce the length of the input") (str/includes (str/lower @payload.message) "input_tokens"))))
@@ -1115,7 +1132,7 @@ orbital LlmOrbital {
       LLM_EMBED_ERROR -> idle when (and (!= @payload.status 429) (< (+ (object/get (default (json/parse @payload.job EmbedJob) {}) generic 0) 1) 3)
           (not (or (str/includes (str/lower @payload.message) "context length") (str/includes (str/lower @payload.message) "maximum input length") (str/includes (str/lower @payload.message) "reduce the length of the input") (str/includes (str/lower @payload.message) "input_tokens"))))
         (emit LLM_EMBED_SEND {
-          job: (let ((j (default (json/parse @payload.job EmbedJob) {}))) (json/stringify { generic: (+ @j.generic 1), limited: @j.limited, model: @j.model, texts: @j.texts, callKey: (object/get @j callKey ""), delayMs: (if (>= @j.generic 0) (array/nth [500, 2000] @j.generic) null) }))
+          job: (let ((j (default (json/parse @payload.job EmbedJob) {}))) (json/stringify { generic: (+ @j.generic 1), limited: @j.limited, model: @j.model, texts: @j.texts, rest: (default @j.rest []), done: (default @j.done []), prompt: (default @j.prompt 0), total: (default @j.total 0), callKey: (object/get @j callKey ""), delayMs: (if (>= @j.generic 0) (array/nth [500, 2000] @j.generic) null) }))
         })
     }
 
@@ -1212,14 +1229,16 @@ orbital LlmOrbital {
       LLM_TOOLS_REQUESTED -> external {
         session : string!
         calls : [ToolCall]!
+        key : string
       }
-        @description "The model asked for these tool calls, in order. Run each and answer them all in one LLM_TOOLS_ANSWERED that carries `session` back unchanged."
+        @description "The model asked for these tool calls, in order, under the key the call-tools request carried (empty when none). Run each and answer them all in one LLM_TOOLS_ANSWERED that carries `session` back unchanged."
         @synonyms "tool calls, function calls, tool request"
         @tier "primary"
       LLM_TOOLS_STEP -> external {
         activity : LlmStep!
+        key : string
       }
-        @description "One step of a call-tools run, as it is recorded: a model call, a tool call or a tool answer."
+        @description "One step of a call-tools run, as it is recorded: a model call, a tool call or a tool answer, under the key the request carried (empty when none)."
         @synonyms "progress, trace step"
         @tier "primary"
       LLM_CANCELLED -> external {
@@ -1798,6 +1817,10 @@ orbital LlmOrbital {
         @description "The path before /embeddings."
         @synonyms "embedding prefix"
         @tier "infra"
+      embedBatchMax : number = 0
+        @label "Texts per embedding request"
+        @description "At most this many texts go in one embedding request; a longer LLM_EMBED is sent in batches, one after another, and answered as one LLM_EMBED_RESULT with every vector in input order and the batches' usage summed. 0 sends every text in one request (a provider may refuse a long list: OpenRouter takes at most 1024 inputs)."
+        @tier "policy"
       embedModel : string = "baai/bge-base-en-v1.5"
         @label "Embedding model"
         @description "The embedding model used when a request names none."

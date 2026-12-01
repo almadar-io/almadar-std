@@ -1,619 +1,2946 @@
 {
- "atom": "dev/atoms/std-review-pins.lolo",
- "trait": "ReviewPinsBoard",
- "note": "Reviewers pin feedback and questions on a live view: a dropped pin waits for its text, an empty text writes nothing, a written pin is announced once, and only a new route repaints.",
- "cases": [
-  {
-   "id": "opening a subject reads its pins",
-   "steps": [
+  "atom": "dev/atoms/std-review-pins.lolo",
+  "trait": "ReviewPinsBoard",
+  "note": "Reviewers pin feedback and questions on a live view: a dropped pin waits for its text, an empty text writes nothing, a written pin is announced once, and only a new route repaints.",
+  "cases": [
     {
-     "event": "REVIEW_OPEN",
-     "payload": {
-      "subject": "project-friday-m1-1/1.1.0",
-      "route": "/"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_READ"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a written pin is announced with its subject and route",
-   "entity": {
-    "viewSubject": "project-friday-m1-1/1.1.0",
-    "viewRoute": "/projects",
-    "rows": [],
-    "draftOpen": true,
-    "draftX": 12,
-    "draftY": 40,
-    "draftKind": "question",
-    "draftBody": "Why two rates?"
-   },
-   "steps": [
-    {
-     "event": "DRAFT_SAVE",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PIN_WRITTEN"
-       },
-       {
-        "event": "PIN_LEFT",
-        "payload": {
-         "subject": "project-friday-m1-1/1.1.0",
-         "route": "/projects"
+      "id": "opening a subject reads its pins",
+      "steps": [
+        {
+          "event": "REVIEW_OPEN",
+          "payload": {
+            "subject": "project-friday-m1-1/1.1.0",
+            "route": "/"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_READ"
+              }
+            ]
+          }
         }
-       }
       ]
-     },
-     "from": "ready"
-    }
-   ]
-  },
-  {
-   "id": "CONTROL an empty comment writes nothing",
-   "entity": {
-    "viewSubject": "project-friday-m1-1/1.1.0",
-    "viewRoute": "/projects",
-    "rows": [],
-    "draftOpen": true,
-    "draftBody": "   "
-   },
-   "steps": [
+    },
     {
-     "event": "DRAFT_SAVE",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "PIN_WRITTEN",
-       "PIN_LEFT"
-      ],
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ]
-     },
-     "from": "ready"
-    }
-   ]
-  },
-  {
-   "id": "a new route repaints",
-   "entity": {
-    "viewSubject": "project-friday-m1-1/1.1.0",
-    "viewRoute": "/projects",
-    "rows": []
-   },
-   "steps": [
-    {
-     "event": "ROUTE_SEEN",
-     "payload": {
-      "route": "/tasks"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ]
-     },
-     "from": "ready"
-    }
-   ]
-  },
-  {
-   "id": "CONTROL the same route does not repaint",
-   "entity": {
-    "viewSubject": "project-friday-m1-1/1.1.0",
-    "viewRoute": "/projects",
-    "rows": []
-   },
-   "steps": [
-    {
-     "event": "ROUTE_SEEN",
-     "payload": {
-      "route": "/projects"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "PINS_PAINT"
-      ]
-     },
-     "from": "ready"
-    }
-   ]
-  },
-  {
-   "id": "a reply with text is written",
-   "entity": {
-    "viewSubject": "project-friday-m1-1/1.1.0",
-    "viewRoute": "/projects",
-    "rows": [],
-    "activeId": "p1",
-    "replyBody": "Yes"
-   },
-   "steps": [
-    {
-     "event": "REPLY_SAVE",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "REPLY_WRITTEN"
-       }
-      ]
-     },
-     "from": "ready"
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a reply with no pin open writes nothing",
-   "entity": {
-    "viewSubject": "project-friday-m1-1/1.1.0",
-    "viewRoute": "/projects",
-    "rows": [],
-    "activeId": "",
-    "replyBody": "Yes"
-   },
-   "steps": [
-    {
-     "event": "REPLY_SAVE",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "REPLY_WRITTEN"
-      ]
-     },
-     "from": "ready"
-    }
-   ]
-  },
-  {
-   "id": "the panel toggle repaints",
-   "steps": [
-    {
-     "event": "PANEL_TOGGLE",
-     "payload": {},
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/tasks",
-      "rows": [],
-      "panelOpen": true
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "dropping a pin opens a closed panel and repaints",
-   "steps": [
-    {
-     "event": "PIN_PLACE",
-     "payload": {
-      "x": 10,
-      "y": 20,
-      "time": 0
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/tasks",
-      "rows": [],
-      "panelOpen": false
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "opening a comment on another route sends the guest there",
-   "steps": [
-    {
-     "event": "PIN_SELECT",
-     "payload": {
-      "id": "p1",
-      "route": "/tasks"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": []
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "GUEST_NAVIGATE",
-        "payload": {
-         "guest": "g1",
-         "route": "/tasks"
+      "id": "a written pin is announced with its subject and route",
+      "entity": {
+        "viewSubject": "project-friday-m1-1/1.1.0",
+        "viewRoute": "/projects",
+        "rows": [],
+        "draftOpen": true,
+        "draftX": 12,
+        "draftY": 40,
+        "draftKind": "question",
+        "draftBody": "Why two rates?"
+      },
+      "steps": [
+        {
+          "event": "DRAFT_SAVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PIN_WRITTEN"
+              },
+              {
+                "event": "PIN_LEFT",
+                "payload": {
+                  "subject": "project-friday-m1-1/1.1.0",
+                  "route": "/projects"
+                }
+              }
+            ]
+          },
+          "from": "ready"
         }
-       },
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
-      "entity": {
-       "activeId": "p1",
-       "panelOpen": true
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL opening a comment on the shown route does not navigate",
-   "steps": [
+      ]
+    },
     {
-     "event": "PIN_SELECT",
-     "payload": {
-      "id": "p1",
-      "route": "/projects"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": []
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
-      "neverEmits": [
-       "GUEST_NAVIGATE"
-      ],
+      "id": "CONTROL an empty comment writes nothing",
       "entity": {
-       "activeId": "p1"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL with no guest known a comment on another route only opens",
-   "steps": [
+        "viewSubject": "project-friday-m1-1/1.1.0",
+        "viewRoute": "/projects",
+        "rows": [],
+        "draftOpen": true,
+        "draftBody": "   "
+      },
+      "steps": [
+        {
+          "event": "DRAFT_SAVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PIN_WRITTEN",
+              "PIN_LEFT"
+            ],
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          },
+          "from": "ready"
+        }
+      ]
+    },
     {
-     "event": "PIN_SELECT",
-     "payload": {
-      "id": "p1",
-      "route": "/tasks"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "",
-      "rows": []
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "GUEST_NAVIGATE"
-      ],
+      "id": "a new route repaints",
       "entity": {
-       "activeId": "p1"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL selecting the draft pin changes nothing",
-   "steps": [
+        "viewSubject": "project-friday-m1-1/1.1.0",
+        "viewRoute": "/projects",
+        "rows": []
+      },
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/tasks"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          },
+          "from": "ready"
+        }
+      ]
+    },
     {
-     "event": "PIN_SELECT",
-     "payload": {
-      "id": "draft"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "draftOpen": true
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "GUEST_NAVIGATE",
-       "PINS_PAINT"
-      ],
+      "id": "CONTROL the same route does not repaint",
       "entity": {
-       "draftOpen": true
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "add comment closes the drawer and waits for one click",
-   "steps": [
+        "viewSubject": "project-friday-m1-1/1.1.0",
+        "viewRoute": "/projects",
+        "rows": []
+      },
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/projects"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PINS_PAINT"
+            ]
+          },
+          "from": "ready"
+        }
+      ]
+    },
     {
-     "event": "PLACE_TOGGLE",
-     "payload": {},
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "panelOpen": true,
-      "placing": false
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
+      "id": "a reply with text is written",
       "entity": {
-       "placing": true,
-       "panelOpen": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL cancel on the tab stops waiting",
-   "steps": [
+        "viewSubject": "project-friday-m1-1/1.1.0",
+        "viewRoute": "/projects",
+        "rows": [],
+        "activeId": "p1",
+        "replyBody": "Yes"
+      },
+      "steps": [
+        {
+          "event": "REPLY_SAVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "REPLY_WRITTEN"
+              }
+            ]
+          },
+          "from": "ready"
+        }
+      ]
+    },
     {
-     "event": "PLACE_TOGGLE",
-     "payload": {},
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "placing": true
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
+      "id": "CONTROL a reply with no pin open writes nothing",
       "entity": {
-       "placing": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "the click that drops a pin ends the wait",
-   "steps": [
+        "viewSubject": "project-friday-m1-1/1.1.0",
+        "viewRoute": "/projects",
+        "rows": [],
+        "activeId": "",
+        "replyBody": "Yes"
+      },
+      "steps": [
+        {
+          "event": "REPLY_SAVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "REPLY_WRITTEN"
+            ]
+          },
+          "from": "ready"
+        }
+      ]
+    },
     {
-     "event": "PIN_PLACE",
-     "payload": {
-      "x": 10,
-      "y": 20,
-      "time": 0
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "placing": true,
-      "panelOpen": false
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
-      "entity": {
-       "placing": false,
-       "panelOpen": true,
-       "draftOpen": true,
-       "draftX": 10,
-       "draftY": 20
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a route change keeps the opened comment",
-   "steps": [
+      "id": "the panel toggle repaints",
+      "steps": [
+        {
+          "event": "PANEL_TOGGLE",
+          "payload": {},
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/tasks",
+            "rows": [],
+            "panelOpen": true
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "event": "ROUTE_SEEN",
-     "payload": {
-      "route": "/tasks",
-      "guest": "g1"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "activeId": "p1"
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
-      "entity": {
-       "activeId": "p1",
-       "viewRoute": "/tasks"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "the guest is learned from the route it shows",
-   "steps": [
+      "id": "dropping a pin opens a closed panel and repaints",
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "payload": {
+            "x": 10,
+            "y": 20,
+            "time": 0
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/tasks",
+            "rows": [],
+            "panelOpen": false
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "event": "ROUTE_SEEN",
-     "payload": {
-      "route": "/projects",
-      "guest": "g2"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "",
-      "rows": []
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "entity": {
-       "viewGuest": "g2"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a close request from a closed drawer leaves it closed",
-   "steps": [
+      "id": "opening a comment on another route sends the guest there",
+      "steps": [
+        {
+          "event": "PIN_SELECT",
+          "payload": {
+            "id": "p1",
+            "route": "/tasks"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": []
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GUEST_NAVIGATE",
+                "payload": {
+                  "guest": "g1",
+                  "route": "/tasks"
+                }
+              },
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "entity": {
+              "activeId": "p1",
+              "panelOpen": true
+            }
+          }
+        }
+      ]
+    },
     {
-     "event": "PANEL_CLOSE",
-     "payload": {},
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "panelOpen": false
-     },
-     "from": "ready",
-     "expect": {
-      "neverEmits": [
-       "PINS_PAINT"
-      ],
-      "entity": {
-       "panelOpen": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a close request closes an open drawer",
-   "steps": [
+      "id": "CONTROL opening a comment on the shown route does not navigate",
+      "steps": [
+        {
+          "event": "PIN_SELECT",
+          "payload": {
+            "id": "p1",
+            "route": "/projects"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": []
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "neverEmits": [
+              "GUEST_NAVIGATE"
+            ],
+            "entity": {
+              "activeId": "p1"
+            }
+          }
+        }
+      ]
+    },
     {
-     "event": "PANEL_CLOSE",
-     "payload": {},
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "/projects",
-      "viewGuest": "g1",
-      "rows": [],
-      "panelOpen": true
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PINS_PAINT"
-       }
-      ],
-      "entity": {
-       "panelOpen": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "opening a subject does not take the link's start page as the shown page",
-   "steps": [
+      "id": "CONTROL with no guest known a comment on another route only opens",
+      "steps": [
+        {
+          "event": "PIN_SELECT",
+          "payload": {
+            "id": "p1",
+            "route": "/tasks"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "",
+            "rows": []
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "GUEST_NAVIGATE"
+            ],
+            "entity": {
+              "activeId": "p1"
+            }
+          }
+        }
+      ]
+    },
     {
-     "event": "REVIEW_OPEN",
-     "payload": {
-      "subject": "project-friday/1.1.0",
-      "route": "/projects"
-     },
-     "entity": {
-      "viewRoute": "",
-      "rows": []
-     },
-     "expect": {
-      "fired": true,
-      "entity": {
-       "viewRoute": ""
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL the shown page comes from the view",
-   "steps": [
+      "id": "CONTROL selecting the draft pin changes nothing",
+      "steps": [
+        {
+          "event": "PIN_SELECT",
+          "payload": {
+            "id": "draft"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "draftOpen": true
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "GUEST_NAVIGATE",
+              "PINS_PAINT"
+            ],
+            "entity": {
+              "draftOpen": true
+            }
+          }
+        }
+      ]
+    },
     {
-     "event": "ROUTE_SEEN",
-     "payload": {
-      "route": "/admin/people",
-      "guest": "g1"
-     },
-     "entity": {
-      "viewSubject": "project-friday/1.1.0",
-      "viewRoute": "",
-      "viewGuest": "",
-      "rows": []
-     },
-     "from": "ready",
-     "expect": {
-      "fired": true,
-      "entity": {
-       "viewRoute": "/admin/people"
-      }
-     }
+      "id": "add comment closes the drawer and waits for one click",
+      "steps": [
+        {
+          "event": "PLACE_TOGGLE",
+          "payload": {},
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "panelOpen": true,
+            "placing": false
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "entity": {
+              "placing": true,
+              "panelOpen": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL cancel on the tab stops waiting",
+      "steps": [
+        {
+          "event": "PLACE_TOGGLE",
+          "payload": {},
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "placing": true
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "entity": {
+              "placing": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the click that drops a pin ends the wait and opens the card at the pin, not the drawer",
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "payload": {
+            "x": 10,
+            "y": 20,
+            "time": 0
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "placing": true,
+            "panelOpen": false
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "entity": {
+              "placing": false,
+              "panelOpen": false,
+              "draftOpen": true,
+              "draftX": 10,
+              "draftY": 20
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a route change keeps the opened comment",
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/tasks",
+            "guest": "g1"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "activeId": "p1"
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "entity": {
+              "activeId": "p1",
+              "viewRoute": "/tasks"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the guest is learned from the route it shows",
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/projects",
+            "guest": "g2"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "",
+            "rows": []
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "viewGuest": "g2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a close request from a closed drawer leaves it closed",
+      "steps": [
+        {
+          "event": "PANEL_CLOSE",
+          "payload": {},
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "panelOpen": false
+          },
+          "from": "ready",
+          "expect": {
+            "neverEmits": [
+              "PINS_PAINT"
+            ],
+            "entity": {
+              "panelOpen": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a close request closes an open drawer",
+      "steps": [
+        {
+          "event": "PANEL_CLOSE",
+          "payload": {},
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/projects",
+            "viewGuest": "g1",
+            "rows": [],
+            "panelOpen": true
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ],
+            "entity": {
+              "panelOpen": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "opening a subject does not take the link's start page as the shown page",
+      "steps": [
+        {
+          "event": "REVIEW_OPEN",
+          "payload": {
+            "subject": "project-friday/1.1.0",
+            "route": "/projects"
+          },
+          "entity": {
+            "viewRoute": "",
+            "rows": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "viewRoute": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL the shown page comes from the view",
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/admin/people",
+            "guest": "g1"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "",
+            "viewGuest": "",
+            "rows": []
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "viewRoute": "/admin/people"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pin dropped on a picked trait keeps the trait, its pattern and its text for the draft",
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "payload": {
+            "x": 10,
+            "y": 20,
+            "time": 0,
+            "trait": "AppLayout",
+            "pattern": "button",
+            "text": "Bonus"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "draftTrait": "AppLayout",
+              "draftPattern": "button",
+              "draftText": "Bonus"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a pin dropped with nothing picked leaves the draft's target empty",
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "payload": {
+            "x": 10,
+            "y": 20,
+            "time": 0
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false,
+            "draftTrait": "Old",
+            "draftPattern": "table",
+            "draftText": "x"
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "draftTrait": "",
+              "draftPattern": "",
+              "draftText": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the guest page's traits are kept for the inspector when the route is seen",
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/admin/people",
+            "guest": "g1",
+            "page": [
+              "AppLayout",
+              "PeopleCatalog"
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false,
+            "viewGuest": "g1"
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "viewTraits": [
+                "AppLayout",
+                "PeopleCatalog"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the guest page's traits follow a route change",
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/tasks",
+            "guest": "g1",
+            "page": [
+              "TaskBoard"
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false,
+            "viewGuest": "g1",
+            "viewTraits": [
+              "AppLayout"
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "viewTraits": [
+                "TaskBoard"
+              ],
+              "viewRoute": "/tasks"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a route seen without its page keeps the traits held",
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/admin/people",
+            "guest": "g1"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false,
+            "viewGuest": "g1",
+            "viewTraits": [
+              "AppLayout"
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "viewTraits": [
+                "AppLayout"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the opened program's traits are kept for the inspector",
+      "steps": [
+        {
+          "event": "REVIEW_PROGRAM",
+          "payload": {
+            "program": {
+              "name": "friday",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "AppLayout"
+                    },
+                    {
+                      "name": "PeopleCatalog"
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "traits": [
+                    {
+                      "name": "TaskBoard"
+                    },
+                    {
+                      "name": "AppLayout"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "programTraits": [
+                "AppLayout",
+                "PeopleCatalog",
+                "TaskBoard"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a program read while no review is open is still kept",
+      "steps": [
+        {
+          "event": "REVIEW_PROGRAM",
+          "payload": {
+            "program": {
+              "name": "x",
+              "orbitals": []
+            }
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/admin/people",
+            "rows": [],
+            "panelOpen": false,
+            "programTraits": [
+              "Old"
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "programTraits": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a compose action saves the draft, reads it back and asks for the action on the written pin",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "DRAFT_ACTION",
+          "payload": {
+            "action": "change"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "draftOpen": true,
+            "draftBody": "rename Workload",
+            "draftX": 5,
+            "draftY": 6
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PIN_WRITTEN"
+              },
+              {
+                "event": "PIN_ACTION"
+              }
+            ],
+            "entity": {
+              "pendingAction": "",
+              "draftAction": "",
+              "draftOpen": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a role the action does not list cannot start it from the draft",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "DRAFT_ACTION",
+          "payload": {
+            "action": "change"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "draftOpen": true,
+            "draftBody": "rename Workload"
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "reviewer"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty draft starts nothing",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "DRAFT_ACTION",
+          "payload": {
+            "action": "change"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "draftOpen": true,
+            "draftBody": "  "
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "entity": {
+              "draftAction": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a written pin with a pending action is asked for once its row is read back",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "PINS_READ",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "pendingAction": "change",
+            "pendingPin": "p1"
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PIN_ACTION",
+                "payload": {
+                  "action": "change",
+                  "pins": [
+                    {
+                      "id": "p1",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 10,
+                      "y": 20,
+                      "kind": "feedback",
+                      "body": "bp1",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "",
+                      "createdAt": "t",
+                      "targetTrait": "AppLayout",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "replies": [
+                    {
+                      "id": "r1",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 0,
+                      "y": 0,
+                      "kind": "feedback",
+                      "body": "reply",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "p1",
+                      "createdAt": "t",
+                      "targetTrait": "",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "traits": [
+                    "AppLayout"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "pendingAction": "",
+              "pendingPin": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a read with no pending action asks for nothing",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "PINS_READ",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "pendingAction": "",
+            "pendingPin": ""
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PIN_ACTION"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the view's selection is kept",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "PINS_SELECTED",
+          "payload": {
+            "selectedIds": [
+              "p1",
+              "p2"
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "selectedIds": [
+                "p1",
+                "p2"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a selection action asks once for every selected pin with their replies, and clears the selection",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SELECTION_ACTION",
+          "payload": {
+            "action": "change"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "selectedIds": [
+              "p1",
+              "p2"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PIN_ACTION",
+                "payload": {
+                  "action": "change",
+                  "pins": [
+                    {
+                      "id": "p1",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 10,
+                      "y": 20,
+                      "kind": "feedback",
+                      "body": "bp1",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "",
+                      "createdAt": "t",
+                      "targetTrait": "AppLayout",
+                      "targetPattern": "",
+                      "targetText": ""
+                    },
+                    {
+                      "id": "p2",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 10,
+                      "y": 20,
+                      "kind": "feedback",
+                      "body": "bp2",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "",
+                      "createdAt": "t",
+                      "targetTrait": "AppLayout",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "replies": [
+                    {
+                      "id": "r1",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 0,
+                      "y": 0,
+                      "kind": "feedback",
+                      "body": "reply",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "p1",
+                      "createdAt": "t",
+                      "targetTrait": "",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "traits": [
+                    "AppLayout"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "selectedIds": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a role the action does not list cannot act on the selection",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SELECTION_ACTION",
+          "payload": {
+            "action": "change"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "selectedIds": [
+              "p1"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "reviewer"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty selection asks for nothing",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SELECTION_ACTION",
+          "payload": {
+            "action": "change"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "selectedIds": []
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "clearing the selection empties it",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SELECTION_CLEAR",
+          "payload": {},
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "selectedIds": [
+              "p1"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "selectedIds": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an action the pin's state offers is asked for that pin",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "PIN_ACTION_ASK",
+          "payload": {
+            "action": "push",
+            "id": "p1"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "states": [
+              {
+                "pin": "p1",
+                "status": "ready",
+                "label": "ready",
+                "detail": "1 file changed",
+                "actions": [
+                  "push"
+                ]
+              }
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PIN_ACTION",
+                "payload": {
+                  "action": "push",
+                  "pins": [
+                    {
+                      "id": "p1",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 10,
+                      "y": 20,
+                      "kind": "feedback",
+                      "body": "bp1",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "",
+                      "createdAt": "t",
+                      "targetTrait": "AppLayout",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "replies": [
+                    {
+                      "id": "r1",
+                      "subject": "project-friday/1.2.0",
+                      "route": "/my-week",
+                      "x": 0,
+                      "y": 0,
+                      "kind": "feedback",
+                      "body": "reply",
+                      "authorId": "u2",
+                      "authorName": "Maja",
+                      "status": "open",
+                      "parentId": "p1",
+                      "createdAt": "t",
+                      "targetTrait": "",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "traits": [
+                    "AppLayout"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an action the pin's state does not offer is not asked",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "PIN_ACTION_ASK",
+          "payload": {
+            "action": "push",
+            "id": "p1"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "states": [
+              {
+                "pin": "p1",
+                "status": "working",
+                "label": "working",
+                "detail": "",
+                "actions": []
+              }
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "the composer's states replace those of the same pins and keep the others",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "PIN_STATES",
+          "payload": {
+            "states": [
+              {
+                "pin": "p1",
+                "status": "ready",
+                "label": "ready",
+                "detail": "d",
+                "actions": [
+                  "push"
+                ]
+              }
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "states": [
+              {
+                "pin": "p1",
+                "status": "working",
+                "label": "working",
+                "detail": "",
+                "actions": []
+              },
+              {
+                "pin": "p2",
+                "status": "queued",
+                "label": "queued \u00b7 2nd",
+                "detail": "",
+                "actions": []
+              }
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "states": [
+                {
+                  "pin": "p2",
+                  "status": "queued",
+                  "label": "queued \u00b7 2nd",
+                  "detail": "",
+                  "actions": []
+                },
+                {
+                  "pin": "p1",
+                  "status": "ready",
+                  "label": "ready",
+                  "detail": "d",
+                  "actions": [
+                    "push"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a new page clears the selection",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ROUTE_SEEN",
+          "payload": {
+            "route": "/tasks",
+            "guest": "g1"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "p3",
+                "subject": "project-friday/1.2.0",
+                "route": "/tasks",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp3",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": ""
+              },
+              {
+                "id": "r1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 0,
+                "y": 0,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "panelOpen": false,
+            "viewTraits": [
+              "AppLayout"
+            ],
+            "viewGuest": "g1",
+            "selectedIds": [
+              "p1"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "selectedIds": [],
+              "viewRoute": "/tasks"
+            }
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

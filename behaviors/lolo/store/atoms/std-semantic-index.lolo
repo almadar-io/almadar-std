@@ -76,6 +76,7 @@ orbital SemanticIndexOrbital {
     semQueryVector : [number] @intrinsic
     semVectors : [[number]] @intrinsic = []
     semCursor : number @intrinsic = 0
+    semWritten : number @intrinsic = 0
     semResolutions : [SemanticResolution] @intrinsic = []
     semPendingId : string @intrinsic = ""
     semReply : string @intrinsic = ""
@@ -367,7 +368,8 @@ orbital SemanticIndexOrbital {
         (set @entity.semPhase "write")
         (set @entity.semModel (default ?model ""))
         (set @entity.semVectors ?embeddings)
-        (persist batch (array/map (array/range 0 (array/len @entity.semItems)) (fn i ["update" "SemanticRow" (object/get (default (array/nth @entity.semItems @i) {}) id "") { embedding: (default (array/nth ?embeddings @i) []), embeddedText: (object/get (default (array/nth @entity.semTexts @i) {}) text ""), embeddingModel: @entity.semModel }])) { emit: { success: SemanticWritten, failure: SemanticStoreFailed } })
+        (set @entity.semWritten (if (> @config.writeBatchMax 0) (math/min (array/len @entity.semItems) @config.writeBatchMax) (array/len @entity.semItems)))
+        (persist batch (array/map (array/range 0 (if (> @config.writeBatchMax 0) (math/min (array/len @entity.semItems) @config.writeBatchMax) (array/len @entity.semItems))) (fn i ["update" "SemanticRow" (object/get (default (array/nth @entity.semItems @i) {}) id "") { embedding: (default (array/nth @entity.semVectors @i) []), embeddedText: (object/get (default (array/nth @entity.semTexts @i) {}) text ""), embeddingModel: @entity.semModel }])) { emit: { success: SemanticWritten, failure: SemanticStoreFailed } })
 
       SemanticResume -> working when (and (= @entity.semPhase "embed") (= @entity.semOp "search") (> (array/len ?embeddings) 0))
         (set @entity.semPhase "search")
@@ -411,7 +413,12 @@ orbital SemanticIndexOrbital {
         (set @entity.semCursor (+ @entity.semCursor 1))
         (emit SEMANTIC_NEXT { index: @entity.semCursor })
 
-      SemanticWritten -> idle when (and (= @entity.semPhase "write") (= @entity.semOp "index") (= ?completedCount ?totalCount))
+      SemanticWritten -> working when (and (= @entity.semPhase "write") (= @entity.semOp "index") (= ?completedCount ?totalCount) (> @config.writeBatchMax 0) (< @entity.semWritten (array/len @entity.semItems)))
+        (let ((from @entity.semWritten) (to (math/min (array/len @entity.semItems) (+ @entity.semWritten @config.writeBatchMax))))
+          (do
+            (set @entity.semWritten @to)
+            (persist batch (array/map (array/range @from @to) (fn i ["update" "SemanticRow" (object/get (default (array/nth @entity.semItems @i) {}) id "") { embedding: (default (array/nth @entity.semVectors @i) []), embeddedText: (object/get (default (array/nth @entity.semTexts @i) {}) text ""), embeddingModel: @entity.semModel }])) { emit: { success: SemanticWritten, failure: SemanticStoreFailed } })))
+      SemanticWritten -> idle when (and (= @entity.semPhase "write") (= @entity.semOp "index") (= ?completedCount ?totalCount) (or (= @config.writeBatchMax 0) (>= @entity.semWritten (array/len @entity.semItems))))
         (emit SEMANTIC_INDEXED { ids: (array/map @entity.semItems (fn it @it.id)), skipped: @entity.semSkipped, key: @entity.semKey, promptTokens: 0 })
       SemanticWritten -> idle when (and (= @entity.semPhase "write") (= @entity.semOp "index") (!= ?completedCount ?totalCount))
         (emit SEMANTIC_FAILED { op: "index", key: @entity.semKey, message: (str/concat "the vector write landed " ?completedCount " of " ?totalCount " rows") })
@@ -595,6 +602,10 @@ orbital SemanticIndexOrbital {
     }
 
     config {
+      writeBatchMax : number = 0
+        @label "Rows per vector write"
+        @description "At most this many rows' vectors go in one write; an index of more is written in batches, one after another, and answered once every batch has landed (the batches before a failed one stay). 0 writes every vector in one batch. A store whose transaction takes a bounded number of writes (Firestore commits at most 500) needs it."
+        @tier "policy"
       pieceChars : number = 1000
         @label "Longest text sent as one piece"
         @description "A text longer than this many characters is split at word boundaries into pieces of at most this length; each piece is embedded and the text's vector is the element-wise mean of its pieces' vectors, so no part of the text is dropped. Set it below the embedding model's input limit."

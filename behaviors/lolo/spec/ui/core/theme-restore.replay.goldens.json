@@ -1,0 +1,62 @@
+{
+ "atom": "../ui/core/atoms/std-theme-picker.lolo",
+ "trait": "ThemeRestore",
+ "note": "ThemeRestore reads the server's kept pick only when ThemeLocal found none in the browser, never on every page entry (owner 2026-11-30, G-CROSS-893).",
+ "cases": [
+  {
+   "id": "a-page-entry-reads-nothing-from-the-server",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "idle",
+     "expect": {
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-browser-with-no-kept-theme-reads-the-servers-pick",
+   "steps": [
+    {
+     "event": "RESTORE_WANTED",
+     "from": "idle",
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "ThemePick"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-server-with-no-kept-pick-keeps-the-declared-themes-in-the-browser",
+   "steps": [
+    {
+     "event": "RESTORE_READ",
+     "from": "idle",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "THEME_CHOSEN",
+        "payload": {
+         "theme": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

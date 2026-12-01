@@ -1,0 +1,163 @@
+app std-orb-uses [
+  version: "1.0.0",
+  inbound: ["cli-uses"],
+  fs: { cwd: "**": [read], "/**": [read] },
+  description: "std-orb-uses — the `orb uses <file.lolo>` command. It resolves the program at the file (a relative file is taken at the call's working directory) and answers, as one compact JSON line, the sorted absolute paths of every file the resolution read: the program's own file and each file it reaches through `uses`, at any depth, each once. The list is the kernel resolver's own (the imports program/read { inspect: true } answers: every file the resolution's loader read), so it is what `orb resolve` reads and nothing else. A program that does not resolve answers the reason, status 500; a call without exactly one file answers the usage, status 400."
+]
+;; @capabilities "files a program reaches through uses, the uses closure of a lolo file, which files an app is built from"
+uses Args from "std/behaviors/std-args"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
+type UsesImport = { path : string!, specifier : string! }
+type UsesRead = { imports : [UsesImport]! }
+
+orbital OrbUsesOrbital {
+  entity UsesRun [runtime] {
+    id : string!
+    cwd : string @description "The working directory of the call." = ""
+    path : string @description "The absolute path of the program being resolved." = ""
+  }
+
+  trait ArgsCli = Args.traits.ArgsParser {
+    listens {
+      OrbUses.USES_ARGS_PARSE -> ARGS_PARSE
+    }
+  }
+
+  trait OrbUses -> UsesRun [optimistic] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      USES_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (emit USES_ANSWERED { status: 400, body: "", stderr: "usage: orb uses <file.lolo>" })
+      USES_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (let ((args (json/parse @payload.rawBody OrbCommandArgs)))
+          (do
+            (set @entity.cwd @args.cwd)
+            (emit USES_ARGS_PARSE { stage: "uses", argv: @args.argv, flags: [] })))
+    }
+
+    state parsing {
+      INIT -> parsing
+      USES_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1))
+        (emit USES_ANSWERED { status: 400, body: "", stderr: "usage: orb uses <file.lolo>" })
+      USES_ARGS_DONE -> working when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1))
+        (emit USES_START { file: (default (array/first @payload.positionals) ""), cwd: @entity.cwd })
+    }
+
+    state working {
+      INIT -> working
+      USES_DONE -> ready
+        (emit USES_ANSWERED { status: @payload.status, body: @payload.body, stderr: @payload.stderr })
+    }
+
+    emits {
+      USES_ANSWERED -> internal {
+        status : number!
+        body : string!
+        stderr : string
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      USES_ARGS_PARSE {
+        stage : string!
+        argv : [string]!
+        flags : [ArgFlag]!
+      }
+        @description "Internal: parse the call's words."
+        @tier "internal"
+      USES_START {
+        file : string!
+        cwd : string!
+      }
+        @description "Internal: resolve the file and list what it reaches."
+        @tier "internal"
+    }
+
+    listens {
+      USES_CALLED -> inbound "cli-uses" answers USES_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb uses`."
+        @synonyms "orb uses, the files a program reaches, uses closure"
+      USES_ARGS_DONE {
+        stage : string!
+        flags : Map string [string]!
+        positionals : [string]!
+        errors : [string]!
+        words : [string]!
+      }
+        @description "std-args's ARGS_PARSED."
+      ArgsCli.ARGS_PARSED -> USES_ARGS_DONE
+      UsesEngine.USES_ANSWERED -> USES_DONE
+      USES_DONE { status : number!  body : string!  stderr : string }
+        @description "Internal: the engine's answer, relayed to the hook by its handler."
+        @tier "internal"
+    }
+  }
+
+  trait UsesEngine -> UsesRun [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      USES_START -> reading
+        (set @entity.path (default (if (os/path-is-absolute @payload.file) (os/path-normalize @payload.file) (os/path-join @payload.cwd @payload.file)) ""))
+        (os/read-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) { key: "file" emit: { success: USES_FILE, failure: USES_REFUSED } })
+    }
+
+    state reading {
+      INIT -> reading
+      USES_FILE -> inspecting
+        (program/read (default (bytes/to-string @payload.data) "") { inspect: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
+      USES_REFUSED -> idle
+        (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
+    }
+
+    state inspecting {
+      INIT -> inspecting
+      USES_READ -> idle
+        (emit USES_ANSWERED { status: 200, body: (json/stringify (array/sort (array/unique (array/append (array/map @payload.result.imports (fn i @i.path)) @entity.path)))) })
+      USES_REFUSED -> idle
+        (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
+    }
+
+    emits {
+      USES_ANSWERED -> external {
+        status : number!
+        body : string!
+        stderr : string
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      USES_FILE {
+        data : bytes!
+      }
+        @description "os/read-file: the program's source."
+        @tier "internal"
+      USES_READ {
+        result : UsesRead!
+      }
+        @description "program/read inspect: every file the resolution loaded."
+        @tier "internal"
+      USES_REFUSED {
+        error : string
+      }
+        @description "The file could not be read or the program did not resolve."
+        @tier "internal"
+    }
+
+    listens {
+      USES_START {
+        file : string!
+        cwd : string!
+      }
+        @description "Resolve the file and list what it reaches."
+      OrbUses.USES_START -> USES_START
+    }
+  }
+
+  page boot as OrbUsesPage -> OrbUses, ArgsCli, UsesEngine
+}

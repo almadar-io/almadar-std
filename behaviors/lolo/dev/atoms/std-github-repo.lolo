@@ -1,0 +1,644 @@
+app std-github-repo [
+  version: "1.0.0",
+  net: { "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp] },
+  env: ["ALMADAR_REPOS_DIR"],
+  fs: { env ALMADAR_REPOS_DIR: "**": [read], cwd: "data/github-cache/**": [read, write, remove, create], cwd: "data/github-cache/": [create] },
+  description: "std-github-repo — reads a public repository: one folder's listing and one file's text. With the local knob on, each read is tried first on the folder the ALMADAR_REPOS_DIR environment variable names, which holds a checkout of each repository under its own name, and GitHub is asked only when the checkout cannot answer (the variable unset, the folder or file absent, a path that climbs with ..); every answer says where it was read in source (local or github). A local read is the files as they are on disk, committed or not, minus the names localSkip lists; a GitHub read is always the branch the knob names. GITHUB_DIR { key, repo, dir } answers GITHUB_DIR_READ { key, repo, dir, sha, entries }: the folders and then the files directly inside dir (empty for the root), each with its name, its path from the root, its kind (dir or file) and, for a file, its size in bytes; sha is the tree the listing was read from. What is read from GitHub is kept in the cache folder (the cacheDir knob, under the working directory, granted in fs by the program) so every visitor of the program shares it: per repository a commit file (the branch's commit, its ETag and when it was last checked), a tree file (the whole tree at that commit, read once from the API with git/trees recursive; a tree GitHub cut short is reported by truncated on the answer) and one file per file text, named by the file's content hash from the tree. A kept tree answers for refreshMinutes with no call to GitHub; after that the next ask asks GitHub for the branch's commit with the kept ETag, and the tree is read again only when the commit moved. A check GitHub refuses or that cannot be sent answers from the kept tree. GITHUB_FILE { key, repo, path } answers GITHUB_FILE_READ { key, repo, path, text }: the tree says the file's content hash, text kept under that hash answers with no call, and otherwise the file is read from the raw file host at the commit the tree was read at and kept, so kept text can never differ from its listing; a file the tree does not list is read and not kept. When a tree is read anew, the kept texts of that repository whose hash it no longer holds are removed. Every cache file is written under a temporary name and renamed, so a reader never sees half a file; a cache folder that cannot be read or written is a miss, never a failure of the ask. The API calls carry the GITHUB_TOKEN credential as a bearer when the host holds one (5,000 calls an hour instead of the 60 a caller with none gets) and are sent without it when it does not. A listing or a file that could not be read answers GITHUB_DIR_FAILED or GITHUB_FILE_FAILED { key, repo, error }, never an empty listing or empty text. key comes back on every answer. The owner knob holds the account every repository is read under; the agent knob is the name sent to the API, which refuses a caller that gives none."
+]
+;; @capabilities "list a folder of a GitHub repository, read a file from a GitHub repository, browse a repository's file tree"
+
+uses Req from "std/behaviors/std-http-request"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+
+orbital GithubRepoOrbital {
+  type GithubPart = {
+    headers : Map string string!
+    text : string?
+    bytes : bytes?
+  }
+
+  type GithubTreeRow = {
+    path : string!
+    type : string!
+    size : number?
+    sha : string?
+  }
+
+  type GithubHead = {
+    commit : string!
+    etag : string!
+    at : number!
+  }
+
+  type GithubTree = {
+    sha : string!
+    tree : [GithubTreeRow]!
+    truncated : boolean?
+    commit : string?
+  }
+
+  type GithubCacheEntry = {
+    name : string!
+    kind : string!
+  }
+
+  type GithubEntry = {
+    name : string!
+    path : string!
+    kind : "dir" | "file"!
+    size : number!
+  }
+
+  type GithubLocalEntry = {
+    name : string!
+    kind : string!
+  }
+
+  type GithubLocalList = {
+    entries : [GithubLocalEntry]!
+    sized : [GithubEntry]!
+  }
+
+  entity GithubRepoRun [runtime] {
+    id : string!
+    trees : Map string GithubTree = {}
+    heads : Map string GithubHead = {}
+    lists : Map string GithubLocalList = {}
+  }
+
+  entity GithubFileRun [runtime] {
+    id : string!
+  }
+
+  trait RepoTree -> @rebindable GithubRepoRun [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (os/mkdir { anchor: "cwd" path: @config.cacheDir } true { emit: { success: CACHE_DONE, failure: CACHE_FAILED } })
+      GITHUB_DIR -> ready when (or (not @config.local) (os/path-is-absolute ?repo) (str/includes (str/concat "/" ?repo "/" ?dir "/") "/../"))
+        (emit GITHUB_TREE_ASK { key: ?key, repo: ?repo, dir: ?dir, want: "dir" })
+      GITHUB_PIN -> ready
+        (emit GITHUB_TREE_ASK { key: ?key, repo: ?repo, dir: ?path, want: "file" })
+      GITHUB_DIR -> ready when (not (or (not @config.local) (os/path-is-absolute ?repo) (str/includes (str/concat "/" ?repo "/" ?dir "/") "/../")))
+        (os/list-dir { anchor: { env: "ALMADAR_REPOS_DIR" }, path: (if (= ?dir "") ?repo (str/concat ?repo "/" ?dir)) } { key: (str/concat ?key "|" ?repo "|" ?dir) emit: { success: LOCAL_LISTED, failure: LOCAL_MISSED } })
+      LOCAL_MISSED -> ready
+        (let ((parts (str/split ?key "|")))
+          (do
+            (set @entity.lists (object/omit @entity.lists [?key]))
+            (emit GITHUB_TREE_ASK { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), dir: (default (array/nth @parts 2) ""), want: "dir" })))
+      LOCAL_LISTED -> ready
+        (let ((none : [GithubEntry] []))
+          (set @entity.lists (object/set @entity.lists ?key { entries: (array/sort (array/filter ?entries (fn e (not (array/includes @config.localSkip @e.name)))) "name" "asc"), sized: @none })))
+        (emit LOCAL_NEXT { key: ?key })
+      LOCAL_NEXT -> ready when (and (object/has @entity.lists ?key) (< (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "sized")) (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "entries"))))
+        (let (
+            (parts (str/split ?key "|"))
+            (blank : GithubLocalList { entries: [], sized: [] })
+          )
+          (let (
+              (list : GithubLocalList (default (object/get @entity.lists ?key null) @blank))
+              (dir (default (array/nth @parts 2) ""))
+            )
+            (let ((cur : GithubLocalEntry (default (array/nth @list.entries (array/len @list.sized)) { name: "", kind: "" })))
+              (os/stat { anchor: { env: "ALMADAR_REPOS_DIR" }, path: (str/concat (default (array/nth @parts 1) "") "/" (if (= @dir "") "" (str/concat @dir "/")) @cur.name) } { key: ?key emit: { success: LOCAL_SIZED, failure: LOCAL_MISSED } }))))
+      LOCAL_SIZED -> ready when (object/has @entity.lists ?key)
+        (let (
+            (parts (str/split ?key "|"))
+            (blank : GithubLocalList { entries: [], sized: [] })
+          )
+          (let (
+              (list : GithubLocalList (default (object/get @entity.lists ?key null) @blank))
+              (dir (default (array/nth @parts 2) ""))
+            )
+            (let ((cur : GithubLocalEntry (default (array/nth @list.entries (array/len @list.sized)) { name: "", kind: "" })))
+              (set @entity.lists (object/set @entity.lists ?key { entries: @list.entries, sized: (array/append @list.sized { name: @cur.name, path: (str/concat (if (= @dir "") "" (str/concat @dir "/")) @cur.name), kind: (if (= @cur.kind "dir") "dir" "file"), size: (if (= @cur.kind "dir") 0 (default ?size 0)) }) })))))
+        (emit LOCAL_NEXT { key: ?key })
+      LOCAL_SIZED -> ready when (not (object/has @entity.lists ?key))
+      LOCAL_NEXT -> ready when (and (object/has @entity.lists ?key) (>= (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "sized")) (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "entries"))))
+        (let (
+            (parts (str/split ?key "|"))
+            (blank : GithubLocalList { entries: [], sized: [] })
+          )
+          (let ((list : GithubLocalList (default (object/get @entity.lists ?key null) @blank)))
+            (do
+              (set @entity.lists (object/omit @entity.lists [?key]))
+              (emit GITHUB_DIR_READ {
+                key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), dir: (default (array/nth @parts 2) ""), sha: "", truncated: false, source: "local",
+                entries: (array/concat (array/filter @list.sized (fn e (= @e.kind "dir"))) (array/filter @list.sized (fn e (= @e.kind "file"))))
+              }))))
+      LOCAL_NEXT -> ready when (not (object/has @entity.lists ?key))
+      GITHUB_TREE_ASK -> ready when (and (object/has @entity.trees ?repo) (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default (object/get @entity.heads ?repo null) { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000))))
+        (emit GITHUB_TREE_KEPT { key: ?key, repo: ?repo, dir: ?dir, want: ?want })
+      GITHUB_TREE_ASK -> ready when (not (and (object/has @entity.trees ?repo) (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default (object/get @entity.heads ?repo null) { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000)))))
+        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir ?repo ".head.json") } { key: (str/concat ?want "|" ?key "|" ?repo "|" ?dir), emit: { success: HEAD_FILE, failure: HEAD_FILE_MISSED } })
+      HEAD_FILE -> ready
+        (let ((none : GithubHead { commit: "", etag: "", at: 0 }))
+          (emit HEAD_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?data) "") GithubHead) @none), key: ?key }))
+      HEAD_CACHED -> ready when (and ?found (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default ?value { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000))))
+        (let ((head : GithubHead (default ?value { commit: "", etag: "", at: 0 })))
+          (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") ".tree.json") } { key: (str/concat ?key "|" @head.commit "|" @head.at "|" @head.etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))
+      HEAD_CACHED -> ready when (not (and ?found (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default ?value { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000)))))
+        (let (
+            (head : GithubHead (default ?value { commit: "", etag: "", at: 0 }))
+            (parts (str/split ?key "|"))
+          )
+          (emit TREE_REQUEST {
+            key: (str/concat "head|" ?key "|" @head.commit), method: "GET",
+            path: (str/concat "/repos/" @config.owner "/" (default (array/nth @parts 2) "") "/commits/" @config.branch),
+            query: {}, headers: (if (= @head.etag "") { Accept: "application/vnd.github.sha", "User-Agent": @config.agent } { Accept: "application/vnd.github.sha", "User-Agent": @config.agent, "If-None-Match": @head.etag }),
+            form: {}, multipartParts: [], stream: "none",
+            retryMax: 1, retryOn: [500, 502, 503], retryOnFailure: ["io"], retryDelaysMs: [1200], paginate: "none", maxPages: 1
+          }))
+      HEAD_FILE_MISSED -> ready
+        (emit HEAD_CACHED { found: false, value: { commit: "", etag: "", at: 0 }, key: ?key })
+      TREE_CACHED -> ready when (and ?found (= (default (object/get (default ?value { sha: "", tree: [] }) "commit" "") "") (default (array/nth (str/split ?key "|") 4) "")))
+        (let (
+            (parts (str/split ?key "|"))
+            (blank : GithubTree { sha: "", tree: [] })
+          )
+          (let (
+              (repo (default (array/nth @parts 2) ""))
+              (got : GithubTree (default ?value @blank))
+            )
+            (do
+              (set @entity.trees (object/set @entity.trees @repo @got))
+              (set @entity.heads (object/set @entity.heads @repo { commit: (default (array/nth @parts 4) ""), etag: (str/join (array/drop @parts 6) "|"), at: (default (str/to-number (default (array/nth @parts 5) "0")) 0) }))
+              (emit GITHUB_TREE_KEPT { key: (default (array/nth @parts 1) ""), repo: @repo, dir: (default (array/nth @parts 3) ""), want: (default (array/nth @parts 0) "") }))))
+      TREE_CACHED -> ready when (not (and ?found (= (default (object/get (default ?value { sha: "", tree: [] }) "commit" "") "") (default (array/nth (str/split ?key "|") 4) ""))))
+        (emit TREE_FETCH { key: ?key })
+      TREE_FILE -> ready
+        (let ((blank : GithubTree { sha: "", tree: [] }))
+          (emit TREE_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?data) "") GithubTree) @blank), key: ?key }))
+      TREE_FILE_MISSED -> ready
+        (emit TREE_FETCH { key: ?key })
+      TREE_FETCH -> ready
+        (let ((parts (str/split ?key "|")))
+          (emit TREE_REQUEST {
+            key: (str/concat "tree|" (str/join (array/take @parts 5) "|") "|" (str/join (array/drop @parts 6) "|")), method: "GET",
+            path: (str/concat "/repos/" @config.owner "/" (default (array/nth @parts 2) "") "/git/trees/" (default (array/nth @parts 4) "")),
+            query: { recursive: "1" }, headers: { Accept: "application/vnd.github+json", "User-Agent": @config.agent },
+            form: {}, multipartParts: [], stream: "none",
+            retryMax: 1, retryOn: [500, 502, 503], retryOnFailure: ["io"], retryDelaysMs: [1200], paginate: "none", maxPages: 1
+          }))
+      TREE_REPLIED -> ready when (and (str/startsWith ?key "head|") (or (and (= ?status 304) (!= (default (array/nth (str/split ?key "|") 5) "") "")) (and (= ?status 200) (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) ""))))))
+        (let ((parts (str/split ?key "|")))
+          (let (
+              (repo (default (array/nth @parts 3) ""))
+              (commit (default (array/nth @parts 5) ""))
+              (at (time/epoch-ms (time/now)))
+            )
+            (do
+              (emit CACHE_WRITE { name: (str/concat @repo ".head.json"), text: (json/stringify { commit: @commit, etag: ?etag, at: @at }) })
+              (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir @repo ".tree.json") } { key: (str/concat (str/join (array/take (array/drop @parts 1) 4) "|") "|" @commit "|" @at "|" ?etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))))
+      TREE_REPLIED -> ready when (and (str/startsWith ?key "head|") (= ?status 200) (not (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) "")))))
+        (let ((parts (str/split ?key "|")))
+          (emit TREE_FETCH { key: (str/concat (str/join (array/take (array/drop @parts 1) 4) "|") "|" (str/trim ?body) "|0|" ?etag) }))
+      TREE_REPLIED -> ready when (and (str/startsWith ?key "tree|") (= ?status 200))
+        (let (
+            (parts (str/split ?key "|"))
+            (blank : GithubTree { sha: "", tree: [] })
+            (at (time/epoch-ms (time/now)))
+          )
+          (let (
+              (repo (default (array/nth @parts 3) ""))
+              (commit (default (array/nth @parts 5) ""))
+              (etag (str/join (array/drop @parts 6) "|"))
+              (read : GithubTree (default (json/parse ?body GithubTree) @blank))
+            )
+            (let ((got : GithubTree { sha: @read.sha, truncated: (default @read.truncated false), commit: @commit, tree: (array/map @read.tree (fn r { path: @r.path, type: @r.type, size: (default @r.size 0), sha: (default @r.sha "") })) }))
+              (do
+                (set @entity.trees (object/set @entity.trees @repo @got))
+                (set @entity.heads (object/set @entity.heads @repo { commit: @commit, etag: @etag, at: @at }))
+                (emit CACHE_WRITE { name: (str/concat @repo ".tree.json"), text: (json/stringify @got) })
+                (emit CACHE_WRITE { name: (str/concat @repo ".head.json"), text: (json/stringify { commit: @commit, etag: @etag, at: @at }) })
+                (os/list-dir { anchor: "cwd" path: @config.cacheDir } { key: @repo, emit: { success: TEXTS_LISTED, failure: CACHE_FAILED } })
+                (emit GITHUB_TREE_KEPT { key: (default (array/nth @parts 2) ""), repo: @repo, dir: (default (array/nth @parts 4) ""), want: (default (array/nth @parts 1) "") })))))
+      TREE_REPLIED -> ready when (not (or (and (str/startsWith ?key "head|") (or (and (= ?status 304) (!= (default (array/nth (str/split ?key "|") 5) "") "")) (and (= ?status 200) (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) "")))))) (and (str/startsWith ?key "head|") (= ?status 200) (not (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) ""))))) (and (str/startsWith ?key "tree|") (= ?status 200))))
+        (emit TREE_FALLBACK { key: (str/join (array/take (array/drop (str/split ?key "|") 1) 4) "|"), error: (str/concat "GitHub answered " ?status " for the tree") })
+      TREE_NOT_SENT -> ready
+        (emit TREE_FALLBACK { key: (str/join (array/take (array/drop (str/split ?key "|") 1) 4) "|"), error: (default ?error "the tree could not be asked for") })
+      TREE_FALLBACK -> ready when (object/has @entity.trees (default (array/nth (str/split ?key "|") 2) ""))
+        (let (
+            (parts (str/split ?key "|"))
+            (none : GithubHead { commit: "", etag: "", at: 0 })
+          )
+          (let ((repo (default (array/nth @parts 2) "")))
+            (let ((head : GithubHead (default (object/get @entity.heads @repo null) @none)))
+              (do
+                (set @entity.heads (object/set @entity.heads @repo { commit: @head.commit, etag: @head.etag, at: (time/epoch-ms (time/now)) }))
+                (emit GITHUB_TREE_KEPT { key: (default (array/nth @parts 1) ""), repo: @repo, dir: (default (array/nth @parts 3) ""), want: (default (array/nth @parts 0) "") })))))
+      TREE_FALLBACK -> ready when (not (object/has @entity.trees (default (array/nth (str/split ?key "|") 2) "")))
+        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") ".tree.json") } { key: (str/concat ?key "|" ?error), emit: { success: STALE_FILE, failure: STALE_FILE_MISSED } })
+      STALE_CACHED -> ready when ?found
+        (let (
+            (parts (str/split ?key "|"))
+            (blank : GithubTree { sha: "", tree: [] })
+          )
+          (let (
+              (repo (default (array/nth @parts 2) ""))
+              (got : GithubTree (default ?value @blank))
+            )
+            (do
+              (set @entity.trees (object/set @entity.trees @repo @got))
+              (set @entity.heads (object/set @entity.heads @repo { commit: (default @got.commit ""), etag: "", at: (time/epoch-ms (time/now)) }))
+              (emit GITHUB_TREE_KEPT { key: (default (array/nth @parts 1) ""), repo: @repo, dir: (default (array/nth @parts 3) ""), want: (default (array/nth @parts 0) "") }))))
+      STALE_CACHED -> ready when (not ?found)
+        (emit TREE_FAILED { key: ?key })
+      STALE_FILE -> ready
+        (let ((blank : GithubTree { sha: "", tree: [] }))
+          (emit STALE_CACHED { found: (!= (default (bytes/to-string ?data) "") ""), value: (default (json/parse (default (bytes/to-string ?data) "") GithubTree) @blank), key: ?key }))
+      STALE_FILE_MISSED -> ready
+        (emit TREE_FAILED { key: ?key })
+      TREE_FAILED -> ready
+        (let ((parts (str/split ?key "|")))
+          (let (
+              (want (default (array/nth @parts 0) ""))
+              (key (default (array/nth @parts 1) ""))
+              (repo (default (array/nth @parts 2) ""))
+              (error (str/join (array/drop @parts 4) "|"))
+            )
+            (do
+              (when (= @want "dir") (emit GITHUB_DIR_FAILED { key: @key, repo: @repo, error: @error }))
+              (when (= @want "file") (emit GITHUB_PIN_FAILED { key: @key, repo: @repo, path: (default (array/nth @parts 3) ""), error: @error })))))
+      TEXTS_LISTED -> ready
+        (let (
+            (blank : GithubTree { sha: "", tree: [] })
+            (prefix (str/concat ?key ".text."))
+          )
+          (let ((kept : GithubTree (default (object/get @entity.trees ?key null) @blank)))
+            (when (object/has @entity.trees ?key)
+              (emit CACHE_DROP { names: (array/map (array/filter ?entries (fn e (and (str/startsWith @e.name @prefix) (not (str/includes @e.name ".tmp-")) (not (array/some @kept.tree (fn r (= (str/concat @prefix (default @r.sha "")) @e.name))))))) (fn e @e.name)) }))))
+      CACHE_DROP -> ready when (> (array/len ?names) 0)
+        (os/remove { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/first ?names) "")) } { key: (str/concat "drop|" (str/join (array/drop ?names 1) "|")), emit: { success: CACHE_DROPPED, failure: CACHE_DROPPED } })
+      CACHE_DROP -> ready when (= (array/len ?names) 0)
+      CACHE_DROPPED -> ready
+        (emit CACHE_DROP { names: (array/filter (array/drop (str/split ?key "|") 1) (fn n (!= @n ""))) })
+      CACHE_WRITE -> ready
+        (let ((tmp (str/concat ?name ".tmp-" (time/epoch-ms (time/now)))))
+          (os/write-file { anchor: "cwd" path: (str/concat @config.cacheDir @tmp) } (bytes/from-string ?text) { key: (str/concat ?name "|" @tmp), emit: { success: CACHE_WRITTEN, failure: CACHE_FAILED } }))
+      CACHE_WRITTEN -> ready
+        (os/rename { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 1) "")) } { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 0) "")) } { emit: { success: CACHE_DONE, failure: CACHE_FAILED } })
+      CACHE_DONE -> ready
+      CACHE_FAILED -> ready
+      GITHUB_TREE_KEPT -> ready when (= ?want "file")
+        (let (
+            (blank : GithubTree { sha: "", tree: [] })
+            (none : GithubHead { commit: "", etag: "", at: 0 })
+            (noRow : GithubTreeRow { path: "", type: "" })
+          )
+          (let (
+              (kept : GithubTree (default (object/get @entity.trees ?repo null) @blank))
+              (head : GithubHead (default (object/get @entity.heads ?repo null) @none))
+            )
+            (let ((row : GithubTreeRow (default (array/find @kept.tree (fn r (and (= @r.path ?dir) (= @r.type "blob")))) @noRow)))
+              (emit GITHUB_PINNED { key: ?key, repo: ?repo, path: ?dir, commit: @head.commit, blob: (default @row.sha "") }))))
+      GITHUB_TREE_KEPT -> ready when (!= ?want "file")
+        (let (
+            (blank : GithubTree { sha: "", tree: [] })
+            (prefix (if (= ?dir "") "" (str/concat ?dir "/")))
+          )
+          (let (
+              (kept : GithubTree (default (object/get @entity.trees ?repo null) @blank))
+            )
+            (let (
+                (inside : [GithubTreeRow] (array/filter @kept.tree (fn r (and (str/startsWith @r.path @prefix) (not (str/includes (str/slice @r.path (str/len @prefix)) "/"))))))
+              )
+              (emit GITHUB_DIR_READ {
+                key: ?key, repo: ?repo, dir: ?dir, sha: @kept.sha, truncated: (default @kept.truncated false), source: "github",
+                entries: (array/concat
+                  (array/map (array/filter @inside (fn r (= @r.type "tree"))) (fn r { name: (str/slice @r.path (str/len @prefix)), path: @r.path, kind: "dir", size: 0 }))
+                  (array/map (array/filter @inside (fn r (= @r.type "blob"))) (fn r { name: (str/slice @r.path (str/len @prefix)), path: @r.path, kind: "file", size: (default @r.size 0) })))
+              }))))
+    }
+
+    emits {
+      GITHUB_DIR_READ -> external { key : string! repo : string! dir : string! sha : string! truncated : boolean! source : "local" | "github"! entries : [GithubEntry]! }
+        @description "The folders and then the files directly inside the folder, and where they were read: local (the checkout on this machine, sha empty) or github (the tree with this sha; truncated when GitHub cut the tree short)."
+        @tier "primary"
+      GITHUB_DIR_FAILED -> external { key : string! repo : string! error : string! }
+        @description "The repository's tree could not be read."
+        @tier "primary"
+      GITHUB_PINNED -> external { key : string! repo : string! path : string! commit : string! blob : string! }
+        @description "Where a file stands in the held tree: the commit the tree was read at and the file's content hash (empty when the tree does not list the path)."
+        @tier "primary"
+      GITHUB_PIN_FAILED -> external { key : string! repo : string! path : string! error : string! }
+        @description "The tree a file was to be looked up in could not be read."
+        @tier "primary"
+      GITHUB_TREE_KEPT { key : string! repo : string! dir : string! want : string! }
+        @description "The repository's tree is held; answer the folder (want dir) or the file's place in it (want file)."
+      GITHUB_TREE_ASK { key : string! repo : string! dir : string! want : string! }
+        @description "Answer from the tree this visit holds while it is young enough; otherwise from the tree kept in the store, asking GitHub whether the branch moved when that one is older than refreshMinutes or not kept."
+      TREE_FETCH { key : string! }
+        @description "Internal: read the whole tree at a commit from GitHub."
+      HEAD_CACHED { found : boolean! value : GithubHead! key : string! }
+        @description "Internal: the kept commit, ETag and time last checked of a repository, or found false."
+      TREE_CACHED { found : boolean! value : GithubTree key : string! }
+        @description "Internal: the kept tree of a repository, or found false."
+      STALE_CACHED { found : boolean! value : GithubTree key : string! }
+        @description "Internal: the kept tree asked for because GitHub could not answer, or found false."
+      CACHE_WRITE { name : string! text : string! }
+        @description "Internal: keep text in the cache folder under a file name, written whole then renamed so a reader never sees half a file."
+      CACHE_DROP { names : [string]! }
+        @description "Internal: remove these cache files one after another."
+      TREE_FALLBACK { key : string! error : string! }
+        @description "Internal: GitHub could not answer; answer from a tree already held or kept, and fail only when there is none."
+      TREE_FAILED { key : string! }
+        @description "Internal: no tree could be read or found; fail the folder or the file's lookup with the reason."
+      LOCAL_NEXT { key : string! }
+        @description "Size the next entry of a local listing, or answer when all are sized."
+      TREE_REQUEST -> external { key : string! method : string! path : string! query : Map string string! headers : Map string string! form : Map string string! multipartParts : [GithubPart]! stream : string! retryMax : number! retryOn : [number]! retryOnFailure : [string]! retryDelaysMs : [number]! paginate : string! maxPages : number! }
+        @description "Internal: the branch's commit, or the whole tree at a commit, asked of the GitHub API."
+        @tier "internal"
+    }
+
+    listens {
+      GITHUB_DIR -> input { key : string! repo : string! dir : string! }
+        @description "List what is directly inside a folder of a repository; dir is empty for the root."
+        @synonyms "list this folder, open this directory, browse the repository"
+      GITHUB_PIN { key : string! repo : string! path : string! }
+        @description "Say where a file stands in the tree: its commit and content hash."
+      RepoFile.GITHUB_PIN_ASK -> GITHUB_PIN
+      TREE_REPLIED { key : string! status : number! body : string! etag : string! }
+      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) ""), etag: (default (object/get ?headers "etag" "") "") }
+      TREE_NOT_SENT { key : string! error : string }
+      TreeRequest.HTTP_REQUEST_FAILED -> TREE_NOT_SENT
+      TreeRequest.HTTP_REQUEST_REFUSED -> TREE_NOT_SENT
+      HEAD_FILE { key : string! data : bytes! }
+        @description "The os/read-file answer for a repository's kept commit file."
+      HEAD_FILE_MISSED { key : string! error : string kind : string }
+      TREE_FILE { key : string! data : bytes! }
+        @description "The os/read-file answer for a repository's kept tree file."
+      TREE_FILE_MISSED { key : string! error : string kind : string }
+      STALE_FILE { key : string! data : bytes! }
+        @description "The os/read-file answer for a kept tree asked for because GitHub could not answer."
+      STALE_FILE_MISSED { key : string! error : string kind : string }
+      TEXTS_LISTED { key : string! entries : [GithubCacheEntry]! }
+        @description "The os/list-dir answer for the cache folder after a repository's tree was read anew (key is the repository): its kept texts whose content hash the tree no longer holds are removed."
+      CACHE_WRITTEN { key : string! }
+        @description "A cache file was written under a temporary name; it is renamed to its own."
+      CACHE_DROPPED { key : string! }
+        @description "One dropped text was removed; the rest follow."
+      CACHE_DONE { }
+      CACHE_FAILED { error : string kind : string }
+        @description "A cache folder, write, rename or listing failed: nothing is kept, the next ask reads GitHub again."
+      LOCAL_LISTED { key : string! entries : [GithubLocalEntry]! }
+        @description "The os/list-dir answer for a folder of the local checkout."
+      LOCAL_SIZED { key : string! kind : string size : number }
+        @description "The os/stat answer for one listed entry."
+      LOCAL_MISSED { key : string! error : string }
+        @description "The local checkout could not answer; GitHub is asked instead."
+    }
+
+    config {
+      owner : string = ""
+        @label "Owner"
+        @description "The account or organisation every repository is read under."
+        @tier "domain"
+      branch : string = "main"
+        @label "Branch"
+        @description "The branch that is read."
+        @tier "domain"
+      refreshMinutes : number = 10
+        @label "Minutes a tree is trusted"
+        @description "How long a kept tree answers without asking GitHub whether the branch moved; 0 never asks again."
+        @tier "infra"
+      cacheDir : string = "data/github-cache/"
+        @label "Cache folder"
+        @description "The folder under the working directory where trees and file texts are kept, shared by every visitor of the program; it ends with a slash, and the program grants it in fs."
+        @tier "infra"
+      agent : string = "almadar-orb"
+        @label "Caller name"
+        @description "The name sent to the GitHub API as the caller; the API refuses a request that gives none."
+        @tier "infra"
+      local : boolean = false
+        @label "Local checkout first"
+        @description "When on, each read is tried first on the folder the ALMADAR_REPOS_DIR environment variable names, which holds a checkout of each repository under its own name, and GitHub is asked only when that checkout cannot answer; off reads GitHub only."
+        @tier "infra"
+      localSkip : [string] = [".git"]
+        @label "Local names left out"
+        @description "Entry names a local listing leaves out."
+        @tier "infra"
+    }
+  }
+
+  trait RepoFile -> @rebindable GithubFileRun [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      GITHUB_FILE -> ready when (or (not @config.local) (os/path-is-absolute ?repo) (str/includes (str/concat "/" ?repo "/" ?path "/") "/../"))
+        (emit GITHUB_FILE_ASK { key: ?key, repo: ?repo, path: ?path })
+      GITHUB_FILE -> ready when (not (or (not @config.local) (os/path-is-absolute ?repo) (str/includes (str/concat "/" ?repo "/" ?path "/") "/../")))
+        (os/read-file { anchor: { env: "ALMADAR_REPOS_DIR" }, path: (str/concat ?repo "/" ?path) } { key: (str/concat ?key "|" ?repo "|" ?path) emit: { success: LOCAL_FILE_READ, failure: LOCAL_FILE_MISSED } })
+      LOCAL_FILE_READ -> ready
+        (let ((parts (str/split ?key "|")))
+          (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "local", text: (default (bytes/to-string ?data) "") }))
+      LOCAL_FILE_MISSED -> ready
+        (let ((parts (str/split ?key "|")))
+          (emit GITHUB_FILE_ASK { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) "") }))
+      GITHUB_FILE_ASK -> ready
+        (emit GITHUB_PIN_ASK { key: ?key, repo: ?repo, path: ?path })
+      PINNED -> ready when (!= ?blob "")
+        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir ?repo ".text." ?blob) } { key: (str/concat ?key "|" ?repo "|" ?path "|" ?blob "|" ?commit), emit: { success: TEXT_FILE, failure: TEXT_FILE_MISSED } })
+      PINNED -> ready when (= ?blob "")
+        (emit FILE_FETCH { key: (str/concat ?key "|" ?repo "|" ?path "||" ?commit) })
+      TEXT_FILE -> ready
+        (let ((parts (str/split ?key "|")))
+          (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "github", text: (default (bytes/to-string ?data) "") }))
+      TEXT_FILE_MISSED -> ready
+        (emit FILE_FETCH { key: ?key })
+      PIN_FAILED -> ready
+        (emit GITHUB_FILE_FAILED { key: ?key, repo: ?repo, error: ?error })
+      CACHE_WRITE -> ready
+        (let ((tmp (str/concat ?name ".tmp-" (time/epoch-ms (time/now)))))
+          (os/write-file { anchor: "cwd" path: (str/concat @config.cacheDir @tmp) } (bytes/from-string ?text) { key: (str/concat ?name "|" @tmp), emit: { success: CACHE_WRITTEN, failure: CACHE_FAILED } }))
+      CACHE_WRITTEN -> ready
+        (os/rename { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 1) "")) } { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 0) "")) } { emit: { success: CACHE_DONE, failure: CACHE_FAILED } })
+      CACHE_DONE -> ready
+      CACHE_FAILED -> ready
+      FILE_FETCH -> ready
+        (emit FILE_REQUEST {
+          key: (str/join (array/take (str/split ?key "|") 4) "|"), method: "GET",
+          path: (str/concat "/" @config.owner "/" (default (array/nth (str/split ?key "|") 1) "") "/" (default (array/nth (str/split ?key "|") 4) "") "/" (default (array/nth (str/split ?key "|") 2) "")),
+          query: {}, headers: { Accept: "text/plain" },
+          form: {}, multipartParts: [], stream: "none",
+          retryMax: 2, retryOn: [429, 500, 502, 503], retryOnFailure: ["io"], retryDelaysMs: [800, 2000], paginate: "none", maxPages: 1
+        })
+      FILE_REPLIED -> ready when (= ?status 200)
+        (let ((parts (str/split ?key "|")))
+          (do
+            (when (!= (default (array/nth @parts 3) "") "")
+              (emit CACHE_WRITE { name: (str/concat (default (array/nth @parts 1) "") ".text." (default (array/nth @parts 3) "")), text: ?body }))
+            (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "github", text: ?body })))
+      FILE_REPLIED -> ready when (!= ?status 200)
+        (let ((parts (str/split ?key "|")))
+          (emit GITHUB_FILE_FAILED { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), error: (str/concat (default (array/nth @parts 2) "") " answered " ?status) }))
+      FILE_NOT_SENT -> ready
+        (let ((parts (str/split ?key "|")))
+          (emit GITHUB_FILE_FAILED { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), error: (default ?error "the file could not be asked for") }))
+    }
+
+    emits {
+      GITHUB_FILE_READ -> external { key : string! repo : string! path : string! source : "local" | "github"! text : string! }
+        @description "The file's text, and where it was read: local (the checkout on this machine) or github."
+        @tier "primary"
+      GITHUB_FILE_ASK { key : string! repo : string! path : string! }
+        @description "Read the file from GitHub: the local checkout was not asked for or could not answer."
+        @tier "primary"
+      GITHUB_PIN_ASK -> external { key : string! repo : string! path : string! }
+        @description "Ask the tree where the file stands: its commit and content hash."
+        @tier "internal"
+      GITHUB_FILE_FAILED -> external { key : string! repo : string! error : string! }
+        @description "The file could not be read."
+        @tier "primary"
+      FILE_REQUEST -> external { key : string! method : string! path : string! query : Map string string! headers : Map string string! form : Map string string! multipartParts : [GithubPart]! stream : string! retryMax : number! retryOn : [number]! retryOnFailure : [string]! retryDelaysMs : [number]! paginate : string! maxPages : number! }
+        @description "Internal: one file at one commit asked of the raw file host."
+        @tier "internal"
+      FILE_FETCH { key : string! }
+        @description "Internal: the text is not kept; read the file at its commit."
+      CACHE_WRITE { name : string! text : string! }
+        @description "Internal: keep text in the cache folder under a file name, written whole then renamed."
+    }
+
+    listens {
+      GITHUB_FILE -> input { key : string! repo : string! path : string! }
+        @description "Read one file of a repository by its path from the root."
+        @synonyms "read this file, open this source file"
+      FILE_REPLIED { key : string! status : number! body : string! }
+      FileRequest.HTTP_RESULT -> FILE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      FILE_NOT_SENT { key : string! error : string }
+      FileRequest.HTTP_REQUEST_FAILED -> FILE_NOT_SENT
+      FileRequest.HTTP_REQUEST_REFUSED -> FILE_NOT_SENT
+      PINNED { key : string! repo : string! path : string! commit : string! blob : string! }
+        @description "The file's commit and content hash: answer from the kept text for that hash, or read the file at that commit and keep it."
+      RepoTree.GITHUB_PINNED -> PINNED
+      PIN_FAILED { key : string! repo : string! path : string! error : string! }
+      RepoTree.GITHUB_PIN_FAILED -> PIN_FAILED
+      TEXT_FILE { key : string! data : bytes! }
+        @description "The os/read-file answer for the text kept under a content hash."
+      TEXT_FILE_MISSED { key : string! error : string kind : string }
+      CACHE_WRITTEN { key : string! }
+      CACHE_DONE { }
+      CACHE_FAILED { error : string kind : string }
+      LOCAL_FILE_READ { key : string! data : bytes! }
+        @description "The os/read-file answer for a file of the local checkout."
+      LOCAL_FILE_MISSED { key : string! error : string }
+        @description "The local checkout could not answer; GitHub is asked instead."
+    }
+
+    config {
+      owner : string = ""
+        @label "Owner"
+        @description "The account or organisation every repository is read under."
+        @tier "domain"
+      cacheDir : string = "data/github-cache/"
+        @label "Cache folder"
+        @description "The folder under the working directory where file texts are kept, the same as the tree's."
+        @tier "infra"
+      local : boolean = false
+        @label "Local checkout first"
+        @description "When on, each read is tried first on the folder the ALMADAR_REPOS_DIR environment variable names, which holds a checkout of each repository under its own name, and GitHub is asked only when that checkout cannot answer; off reads GitHub only."
+        @tier "infra"
+    }
+  }
+
+  trait TreeRequest = Req.traits.HttpRequest {
+    listens {
+      TreeRequestDelay.ELAPSED -> RETRY_ELAPSED
+      TreeRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      RepoTree.TREE_REQUEST -> HTTP_REQUEST
+      TreeHttp.HTTP_REPLIED -> HTTP_REPLIED
+      TreeHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait TreeRequestDelay = Req.traits.RequestDelay {
+    listens {
+      TreeRequest.RETRY_WAIT -> START
+      TreeRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait TreeRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      TreeRequest.TIMEOUT_START -> START
+      TreeRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait TreeHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      TreeHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait TreeHttp = Http.traits.HttpClient {
+    config {
+      host: "api.github.com"
+      port: 443
+      tls: true
+      serverName: "api.github.com"
+      credential: "GITHUB_TOKEN"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+      credentialOptional: true
+    }
+    listens {
+      TreeRequest.HTTP_SEND -> HTTP_SEND
+      TreeRequest.HTTP_CANCEL -> HTTP_CANCEL
+      TreeHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      TreeHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      TreeHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait FileRequest = Req.traits.HttpRequest {
+    listens {
+      FileRequestDelay.ELAPSED -> RETRY_ELAPSED
+      FileRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      RepoFile.FILE_REQUEST -> HTTP_REQUEST
+      FileHttp.HTTP_REPLIED -> HTTP_REPLIED
+      FileHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait FileRequestDelay = Req.traits.RequestDelay {
+    listens {
+      FileRequest.RETRY_WAIT -> START
+      FileRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait FileRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      FileRequest.TIMEOUT_START -> START
+      FileRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait FileHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      FileHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait FileHttp = Http.traits.HttpClient {
+    config {
+      host: "raw.githubusercontent.com"
+      port: 443
+      tls: true
+      serverName: "raw.githubusercontent.com"
+    }
+    listens {
+      FileRequest.HTTP_SEND -> HTTP_SEND
+      FileRequest.HTTP_CANCEL -> HTTP_CANCEL
+      FileHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      FileHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      FileHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  page boot as GithubRepoPage -> RepoTree, RepoFile, TreeRequest, TreeRequestDelay, TreeRequestDeadline, TreeHttpFrame, TreeHttp, FileRequest, FileRequestDelay, FileRequestDeadline, FileHttpFrame, FileHttp
+}

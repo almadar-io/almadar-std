@@ -1,6 +1,6 @@
 app std-rasm-source [
   version: "0.1.0",
-  description: "std-rasm-source — a Rasm card that turns over to show a described trait's own .lolo source. It describes its subject trait once (behavior/describe, the build answers it on a page with no host), then SOURCE_AT { state, from, event } names where the machine rests and how it got there: in the moves scope the card shows the lines of the transition that arrived (from `from` by `event` to `state`, highlighted) and every transition that leaves `state`, cut from the source by the line ranges describe reports, never retyped. SOURCE_TOGGLE turns the card over or back, SOURCE_HIDE turns it back. Placed at zero width or height (a grid shape that leaves it out), it paints nothing. The code is set in one size that fits the card's width and height between minFont and maxFont, every line is painted, and RASM_EXTENT reports the height the lines need. SOURCE_SHOWN { shown } announces each turn so the page can hide the face underneath. With `pick` on, each line of a leaving transition is a button and pressing it emits SOURCE_PICK { from, event, to }. In the whole scope it shows every line of the trait, the arrived transition highlighted and no captions. Looks are the card's `look` (default stack/source/idle; empty for no panel), text/code/idle and text/code/active."
+  description: "std-rasm-source — a Rasm card that turns over to show a described trait's own .lolo source. With given on it shows any text SOURCE_SET hands it instead of a described trait, and with window on it paints only the lines that fit its height from a scroll offset (SOURCE_SCROLL). Otherwise it describes its subject trait once (behavior/describe, the build answers it on a page with no host), then SOURCE_AT { state, from, event } names where the machine rests and how it got there: in the moves scope the card shows the lines of the transition that arrived (from `from` by `event` to `state`, highlighted) and every transition that leaves `state`, cut from the source by the line ranges describe reports, never retyped. SOURCE_TOGGLE turns the card over or back, SOURCE_HIDE turns it back. Placed at zero width or height (a grid shape that leaves it out), it paints nothing. The code is set in one size that fits the card's width and height between minFont and maxFont, every line is painted, and RASM_EXTENT reports the height the lines need. SOURCE_SHOWN { shown } announces each turn so the page can hide the face underneath. With `pick` on, each line of a leaving transition is a button and pressing it emits SOURCE_PICK { from, event, to }. In the whole scope it shows every line of the trait, the arrived transition highlighted and no captions. Looks are the card's `look` (default stack/source/idle; empty for no panel), text/code/idle and text/code/active."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -46,13 +46,42 @@ orbital RasmSourceOrbital {
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     tones : [SourceTone] @description "The tone ranges SOURCE_TONES gave for the lines last painted, in text order; cleared whenever the painted lines change." = []
     sent : string @description "The painted lines last announced by SOURCE_TEXT." = ""
+    offset : number @description "With window on, how far the lines are scrolled, in px." = 0
+    hotFrom : number @description "The first line SOURCE_FOCUS named, 0 for none." = 0
+    hotTo : number @description "The last line SOURCE_FOCUS named, 0 for none." = 0
   }
 
   trait RasmSource -> RasmSourceRun [client] {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when @config.given
+      SOURCE_SET -> ready when (= ?id @config.id)
+        (set @entity.text ?text)
+        (set @entity.ranges [])
+        (set @entity.transitions [])
+        (set @entity.error "")
+        (set @entity.shown true)
+        (set @entity.offset 0)
+        (set @entity.hotFrom 0)
+        (set @entity.hotTo 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SOURCE_PAINT { n: @entity.paints })
+      SOURCE_SET -> ready when (!= ?id @config.id)
+      SOURCE_FOCUS -> ready when (= ?id @config.id)
+        (set @entity.hotFrom ?from)
+        (set @entity.hotTo ?to)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SOURCE_PAINT { n: @entity.paints })
+        (emit SOURCE_SEEK { id: @config.id, offset: (* (math/max 0 (- ?from 2)) (* @config.maxFont @config.lineHeight)) })
+      SOURCE_FOCUS -> ready when (!= ?id @config.id)
+      SOURCE_SCROLL -> ready when (and (= ?id @config.id) (!= (math/ceil (default (/ ?offset (* @config.maxFont @config.lineHeight)) 0)) (math/ceil (default (/ @entity.offset (* @config.maxFont @config.lineHeight)) 0))))
+        (set @entity.offset ?offset)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SOURCE_PAINT { n: @entity.paints })
+      SOURCE_SCROLL -> ready when (not (and (= ?id @config.id) (!= (math/ceil (default (/ ?offset (* @config.maxFont @config.lineHeight)) 0)) (math/ceil (default (/ @entity.offset (* @config.maxFont @config.lineHeight)) 0)))))
+      INIT -> ready when (not @config.given)
+        (set @entity.shown @config.open)
         (behavior/describe @config.subject { emit: { success: SOURCE_DESCRIBED, failure: SOURCE_DESCRIBE_FAILED } })
       SOURCE_DESCRIBED -> ready
         (set @entity.text ?result.source.text)
@@ -85,6 +114,10 @@ orbital RasmSourceOrbital {
         (set @entity.rowsMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
+        (when (and @config.window (= @config.scope "whole"))
+          (let ((rg (array/find @entity.ranges (fn l (let ((t (array/nth @entity.transitions @l.index))) (and (= @t.from ?from) (= @t.event ?event) (= @t.to ?state)))))))
+            (when (!= @rg null)
+              (emit SOURCE_SEEK { id: @config.id, offset: (* (math/max 0 (- @rg.start 2)) (* @config.maxFont @config.lineHeight)) }))))
       SOURCE_TOGGLE -> ready
         (set @entity.shown (not @entity.shown))
         (set @entity.flipMs (time/epoch-ms @now))
@@ -122,19 +155,20 @@ orbital RasmSourceOrbital {
               (let ((whole (= @config.scope "whole")) (codeLines (if (= @config.scope "whole") @src (array/concat @arrived @leaves))))
                 (let ((indent (array/reduce (array/filter @codeLines (fn l (> (str/len (str/trim @l)) 0))) 100000 (fn acc l (math/min @acc (- (str/len @l) (str/len (str/trim @l))))))))
                   (let ((cut (if (= @indent 100000) 0 @indent)))
-                    (let ((rows (if @whole (array/map (array/range 0 (array/len @src)) (fn j (let ((ln (+ @j 1))) { kind: (if (array/some @arrivedAt (fn i (let ((rg (array/find @entity.ranges (fn l (= @l.index @i))))) (and (!= @rg null) (>= @ln @rg.start) (<= @ln @rg.end))))) "hot" "code"), text: (str/slice (array/nth @src @j) @cut), tr: (- 0 1) }))) (array/concat (if (= (array/len @arrived) 0) [] (array/concat [{ kind: "arrived", text: "", tr: (- 0 1) }] (array/map @arrived (fn l { kind: "hot", text: (str/slice @l @cut), tr: (- 0 1) })))) [{ kind: "leaves", text: "", tr: (- 0 1) }] (array/map (array/range 0 (array/len @leaves)) (fn q { kind: "code", text: (str/slice (default (array/nth @leaves @q) "") @cut), tr: (default (array/nth @leavesTr @q) (- 0 1)) })))))
+                    (let ((rows (if @whole (array/map (array/range 0 (array/len @src)) (fn j (let ((ln (+ @j 1))) { kind: (if (or (and (>= @ln @entity.hotFrom) (<= @ln @entity.hotTo)) (array/some @arrivedAt (fn i (let ((rg (array/find @entity.ranges (fn l (= @l.index @i))))) (and (!= @rg null) (>= @ln @rg.start) (<= @ln @rg.end)))))) "hot" "code"), text: (str/slice (array/nth @src @j) @cut), tr: (- 0 1) }))) (array/concat (if (= (array/len @arrived) 0) [] (array/concat [{ kind: "arrived", text: "", tr: (- 0 1) }] (array/map @arrived (fn l { kind: "hot", text: (str/slice @l @cut), tr: (- 0 1) })))) [{ kind: "leaves", text: "", tr: (- 0 1) }] (array/map (array/range 0 (array/len @leaves)) (fn q { kind: "code", text: (str/slice (default (array/nth @leaves @q) "") @cut), tr: (default (array/nth @leavesTr @q) (- 0 1)) })))))
                           (pad @config.padding))
                       (let ((widest (array/reduce @rows 1 (fn acc w (math/max @acc (str/len @w.text)))))
                             (n (math/max 1 (array/len @rows))))
                         (let ((px (math/clamp (math/floor (math/min (default (/ (- @r.w (* 2 @pad)) (* 0.62 @widest)) @config.maxFont) (default (/ (- @r.h (* 2 @pad)) (* @config.lineHeight @n)) @config.maxFont))) @config.minFont @config.maxFont)))
-                          (let ((joined (str/join (array/map @rows (fn w @w.text)) "\n"))) (let ((changed (!= @joined @entity.sent))) (let ((live (array/filter (array/map (if @changed [] @entity.tones) (fn t { fromRow: @t.fromRow, fromCol: @t.fromCol, toRow: @t.toRow, toCol: @t.toCol, color: (let ((lk (object/get @entity.looks (str/concat "text/code-" @t.tone "/idle") null))) (if (= @lk null) null @lk.textColor)) })) (fn t (!= @t.color null))))) (let ((runs (array/map (array/range 0 (array/len @rows)) (fn i (let ((row (array/nth @rows @i))) (if (= @row null) [] (let ((len (str/len @row.text))) (array/sort (array/reduce (array/filter @live (fn t (and (>= @i @t.fromRow) (<= @i @t.toRow)))) [] (fn got t (let ((lo (if (= @i @t.fromRow) @t.fromCol 0))) (let ((hi (if (= @i @t.toRow) @t.toCol @len))) (if (or (< @lo 0) (>= @lo @hi) (> @hi @len) (array/some @got (fn g (and (< @lo @g.to) (< @g.from @hi))))) @got (array/append @got { from: @lo, to: @hi, color: @t.color })))))) "from"))))))))
-(let ((cols (math/max 8 (math/floor (default (/ (- @r.w (* 2 @pad)) (* 0.62 @px)) 8))))) (let ((vis (array/flatten (array/map (array/range 0 (array/len @rows)) (fn i (let ((row (array/nth @rows @i)) (rs (default (array/nth @runs @i) []))) (if (= @row null) [] (if (<= (str/len @row.text) @cols) [{ kind: @row.kind, text: @row.text, runs: @rs, tr: @row.tr }] (let ((full (str/len @row.text)) (ind (- (str/len @row.text) (str/len (str/trim @row.text))))) (let ((lead (math/min (+ @ind 2) (math/floor (/ @cols 2))))) (let ((cuts (let ((acc (array/reduce (str/split (str/slice @row.text @ind) " ") { cuts: [0], s: 0, pos: @ind } (fn a w (let ((fin (+ @a.pos (str/len @w)))) (if (and (> (if (= @a.s 0) @fin (+ @lead (- @fin @a.s))) @cols) (> @a.pos (if (= @a.s 0) @ind @a.s))) { cuts: (array/append @a.cuts @a.pos), s: @a.pos, pos: (+ @fin 1) } { cuts: @a.cuts, s: @a.s, pos: (+ @fin 1) })))))) @acc.cuts))) (array/map (array/range 0 (array/len @cuts)) (fn k (let ((st (default (array/nth @cuts @k) 0)) (en (default (array/nth @cuts (+ @k 1)) @full))) (let ((shift (if (= @k 0) 0 (- @lead @st)))) { kind: @row.kind, tr: @row.tr, text: (str/concat (if (= @k 0) "" (str/repeat " " @lead)) (str/slice @row.text @st @en)), runs: (array/map (array/filter @rs (fn g (and (< @g.from @en) (> @g.to @st)))) (fn g { from: (+ (math/max @g.from @st) @shift), to: (+ (math/min @g.to @en) @shift), color: @g.color })) })))))))))))))))
+                          (let ((joined (str/join (array/map @rows (fn w @w.text)) "\n"))) (let ((changed (!= @joined @entity.sent))) (let ((live (array/filter (array/map (if @changed [] @entity.tones) (fn t { fromRow: @t.fromRow, fromCol: @t.fromCol, toRow: @t.toRow, toCol: @t.toCol, color: (let ((lk (object/get @entity.looks (str/concat "text/code-" @t.tone "/idle") null))) (if (= @lk null) null @lk.textColor)) })) (fn t (!= @t.color null)))))
+(let ((cols (math/max 8 (math/floor (default (/ (- @r.w (* 2 @pad)) (* 0.62 @px)) 8))))) (let ((visAll (array/flatten (array/map (array/range 0 (array/len @rows)) (fn i (let ((row (array/nth @rows @i))) (if (= @row null) [] (if (<= (str/len @row.text) @cols) [{ kind: @row.kind, text: @row.text, tr: @row.tr, ri: @i, st: 0, en: (str/len @row.text), shift: 0 }] (let ((full (str/len @row.text)) (ind (- (str/len @row.text) (str/len (str/trim @row.text))))) (let ((lead (math/min (+ @ind 2) (math/floor (/ @cols 2))))) (let ((cuts (let ((acc (array/reduce (str/split (str/slice @row.text @ind) " ") { cuts: [0], s: 0, pos: @ind } (fn a w (let ((fin (+ @a.pos (str/len @w)))) (if (and (> (if (= @a.s 0) @fin (+ @lead (- @fin @a.s))) @cols) (> @a.pos (if (= @a.s 0) @ind @a.s))) { cuts: (array/append @a.cuts @a.pos), s: @a.pos, pos: (+ @fin 1) } { cuts: @a.cuts, s: @a.s, pos: (+ @fin 1) })))))) @acc.cuts))) (array/map (array/range 0 (array/len @cuts)) (fn k (let ((st (default (array/nth @cuts @k) 0)) (en (default (array/nth @cuts (+ @k 1)) @full))) (let ((shift (if (= @k 0) 0 (- @lead @st)))) { kind: @row.kind, tr: @row.tr, text: (str/concat (if (= @k 0) "" (str/repeat " " @lead)) (str/slice @row.text @st @en)), ri: @i, st: @st, en: @en, shift: @shift })))))))))))))))
+(let ((vis (array/map (if @config.window (array/slice @visAll (math/ceil (default (/ @entity.offset (* @px @config.lineHeight)) 0)) (+ (math/ceil (default (/ @entity.offset (* @px @config.lineHeight)) 0)) (math/max 1 (math/floor (default (/ (- @r.h (* 2 @pad)) (* @px @config.lineHeight)) 1))))) @visAll) (fn sg (let ((rs (let ((row (array/nth @rows @sg.ri))) (if (= @row null) [] (let ((len (str/len @row.text))) (array/sort (array/reduce (array/filter @live (fn t (and (>= @sg.ri @t.fromRow) (<= @sg.ri @t.toRow)))) [] (fn got t (let ((lo (if (= @sg.ri @t.fromRow) @t.fromCol 0))) (let ((hi (if (= @sg.ri @t.toRow) @t.toCol @len))) (if (or (< @lo 0) (>= @lo @hi) (> @hi @len) (array/some @got (fn g (and (< @lo @g.to) (< @g.from @hi))))) @got (array/append @got { from: @lo, to: @hi, color: @t.color })))))) "from")))))) { kind: @sg.kind, text: @sg.text, tr: @sg.tr, runs: (array/map (array/filter @rs (fn g (and (< @g.from @sg.en) (> @g.to @sg.st)))) (fn g { from: (+ (math/max @g.from @sg.st) @sg.shift), to: (+ (math/min @g.to @sg.en) @sg.shift), color: @g.color })) })))))
 (let ((lh (* @px @config.lineHeight))
                                 (font (str/concat "400 " @px "px " @config.fontFamily))
                                 (capFont (str/concat "600 " (math/max @config.minFont (math/floor (* @px 0.86))) "px " @config.captionFamily))
                                 (turnMs (if @entity.reduced 200 @config.flipMs))
                                 (cx (+ @r.x (* @r.w 0.5))))
-                            (do (when @changed (do (set @entity.sent @joined) (set @entity.tones []) (emit SOURCE_TEXT { id: @config.id, text: @joined }))) (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ (* 2 @pad) (* (math/max 1 (array/len @vis)) @lh)) })
+                            (do (when @changed (do (set @entity.sent @joined) (set @entity.tones []) (emit SOURCE_TEXT { id: @config.id, text: @joined }))) (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ (* 2 @pad) (* (math/max 1 (array/len @visAll)) @lh)) })
                             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z,
                               nodes: (array/concat
                                 (if (= @config.look "") [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id "-card"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (if (= @card null) "rgba(0,0,0,0)" @card.fill), stroke: (if (= @card null) "rgba(0,0,0,0)" @card.stroke), strokeWidth: (if (= @card null) 0 @card.strokeWidth), corners: (if (= @card null) null @card.corners), shadow: (if (= @card null) null @card.shadow), backdrop: (if (= @card null) null @card.backdrop), material: (if (= @card null) null @card.material), hit: false,
@@ -177,6 +211,9 @@ orbital RasmSourceOrbital {
         @description "With `pick` on, in the moves scope: a line of a transition that leaves the state was pressed or activated; names that transition, for the page to send its event to the subject."
         @synonyms "run this line, take transition"
         @tier "primary"
+      SOURCE_SEEK -> external { id : string! offset : number! }
+        @description "With window on: the scroll offset that puts the line before the focused lines at the top, for the scroll region over the card."
+        @tier "domain"
       SOURCE_SHOWN -> external {
         shown : boolean!
       }
@@ -215,7 +252,7 @@ orbital RasmSourceOrbital {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this card's rect when it is placed and repaint."
       SOURCE_AT { state : string!  from : string!  event : string! }
-        @description "Where the machine rests and the move that brought it there (empty from and event before any move)."
+        @description "Where the machine rests and the move that brought it there (empty from and event before any move). With window on in the whole scope, the lines of that move are also asked to be scrolled into view (SOURCE_SEEK)."
         @synonyms "follow machine"
       SOURCE_TOGGLE { }
         @description "Turn the card over to the source, or back."
@@ -226,6 +263,14 @@ orbital RasmSourceOrbital {
         @description "The surface's pointer events (route RASM_POINTER here when `pick` is on): a release on a line of a leaving transition emits SOURCE_PICK."
       SOURCE_ACTIVATE { id : string! }
         @description "The keyboard's activation (route RASM_ACTIVATE here when `pick` is on): activating a line of a leaving transition emits SOURCE_PICK."
+      SOURCE_SET { id : string!  text : string! }
+        @description "With given on: show this text as the card's source, every line of it, from its first line."
+        @synonyms "show this code, show this file"
+      SOURCE_FOCUS { id : string!  from : number!  to : number! }
+        @description "With given on: highlight these lines of the text (counted from 1, in the text/code/active look) and ask for them to be scrolled into view (SOURCE_SEEK); 0 and 0 clears the highlight."
+        @synonyms "highlight these lines, go to line"
+      SOURCE_SCROLL { id : string!  offset : number! }
+        @description "With window on: the lines are scrolled this many px; the card paints the lines that start at that offset and fit its height."
       SOURCE_TONES { id : string!  ranges : [SourceTone]! }
         @description "Tone ranges for the lines SOURCE_TEXT announced, from a tokenizer; the card paints each as a colour run in the text/code-<tone>/idle look's textColor. A range whose tone has no such look makes no run (the row keeps its own colour); a range outside its row's text, empty or overlapping an earlier range of the same row is dropped, the earlier received range keeping an overlap; a range over several rows covers the rest of its first row, the whole middle rows and the start of its last row. Ranges of another id are ignored."
     }
@@ -238,6 +283,18 @@ orbital RasmSourceOrbital {
       subject : trait = std/behaviors/std-rasm-toggle.traits.RasmToggle
         @label "Subject"
         @description "The trait whose source the card shows."
+        @tier "presentation"
+      given : boolean = false
+        @label "Given text"
+        @description "On, the card describes no subject: it shows the text SOURCE_SET hands it (use scope whole) and faces the reader from the start."
+        @tier "domain"
+      open : boolean = false
+        @label "Open from the start"
+        @description "On, a card that describes a subject faces the reader with the source from the start, with no turn."
+        @tier "presentation"
+      window : boolean = false
+        @label "Window"
+        @description "On, the card paints only the lines that fit its height, starting at the offset SOURCE_SCROLL gave, and RASM_EXTENT still reports the height every line needs, so a std-rasm-scroll over the card scrolls the lines inside it. Give minFont and maxFont the same size so the lines keep one size."
         @tier "presentation"
       scope : "moves" | "whole" = "moves"
         @label "Scope"

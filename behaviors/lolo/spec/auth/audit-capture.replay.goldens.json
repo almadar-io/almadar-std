@@ -6,17 +6,232 @@
   {
    "id": "a captured change is stamped with the capture time",
    "now": 1794916800000,
-   "config": { "enabled": true, "captureEntity": "Task", "captureEventTypes": [] },
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
    "steps": [
-    { "from": "idle", "entity": { "id": "" }, "event": "EntityMutated", "payload": { "data": { "id": "t1", "kind": "create" } }, "expect": { "fired": true, "state": "idle", "emits": [ { "event": "AuditRecorded", "payload": { "action": "create", "entityType": "Task", "entityId": "t1", "recordedAt": "2026-11-17T12:00:00.000Z" } } ] } }
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "create"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AuditRecorded",
+        "payload": {
+         "action": "create",
+         "entityType": "Task",
+         "entityId": "t1",
+         "recordedAt": "2026-11-17T12:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: a disabled capture writes and announces nothing",
    "now": 1794916800000,
-   "config": { "enabled": false, "captureEntity": "Task", "captureEventTypes": [] },
+   "config": {
+    "enabled": false,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
    "steps": [
-    { "from": "idle", "entity": { "id": "" }, "event": "EntityMutated", "payload": { "data": { "id": "t1", "kind": "create" } }, "expect": { "fired": false, "state": "idle", "emits": [] } }
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "create"
+      }
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle",
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a captured change keeps the record's name the producer gave",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "label": "Homepage wireframes"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AuditRecorded",
+        "payload": {
+         "entityId": "t1",
+         "entityLabel": "Homepage wireframes"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a change with no name keeps an empty name, never the id",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t2",
+       "kind": "update"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AuditRecorded",
+        "payload": {
+         "entityId": "t2",
+         "entityLabel": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an update records each changed field as old to new, leaving out ids and timestamps",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "id": "t1",
+        "title": "A",
+        "estimatedHours": 3,
+        "updatedAt": 1
+       },
+       "after": {
+        "id": "t1",
+        "title": "A",
+        "estimatedHours": 5,
+        "updatedAt": 2
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": "estimatedHours: 3 → 5"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with no snapshots kept there is no change summary",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "id": "t1",
+        "title": "A",
+        "estimatedHours": 3,
+        "updatedAt": 1
+       },
+       "after": {
+        "id": "t1",
+        "title": "A",
+        "estimatedHours": 5,
+        "updatedAt": 2
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": ""
+      }
+     }
+    }
    ]
   }
  ]

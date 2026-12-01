@@ -1,0 +1,663 @@
+{
+  "atom": "net/atoms/std-app-session.lolo",
+  "trait": "AppSession",
+  "cases": [
+    {
+      "id": "opening-reads-the-client-id-kept-in-the-browser",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "closed",
+          "event": "SESSION_OPEN",
+          "payload": {},
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-kept-client-id-mounts-the-route-for-its-session",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "reading",
+          "event": "VisitorRead",
+          "payload": {
+            "data": [
+              {
+                "id": "visitor",
+                "clientId": "v-7-8"
+              }
+            ]
+          },
+          "expect": {
+            "state": "mounting",
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "mount",
+                  "method": "POST",
+                  "target": "/apps/docs/api/orbitals/DocsAgent/events"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-browser-without-a-client-id-makes-one-keeps-it-and-mints-its-ticket",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "reading",
+          "event": "VisitorRead",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "naming",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ],
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "mount",
+                  "method": "POST"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-ticket-opens-the-live-stream-and-the-session",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "minting",
+          "event": "CallReplied",
+          "payload": {
+            "key": "ticket",
+            "status": 200,
+            "headers": {},
+            "body": "eyJ0aWNrZXQiOiJ0OSJ9"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SESSION_STREAM_SEND",
+                "payload": {
+                  "key": "stream",
+                  "method": "GET",
+                  "target": "/apps/docs/api/events?ticket=t9",
+                  "stream": "sse"
+                }
+              },
+              {
+                "event": "SESSION_OPENED",
+                "payload": {
+                  "clientId": "v-1-2"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-ticket-fails-the-session",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "minting",
+          "event": "CallReplied",
+          "payload": {
+            "key": "ticket",
+            "status": 503,
+            "headers": {},
+            "body": "YnVzeQ=="
+          },
+          "expect": {
+            "state": "closed",
+            "emits": [
+              {
+                "event": "SESSION_FAILED",
+                "payload": {
+                  "status": 503
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_OPENED",
+              "SESSION_STREAM_SEND"
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-send-posts-the-event-request-for-the-session",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "SESSION_SEND",
+          "payload": {
+            "event": "DOCS_ASK",
+            "trait": "DocsGate",
+            "payload": {
+              "visitor": "v-1-2"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "send-1",
+                  "method": "POST",
+                  "target": "/apps/docs/api/orbitals/DocsAgent/events",
+                  "headers": [
+                    {
+                      "name": "content-type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "stream": "none"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-s-own-events-are-heard-in-order",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "CallReplied",
+          "payload": {
+            "key": "send-1",
+            "status": 200,
+            "headers": {},
+            "body": "eyJzdWNjZXNzIjp0cnVlLCJlbWl0dGVkRXZlbnRzIjpbeyJldmVudCI6IkRPQ1NfUVVPVEEiLCJwYXlsb2FkIjp7ImxlZnQiOjN9fSx7ImV2ZW50IjoiRE9DU19GQUlMRUQiLCJwYXlsb2FkIjp7ImNvZGUiOiJidXN5In19XX0="
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SESSION_HEARD",
+                "payload": {
+                  "event": "DOCS_QUOTA",
+                  "payload": {
+                    "left": 3
+                  }
+                }
+              },
+              {
+                "event": "SESSION_HEARD",
+                "payload": {
+                  "event": "DOCS_FAILED",
+                  "payload": {
+                    "code": "busy"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2",
+            "sent": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-request-answered-with-another-status-fails",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "CallReplied",
+          "payload": {
+            "key": "send-1",
+            "status": 500,
+            "headers": {},
+            "body": "eyJjb2RlIjoiU0VTU0lPTl9FTkRFRCJ9"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SESSION_FAILED",
+                "payload": {
+                  "status": 500
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_HEARD"
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-bus-frame-on-the-stream-is-heard",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "StreamFrame",
+          "payload": {
+            "key": "stream",
+            "data": "{\"event\":\"DOCS_REPLIED\",\"payload\":{\"reply\":\"hi\",\"left\":2},\"type\":\"bus\"}"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SESSION_HEARD",
+                "payload": {
+                  "event": "DOCS_REPLIED",
+                  "payload": {
+                    "reply": "hi",
+                    "left": 2
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-frame-that-is-not-a-bus-event-is-not-heard",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "StreamFrame",
+          "payload": {
+            "key": "stream",
+            "data": "{\"type\":\"dispatch\",\"orbitalName\":\"DocsAgent\"}"
+          },
+          "expect": {
+            "state": "open",
+            "neverEmits": [
+              "SESSION_HEARD"
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-ended-stream-mints-a-new-ticket",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "StreamEnded",
+          "payload": {
+            "key": "stream",
+            "status": 200,
+            "headers": {},
+            "body": ""
+          },
+          "expect": {
+            "state": "minting",
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "ticket",
+                  "target": "/apps/docs/api/events/ticket?clientId=v-1-2"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-send-before-the-session-opens-fails",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "closed",
+          "event": "SESSION_SEND",
+          "payload": {
+            "event": "DOCS_ASK",
+            "trait": "DocsGate",
+            "payload": {}
+          },
+          "expect": {
+            "state": "closed",
+            "emits": [
+              {
+                "event": "SESSION_FAILED",
+                "payload": {
+                  "error": "the session is not open",
+                  "status": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-mounted-session-mints-its-stream-ticket",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "mounting",
+          "event": "CallReplied",
+          "payload": {
+            "key": "mount",
+            "status": 200,
+            "headers": {},
+            "body": "eyJzdWNjZXNzIjp0cnVlfQ=="
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          },
+          "expect": {
+            "state": "minting",
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "ticket",
+                  "target": "/apps/docs/api/events/ticket?clientId=v-1-2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-mount-fails-the-session",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "mounting",
+          "event": "CallReplied",
+          "payload": {
+            "key": "mount",
+            "status": 403,
+            "headers": {},
+            "body": "bm8="
+          },
+          "entity": {
+            "clientId": "v-1-2"
+          },
+          "expect": {
+            "state": "closed",
+            "emits": [
+              {
+                "event": "SESSION_FAILED",
+                "payload": {
+                  "status": 403
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_STREAM_SEND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-the-host-ended-the-session-for-mounts-again",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "CallReplied",
+          "payload": {
+            "key": "send-1",
+            "status": 409,
+            "headers": {},
+            "body": "eyJjb2RlIjoiU0VTU0lPTl9FTkRFRCJ9"
+          },
+          "entity": {
+            "clientId": "v-1-2",
+            "last": "{\"event\":\"DOCS_ASK\"}"
+          },
+          "expect": {
+            "state": "remounting",
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "remount"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-mounted-again-session-sends-the-request-once-more",
+      "config": {
+        "appName": "docs",
+        "orbitalName": "DocsAgent",
+        "route": "/ask",
+        "mountTraits": [
+          "DocsGate",
+          "DocsQuota"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "remounting",
+          "event": "CallReplied",
+          "payload": {
+            "key": "remount",
+            "status": 200,
+            "headers": {},
+            "body": "eyJzdWNjZXNzIjp0cnVlfQ=="
+          },
+          "entity": {
+            "clientId": "v-1-2",
+            "last": "{\"event\":\"DOCS_ASK\"}",
+            "sent": 1
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SESSION_CALL_SEND",
+                "payload": {
+                  "key": "send-2",
+                  "body": "eyJldmVudCI6IkRPQ1NfQVNLIn0="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "atom": "ops/atoms/std-analytics.lolo",
+  "trait": "Analytics",
+  "cases": [
+    {
+      "id": "entry-reports-a-pageview-of-the-configured-path",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "ANALYTICS_PAGEVIEW",
+                "payload": {
+                  "path": "/",
+                  "domain": "orb.almadar.io"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pageview-asks-the-page-facts",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "ANALYTICS_PAGEVIEW",
+          "payload": {
+            "path": "/",
+            "domain": "orb.almadar.io"
+          },
+          "expect": {
+            "state": "active",
+            "effects": [
+              {
+                "type": "browser/page-facts"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pageview-on-a-public-host-posts-the-report-to-the-collector",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "ANALYTICS_PAGEVIEW_FACTS",
+          "payload": {
+            "available": true,
+            "hostname": "orb.almadar.io",
+            "referrer": "",
+            "screenWidth": 1280,
+            "key": "{\"path\":\"/\",\"domain\":\"orb.almadar.io\",\"name\":\"\",\"hasProps\":false,\"props\":{}}"
+          },
+          "expect": {
+            "state": "active",
+            "effects": [
+              {
+                "type": "os/fetch",
+                "arg0": "POST"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pageview-on-localhost-sends-nothing",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "ANALYTICS_PAGEVIEW_FACTS",
+          "payload": {
+            "available": true,
+            "hostname": "localhost",
+            "referrer": "",
+            "screenWidth": 1280,
+            "key": "{\"path\":\"/\",\"domain\":\"orb.almadar.io\",\"name\":\"\",\"hasProps\":false,\"props\":{}}"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "REPORTED",
+                "payload": {
+                  "sent": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-accepted-report-counts-as-sent",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "ANALYTICS_SENT",
+          "payload": {
+            "status": 202,
+            "headers": [],
+            "body": ""
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "REPORTED",
+                "payload": {
+                  "sent": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-report-is-not-sent",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "ANALYTICS_SENT",
+          "payload": {
+            "status": 500,
+            "headers": [],
+            "body": ""
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "ANALYTICS_FAILED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-fetch-is-reported-as-failed",
+      "config": {
+        "endpoint": "https://collector.example.test/e",
+        "path": "/",
+        "domain": "orb.almadar.io"
+      },
+      "steps": [
+        {
+          "trait": "Analytics",
+          "from": "active",
+          "event": "ANALYTICS_SEND_FAILED",
+          "payload": {
+            "error": "denied",
+            "kind": "denied"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "ANALYTICS_FAILED",
+                "payload": {
+                  "message": "denied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

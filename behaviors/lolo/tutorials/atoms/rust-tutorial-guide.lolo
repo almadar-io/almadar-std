@@ -1,0 +1,185 @@
+app rust-tutorial-guide [
+  version: "0.1.0",
+  description: "rust-tutorial-guide — runs one chapter of the Rust tutorial on a story page. On mount it asks for the crate graph (GUIDE_WALK, answered by a std-cargo-graph walk of the public repositories) and hands the page its lessons as passages (STORY_PASSAGES: the chapter's eyebrow, each lesson's title and body, the closing card). When the graph arrives it keeps it and draws the view of the lesson the reader is on (GUIDE_GRAPH, for a std-rasm-diagram): map is every repository as a box with an arrow from each repository to the ones that build directly on it, so upstream is where the arrows start (an arrow a longer path already implies is left out, in both views); inside is the inner crates of this chapter's repository with the same arrows between them. BEAT { index } is the passage the reader moved to: when its lesson asks for the other view the graph is drawn again, and the lesson's focus boxes are lit (GUIDE_LIGHT). On a file page there are no lessons: AT { repo, path } names the file, and VIEW { view } draws the map with that repository lit or the inside of that repository with the crate that holds the file lit. A manifest the walk could not read is reported in GUIDE_MISSING and its repository is drawn without edges, never guessed."
+]
+;; @capabilities "run a Rust tutorial chapter, crate map upstream to downstream, inner crates of a repository, light the crate a lesson teaches"
+
+orbital RustTutorialGuideOrbital {
+  type GuideDep = {
+    name : string!
+    kind : "build" | "dev" | "buildscript"!
+    repo : string!
+    dir : string!
+  }
+
+  type GuideCrate = {
+    name : string!
+    repo : string!
+    dir : string!
+    deps : [GuideDep]!
+  }
+
+  type GuideNode = {
+    id : string!
+    name : string!
+    kind : string?
+  }
+
+  type GuideEdge = {
+    id : string!
+    source : string!
+    target : string!
+  }
+
+  type GuideLesson = {
+    title : string!
+    body : string!
+    view : "map" | "inside"!
+    focus : [string]!
+  }
+
+  entity GuideRun [runtime] {
+    id : string!
+    crates : [GuideCrate] = []
+    view : string = ""
+    beat : number = 0
+    repo : string = ""
+    path : string = ""
+    want : string = ""
+    pending : string = ""
+  }
+
+  trait Guide -> @rebindable GuideRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (emit STORY_PASSAGES { eyebrow: @config.eyebrow, titles: (array/map @config.lessons (fn l @l.title)), bodies: (array/map @config.lessons (fn l @l.body)), turn: @config.turn })
+        (emit GUIDE_WALK { key: @config.repo })
+      GRAPH -> idle
+        (set @entity.crates ?crates)
+        (set @entity.view "")
+        (emit GUIDE_MISSING { missing: ?missing })
+        (emit BEAT { index: @entity.beat })
+        (emit VIEW { view: (if (= @entity.want "") @config.view @entity.want), id: "" })
+        (when (!= @entity.pending "") (emit VIEW { view: "inside", id: @entity.pending }))
+      AT -> idle
+        (set @entity.repo ?repo)
+        (set @entity.path ?path)
+      VIEW -> idle when (and (!= @entity.repo "") (> (array/len @entity.crates) 0))
+        (let (
+            (noEdges : [GuideEdge] [])
+            (mapNodes : [GuideNode] (array/map (array/unique (array/map @entity.crates (fn c @c.repo))) (fn r { id: @r, name: @r, kind: (if (= @r @entity.repo) "focus" "idle") })))
+            (inner : [GuideCrate] (array/filter @entity.crates (fn c (= @c.repo @entity.repo))))
+          )
+          (let (
+              (mapEdges : [GuideEdge] (array/reduce @entity.crates @noEdges (fn out c
+                (array/reduce (array/filter @c.deps (fn d (and (= @d.kind "build") (!= @d.repo "") (!= @d.repo @c.repo)))) @out (fn acc d
+                  (if (array/some @acc (fn e (= @e.id (str/concat @d.repo ">" @c.repo)))) @acc (array/append @acc { id: (str/concat @d.repo ">" @c.repo), source: @d.repo, target: @c.repo })))))))
+              (insideNodes : [GuideNode] (array/map @inner (fn c { id: @c.name, name: @c.name, kind: "idle" })))
+              (insideEdges : [GuideEdge] (array/reduce @inner @noEdges (fn out c
+                (array/reduce (array/filter @c.deps (fn d (and (= @d.kind "build") (= @d.repo @entity.repo) (array/some @inner (fn i (= @i.name @d.name)))))) @out (fn acc d
+                  (if (array/some @acc (fn e (= @e.id (str/concat @d.name ">" @c.name)))) @acc (array/append @acc { id: (str/concat @d.name ">" @c.name), source: @d.name, target: @c.name })))))))
+              (home : string (array/reduce @inner "" (fn best c
+                (if (and (or (= @c.dir "") (str/startsWith @entity.path @c.dir)) (or (= @best "") (> (str/len @c.dir) (str/len (default (array/first (array/map (array/filter @inner (fn i (= @i.name @best))) (fn i @i.dir))) "")))))
+                  @c.name
+                  @best))))
+            )
+            (do
+              (when (= (default ?id "") "") (set @entity.want ?view))
+              (when (= (default ?id "") "") (set @entity.view ?view))
+              (emit GUIDE_GRAPH { id: (if (= (default ?id "") "") @config.diagram (default ?id "")), nodes: (if (= ?view "inside") @insideNodes @mapNodes), edges: (let ((all : [GuideEdge] (if (= ?view "inside") @insideEdges @mapEdges))) (let ((reach : [string] (array/reduce (array/range 0 (array/len (array/unique (array/map @all (fn e @e.source))))) (array/map @all (fn e @e.id)) (fn ps k (array/unique (array/concat @ps (array/flatten (array/map @ps (fn p (array/map (array/filter @all (fn e (= @e.source (default (array/nth (str/split @p ">") 1) "")))) (fn e (str/concat (default (array/nth (str/split @p ">") 0) "") ">" @e.target)))))))))))) (array/filter @all (fn e (not (array/some @all (fn m (and (= @m.source @e.source) (!= @m.target @e.target) (array/includes @reach (str/concat @m.target ">" @e.target)))))))))) })
+              (emit GUIDE_LIGHT { id: (if (= (default ?id "") "") @config.diagram (default ?id "")), ids: (if (= ?view "inside") (if (= @home "") [] [@home]) [@entity.repo]) }))))
+      VIEW -> idle when (not (and (!= @entity.repo "") (> (array/len @entity.crates) 0)))
+        (set @entity.want (if (= (default ?id "") "") ?view @entity.want))
+        (set @entity.pending (default ?id ""))
+      BEAT -> idle when (and (> (array/len @entity.crates) 0) (< ?index (array/len @config.lessons)))
+        (let (
+            (blank : GuideLesson { title: "", body: "", view: "map", focus: [] })
+            (lessons : [GuideLesson] @config.lessons)
+            (noNodes : [GuideNode] [])
+            (noEdges : [GuideEdge] [])
+          )
+          (let (
+              (lesson : GuideLesson (default (array/nth @lessons ?index) @blank))
+              (mapNodes : [GuideNode] (array/map (array/unique (array/map @entity.crates (fn c @c.repo))) (fn r { id: @r, name: @r, kind: (if (= @r @config.repo) "focus" "idle") })))
+              (mapEdges : [GuideEdge] (array/reduce @entity.crates @noEdges (fn out c
+                (array/reduce (array/filter @c.deps (fn d (and (= @d.kind "build") (!= @d.repo "") (!= @d.repo @c.repo)))) @out (fn acc d
+                  (if (array/some @acc (fn e (= @e.id (str/concat @d.repo ">" @c.repo)))) @acc (array/append @acc { id: (str/concat @d.repo ">" @c.repo), source: @d.repo, target: @c.repo })))))))
+              (inner : [GuideCrate] (array/filter @entity.crates (fn c (= @c.repo @config.repo))))
+            )
+            (let (
+                (insideNodes : [GuideNode] (array/map @inner (fn c { id: @c.name, name: @c.name, kind: "idle" })))
+                (insideEdges : [GuideEdge] (array/reduce @inner @noEdges (fn out c
+                  (array/reduce (array/filter @c.deps (fn d (and (= @d.kind "build") (= @d.repo @config.repo) (array/some @inner (fn i (= @i.name @d.name)))))) @out (fn acc d
+                    (if (array/some @acc (fn e (= @e.id (str/concat @d.name ">" @c.name)))) @acc (array/append @acc { id: (str/concat @d.name ">" @c.name), source: @d.name, target: @c.name })))))))
+              )
+              (do
+                (set @entity.beat ?index)
+                (when (!= @lesson.view @entity.view)
+                  (emit GUIDE_GRAPH { id: @config.diagram, nodes: (if (= @lesson.view "inside") @insideNodes @mapNodes), edges: (let ((all : [GuideEdge] (if (= @lesson.view "inside") @insideEdges @mapEdges))) (let ((reach : [string] (array/reduce (array/range 0 (array/len (array/unique (array/map @all (fn e @e.source))))) (array/map @all (fn e @e.id)) (fn ps k (array/unique (array/concat @ps (array/flatten (array/map @ps (fn p (array/map (array/filter @all (fn e (= @e.source (default (array/nth (str/split @p ">") 1) "")))) (fn e (str/concat (default (array/nth (str/split @p ">") 0) "") ">" @e.target)))))))))))) (array/filter @all (fn e (not (array/some @all (fn m (and (= @m.source @e.source) (!= @m.target @e.target) (array/includes @reach (str/concat @m.target ">" @e.target)))))))))) }))
+                (set @entity.view @lesson.view)
+                (emit GUIDE_LIGHT { id: @config.diagram, ids: @lesson.focus })))))
+      BEAT -> idle when (not (and (> (array/len @entity.crates) 0) (< ?index (array/len @config.lessons))))
+        (set @entity.beat ?index)
+    }
+
+    emits {
+      STORY_PASSAGES -> external { eyebrow : string! titles : [string]! bodies : [string]! turn : string! }
+        @description "The chapter's words for the story page: its eyebrow, each lesson's title and body in order, and the closing card."
+        @tier "primary"
+      GUIDE_WALK -> external { key : string! }
+        @description "Ask for the crate graph, read from the repositories' manifests."
+        @tier "domain"
+      GUIDE_GRAPH -> external { id : string! nodes : [GuideNode]! edges : [GuideEdge]! }
+        @description "The boxes and arrows of the view the current lesson asks for."
+        @tier "primary"
+      GUIDE_LIGHT -> external { id : string! ids : [string]! }
+        @description "The boxes the current lesson teaches, to be lit together."
+        @tier "primary"
+      GUIDE_MISSING -> external { missing : [string]! }
+        @description "Every manifest the walk could not read; empty when all were read."
+        @tier "domain"
+      BEAT { index : number! }
+        @description "The passage the reader is on, counted from 0; also sent by the guide to itself once the graph arrives."
+      VIEW { view : string! id : string }
+        @description "On a file page: draw this view (map or inside) for the file AT named, in the diagram id names (the diagram knob when empty); also sent by the guide to itself once the graph arrives. A view asked for another diagram before the graph arrived is drawn when it does."
+    }
+
+    listens {
+      GRAPH { key : string! crates : [GuideCrate]! missing : [string]! }
+        @description "The crate graph: every manifest read with its dependencies, and the ones that could not be read."
+      AT { repo : string! path : string! }
+        @description "The file a file page shows: its repository is lit on the map, and the crate that holds the path is lit inside."
+    }
+
+    config {
+      repo : string = ""
+        @label "Repository"
+        @description "The repository this chapter teaches: lit on the map, and its inner crates are the inside view."
+        @tier "domain"
+      view : string = "map"
+        @label "First view"
+        @description "On a file page, the view drawn when the graph arrives: map or inside."
+        @tier "presentation"
+      diagram : string = "stage"
+        @label "Diagram id"
+        @description "The id of the std-rasm-diagram that draws the graph."
+        @tier "presentation"
+      eyebrow : string = ""
+        @label "Eyebrow"
+        @description "The line above the first passage."
+        @tier "domain"
+      turn : string = ""
+        @label "Closing card"
+        @description "The text of the card that closes the chapter."
+        @tier "domain"
+      lessons : [GuideLesson] = []
+        @label "Lessons"
+        @description "The chapter's passages in order: a title, a body, the view the picture shows while the reader is on it (map or inside) and the boxes it lights (repository names on the map, crate names inside)."
+        @tier "domain"
+    }
+  }
+
+  page boot as RustTutorialGuidePage -> Guide
+}

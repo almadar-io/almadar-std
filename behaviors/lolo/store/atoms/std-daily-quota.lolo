@@ -1,0 +1,212 @@
+app std-daily-quota [
+  version: "1.0.0",
+  description: "std-daily-quota — daily caps on something people start (a run, a question to an assistant): at most `cap` a day for each subject and at most `totalCap` a day for all subjects together, counted per UTC date (YYYY-MM-DD) in QuotaDay rows: `<date>|<subject>` for a subject and `<date>|*` for the total. QUOTA_PEEK { key, subject } answers QUOTA_LEFT { key, left }, how many the subject may still start today. QUOTA_CLAIM { key, subject } takes one: when the subject's count or the total has reached its cap it answers QUOTA_REFUSED { key, scope } (scope `subject` or `total`) and counts nothing; otherwise it counts one for the subject and one for the total and answers QUOTA_GRANTED { key, left }, what the subject may still start after this one. A subject that is empty or `*` answers QUOTA_FAILED, as does a count that cannot be read or saved. One peek or claim runs at a time; one asked while another runs answers QUOTA_REFUSED with scope `busy`. Two claims made at the same moment in different sessions may each read the count before the other saves it. The rows are readable and writable by any viewer and deleted by none (they hold counts and subject ids, nothing else); a composer that wants stricter policies retargets QuotaDay onto its own entity. Headless."
+]
+
+type QuotaDayRow = { id : string!, runs : number! }
+
+orbital DailyQuotaOrbital {
+  entity QuotaDay [persistent: quotaDays] {
+    @read true
+    @create true
+    @update true
+    @delete false
+    id : string! @description "`<date>|<subject>`, or `<date>|*` for the total of the date."
+    runs : number @description "How many were started under this id on its date." = 0
+  }
+
+  entity QuotaCall [runtime] {
+    id : string!
+    key : string @description "The key of the peek or claim in flight; its answer carries it." = ""
+    subject : string @description "The subject of the peek or claim in flight." = ""
+    day : string @description "The UTC date the peek or claim in flight counts on." = ""
+    mine : number @description "The subject's count on that date, once read." = 0
+    total : number @description "The total count on that date, once read." = 0
+  }
+
+  trait DailyQuota -> QuotaCall [server] {
+    config {
+      cap : number = 5
+        @label "Per subject each day"
+        @description "How many one subject may start on one UTC date."
+        @tier "policy"
+      totalCap : number = 200
+        @label "All subjects each day"
+        @description "How many all subjects together may start on one UTC date."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      QUOTA_PEEK -> ready when (or (= ?subject "") (= ?subject "*"))
+        (emit QUOTA_FAILED { key: ?key, error: "the subject is empty or *" })
+      QUOTA_PEEK -> peeking when (and (!= ?subject "") (!= ?subject "*"))
+        (set @entity.key ?key)
+        (set @entity.subject ?subject)
+        (set @entity.day (time/format (time/now) "YYYY-MM-DD"))
+        (emit QUOTA_READ { id: (str/concat (time/format (time/now) "YYYY-MM-DD") "|" ?subject) })
+      QUOTA_CLAIM -> ready when (or (= ?subject "") (= ?subject "*"))
+        (emit QUOTA_FAILED { key: ?key, error: "the subject is empty or *" })
+      QUOTA_CLAIM -> claimingMine when (and (!= ?subject "") (!= ?subject "*"))
+        (set @entity.key ?key)
+        (set @entity.subject ?subject)
+        (set @entity.day (time/format (time/now) "YYYY-MM-DD"))
+        (emit QUOTA_READ { id: (str/concat (time/format (time/now) "YYYY-MM-DD") "|" ?subject) })
+    }
+
+    state peeking {
+      INIT -> ready
+      QUOTA_READ -> peeking
+        (fetch QuotaDay {
+          emit: { success: QuotaMineRead, failure: QuotaUnread }
+          filter: (= (object/get @entity id) ?id)
+          limit: 1
+        })
+      QUOTA_PEEK -> peeking
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QUOTA_CLAIM -> peeking
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QuotaMineRead -> ready
+        (emit QUOTA_LEFT { key: @entity.key, left: (math/max 0 (- @config.cap (default (array/first (array/map ?data (fn r @r.runs))) 0))) })
+      QuotaUnread -> ready
+        (emit QUOTA_FAILED { key: @entity.key, error: (default ?error "the count could not be read") })
+    }
+
+    state claimingMine {
+      INIT -> ready
+      QUOTA_READ -> claimingMine
+        (fetch QuotaDay {
+          emit: { success: QuotaMineRead, failure: QuotaUnread }
+          filter: (= (object/get @entity id) ?id)
+          limit: 1
+        })
+      QUOTA_PEEK -> claimingMine
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QUOTA_CLAIM -> claimingMine
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QuotaMineRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.cap)
+        (emit QUOTA_REFUSED { key: @entity.key, scope: "subject" })
+      QuotaMineRead -> claimingTotal when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.cap)
+        (set @entity.mine (default (array/first (array/map ?data (fn r @r.runs))) 0))
+        (emit QUOTA_READ_TOTAL { id: (str/concat @entity.day "|*") })
+      QuotaUnread -> ready
+        (emit QUOTA_FAILED { key: @entity.key, error: (default ?error "the count could not be read") })
+    }
+
+    state claimingTotal {
+      INIT -> ready
+      QUOTA_READ_TOTAL -> claimingTotal
+        (fetch QuotaDay {
+          emit: { success: QuotaTotalRead, failure: QuotaUnread }
+          filter: (= (object/get @entity id) ?id)
+          limit: 1
+        })
+      QUOTA_PEEK -> claimingTotal
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QUOTA_CLAIM -> claimingTotal
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QuotaTotalRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
+        (emit QUOTA_REFUSED { key: @entity.key, scope: "total" })
+      QuotaTotalRead -> savingMine when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
+        (set @entity.total (default (array/first (array/map ?data (fn r @r.runs))) 0))
+        (persist upsert QuotaDay { id: (str/concat @entity.day "|" @entity.subject), runs: (+ @entity.mine 1) } {
+          emit: { success: QuotaMineSaved, failure: QuotaUnsaved }
+        })
+      QuotaUnread -> ready
+        (emit QUOTA_FAILED { key: @entity.key, error: (default ?error "the count could not be read") })
+    }
+
+    state savingMine {
+      INIT -> ready
+      QUOTA_PEEK -> savingMine
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QUOTA_CLAIM -> savingMine
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QuotaMineSaved -> savingTotal
+        (persist upsert QuotaDay { id: (str/concat @entity.day "|*"), runs: (+ @entity.total 1) } {
+          emit: { success: QuotaTotalSaved, failure: QuotaUnsaved }
+        })
+      QuotaUnsaved -> ready
+        (emit QUOTA_FAILED { key: @entity.key, error: (default ?error "the count could not be saved") })
+    }
+
+    state savingTotal {
+      INIT -> ready
+      QUOTA_PEEK -> savingTotal
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QUOTA_CLAIM -> savingTotal
+        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
+      QuotaTotalSaved -> ready
+        (emit QUOTA_GRANTED { key: @entity.key, left: (math/max 0 (- (- @config.cap @entity.mine) 1)) })
+      QuotaUnsaved -> ready
+        (emit QUOTA_FAILED { key: @entity.key, error: (default ?error "the count could not be saved") })
+    }
+
+    emits {
+      QUOTA_READ -> internal {
+        id : string!
+      }
+        @description "Internal: read the subject's row of the day."
+        @tier "internal"
+      QUOTA_READ_TOTAL -> internal {
+        id : string!
+      }
+        @description "Internal: read the day's total row."
+        @tier "internal"
+      QUOTA_LEFT -> external {
+        key : string!
+        left : number!
+      }
+        @description "How many the subject may still start today."
+        @tier "domain"
+      QUOTA_GRANTED -> external {
+        key : string!
+        left : number!
+      }
+        @description "The claim is counted; `left` is how many the subject may still start today after it."
+        @tier "domain"
+      QUOTA_REFUSED -> external {
+        key : string!
+        scope : "subject" | "total" | "busy"!
+      }
+        @description "The claim is not counted: the subject's cap or the total cap is reached, or another peek or claim is running."
+        @tier "domain"
+      QUOTA_FAILED -> external {
+        key : string!
+        error : string!
+      }
+        @description "The subject is empty or *, or a count could not be read or saved."
+        @tier "domain"
+    }
+
+    listens {
+      QUOTA_PEEK -> input {
+        key : string! @description "The asker's key; the answer carries it."
+        subject : string! @description "Who is counted: a person, a visitor, an account."
+      }
+        @description "How many may this subject still start today?"
+        @synonyms "quota left, remaining today, how many left"
+      QUOTA_CLAIM -> input {
+        key : string! @description "The asker's key; the answer carries it."
+        subject : string! @description "Who is counted: a person, a visitor, an account."
+      }
+        @description "Take one of today's starts for this subject, if its cap and the total cap allow."
+        @synonyms "claim quota, use one, count a start, rate limit"
+      QuotaMineRead { data : [QuotaDayRow]! }
+        @tier "internal"
+      QuotaTotalRead { data : [QuotaDayRow]! }
+        @tier "internal"
+      QuotaUnread { error : string }
+        @tier "internal"
+      QuotaMineSaved { }
+        @tier "internal"
+      QuotaTotalSaved { }
+        @tier "internal"
+      QuotaUnsaved { error : string }
+        @tier "internal"
+    }
+  }
+
+  page boot as DailyQuotaPage -> DailyQuota
+}

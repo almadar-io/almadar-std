@@ -3,6 +3,7 @@ app std-patrol-hazard [
   description: "Headless patrol-hazard mechanic for side-view boards: moves each configured patrol back and forth along its [x0, x1] beat at its own speed (33ms tick, ping-pong with clamped turnarounds; a patrol declaring waveAmp/wavePeriod also bobs vertically — cy = y + waveAmp·sin(2πt/wavePeriod from a per-row time accumulator — and the hit test and render read cy, so a waveAmp of 0 keeps the flat beat), tracks the player position off the body authority's BODY_MOVED, and emits PATROL_HIT once per contact — a per-patrol hit flag re-arms only after the player separates, so damage rules stay sparse (when two patrols connect on the same tick the first reports; the other reports on the next tick). Patrols live on a [runtime, shared] entity for the render layer (boards draw them as markers/sprites); damage, lives, and respawn stay downstream (std-lives) — this atom simulates, it never judges. SET_PATROLS replaces the live patrol set at runtime for boards that import their patrols; RESTART re-arms the live set, so injected patrols survive respawns. Renders nothing. Corresponds to the design-sheet field(s): challenge, dynamics."
 ]
 orbital PatrolHazardOrbital {
+  type PatrolPosition = { id : string!, x : number!, y : number! }
   type Patrol = {
     id : string!
     x0 : number!
@@ -22,6 +23,7 @@ orbital PatrolHazardOrbital {
   entity PatrolState [runtime, shared] {
     id : string!
     patrols : [Patrol] = []
+    paused : boolean @description "PAUSE froze every patrol and its tick; RESUME runs it again." = false
     px : number = 0
     py : number = 0
   }
@@ -31,6 +33,7 @@ orbital PatrolHazardOrbital {
 
     state active {
       INIT -> active
+        (set @entity.paused @config.startPaused)
         (set @entity.patrols (array/map @config.patrols (fn p (object/merge @p { x: (object/get @p x0), dir: 1, t: 0, cy: (object/get @p y), touching: false, hit: false }))))
         (set @entity.px @config.playerSpawnX)
         (set @entity.py @config.playerSpawnY)
@@ -44,13 +47,17 @@ orbital PatrolHazardOrbital {
         (set @entity.px @config.playerSpawnX)
         (set @entity.py @config.playerSpawnY)
 
+      PAUSE -> active
+        (set @entity.paused true)
+      RESUME -> active
+        (set @entity.paused false)
       RESTART -> active
         (set @entity.patrols (array/map @entity.patrols (fn p (object/merge @p { x: (object/get @p x0), dir: 1, t: 0, cy: (object/get @p y), touching: false, hit: false }))))
     }
 
     ticks {
       patrolTick every 33ms
-        when (and @config.running (> (array/len @entity.patrols) 0))
+        when (and @config.running (not @entity.paused) (> (array/len @entity.patrols) 0))
         (set @entity.patrols (array/map @entity.patrols (fn p
           (let ((nx (+ (default (object/get @p x) (object/get @p x0)) (* (* (default (object/get @p dir) 1) (object/get @p speed)) 0.033))))
           (let ((overshoot (> @nx (object/get @p x1))) (undershoot (< @nx (object/get @p x0))))
@@ -65,9 +72,16 @@ orbital PatrolHazardOrbital {
         (if (> (array/len @hits) 0)
           (emit PATROL_HIT { id: (object/get (array/first @hits) id), x: (default (object/get (array/first @hits) x) (object/get (array/first @hits) x0)), y: (default (object/get (array/first @hits) cy) (object/get (array/first @hits) y)) })
           null))
+        (when @config.report
+          (emit PATROLS_MOVED { patrols: (array/map @entity.patrols (fn p { id: (object/get @p id), x: (default (object/get @p x) (object/get @p x0)), y: (default (object/get @p cy) (object/get @p y)) })) }))
     }
 
     emits {
+      PATROLS_MOVED -> external {
+        patrols : [PatrolPosition]!
+      }
+        @description "With `report` on, every patrol's position after this tick, for a renderer that is told rather than reading the shared entity (a std-rasm-board)."
+        @tier "domain"
       PATROL_HIT -> external {
         id : string!
         x : number!
@@ -81,9 +95,21 @@ orbital PatrolHazardOrbital {
       BODY_MOVED { x : number!, y : number!, vx : number!, vy : number!, grounded : boolean!, skating : boolean!, speed : number! }
       SET_PATROLS { patrols : [Patrol]! }
       RESTART { id : string }
+      PAUSE { }
+        @description "Freeze every patrol: the 33ms tick stops until RESUME."
+      RESUME { }
+        @description "Run every patrol again after PAUSE."
     }
 
     config {
+      report : boolean = false
+        @label "Report positions"
+        @description "When true every tick also emits PATROLS_MOVED with each patrol's position; off by default, since most boards read the shared entity."
+        @tier "presentation"
+      startPaused : boolean = false
+        @label "Start paused"
+        @description "When true every patrol starts frozen and its tick does not run until RESUME, so a board that waits for the player costs nothing while it waits."
+        @tier "domain"
       running : boolean = true
         @label "Running"
         @description "When true the 33ms tick moves patrols and tests contact; toggle to freeze every patrol in place."

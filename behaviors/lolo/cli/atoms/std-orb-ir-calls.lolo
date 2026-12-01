@@ -5,7 +5,7 @@ app std-orb-ir-calls [
 
 uses Spec from "almadar-std/ir-calls"
 
-type IrExpr = string | number | boolean | [IrExpr] | Map string IrExpr
+type IrExpr = string | number | boolean | [IrExpr?] | Map string IrExpr?
 type IrCall = { head : string!, args : [IrExpr]!, path : string! }
 type IrTransition = { guard : IrExpr, effects : IrExpr }
 type IrTick = { guard : IrExpr, effects : IrExpr }
@@ -68,7 +68,7 @@ orbital IrCallsOrbital {
                                   @pairs))))
                           (if (validate/object @n)
                             (array/flatten (array/map (object/entries @k) (fn e
-                              (array/map (array/nth @e 1) (fn h { head: (object/get @h "head"), args: (object/get @h "args"), rel: (str/concat "." (array/nth @e 0) (object/get @h "rel")), d: (+ 1 (object/get @h "d")) })))))
+                              (array/map (default (array/nth @e 1) []) (fn h { head: (object/get @h "head"), args: (object/get @h "args"), rel: (str/concat "." (array/nth @e 0) (object/get @h "rel")), d: (+ 1 (object/get @h "d")) })))))
                             [])))
                       "IrExpr"))) (if (= @fres null) [{ head: "", args: [], path: (object/get @r "path") }] (array/map
                     @fres

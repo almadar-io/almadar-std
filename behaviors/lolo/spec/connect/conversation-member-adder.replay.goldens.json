@@ -5,20 +5,30 @@
     {
       "id": "control-adding-without-a-person-writes-nothing",
       "config": {},
-      "entity": { "id": "x" },
+      "entity": {
+        "id": "x"
+      },
       "steps": [
         {
           "from": "idle",
           "event": "ADD_MEMBER",
-          "payload": { "channel": "design", "id": "" },
-          "expect": { "state": "idle", "effects": [] }
+          "payload": {
+            "channel": "design",
+            "id": ""
+          },
+          "expect": {
+            "state": "idle",
+            "effects": []
+          }
         }
       ]
     },
     {
       "id": "adding-a-person-writes-their-membership",
       "config": {},
-      "entity": { "id": "x" },
+      "entity": {
+        "id": "x"
+      },
       "steps": [
         {
           "from": "idle",
@@ -40,6 +50,63 @@
           "payload": { "channel": "design", "channelName": "design", "id": "u3", "name": "Cene" },
           "expect": { "state": "idle", "effects": [], "neverEmits": ["MEMBER_ADDED"] },
           "identity": { "id": "anonymous", "role": "anonymous" }
+        }
+      ]
+    },
+    {
+      "id": "adding-a-person-to-a-private-channel-marks-the-membership-private",
+      "config": {},
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "ADD_MEMBER",
+          "payload": {
+            "channel": "leads",
+            "channelName": "leads",
+            "id": "u3",
+            "name": "Cene",
+            "isPrivate": true
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "upsert",
+                "arg1": "ConversationMember",
+                "arg2": {
+                  "id": [
+                    "str/concat",
+                    "@payload.channel",
+                    ":",
+                    "@payload.id"
+                  ],
+                  "channel": "@payload.channel",
+                  "channelName": [
+                    "default",
+                    "@payload.channelName",
+                    ""
+                  ],
+                  "isDirect": false,
+                  "channelPrivate": [
+                    "default",
+                    "@payload.isPrivate",
+                    false
+                  ],
+                  "member": "@payload.id",
+                  "memberName": [
+                    "default",
+                    "@payload.name",
+                    ""
+                  ]
+                }
+              }
+            ]
+          },
+          "identity": { "id": "u1", "name": "Mama", "email": "m@x.si", "role": "member" }
         }
       ]
     }

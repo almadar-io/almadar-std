@@ -4,9 +4,9 @@ app orb-course [
   locales: [en, ar, sl],
   store: Rows,
   signIn: "/login",
-  env: ["CORS_ORIGIN", "PORT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME", "OPEN_ROUTER_API_KEY", "FIREBASE_SERVICE_ACCOUNT"],
-  fs: { cwd: "dist/client/**": [read], cwd: "data/documents/**": [read] },
-  net: { "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], "www.googleapis.com:443": [tcp], "firestore.googleapis.com:443": [tcp], "openrouter.ai:443": [tcp], "oauth2.googleapis.com:443": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
+  env: ["CORS_ORIGIN", "PORT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME", "OPEN_ROUTER_API_KEY", "FIREBASE_SERVICE_ACCOUNT", "ALMADAR_REPOS_DIR"],
+  fs: { cwd: "dist/client/**": [read], cwd: "data/documents/**": [read], env ALMADAR_REPOS_DIR: "**": [read], cwd: "data/github-cache/**": [read, write, remove, create], cwd: "data/github-cache/": [create] },
+  net: { "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], "www.googleapis.com:443": [tcp], "firestore.googleapis.com:443": [tcp], "openrouter.ai:443": [tcp], "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp], "oauth2.googleapis.com:443": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
   egress: ["https://securetoken.googleapis.com", "http://127.0.0.1:9099", "https://www.googleapis.com", "https://firestore.googleapis.com", "https://openrouter.ai", "https://oauth2.googleapis.com", "http://metadata.google.internal"]
 ]
 ;; @capabilities "run the support request reply workflow on three intelligent modules, agent per module, approval before the final reply, daily run cap per learner, course site hands-on bench"
@@ -28,7 +28,6 @@ type WorkflowStep = { title : string!, instructions : string, tools : [string], 
 type WorkflowInput = Map string string
 type WorkflowInstant = instant
 type BenchRunRow = { id : string!, startedAt : instant! }
-type BenchDayRow = { id : string!, runs : number! }
 
 type AgentChatMessage = {
   role : "user" | "assistant"!
@@ -137,6 +136,9 @@ uses lazy Story4Sl from "std/behaviors/orb-course-story-4"
 uses lazy Story5Sl from "std/behaviors/orb-course-story-5"
 uses lazy Story6Sl from "std/behaviors/orb-course-story-6"
 uses lazy Story7Sl from "std/behaviors/orb-course-story-7"
+uses RustChapter from "std/behaviors/rust-tutorial-core-base"
+uses RustFile from "std/behaviors/rust-tutorial-file"
+uses RustCrate from "std/behaviors/rust-tutorial-file"
 uses Server from "std/behaviors/std-http-server"
 uses Firestore from "std/behaviors/std-firestore"
 uses NotFound from "std/behaviors/std-not-found"
@@ -150,6 +152,7 @@ uses Reqs from "std/behaviors/orb-course-requests"
 uses Reps from "std/behaviors/orb-course-replies"
 uses Kb from "std/behaviors/orb-course-knowledge"
 uses KbTools from "std/behaviors/std-agent-kb-tools"
+uses QuotaA from "std/behaviors/std-daily-quota"
 
 orbital CourseData {
   entity Member [persistent: orbCourseMembers, identity] {
@@ -176,225 +179,267 @@ orbital CourseData {
 
 orbital CourseStory = Story.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/" } }
     LangAr { config { href: "/ar" } }
     LangSl { config { href: "/sl" } }
     Next { config { href: "/chapter/2" } }
+    NextEnd { config { href: "/chapter/2" } }
   }
   pages { "/": "/" [access: authenticated] }
 }
 
-orbital CourseStory2 = Story2.orbitals.CourseStory2 {
+orbital CourseStory2 = Story2.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/2" } }
     LangAr { config { href: "/ar/chapter/2" } }
     LangSl { config { href: "/sl/chapter/2" } }
     Prev { config { href: "/" } }
     Next { config { href: "/chapter/3" } }
+    NextEnd { config { href: "/chapter/3" } }
   }
   pages { "/chapter/2": "/chapter/2" [access: authenticated] }
 }
 
-orbital CourseStory3 = Story3.orbitals.CourseStory3 {
+orbital CourseStory3 = Story3.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/3" } }
     LangAr { config { href: "/ar/chapter/3" } }
     LangSl { config { href: "/sl/chapter/3" } }
     Prev { config { href: "/chapter/2" } }
     Next { config { href: "/chapter/4" } }
+    NextEnd { config { href: "/chapter/4" } }
   }
   pages { "/chapter/3": "/chapter/3" [access: authenticated] }
 }
 
-orbital CourseStory4 = Story4.orbitals.CourseStory4 {
+orbital CourseStory4 = Story4.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/4" } }
     LangAr { config { href: "/ar/chapter/4" } }
     LangSl { config { href: "/sl/chapter/4" } }
     Prev { config { href: "/chapter/3" } }
     Next { config { href: "/chapter/5" } }
+    NextEnd { config { href: "/chapter/5" } }
   }
   pages { "/chapter/4": "/chapter/4" [access: authenticated] }
 }
 
-orbital CourseStory5 = Story5.orbitals.CourseStory5 {
+orbital CourseStory5 = Story5.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/5" } }
     LangAr { config { href: "/ar/chapter/5" } }
     LangSl { config { href: "/sl/chapter/5" } }
     Prev { config { href: "/chapter/4" } }
     Next { config { href: "/chapter/6" } }
+    NextEnd { config { href: "/chapter/6" } }
   }
   pages { "/chapter/5": "/chapter/5" [access: authenticated] }
 }
 
-orbital CourseStory6 = Story6.orbitals.CourseStory6 {
+orbital CourseStory6 = Story6.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/6" } }
     LangAr { config { href: "/ar/chapter/6" } }
     LangSl { config { href: "/sl/chapter/6" } }
     Prev { config { href: "/chapter/5" } }
     Next { config { href: "/chapter/7" } }
+    NextEnd { config { href: "/chapter/7" } }
   }
   pages { "/chapter/6": "/chapter/6" [access: authenticated] }
 }
 
-orbital CourseStory7 = Story7.orbitals.CourseStory7 {
+orbital CourseStory7 = Story7.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/", "/chapter/2", "/chapter/3", "/chapter/4", "/chapter/5", "/chapter/6", "/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/7" } }
     LangAr { config { href: "/ar/chapter/7" } }
     LangSl { config { href: "/sl/chapter/7" } }
     Prev { config { href: "/chapter/6" } }
+    NextEnd { config { href: "/rust" } }
   }
   pages { "/chapter/7": "/chapter/7" [access: authenticated] }
 }
 
 orbital CourseStoryAr = StoryAr.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/" } }
     LangAr { config { href: "/ar" } }
     LangSl { config { href: "/sl" } }
     Next { config { href: "/ar/chapter/2" } }
+    NextEnd { config { href: "/ar/chapter/2" } }
   }
   pages { "/": "/ar" [access: authenticated] }
 }
 
-orbital CourseStory2Ar = Story2Ar.orbitals.CourseStory2 {
+orbital CourseStory2Ar = Story2Ar.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/2" } }
     LangAr { config { href: "/ar/chapter/2" } }
     LangSl { config { href: "/sl/chapter/2" } }
     Prev { config { href: "/ar" } }
     Next { config { href: "/ar/chapter/3" } }
+    NextEnd { config { href: "/ar/chapter/3" } }
   }
   pages { "/chapter/2": "/ar/chapter/2" [access: authenticated] }
 }
 
-orbital CourseStory3Ar = Story3Ar.orbitals.CourseStory3 {
+orbital CourseStory3Ar = Story3Ar.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/3" } }
     LangAr { config { href: "/ar/chapter/3" } }
     LangSl { config { href: "/sl/chapter/3" } }
     Prev { config { href: "/ar/chapter/2" } }
     Next { config { href: "/ar/chapter/4" } }
+    NextEnd { config { href: "/ar/chapter/4" } }
   }
   pages { "/chapter/3": "/ar/chapter/3" [access: authenticated] }
 }
 
-orbital CourseStory4Ar = Story4Ar.orbitals.CourseStory4 {
+orbital CourseStory4Ar = Story4Ar.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/4" } }
     LangAr { config { href: "/ar/chapter/4" } }
     LangSl { config { href: "/sl/chapter/4" } }
     Prev { config { href: "/ar/chapter/3" } }
     Next { config { href: "/ar/chapter/5" } }
+    NextEnd { config { href: "/ar/chapter/5" } }
   }
   pages { "/chapter/4": "/ar/chapter/4" [access: authenticated] }
 }
 
-orbital CourseStory5Ar = Story5Ar.orbitals.CourseStory5 {
+orbital CourseStory5Ar = Story5Ar.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/5" } }
     LangAr { config { href: "/ar/chapter/5" } }
     LangSl { config { href: "/sl/chapter/5" } }
     Prev { config { href: "/ar/chapter/4" } }
     Next { config { href: "/ar/chapter/6" } }
+    NextEnd { config { href: "/ar/chapter/6" } }
   }
   pages { "/chapter/5": "/ar/chapter/5" [access: authenticated] }
 }
 
-orbital CourseStory6Ar = Story6Ar.orbitals.CourseStory6 {
+orbital CourseStory6Ar = Story6Ar.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/6" } }
     LangAr { config { href: "/ar/chapter/6" } }
     LangSl { config { href: "/sl/chapter/6" } }
     Prev { config { href: "/ar/chapter/5" } }
     Next { config { href: "/ar/chapter/7" } }
+    NextEnd { config { href: "/ar/chapter/7" } }
   }
   pages { "/chapter/6": "/ar/chapter/6" [access: authenticated] }
 }
 
-orbital CourseStory7Ar = Story7Ar.orbitals.CourseStory7 {
+orbital CourseStory7Ar = Story7Ar.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/ar", "/ar/chapter/2", "/ar/chapter/3", "/ar/chapter/4", "/ar/chapter/5", "/ar/chapter/6", "/ar/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/7" } }
     LangAr { config { href: "/ar/chapter/7" } }
     LangSl { config { href: "/sl/chapter/7" } }
     Prev { config { href: "/ar/chapter/6" } }
+    NextEnd { config { href: "/rust" } }
   }
   pages { "/chapter/7": "/ar/chapter/7" [access: authenticated] }
 }
 
 orbital CourseStorySl = StorySl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/" } }
     LangAr { config { href: "/ar" } }
     LangSl { config { href: "/sl" } }
     Next { config { href: "/sl/chapter/2" } }
+    NextEnd { config { href: "/sl/chapter/2" } }
   }
   pages { "/": "/sl" [access: authenticated] }
 }
 
-orbital CourseStory2Sl = Story2Sl.orbitals.CourseStory2 {
+orbital CourseStory2Sl = Story2Sl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/2" } }
     LangAr { config { href: "/ar/chapter/2" } }
     LangSl { config { href: "/sl/chapter/2" } }
     Prev { config { href: "/sl" } }
     Next { config { href: "/sl/chapter/3" } }
+    NextEnd { config { href: "/sl/chapter/3" } }
   }
   pages { "/chapter/2": "/sl/chapter/2" [access: authenticated] }
 }
 
-orbital CourseStory3Sl = Story3Sl.orbitals.CourseStory3 {
+orbital CourseStory3Sl = Story3Sl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/3" } }
     LangAr { config { href: "/ar/chapter/3" } }
     LangSl { config { href: "/sl/chapter/3" } }
     Prev { config { href: "/sl/chapter/2" } }
     Next { config { href: "/sl/chapter/4" } }
+    NextEnd { config { href: "/sl/chapter/4" } }
   }
   pages { "/chapter/3": "/sl/chapter/3" [access: authenticated] }
 }
 
-orbital CourseStory4Sl = Story4Sl.orbitals.CourseStory4 {
+orbital CourseStory4Sl = Story4Sl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/4" } }
     LangAr { config { href: "/ar/chapter/4" } }
     LangSl { config { href: "/sl/chapter/4" } }
     Prev { config { href: "/sl/chapter/3" } }
     Next { config { href: "/sl/chapter/5" } }
+    NextEnd { config { href: "/sl/chapter/5" } }
   }
   pages { "/chapter/4": "/sl/chapter/4" [access: authenticated] }
 }
 
-orbital CourseStory5Sl = Story5Sl.orbitals.CourseStory5 {
+orbital CourseStory5Sl = Story5Sl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/5" } }
     LangAr { config { href: "/ar/chapter/5" } }
     LangSl { config { href: "/sl/chapter/5" } }
     Prev { config { href: "/sl/chapter/4" } }
     Next { config { href: "/sl/chapter/6" } }
+    NextEnd { config { href: "/sl/chapter/6" } }
   }
   pages { "/chapter/5": "/sl/chapter/5" [access: authenticated] }
 }
 
-orbital CourseStory6Sl = Story6Sl.orbitals.CourseStory6 {
+orbital CourseStory6Sl = Story6Sl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/6" } }
     LangAr { config { href: "/ar/chapter/6" } }
     LangSl { config { href: "/sl/chapter/6" } }
     Prev { config { href: "/sl/chapter/5" } }
     Next { config { href: "/sl/chapter/7" } }
+    NextEnd { config { href: "/sl/chapter/7" } }
   }
   pages { "/chapter/6": "/sl/chapter/6" [access: authenticated] }
 }
 
-orbital CourseStory7Sl = Story7Sl.orbitals.CourseStory7 {
+orbital CourseStory7Sl = Story7Sl.orbitals.RasmPage {
   traits {
+    Passages { config { menuItems: [{ title: "1 · A behavior", body: "orbital, entity, trait, page" }, { title: "2 · Inside a transition", body: "" }, { title: "3 · An agent as a sender", body: "" }, { title: "4 · Two behaviors composed", body: "" }, { title: "5 · A workflow with a stop", body: "" }, { title: "6 · Checks that prove it", body: "" }, { title: "7 · The hosts it runs on", body: "" }, { title: "Under the hood: orbital-rust", body: "where your program goes, crate by crate" }], menuLinks: ["/sl", "/sl/chapter/2", "/sl/chapter/3", "/sl/chapter/4", "/sl/chapter/5", "/sl/chapter/6", "/sl/chapter/7", "/rust"] } }
     LangEn { config { href: "/chapter/7" } }
     LangAr { config { href: "/ar/chapter/7" } }
     LangSl { config { href: "/sl/chapter/7" } }
     Prev { config { href: "/sl/chapter/6" } }
+    NextEnd { config { href: "/rust" } }
   }
   pages { "/chapter/7": "/sl/chapter/7" [access: authenticated] }
 }
@@ -409,15 +454,6 @@ orbital CourseBench {
     finalKept : boolean @description "The Replies module announced a reply made final during this run." = false
     denyReason : string @description "Why the learner did not approve, kept while the run row is read." = ""
     left : number @description "The runs the learner has left today once this one starts." = 0
-  }
-
-  entity BenchDay [persistent: orbCourseBenchDays] {
-    @read (!= @user.role "anonymous")
-    @create (!= @user.role "anonymous")
-    @update (!= @user.role "anonymous")
-    @delete (= @user.role "owner")
-    id : string! @description "The UTC date, YYYY-MM-DD."
-    runs : number @description "How many runs all learners started on that date." = 0
   }
 
   entity WorkflowRun [persistent: workflowRuns] {
@@ -599,31 +635,29 @@ orbital CourseBench {
     }
   }
 
-  trait BenchGate -> BenchDesk {
+  trait BenchQuota = QuotaA.traits.DailyQuota {
     config {
-      cap : number = @config.runsPerDay
-        @label "Runs a learner may start each day"
-        @tier "domain"
-      totalCap : number = @config.runsPerDayTotal
-        @label "Runs all learners together may start each day"
-        @tier "domain"
+      cap: @config.runsPerDay
+      totalCap: @config.runsPerDayTotal
     }
+    listens {
+      BenchGate.QUOTA_PEEK -> QUOTA_PEEK
+      BenchGate.QUOTA_CLAIM -> QUOTA_CLAIM
+    }
+  }
+
+  trait BenchGate -> BenchDesk {
     initial: ready
 
     state ready {
       INIT -> ready
       BENCH_OPEN -> ready
         (emit KB_LOAD {})
-        (fetch WorkflowRun {
-          emit: { success: CountRead, failure: CountFailed }
-          filter: (= (object/get @entity ownerId) @user.id)
-          orderBy: "startedAt:desc"
-          limit: 200
-        })
-      CountRead -> ready
-        (emit BENCH_QUOTA { left: (math/max 0 (- @config.cap (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))))) })
-      CountFailed -> ready
-        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+        (emit QUOTA_PEEK { key: "bench", subject: @user.id })
+      QuotaLeft -> ready when (= ?key "bench")
+        (emit BENCH_QUOTA { left: ?left })
+      QuotaFailed -> ready when (= ?key "bench")
+        (emit BENCH_FAILED { error: ?error })
       KbLoaded -> ready
         (emit BENCH_READY {})
       KbLoadFailed -> ready
@@ -635,12 +669,7 @@ orbital CourseBench {
         (emit BENCH_REFUSED { reason: "empty" })
       BENCH_RUN -> checking when (!= (str/trim ?request) "")
         (set @entity.request ?request)
-        (fetch WorkflowRun {
-          emit: { success: StartCounted, failure: CountFailed }
-          filter: (= (object/get @entity ownerId) @user.id)
-          orderBy: "startedAt:desc"
-          limit: 200
-        })
+        (emit QUOTA_CLAIM { key: "bench", subject: @user.id })
     }
 
     state checking {
@@ -651,49 +680,23 @@ orbital CourseBench {
         (emit BENCH_READY {})
       KbLoadFailed -> checking
         (emit BENCH_KB_FAILED { error: ?error })
-      StartCounted -> ready when (>= (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))) @config.cap)
+      QuotaRefused -> ready when (and (= ?key "bench") (!= ?scope "busy"))
         (emit BENCH_REFUSED { reason: "quota" })
         (emit BENCH_QUOTA { left: 0 })
-      StartCounted -> totalling when (< (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))) @config.cap)
-        (set @entity.left (- (- @config.cap (array/len (array/filter ?data (fn r (time/isToday @r.startedAt))))) 1))
-        (fetch BenchDay {
-          emit: { success: TotalRead, failure: CountFailed }
-          filter: (= (object/get @entity id) (time/format (time/now) "YYYY-MM-DD"))
-          limit: 1
-        })
-      CountFailed -> ready
-        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
-    }
-
-    state totalling {
-      INIT -> totalling
-      BENCH_RUN -> totalling
+      QuotaRefused -> ready when (and (= ?key "bench") (= ?scope "busy"))
         (emit BENCH_REFUSED { reason: "busy" })
-      KbLoaded -> totalling
-        (emit BENCH_READY {})
-      KbLoadFailed -> totalling
-        (emit BENCH_KB_FAILED { error: ?error })
-      TotalRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
-        (emit BENCH_REFUSED { reason: "quota" })
-        (emit BENCH_QUOTA { left: 0 })
-      TotalRead -> running when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
-        (persist upsert BenchDay { id: (time/format (time/now) "YYYY-MM-DD"), runs: (+ (default (array/first (array/map ?data (fn r @r.runs))) 0) 1) } {
-          emit: { success: TotalSaved, failure: TotalSaveFailed }
-        })
+      QuotaFailed -> ready when (= ?key "bench")
+        (emit BENCH_FAILED { error: ?error })
+      QuotaGranted -> running when (= ?key "bench")
+        (set @entity.left ?left)
         (set @entity.finalKept false)
         (set @entity.runId (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowInstant) @now) "ms")))
         (emit RUN_START { runId: (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowInstant) @now) "ms")), input: { request: @entity.request } })
-        (emit BENCH_QUOTA { left: @entity.left })
-      CountFailed -> ready
-        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+        (emit BENCH_QUOTA { left: ?left })
     }
 
     state running {
       INIT -> running
-      TotalSaved -> running
-      TotalSaveFailed -> running
-        (log (str/concat "orb-course: the bench day total could not be saved: " (default ?error "")) "warn")
-        (emit BENCH_TOTAL_UNSAVED { error: (default ?error "") })
       BENCH_RUN -> running
         (emit BENCH_REFUSED { reason: "busy" })
       BENCH_APPROVE -> running
@@ -766,6 +769,18 @@ orbital CourseBench {
         runId : string!
       }
       KB_LOAD -> internal {}
+      QUOTA_PEEK -> external {
+        key : string!
+        subject : string!
+      }
+        @description "Ask the daily quota how many runs the learner has left today."
+        @tier "internal"
+      QUOTA_CLAIM -> external {
+        key : string!
+        subject : string!
+      }
+        @description "Take one of the learner's runs for today, if the learner's cap and the total cap allow."
+        @tier "internal"
       BENCH_QUOTA -> external {
         left : number!
       }
@@ -794,11 +809,6 @@ orbital CourseBench {
         answer : string!
       }
         @description "The run finished; the final reply."
-      BENCH_TOTAL_UNSAVED -> external {
-        error : string!
-      }
-        @description "The run started but the day's total across all learners could not be saved, so the total cap may count one run too few."
-        @tier "secondary"
       BENCH_FAILED -> external {
         error : string!
       }
@@ -841,18 +851,14 @@ orbital CourseBench {
         @description "Do not approve the draft reply; the run ends."
       BENCH_CANCEL -> input {}
         @description "Stop the run."
-      CountRead {
-        data : [BenchRunRow]!
-      }
-      StartCounted {
-        data : [BenchRunRow]!
-      }
-      CountFailed {
-        error : string
-      }
-      TotalRead {
-        data : [BenchDayRow]!
-      }
+      BenchQuota.QUOTA_LEFT -> QuotaLeft
+      BenchQuota.QUOTA_GRANTED -> QuotaGranted
+      BenchQuota.QUOTA_REFUSED -> QuotaRefused
+      BenchQuota.QUOTA_FAILED -> QuotaFailed
+      QuotaLeft { key : string!  left : number! }
+      QuotaGranted { key : string!  left : number! }
+      QuotaRefused { key : string!  scope : "subject" | "total" | "busy"! }
+      QuotaFailed { key : string!  error : string! }
       ApproveRead {
         data : [BenchRunRow]!
       }
@@ -860,10 +866,6 @@ orbital CourseBench {
         data : [BenchRunRow]!
       }
       DecisionUnread {
-        error : string
-      }
-      TotalSaved
-      TotalSaveFailed {
         error : string
       }
       AgentWorkflow.WORKFLOW_STEP -> StepMoved
@@ -953,7 +955,7 @@ orbital CourseBench {
     }
   }
 
-  page "/bench/engine" as CourseBenchEngine -> BenchEngine, BenchKbTools, BenchGate, AgentWorkflow, AgentCoordinator, CoordLlm, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame, CoordContext, CoordLoop [access: authenticated]
+  page "/bench/engine" as CourseBenchEngine -> BenchEngine, BenchKbTools, BenchQuota, BenchGate, AgentWorkflow, AgentCoordinator, CoordLlm, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame, CoordContext, CoordLoop [access: authenticated]
 
 }
 
@@ -1077,6 +1079,36 @@ orbital RepliesAgent = Delegate.orbitals.AgentDelegateOrbital {
   listens {
     CourseBench.CoordLoop.TOOL_PENDING -> AgentDelegate.CALL_PENDING
   }
+}
+
+orbital RustHome = RustChapter.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/rust" } }
+    LangAr { config { href: "/rust" } }
+    LangSl { config { href: "/rust" } }
+    Tree { config { fileRoute: "/rust/file/", crateRoute: "/rust/crate/", crateLinks: { "orbital-core": "/rust" }, backLink: "/", backTitle: "‹ Orb course", backNote: "the seven chapters" } }
+  }
+  pages { "/": "/rust" }
+}
+
+orbital RustFilePage = RustFile.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/rust" } }
+    LangAr { config { href: "/rust" } }
+    LangSl { config { href: "/rust" } }
+    Tree { config { fileRoute: "/rust/file/", crateRoute: "/rust/crate/", crateLinks: { "orbital-core": "/rust" }, backLink: "/", backTitle: "‹ Orb course", backNote: "the seven chapters" } }
+  }
+  pages { "/file/:ref": "/rust/file/:ref" }
+}
+
+orbital RustCratePage = RustCrate.orbitals.RasmPage {
+  traits {
+    LangEn { config { href: "/rust" } }
+    LangAr { config { href: "/rust" } }
+    LangSl { config { href: "/rust" } }
+    Tree { config { fileRoute: "/rust/file/", crateRoute: "/rust/crate/", crateLinks: { "orbital-core": "/rust" }, backLink: "/", backTitle: "‹ Orb course", backNote: "the seven chapters" } }
+  }
+  pages { "/file/:ref": "/rust/crate/:ref" }
 }
 
 orbital CourseRequests = Reqs.orbitals.CourseRequests {}

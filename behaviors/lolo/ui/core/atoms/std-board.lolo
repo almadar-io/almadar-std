@@ -5,8 +5,11 @@ app std-board [
 type ObjectSpec = { id : string, label : string, value : string }
 type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
-type FilterSpec = { field : string!, label : string, options : [string] }
+type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string }
 type BoardItemsRelatedRow = { id : string! }
+type BoardFilterOptionSource = { field : string!, valueField : string!, labelField : string! }
+type CardChildRow = { id : string, title : string, detail : string }
+type CardChildGroup = { label : string!, rows : [CardChildRow] }
 orbital BoardOrbital {
     type BoardItem = { id : string!, title : string, description : string, stage : string, notes : string, position : number }
 
@@ -28,7 +31,7 @@ orbital BoardOrbital {
 
   entity BoardView [persistent: board_items] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     title : string! @description "The descriptive name of the board." @synonyms "name, heading, label"
     description : string @description "A textual explanation or summary of the board." @synonyms "summary, details, notes, explanation" = ""
@@ -43,6 +46,8 @@ orbital BoardOrbital {
     currentNotes : string @intrinsic = ""
     currentRow : BoardView @intrinsic
     errorMessage : string @intrinsic = ""
+    filterBarFilters : [FilterSpec] @intrinsic @description "The filters as drawn: config.filters with every data-driven facet's options and labels filled from its fetched rows." = []
+    childRows : [BoardView] @intrinsic @description "The rows whose childRowsField holds a card's id, for cardChildGroups to list under that card." = []
     boardParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
 
@@ -70,6 +75,11 @@ orbital BoardOrbital {
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
+        (set @entity.filterBarFilters @config.filters)
+        (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
+        (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded1 } }))
+        (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded2 } }))
+        (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded3 } }))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
@@ -246,12 +256,8 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-      ;; REFETCH_* stay in viewing_board and issue no render-ui, matching
-      ;; std-browse's REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE: a render here
-      ;; would swap the whole board tree on every keystroke. The fetch runs in
-      ;; the background; the BoardItemsLoaded arm below already recomputes
-      ;; @entity.boards, which the mounted data-grid is bound to, so the grid
-      ;; updates in place with no unmount/flicker.
+      ;; REFETCH_* issue no render-ui; the BoardItemsLoaded arm below draws the
+      ;; recomputed columns (a set with no draw keeps the old paint, G-CROSS-699).
       REFETCH_QUERY -> viewing_board when (or (not (validate/required @config.searchRelation)) (= ?searchTerm ""))
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
@@ -306,6 +312,37 @@ orbital BoardOrbital {
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BoardChildRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
+        (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " child rows, over the maxRows cap of " @config.maxRows), code: "BOARD_CHILD_ROWS_OVER_CAP" })
+      BoardChildRowsLoaded -> viewing_board
+        (set @entity.childRows ?data)
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BoardFilterOptionsLoaded1 -> viewing_board when (> ?totalCount (array/len ?data))
+        (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
+      BoardFilterOptionsLoaded1 -> viewing_board
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/map @entity.filterBarFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BoardFilterOptionsLoaded2 -> viewing_board when (> ?totalCount (array/len ?data))
+        (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
+      BoardFilterOptionsLoaded2 -> viewing_board
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/map @entity.filterBarFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BoardFilterOptionsLoaded3 -> viewing_board when (> ?totalCount (array/len ?data))
+        (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
+      BoardFilterOptionsLoaded3 -> viewing_board
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/map @entity.filterBarFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
       BoardItemsPageLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
@@ -390,6 +427,30 @@ orbital BoardOrbital {
     }
 
     emits {
+      BoardChildRowsLoaded {
+        data : [@entity]!
+        totalCount : number!
+      }
+        @description "The child rows of the cards loaded."
+        @tier "internal"
+      BoardFilterOptionsLoaded1 {
+        data : [BoardItemsRelatedRow]!
+        totalCount : number!
+      }
+        @description "The rows of data-driven filter facet 1 loaded."
+        @tier "internal"
+      BoardFilterOptionsLoaded2 {
+        data : [BoardItemsRelatedRow]!
+        totalCount : number!
+      }
+        @description "The rows of data-driven filter facet 2 loaded."
+        @tier "internal"
+      BoardFilterOptionsLoaded3 {
+        data : [BoardItemsRelatedRow]!
+        totalCount : number!
+      }
+        @description "The rows of data-driven filter facet 3 loaded."
+        @tier "internal"
       BoardItemsRelatedLoaded
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
@@ -438,6 +499,7 @@ orbital BoardOrbital {
         @tier "presentation"
       DELETE_CARD {
         id : string!
+        row : @entity
       }
         @description "Signals removal of a card from the board."
         @synonyms "remove, delete, discard"
@@ -498,6 +560,30 @@ orbital BoardOrbital {
     }
 
     listens {
+      BoardChildRowsLoaded {
+        data : [@entity]!
+        totalCount : number!
+      }
+        @description "The child rows of the cards loaded."
+        @tier "internal"
+      BoardFilterOptionsLoaded1 {
+        data : [BoardItemsRelatedRow]!
+        totalCount : number!
+      }
+        @description "The rows of data-driven filter facet 1 loaded."
+        @tier "internal"
+      BoardFilterOptionsLoaded2 {
+        data : [BoardItemsRelatedRow]!
+        totalCount : number!
+      }
+        @description "The rows of data-driven filter facet 2 loaded."
+        @tier "internal"
+      BoardFilterOptionsLoaded3 {
+        data : [BoardItemsRelatedRow]!
+        totalCount : number!
+      }
+        @description "The rows of data-driven filter facet 3 loaded."
+        @tier "internal"
       INIT {
         id : string
       }
@@ -562,6 +648,7 @@ orbital BoardOrbital {
         @tier "presentation"
       DELETE_CARD {
         id : string!
+        row : @entity
       }
         @description "Indicates a board card has been removed."
         @synonyms "remove, discard, delete"
@@ -751,6 +838,11 @@ orbital BoardOrbital {
         @label "Group-by field"
         @description "Entity field whose value matches a column key — items are filtered into columns by it. Default 'stage'; set to 'status' (or any field) for entities that track state under a different name."
         @tier "presentation"
+      openEvent : event = OPEN_CARD
+        @label "What does a card's Open button do?"
+        @description "The event a card's Open button sends with { id, row, title, description, stage, notes }. OPEN_CARD (the default) shows the board's own card panel; another event hands the card to the app, for example to open it in a side panel."
+        @synonyms "open card, card click, open in panel"
+        @tier "presentation"
       cardQuickEdit : boolean = false
         @label "Show an Edit button on each card?"
         @description "true adds an Edit button beside Open on every card; it emits QUICK_EDIT_CARD with the card's id and row, which the consumer wires to its edit form. false keeps the single Open button."
@@ -800,6 +892,33 @@ orbital BoardOrbital {
         @description "Dropdown filter facets by field, rendered as an embedded filter bar above the columns; each selection fires REFETCH_FILTER on this trait. Empty (the default) = no filter bar, which is the right setting whenever the page already composes std-filter beside this board and routes its FILTER event to REFETCH_FILTER — that is the wired owner and remains the primary path. Use this knob only for a standalone board with no page-level filter affordance."
         @synonyms "filter bar, faceted filters, field filters, column filters, dropdowns"
         @tier "presentation"
+      optionSources : [BoardFilterOptionSource] = []
+        @label "Filters whose options come from data"
+        @description "Up to three filters (the first three entries) whose dropdown options are read from rows instead of written in `filters`: each entry names the `field` of a filters entry, the `valueField` read as the option's value and the `labelField` read as its label. Source n reads the entity named by optionsEntity, optionsEntity2, optionsEntity3 in order, once per board load. Empty (the default) leaves every filter as written."
+        @synonyms "dynamic filter options, options from data, client filter, project filter, person filter, lookup filter"
+        @tier "domain"
+      optionsEntity : entity = BoardView
+        @label "Options entity of the first data filter"
+        @description "The entity whose rows give the first optionSources entry its options."
+        @tier "domain"
+      optionsEntity2 : entity = BoardView
+        @label "Options entity of the second data filter"
+        @description "The entity whose rows give the second optionSources entry its options."
+        @tier "domain"
+      optionsEntity3 : entity = BoardView
+        @label "Options entity of the third data filter"
+        @description "The entity whose rows give the third optionSources entry its options."
+        @tier "domain"
+      childRowsField : field @entity
+        @label "Which field holds the card a child row belongs to?"
+        @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set into the childRows list once per load, so cardChildGroups can list a card's own children with `(array/filter @entity.childRows (fn c (= (object/get @c parentTaskId) @item.id)))`. Left blank nothing extra is read, which is the default."
+        @synonyms "child rows, subtasks field, parent field of children, nested rows"
+        @tier "domain"
+      cardChildGroups : [CardChildGroup] = []
+        @label "Expandable child lists on each card"
+        @description "Each entry is a labelled list of child rows (subtasks, dependencies, line items) read from the card's own row, e.g. `{ label: Subtasks, rows: @item.subtasks }`. A card shows one expandable section per entry that has rows, headed by its label and count, so a card stands for the whole record instead of each child being its own card. Empty (the default) draws no section."
+        @synonyms "subtasks on card, expandable rows, child list, nested items, dependencies on card, accordion on card"
+        @tier "presentation"
       filterBarLook : "toolbar" | "chips" | "pills" | "popover-trigger" | "inline-column-header" = toolbar
         @label "Filter bar look"
         @description "Visual treatment for the embedded filter bar, mirroring std-filter's own enum. Only applies when `filters` is non-empty."
@@ -832,7 +951,7 @@ orbital BoardOrbital {
         align: center
         children: (array/map (array/filter @config.cardActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (fn a {
           action: @a.event
-          actionPayload: { id: @entity.currentId }
+          actionPayload: { id: @entity.currentId, row: @entity.currentRow }
           icon: @a.icon
           label: @a.label
           type: button
@@ -940,7 +1059,7 @@ orbital BoardOrbital {
           children: [{
             entity: BoardView
             event: REFETCH_FILTER
-            filters: @config.filters
+            filters: @entity.filterBarFilters
             look: @config.filterBarLook
             type: filter-group
           }]
@@ -983,7 +1102,7 @@ orbital BoardOrbital {
                 positionEvent: REORDER_POSITION
                 renderItem: (fn item {
                   children: [{
-                    children: [{
+                    children: (array/concat [{
                       content: @config.cardTitleBinding
                       type: typography
                       variant: h4
@@ -992,7 +1111,33 @@ orbital BoardOrbital {
                       content: @config.cardDescriptionBinding
                       type: typography
                       variant: caption
-                    }, {
+                    }] (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
+                      items: (array/map (array/filter @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) (fn g {
+                        content: {
+                          children: (array/map @g.rows (fn r {
+                            children: [{
+                              content: (default @r.title "")
+                              type: typography
+                              variant: caption
+                            }, {
+                              color: muted
+                              content: (default @r.detail "")
+                              type: typography
+                              variant: caption
+                            }]
+                            direction: horizontal
+                            gap: xs
+                            type: stack
+                          }))
+                          direction: vertical
+                          gap: xs
+                          type: stack
+                        }
+                        id: @g.label
+                        title: (str/concat @g.label " (" (array/len @g.rows) ")")
+                      }))
+                      type: accordion
+                    }] []) [{
                       align: center
                       children: (if @config.cardQuickEdit [{
                         action: QUICK_EDIT_CARD
@@ -1002,14 +1147,14 @@ orbital BoardOrbital {
                         type: button
                         variant: ghost
                       }, {
-                        action: OPEN_CARD
+                        action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         icon: arrow-right
                         label: Open
                         type: button
                         variant: ghost
                       }] [{
-                        action: OPEN_CARD
+                        action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         icon: arrow-right
                         label: Open
@@ -1019,7 +1164,7 @@ orbital BoardOrbital {
                       direction: horizontal
                       gap: xs
                       type: stack
-                    }]
+                    }])
                     direction: vertical
                     gap: xs
                     type: stack
@@ -1155,7 +1300,7 @@ orbital BoardOrbital {
           children: [{
             entity: BoardView
             event: REFETCH_FILTER
-            filters: @config.filters
+            filters: @entity.filterBarFilters
             look: @config.filterBarLook
             type: filter-group
           }]
@@ -1204,7 +1349,7 @@ orbital BoardOrbital {
                 positionEvent: REORDER_POSITION
                 renderItem: (fn item {
                   children: [{
-                    children: [{
+                    children: (array/concat [{
                       align: start
                       children: (if @config.cardQuickEdit [{
                         className: "flex-1 min-w-0"
@@ -1237,7 +1382,33 @@ orbital BoardOrbital {
                       content: @config.cardDescriptionBinding
                       type: typography
                       variant: caption
-                    }, {
+                    }] (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
+                      items: (array/map (array/filter @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) (fn g {
+                        content: {
+                          children: (array/map @g.rows (fn r {
+                            children: [{
+                              content: (default @r.title "")
+                              type: typography
+                              variant: caption
+                            }, {
+                              color: muted
+                              content: (default @r.detail "")
+                              type: typography
+                              variant: caption
+                            }]
+                            direction: horizontal
+                            gap: xs
+                            type: stack
+                          }))
+                          direction: vertical
+                          gap: xs
+                          type: stack
+                        }
+                        id: @g.label
+                        title: (str/concat @g.label " (" (array/len @g.rows) ")")
+                      }))
+                      type: accordion
+                    }] []) [{
                       align: center
                       children: [{
                         label: @config.cardStageBinding
@@ -1245,7 +1416,7 @@ orbital BoardOrbital {
                         type: badge
                         variant: @config.cardStageVariantBinding
                       }, {
-                        action: OPEN_CARD
+                        action: @config.openEvent
                         actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
                         className: ml-auto
                         icon: arrow-right
@@ -1258,7 +1429,7 @@ orbital BoardOrbital {
                       direction: horizontal
                       gap: xs
                       type: stack
-                    }]
+                    }])
                     direction: vertical
                     gap: xs
                     type: stack

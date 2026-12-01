@@ -1,0 +1,147 @@
+app std-rasm-tips [
+  version: "0.1.0",
+  description: "std-rasm-tips — a guide's running commentary: picks which line a mascot's speech balloon says. It paints nothing; it sends RASM_TEXT_KEY to one std-rasm-text (usually inside a std-rasm-balloon) and RASM_PRESENCE_PLAY for the ids in `play`, so each new line enters again. Lines are grouped in declared topics, each named by `on`: a section, which `sections` names for each row std-rasm-spy reports as the one the reader is in (RASM_SPY_ACTIVE { index }), or a reaction name the composing program sends with TIPS_REACT when the reader does something. A section topic that becomes active says its first line; scrolling back to it says it again. A reaction says its first line, and the same reaction again says its next one. A press on one of the `tapOn` ids says the next line of the topic shown, wrapping. When the reader stays `idleSeconds` in a section without a reaction or a tap, its `idle` line is said once. A line stays until the next one replaces it.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "mascot tips, guide hints, coach marks, speech balloon commentary, onboarding hints, fun facts while scrolling"
+
+type RasmTip = { on : string!, say : [MessageKey]!, idle : MessageKey? }
+
+orbital RasmTipsOrbital {
+  entity RasmTipsRun [runtime] {
+    id : string!
+    section : string @description "The `on` of the section topic the reader is in, empty before the first RASM_SPY_ACTIVE." = ""
+    topic : string @description "The `on` of the topic whose line is shown, empty before the first line." = ""
+    index : number @description "The position of the shown line in its topic's `say`." = 0
+    elapsed : number @description "Seconds since the reader last entered a section, reacted or tapped." = 0
+    nudged : boolean @description "The current section's idle line was said." = false
+    said : number @description "Counts the lines said, so a line said again in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmTips -> RasmTipsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.section "")
+        (set @entity.topic "")
+        (set @entity.index 0)
+        (set @entity.elapsed 0)
+        (set @entity.nudged false)
+      RASM_SPY_ACTIVE -> ready when (and (!= (default (array/nth @config.sections ?index) "") @entity.section) (array/some @config.topics (fn t (= @t.on (default (array/nth @config.sections ?index) "")))))
+        (set @entity.section (default (array/nth @config.sections ?index) ""))
+        (set @entity.topic (default (array/nth @config.sections ?index) ""))
+        (set @entity.index 0)
+        (set @entity.elapsed 0)
+        (set @entity.nudged false)
+        (set @entity.said (+ @entity.said 1))
+        (emit TIPS_SHOW { on: (default (array/nth @config.sections ?index) ""), index: 0, n: @entity.said })
+      RASM_SPY_ACTIVE -> ready when (not (and (!= (default (array/nth @config.sections ?index) "") @entity.section) (array/some @config.topics (fn t (= @t.on (default (array/nth @config.sections ?index) ""))))))
+      TIPS_REACT -> ready when (and (= ?on @entity.topic) (array/some @config.topics (fn t (= @t.on ?on))))
+        (set @entity.index (math/mod (+ @entity.index 1) (math/max 1 (array/len (let ((tip (array/find @config.topics (fn t (= @t.on ?on))))) (if (= @tip null) [] @tip.say))))))
+        (set @entity.elapsed 0)
+        (set @entity.said (+ @entity.said 1))
+        (emit TIPS_SHOW { on: ?on, index: @entity.index, n: @entity.said })
+      TIPS_REACT -> ready when (and (!= ?on @entity.topic) (array/some @config.topics (fn t (= @t.on ?on))))
+        (set @entity.topic ?on)
+        (set @entity.index 0)
+        (set @entity.elapsed 0)
+        (set @entity.said (+ @entity.said 1))
+        (emit TIPS_SHOW { on: ?on, index: 0, n: @entity.said })
+      TIPS_REACT -> ready when (not (array/some @config.topics (fn t (= @t.on ?on))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/includes @config.tapOn ?id) (array/some @config.topics (fn t (= @t.on @entity.topic))))
+        (set @entity.index (math/mod (+ @entity.index 1) (math/max 1 (array/len (let ((tip (array/find @config.topics (fn t (= @t.on @entity.topic))))) (if (= @tip null) [] @tip.say))))))
+        (set @entity.elapsed 0)
+        (set @entity.said (+ @entity.said 1))
+        (emit TIPS_SHOW { on: @entity.topic, index: @entity.index, n: @entity.said })
+      RASM_POINTER -> ready when (not (and (= ?kind "up") (array/includes @config.tapOn ?id) (array/some @config.topics (fn t (= @t.on @entity.topic)))))
+      TIPS_TICK -> ready when (and (not @entity.nudged) (>= (+ @entity.elapsed 1) @config.idleSeconds) (array/some @config.topics (fn t (and (= @t.on @entity.section) (!= (default @t.idle null) null)))))
+        (set @entity.elapsed 0)
+        (set @entity.nudged true)
+        (set @entity.topic @entity.section)
+        (set @entity.said (+ @entity.said 1))
+        (emit RASM_TEXT_KEY { n: @entity.said, id: @config.textId, key: (let ((tip (array/find @config.topics (fn t (= @t.on @entity.section)))) (k : MessageKey? (if (= @tip null) null (default @tip.idle null)))) (default @k @config.empty)) })
+        (emit RASM_PRESENCE_PLAY { order: @config.play })
+      TIPS_TICK -> ready when (not (and (not @entity.nudged) (>= (+ @entity.elapsed 1) @config.idleSeconds) (array/some @config.topics (fn t (and (= @t.on @entity.section) (!= (default @t.idle null) null))))))
+        (set @entity.elapsed (+ @entity.elapsed 1))
+      TIPS_SHOW -> ready
+        (emit RASM_TEXT_KEY { n: ?n, id: @config.textId, key: (let ((tip (array/find @config.topics (fn t (= @t.on ?on)))) (ks : [MessageKey] (if (= @tip null) [] @tip.say))) (default (array/nth @ks ?index) @config.empty)) })
+        (emit RASM_PRESENCE_PLAY { order: @config.play })
+    }
+
+    ticks {
+      tipsTick every 1000ms in ready
+        (emit TIPS_TICK { n: 0 })
+    }
+
+    emits {
+      TIPS_TICK -> internal {
+        n : number!
+      }
+        @description "One second passed."
+        @tier "internal"
+      TIPS_SHOW -> internal {
+        on : string!
+        index : number!
+        n : number!
+      }
+        @description "Say the line at this position of this topic."
+        @tier "internal"
+      RASM_TEXT_KEY -> external {
+        id : string!
+        key : MessageKey!
+        n : number!
+      }
+        @description "The catalog key of the line the balloon's text shows."
+        @tier "primary"
+      RASM_PRESENCE_PLAY -> external {
+        order : [string]!
+      }
+        @description "Play the entry again for the balloon and its text, so a new line arrives."
+        @tier "presentation"
+    }
+
+    listens {
+      RASM_SPY_ACTIVE { id : string!  index : number! }
+        @description "The section the reader is in changed (the spy's row index): say the first line of the topic `sections` names for that row."
+      TIPS_REACT { on : string! }
+        @description "The reader did something the guide comments on: say the reaction topic's first line, or its next line when it is already shown."
+        @synonyms "react, comment, mascot reaction"
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press released on a `tapOn` id says the next line of the topic shown."
+    }
+
+    config {
+      textId : string = "tips:body"
+        @label "Text id"
+        @description "The id of the std-rasm-text that shows the line."
+        @tier "presentation"
+      play : [string] = []
+        @label "Play on a new line"
+        @description "The ids whose entry plays again each time a new line is said, usually the balloon and its text."
+        @tier "presentation"
+      sections : [string] = []
+        @label "Sections"
+        @description "The topic `on` of each std-rasm-spy row, in the spy's item order; a row with no entry, or one no topic names, changes nothing."
+        @tier "domain"
+      topics : [RasmTip] = []
+        @label "Topics"
+        @description "The lines, grouped by topic. `on` is a name from `sections` or a reaction name sent with TIPS_REACT; `say` is the topic's lines in order (the first is said when the topic starts, a tap or a repeated reaction says the next); `idle` is the line a section says once when the reader stays idle in it."
+        @tier "domain"
+      tapOn : [string] = []
+        @label "Tap on"
+        @description "The ids whose press says the next line of the topic shown (the mascot, the balloon)."
+        @tier "presentation"
+      idleSeconds : number = 12
+        @label "Idle seconds"
+        @description "How long the reader stays in a section without a reaction or a tap before its idle line is said."
+        @tier "presentation"
+      empty : MessageKey = "tips.empty"
+        @label "Empty line"
+        @description "The catalog key said when a topic has no line at that position."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmTipsStart -> RasmTips
+}

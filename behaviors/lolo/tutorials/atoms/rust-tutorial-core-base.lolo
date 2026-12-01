@@ -1,0 +1,250 @@
+app rust-tutorial-core-base [
+  version: "0.1.0",
+  net: { "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp] },
+  fs: { env ALMADAR_REPOS_DIR: "**": [read], cwd: "data/github-cache/**": [read, write, remove, create], cwd: "data/github-cache/": [create] },
+  env: ["ALMADAR_REPOS_DIR"],
+  description: "rust-tutorial-core-base — the first chapter of the Rust tutorial, told on the story page: Orbital Core and its base crate. The picture beside the passages is drawn from the crates' own manifests, read from the public repositories when the page opens (std-cargo-graph): first every repository with an arrow from each one to those that build on it and orbital-core lit, then the crates inside orbital-core with base lit. Seven passages then teach one Rust idea each from a group of base modules.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "Rust tutorial chapter, orbital-core base crate, crate map from live manifests, Rust ideas from real modules"
+
+uses Shell from "std/behaviors/std-rasm-story"
+uses DiagramAtom from "std/behaviors/std-rasm-diagram"
+uses LayoutAtom from "std/behaviors/std-graph-layout"
+uses CargoAtom from "std/behaviors/std-cargo-graph"
+uses Req from "std/behaviors/std-http-request"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+uses Toml from "std/behaviors/std-toml"
+uses GuideAtom from "std/behaviors/rust-tutorial-guide"
+uses TreeAtom from "std/behaviors/rust-tutorial-tree"
+uses GithubAtom from "std/behaviors/std-github-repo"
+
+orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Views, ShowCode, ShowDiagram, ShowBig, Big, BigCell, BigClose, BigCode, BigCodeScroll, Code, Tones, CodeScroll, Prev, Next, NextEnd, TurnBox, TurnC, Sec10, Sec11, Sec12, Sec13, Sec14, B10T, B10P, B11T, B11P, B12T, B12P, B13T, B13P, B14T, B14P }
+
+  trait Stage = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "stage"
+      z: 10
+      form: "flow"
+      pan: true
+      stepMs: 500
+      maxScale: 1.2
+    }
+    listens {
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      Right.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Lay.LAYOUT_READY -> LAYOUT_READY
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_POINTER -> RASM_POINTER
+      Lay.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Guide.GUIDE_GRAPH -> DIAGRAM_GRAPH
+      Guide.GUIDE_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait Lay = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: right
+      routing: direct
+      nodeGap: 22
+      rankGap: 72
+      edgeGap: 6
+      padding: 10
+      portGap: 3
+    }
+    listens {
+      Stage.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Walk = CargoAtom.traits.CargoWalk [server] {
+    config {
+      owner: "almadar-io"
+      roots: ["orbital-core", "orbital-canvas", "orbital-lolo", "orbital-compiler", "orbital-router", "orbital-ffi", "orbital-wasm", "orbital-shell-typescript", "orbital-shell-rust", "orbital-shell-android", "orbital-shell-ios", "orbital-shell-python", "orbital-shell-os", "orbital-cli", "orbital-integration-tests"]
+    }
+    listens {
+      Guide.GUIDE_WALK -> CARGO_WALK
+      WalkRequest.HTTP_RESULT -> CARGO_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      WalkRequest.HTTP_REQUEST_FAILED -> CARGO_NOT_SENT
+      WalkRequest.HTTP_REQUEST_REFUSED -> CARGO_NOT_SENT
+      WalkToml.TOML_PARSED -> CARGO_TOML
+      WalkToml.TOML_REFUSED -> CARGO_TOML_REFUSED
+    }
+  }
+
+  trait WalkToml = Toml.traits.Toml [server] {
+    listens {
+      Walk.TOML_PARSE -> TOML_PARSE
+    }
+  }
+
+  trait WalkRequest = Req.traits.HttpRequest {
+    listens {
+      WalkRequestDelay.ELAPSED -> RETRY_ELAPSED
+      WalkRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      Walk.HTTP_REQUEST -> HTTP_REQUEST
+      WalkHttp.HTTP_REPLIED -> HTTP_REPLIED
+      WalkHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait WalkRequestDelay = Req.traits.RequestDelay {
+    listens {
+      WalkRequest.RETRY_WAIT -> START
+      WalkRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait WalkRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      WalkRequest.TIMEOUT_START -> START
+      WalkRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait WalkHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      WalkHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait WalkHttp = Http.traits.HttpClient {
+    config {
+      host: "raw.githubusercontent.com"
+      port: 443
+      tls: true
+      serverName: "raw.githubusercontent.com"
+    }
+    listens {
+      WalkRequest.HTTP_SEND -> HTTP_SEND
+      WalkRequest.HTTP_CANCEL -> HTTP_CANCEL
+      WalkHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      WalkHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      WalkHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait Tree = TreeAtom.traits.TreeMenu {
+    config {
+      crateLinks: { "orbital-core": "/" }
+      repo: "orbital-core"
+      repos: ["orbital-core", "orbital-canvas", "orbital-lolo", "orbital-compiler", "orbital-router", "orbital-ffi", "orbital-wasm", "orbital-shell-typescript", "orbital-shell-rust", "orbital-shell-android", "orbital-shell-ios", "orbital-shell-python", "orbital-shell-os", "orbital-cli", "orbital-integration-tests"]
+      fileRoute: "/file/"
+    }
+    listens {
+      RepoTree.GITHUB_DIR_READ -> LISTED
+      RepoTree.GITHUB_DIR_FAILED -> LIST_FAILED
+      Passages.STORY_MENU_PICKED -> PICKED
+    }
+  }
+
+  trait RepoTree = GithubAtom.traits.RepoTree {
+    config {
+      owner: "almadar-io"
+      local: true
+    }
+    listens {
+      Tree.TREE_ASK -> GITHUB_DIR
+      TreeRequest.HTTP_RESULT -> TREE_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) ""), etag: (default (object/get ?headers "etag" "") "") }
+      TreeRequest.HTTP_REQUEST_FAILED -> TREE_NOT_SENT
+      TreeRequest.HTTP_REQUEST_REFUSED -> TREE_NOT_SENT
+    }
+  }
+
+  trait TreeRequest = Req.traits.HttpRequest {
+    listens {
+      TreeRequestDelay.ELAPSED -> RETRY_ELAPSED
+      TreeRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      RepoTree.TREE_REQUEST -> HTTP_REQUEST
+      TreeHttp.HTTP_REPLIED -> HTTP_REPLIED
+      TreeHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait TreeRequestDelay = Req.traits.RequestDelay {
+    listens {
+      TreeRequest.RETRY_WAIT -> START
+      TreeRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait TreeRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      TreeRequest.TIMEOUT_START -> START
+      TreeRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait TreeHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      TreeHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait TreeHttp = Http.traits.HttpClient {
+    config {
+      host: "api.github.com"
+      port: 443
+      tls: true
+      serverName: "api.github.com"
+      credential: "GITHUB_TOKEN"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+      credentialOptional: true
+    }
+    listens {
+      TreeRequest.HTTP_SEND -> HTTP_SEND
+      TreeRequest.HTTP_CANCEL -> HTTP_CANCEL
+      TreeHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      TreeHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      TreeHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait Guide = GuideAtom.traits.Guide {
+    config {
+      repo: "orbital-core"
+      diagram: "stage"
+      eyebrow: "Rust through orbital-rust · Orbital Core, part 1"
+      turn: ""
+      lessons: [
+        { title: "Start where the stream starts", body: "Every arrow in the picture runs from a crate to the crates that build on it, so the left is upstream and the right is downstream. The picture is read from each crate's own Cargo.toml on GitHub a moment ago, not from a drawing.\n\nOrbital Core is lit. It is the kernel: the program model, the evaluator and the engine that runs a program. Nothing it needs sits before it, and almost everything else sits after it. That is why the tutorial starts here.", view: "map", focus: ["orbital-core"] },
+        { title: "One name, four crates", body: "Open the box and orbital-core is four crates in one repository. base holds the types every layer shares. eval gives programs their meaning. runtime runs them. std is a small shim that lets the others build without the standard library.\n\nThe arrows are the same kind as before: base is upstream of eval, and both are upstream of runtime. This chapter stays in base.", view: "inside", focus: ["orbital-core-base", "orbital-core-eval", "orbital-core-runtime", "orbital-core-std"] },
+        { title: "base/program: values and the IR", body: "Enums and exhaustive match. A closed set of cases is an enum, and every match over it must cover each variant or the compiler refuses to build.\n\nEvery other layer speaks these types. If you can name the Value variants and the IR node kinds, everything downstream reads easily.", view: "inside", focus: ["orbital-core-base"] },
+        { title: "base/wire: the JSON boundary", body: "Derives and serde. A derive attribute writes the conversion to and from a wire format, so the type definition is the format.\n\nTypes that cross a process boundary live apart from the in-memory model, so the wire format can change on its own schedule.", view: "inside", focus: ["orbital-core-base"] },
+        { title: "base/contract: rules the kernel enforces", body: "Enums that carry data. Each variant holds its own fields, and match takes them apart.\n\nContracts are data about what a program promises, such as what it emits and where it may run. Checking them is another layer job.", view: "inside", focus: ["orbital-core-base"] },
+        { title: "base/lang: installed language data", body: "Modules, visibility and #[path]. The module declaration, not the folder, decides a public path.\n\nThe kernel carries no operator table of its own. It reads language data that was installed, and the readers live here.", view: "inside", focus: ["orbital-core-base"] },
+        { title: "base/backend: what shells implement", body: "Traits and bounds. A trait is a contract; Send + Sync says it may be shared across threads.\n\nThis is the seam between the one kernel and its many hosts. The traits here are the whole contract a new host has to meet.", view: "inside", focus: ["orbital-core-base"] },
+        { title: "base/security: secrets as types", body: "Newtypes. A one-field struct gives a plain value its own type, so the compiler stops you mixing it up.\n\nA secret is not just a string. Wrapping it lets the type decide how it may be printed, cloned or compared.", view: "inside", focus: ["orbital-core-base"] },
+        { title: "base/util: shared plumbing", body: "Small functions with one owner. Plumbing sits next to its single owner and nobody keeps a copy.\n\nTest fixtures come from one place for every consumer, so they cannot drift.", view: "inside", focus: ["orbital-core-base"] }
+      ]
+    }
+    listens {
+      Walk.CARGO_GRAPH -> GRAPH
+      Spy.RASM_SPY_ACTIVE -> BEAT with { index: ?index }
+    }
+  }
+
+  traits {
+    Surface { config { fixed: ["stage", "ctl"] } }
+    MenuTitle { config { text: "menu.files" } }
+    Focus { config { order: ["menuBtn", "langEn", "langAr", "langSl"] } }
+    Head { config { children: [{ id: "menuBtn", size: "fixed", main: 48 }, { id: "eyebrow", size: "fill" }, { id: "langEn", size: "fixed", main: 48 }, { id: "langAr", size: "fixed", main: 48 }, { id: "langSl", size: "fixed", main: 48 }] } }
+    Lead { config { children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "sec9", size: "measure" }, { id: "leadEnd", size: "fixed", main: 360 }], variants: { tablet: { axis: "vertical", gap: 56, padding: 32, look: "", children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "sec9", size: "measure" }, { id: "leadEnd", size: "fixed", main: 360 }] }, phone: { axis: "vertical", gap: 48, padding: 18, look: "", children: [{ id: "head", size: "fixed", main: 48 }, { id: "sec1", size: "measure" }, { id: "sec2", size: "measure" }, { id: "sec3", size: "measure" }, { id: "sec4", size: "measure" }, { id: "sec5", size: "measure" }, { id: "sec6", size: "measure" }, { id: "sec7", size: "measure" }, { id: "sec8", size: "measure" }, { id: "sec9", size: "measure" }, { id: "leadEnd", size: "fixed", main: 360 }] } } } }
+    Spy { config { items: [{ id: "sec1", key: "b1.t", row: 0 }, { id: "sec2", key: "b2.t", row: 1 }, { id: "sec3", key: "b3.t", row: 2 }, { id: "sec4", key: "b4.t", row: 3 }, { id: "sec5", key: "b5.t", row: 4 }, { id: "sec6", key: "b6.t", row: 5 }, { id: "sec7", key: "b7.t", row: 6 }, { id: "sec8", key: "b8.t", row: 7 }, { id: "sec9", key: "b9.t", row: 8 }] } }
+    Enter { config { onView: [{ anchor: "sec1", order: ["b1t", "b1p"] }, { anchor: "sec2", order: ["b2t", "b2p"] }, { anchor: "sec3", order: ["b3t", "b3p"] }, { anchor: "sec4", order: ["b4t", "b4p"] }, { anchor: "sec5", order: ["b5t", "b5p"] }, { anchor: "sec6", order: ["b6t", "b6p"] }, { anchor: "sec7", order: ["b7t", "b7p"] }, { anchor: "sec8", order: ["b8t", "b8p"] }, { anchor: "sec9", order: ["b9t", "b9p"] }] } }
+  }
+
+  listens {
+    Stage.RASM_PAINT -> Surface.RASM_PAINT
+    Guide.STORY_PASSAGES -> Passages.STORY_PASSAGES
+    Tree.TREE_ROWS -> Passages.STORY_MENU
+  }
+
+  pages { "/page": "/" -> Theme, Trend, Surface, Focus, Page, Tour, Lead, Head, Right, Ctl, Eyebrow, LangEn, LangAr, LangSl, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, B1T, B1P, B2T, B2P, B3T, B3P, B4T, B4P, B5T, B5P, B6T, B6P, B7T, B7P, B8T, B8P, B9T, B9P, MenuBtn, Menu, MenuTitle, MenuList, MenuCards, MenuScroll, Passages, Stage, Lay, Walk, WalkToml, WalkRequest, WalkRequestDelay, WalkRequestDeadline, WalkHttpFrame, WalkHttp, Guide, Tree, RepoTree, TreeRequest, TreeRequestDelay, TreeRequestDeadline, TreeHttpFrame, TreeHttp, Spy, Enter }
+}

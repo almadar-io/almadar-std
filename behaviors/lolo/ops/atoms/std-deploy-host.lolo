@@ -6,7 +6,7 @@ app std-deploy-host [
 ]
 uses Keyed from "std/behaviors/std-cli-keyed"
 
-type FleetAppSpec = { name : string!, program : string!, site : string, staticDir : string, env : Map string string, firestoreDatabase : string }
+type FleetAppSpec = { name : string!, program : string!, site : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string }
 type FleetResult = { app : string!, version : number!, ok : boolean!, failures : [string]! }
 
 orbital DeployHostOrbital {
@@ -39,6 +39,7 @@ orbital DeployHostOrbital {
     program : string = ""
     site : string = ""
     staticDir : string = ""
+    dataDir : string @description "The local folder copied into <root>/data/<app>/ on deploy; empty for none." = ""
     firestoreDatabase : string = ""
     stageDir : string = ""
     origin : string = ""
@@ -55,6 +56,8 @@ orbital DeployHostOrbital {
     host : string @description "DeployHost's host knob, carried with the run." = ""
     root : string @description "DeployHost's root knob, carried with the run." = ""
     keep : number @description "DeployHost's keep knob, carried with the run." = 0
+    dataDir : string @description "The local folder whose files go to <root>/data/<app>/ before the release is linked; empty for none." = ""
+    owner : string @description "DeployHost's owner knob, carried with the run: the data folder is handed to it." = ""
   }
 
   trait HostRsync = Keyed.traits.KeyedCli {
@@ -136,6 +139,8 @@ orbital DeployHostOrbital {
         (set @entity.host @payload.host)
         (set @entity.root @payload.root)
         (set @entity.keep @payload.keep)
+        (set @entity.dataDir @payload.dataDir)
+        (set @entity.owner @payload.owner)
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|number"), host: @payload.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
     }
@@ -165,8 +170,10 @@ orbital DeployHostOrbital {
 
     state uploading {
       INIT -> uploading
-      AR_RSYNC_DONE -> linking when (= @payload.exitCode 0)
+      AR_RSYNC_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.dataDir ""))
         (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_RSYNC_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
       AR_RSYNC_DONE -> idle when (!= @payload.exitCode 0)
         (emit AR_FAILED { app: @entity.app, step: "rsync", error: @payload.stderr })
         (set @entity.app "")
@@ -177,6 +184,74 @@ orbital DeployHostOrbital {
         (set @entity.keep 0)
       AR_RSYNC_FAILED -> idle
         (emit AR_FAILED { app: @entity.app, step: "rsync", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+    }
+
+    state dataFolder {
+      INIT -> dataFolder
+      AR_REMOTE_DONE -> dataUploading when (= @payload.exitCode 0)
+        (emit AR_RSYNC_RUN { stage: (str/concat @entity.app "|data"), argv: ["-a", "--", (str/concat @entity.dataDir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/data/" @entity.app "/")] })
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+    }
+
+    state dataUploading {
+      INIT -> dataUploading
+      AR_RSYNC_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.owner ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_RSYNC_DONE -> dataOwning when (and (= @payload.exitCode 0) (!= @entity.owner ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-owner"), host: @entity.host, cmd: (str/concat "chown -R '" (str/join (str/split @entity.owner "'") "'\\''") "' '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_RSYNC_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+      AR_RSYNC_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+    }
+
+    state dataOwning {
+      INIT -> dataOwning
+      AR_REMOTE_DONE -> linking when (= @payload.exitCode 0)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.error })
         (set @entity.app "")
         (set @entity.localDir "")
         (set @entity.version 0)
@@ -225,7 +300,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number! }
+      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string! }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -329,7 +404,7 @@ orbital DeployHostOrbital {
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner })
       AR_DONE -> idle
         (set @entity.apps (array/filter @entity.apps (fn a (!= @a @payload.app))))
         (emit APP_DEPLOYED { app: @payload.app, version: @payload.version })
@@ -609,7 +684,7 @@ orbital DeployHostOrbital {
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number! }
+      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string! }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -650,8 +725,9 @@ orbital DeployHostOrbital {
       DEPLOY_APP -> input {
         app : string!
         localDir : string!
+        dataDir : string? @description "A local folder whose files are copied into <root>/data/<app>/ (the app's cwd-relative data/<app>/ on the central host) before the release is linked; files the app wrote there and that the folder does not hold are kept. Empty or absent: no data."
       }
-        @description "Upload localDir as the app's next release and switch current to it; other apps deploy at the same time."
+        @description "Upload localDir as the app's next release, copy its data folder when it names one, and switch current to it; other apps deploy at the same time."
         @synonyms "deploy app, push app, release app"
       DEPLOY_FLEET -> input {
         apps : [FleetAppSpec]!
@@ -732,7 +808,7 @@ orbital DeployHostOrbital {
       FL_NEXT -> running when (< @payload.index (array/len @payload.apps))
         (let ((a (array/nth @payload.apps @payload.index)))
           (do
-            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), origin: (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) })
+            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), origin: (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) })
             (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1) })))
       FL_NEXT -> running when (>= @payload.index (array/len @payload.apps))
       CLIENT_PUBLISHED -> running
@@ -765,7 +841,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_PART_BAD -> internal { app : string!  error : string! }
         @tier "internal"
-      FL_APP_START -> internal { name : string!  program : string!  site : string!  staticDir : string!  env : Map string string  firestoreDatabase : string!  stageDir : string!  origin : string! }
+      FL_APP_START -> internal { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  stageDir : string!  origin : string! }
         @tier "internal"
     }
 
@@ -797,6 +873,7 @@ orbital DeployHostOrbital {
         (set @entity.program @payload.program)
         (set @entity.site @payload.site)
         (set @entity.staticDir @payload.staticDir)
+        (set @entity.dataDir @payload.dataDir)
         (set @entity.firestoreDatabase @payload.firestoreDatabase)
         (set @entity.stageDir @payload.stageDir)
         (set @entity.origin @payload.origin)
@@ -819,7 +896,7 @@ orbital DeployHostOrbital {
     state resolving {
       INIT -> resolving
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0))
-        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release") })
+        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir })
         (when (!= @entity.site "")
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: ["compile", @entity.program, "--mode", "client", "--web-client", "-o", (str/concat @entity.stageDir "/client")], env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
         (when (!= @entity.firestoreDatabase "")
@@ -889,7 +966,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_ORB_RUN -> internal { stage : string!  argv : [string]!  env : (Map string string)? }
         @tier "internal"
-      FL_DEPLOY_APP -> internal { app : string!  localDir : string! }
+      FL_DEPLOY_APP -> internal { app : string!  localDir : string!  dataDir : string! }
         @tier "internal"
       CLIENT_PUBLISH -> external { app : string!  site : string!  dir : string! }
         @description "An app's compiled web client is ready in dir for its hosting site; the composer publishes it and answers CLIENT_PUBLISHED or CLIENT_PUBLISH_FAILED with the app."
@@ -900,7 +977,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      FL_START { name : string!  program : string!  site : string!  staticDir : string!  env : Map string string  firestoreDatabase : string!  stageDir : string!  origin : string! }
+      FL_START { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  stageDir : string!  origin : string! }
         @tier "internal"
       FL_SH_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"

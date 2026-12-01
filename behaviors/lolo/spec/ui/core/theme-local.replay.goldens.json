@@ -1,0 +1,124 @@
+{
+ "atom": "../ui/core/atoms/std-theme-picker.lolo",
+ "trait": "ThemeLocal",
+ "note": "ThemeLocal binds the browser's kept theme and asks for the server's only when the browser has none it can bind (owner 2026-11-30, G-CROSS-893).",
+ "cases": [
+  {
+   "id": "control-a-bound-browser-theme-asks-the-server-nothing",
+   "steps": [
+    {
+     "event": "LOCAL_BOUND",
+     "from": "idle",
+     "payload": {
+      "theme": "night"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "THEME_LOCAL_MISSING"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-browser-with-no-kept-theme-asks-for-the-servers",
+   "steps": [
+    {
+     "event": "LOCAL_READ",
+     "from": "idle",
+     "payload": {
+      "found": false,
+      "value": "",
+      "key": "theme"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "THEME_LOCAL_MISSING",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "edge-an-unreadable-browser-store-asks-for-the-servers",
+   "steps": [
+    {
+     "event": "LOCAL_UNREAD",
+     "from": "idle",
+     "payload": {
+      "error": "blocked",
+      "kind": "io"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "THEME_RESTORE_FAILED",
+        "payload": {
+         "error": "the browser's kept theme could not be read: blocked"
+        }
+       },
+       {
+        "event": "THEME_LOCAL_MISSING",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "edge-a-kept-theme-the-app-no-longer-declares-asks-for-the-servers",
+   "steps": [
+    {
+     "event": "LOCAL_REFUSED",
+     "from": "idle",
+     "payload": {
+      "error": "unknown theme",
+      "kind": "invalid"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "THEME_RESTORE_FAILED",
+        "payload": {
+         "error": "invalid: unknown theme"
+        }
+       },
+       {
+        "event": "THEME_LOCAL_MISSING",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-browser-that-keeps-the-declared-themes-asks-the-server-nothing",
+   "steps": [
+    {
+     "event": "LOCAL_READ",
+     "from": "idle",
+     "payload": {
+      "found": true,
+      "value": "",
+      "key": "theme"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "THEME_LOCAL_MISSING"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

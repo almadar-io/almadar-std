@@ -1,0 +1,174 @@
+app std-rasm-board [
+  version: "0.1.0",
+  description: "std-rasm-board — a small game board on the Rasm canvas: it paints the actors a game hands it and lets one fixed control play on it. The board is `width` by `height` board units mapped onto its placed rect, y measured up from the floor, so a physics atom's units (std-platformer-body, std-patrol-hazard, std-pickup) draw as they are. RASM_BOARD { id, actors } paints each actor, centred at (x, y) with size w by h, as a rect or a pill in the `board/<tone>/idle` look with its literal label centred on it; a press released anywhere on the board emits the `pressed` event { id }. RASM_BOARD_CARRY { id, x, y, w, h } places the control `child` (an id the page keeps fixed, such as a mascot) over that spot of the board in view coordinates, from the board's page origin and the page scroll, and keeps it there as the page scrolls; RASM_BOARD_RELEASE { id } stops carrying and places the child back at the last rect its own placer gave it (a RASM_PLACE for the child heard from another trait), so a spring on the child's paint plays the leap both ways. Child placements leave as BOARD_CHILD_PLACED, shaped as RASM_PLACE, so the board never hears its own placement as the home rect. It paints nothing until placed and given actors."
+]
+;; @capabilities "game board, sprites, actors, mini game, mascot plays, platformer view"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPoint = { x : number!, y : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type RasmBoardActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string }
+type RasmBoardSpot = { x : number!, y : number!, w : number!, h : number! }
+
+orbital RasmBoardOrbital {
+  entity RasmBoardRun [runtime] {
+    id : string!
+    rect : RasmRect? @description "The board's rect in its origin, null until placed." = null
+    origin : string @description "The origin the board was placed in, empty for the page." = ""
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset, from RASM_PAGE_ORIGINS." = {}
+    offset : number @description "The page scroll, from RASM_PAGE_SCROLLED." = 0
+    looks : Map string RasmLook @description "The announced look table." = {}
+    actors : [RasmBoardActor] @description "The actors the last RASM_BOARD sent." = []
+    carrying : string @description "The child the board places, empty when it carries none." = ""
+    spot : RasmBoardSpot? @description "Where on the board the carried child sits, in board units." = null
+    home : RasmRect? @description "The last rect the child's own placer gave it." = null
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    places : number @description "Counts the child placements, so each is a distinct delivery." = 0
+  }
+
+  trait RasmBoard -> RasmBoardRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.origin (default @mine.origin ""))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD_PAINT { n: @entity.paints })
+        (set @entity.places (+ @entity.places 1))
+        (emit BOARD_CARRY_PLACE { n: @entity.places })
+      RASM_PLACE -> ready when (and (not (array/some ?placed (fn p (= @p.id @config.id)))) (!= @config.child "") (array/some ?placed (fn p (= @p.id @config.child))))
+        (set @entity.home (let ((c (array/find ?placed (fn p (= @p.id @config.child))))) (if (= @c null) @entity.home @c.rect)))
+        (set @entity.places (+ @entity.places 1))
+        (emit BOARD_CARRY_PLACE { n: @entity.places })
+      RASM_PLACE -> ready when (and (not (array/some ?placed (fn p (= @p.id @config.id)))) (not (and (!= @config.child "") (array/some ?placed (fn p (= @p.id @config.child))))))
+      RASM_PAGE_ORIGINS -> ready
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.places (+ @entity.places 1))
+        (emit BOARD_CARRY_PLACE { n: @entity.places })
+      RASM_PAGE_SCROLLED -> ready
+        (set @entity.offset ?offset)
+        (set @entity.places (+ @entity.places 1))
+        (emit BOARD_CARRY_PLACE { n: @entity.places })
+      RASM_BOARD -> ready when (= ?id @config.id)
+        (set @entity.actors ?actors)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD_PAINT { n: @entity.paints })
+      RASM_BOARD -> ready when (!= ?id @config.id)
+      RASM_BOARD_CARRY -> ready when (and (= ?id @config.id) (!= @config.child ""))
+        (set @entity.carrying @config.child)
+        (set @entity.spot { x: ?x, y: ?y, w: ?w, h: ?h })
+        (set @entity.places (+ @entity.places 1))
+        (emit BOARD_CARRY_PLACE { n: @entity.places })
+      RASM_BOARD_CARRY -> ready when (not (and (= ?id @config.id) (!= @config.child "")))
+      RASM_BOARD_RELEASE -> ready when (and (= ?id @config.id) (!= @entity.carrying "") (!= @entity.home null))
+        (set @entity.carrying "")
+        (set @entity.spot null)
+        (set @entity.places (+ @entity.places 1))
+        (emit BOARD_CHILD_PLACED { n: @entity.places, placed: [{ id: @config.child, rect: (default @entity.home { x: 0, y: 0, w: 0, h: 0 }), origin: "" }] })
+      RASM_BOARD_RELEASE -> ready when (and (= ?id @config.id) (!= @entity.carrying "") (= @entity.home null))
+        (set @entity.carrying "")
+        (set @entity.spot null)
+      RASM_BOARD_RELEASE -> ready when (not (and (= ?id @config.id) (!= @entity.carrying "")))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.pressed { id: @config.id })
+      RASM_POINTER -> ready when (not (and (= ?kind "up") (= ?id (str/concat @config.id ":hit"))))
+      BOARD_CARRY_PLACE -> ready when (and (!= @entity.carrying "") (!= @entity.spot null) (!= @entity.rect null))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (s (default @entity.spot { x: 0, y: 0, w: 0, h: 0 })) (o (default (object/get @entity.pageOrigins @entity.origin null) { x: 0, y: 0 })) (ux (/ @r.w (math/max 1 @config.width))) (uy (/ @r.h (math/max 1 @config.height))))
+          (emit BOARD_CHILD_PLACED { n: ?n, placed: [{ id: @entity.carrying, rect: { x: (+ @o.x (+ @r.x (* (- @s.x (/ @s.w 2)) @ux))), y: (- (+ @o.y (+ @r.y (- @r.h (* (+ @s.y (/ @s.h 2)) @uy)))) @entity.offset), w: (* @s.w @ux), h: (* @s.h @uy) }, origin: "" }] }))
+      BOARD_CARRY_PLACE -> ready when (not (and (!= @entity.carrying "") (!= @entity.spot null) (!= @entity.rect null)))
+      BOARD_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (ux (/ @r.w (math/max 1 @config.width))) (uy (/ @r.h (math/max 1 @config.height))))
+          (emit RASM_PAINT { origin: @entity.origin, n: ?n, id: @config.id, z: @config.z, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (let ((g (default (object/get @entity.looks "board/ground/idle" null) {}))) (default @g.fill "")), hit: true }] (array/flatten (array/map @entity.actors (fn a (let ((l (default (object/get @entity.looks (str/concat "board/" @a.tone "/idle") null) {})) (aw (* @a.w @ux)) (ah (* @a.h @uy)) (ax (+ @r.x (* (- @a.x (/ @a.w 2)) @ux))) (ay (+ @r.y (- @r.h (* (+ @a.y (/ @a.h 2)) @uy))))) (array/concat [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id), shape: rect, anchor: "top-left", position: { x: @ax, y: @ay, z: (+ @config.z 1) }, width: @aw, height: @ah, fill: (default @l.fill "foreground"), stroke: (default @l.stroke ""), strokeWidth: (default @l.strokeWidth 0), corners: (if (= @a.shape "pill") { radius: [999, 999, 999, 999], kind: "round" } (default @l.corners { radius: [6, 6, 6, 6], kind: "round" })), hit: false }] (if (= (default @a.label "") "") [] [{ type: draw-text, id: (str/concat @config.id ":a:" @a.id ":label"), text: (default @a.label ""), anchor: "top-left", position: { x: (+ @ax (/ @aw 2)), y: (+ @ay (/ @ah 2)), z: (+ @config.z 2) }, align: "center", baseline: "middle", color: (default @l.textColor "background"), font: (default @l.font "700 12px display"), wrap: false, hit: false }]))))))) }))
+      BOARD_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      BOARD_PAINT -> internal { n : number! }
+        @description "Paint the board and its actors."
+        @tier "internal"
+      BOARD_CARRY_PLACE -> internal { n : number! }
+        @description "Place the carried child over its spot, in view coordinates."
+        @tier "internal"
+      RASM_PAINT -> external {
+        origin : string!
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The board's hit region (filled with the board/ground look), then each actor and its label."
+        @tier "primary"
+      BOARD_CHILD_PLACED -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The carried child's rect in view coordinates, or its home rect when released, shaped as RASM_PLACE: route it to the child's and the surface's RASM_PLACE."
+        @tier "primary"
+      @config.pressed -> external { id : string! }
+        @description "A press was released on the board."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "The board's own rect, or the child's home rect from its own placer."
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset, to place the carried child in view coordinates."
+      RASM_PAGE_SCROLLED { offset : number!  max : number! }
+        @description "The page scroll, so the carried child stays over its spot."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press released on the board emits `pressed`."
+      RASM_BOARD { id : string!  actors : [RasmBoardActor]! }
+        @description "The actors to paint, for the board `id` names."
+        @synonyms "sprites, game actors, draw board"
+      RASM_BOARD_CARRY { id : string!  x : number!  y : number!  w : number!  h : number! }
+        @description "Carry the child over this spot of the board (centre and size in board units)."
+      RASM_BOARD_RELEASE { id : string! }
+        @description "Stop carrying and place the child back at its home rect."
+    }
+
+    config {
+      id : string = "board"
+        @label "Id"
+        @description "The board's id: its RASM_PLACE key and paint id; its hit region is `<id>:hit`."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @tier "presentation"
+      width : number = 16
+        @label "Width"
+        @description "The board's width in board units."
+        @tier "domain"
+      height : number = 6
+        @label "Height"
+        @description "The board's height in board units, measured up from the floor."
+        @tier "domain"
+      child : string = ""
+        @label "Child"
+        @description "The id of the fixed control the board may carry (a mascot); empty carries nothing."
+        @tier "presentation"
+      pressed : event = BOARD_PRESSED
+        @label "Pressed event"
+        @description "Emitted with { id } when a press is released on the board."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmBoardStart -> RasmBoard
+}

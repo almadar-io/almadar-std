@@ -590,115 +590,6 @@
       ]
     },
     {
-      "id": "reference-tool-starts-std-orb-reference-with-the-topic",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_RUN",
-          "payload": {},
-          "entity": {
-            "tool": "reference",
-            "args": {
-              "topic": "Trait"
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_REFERENCE_START",
-                "payload": {
-                  "topic": "Trait"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-reference-tool-without-a-topic-starts-with-the-empty-topic",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_RUN",
-          "payload": {},
-          "entity": {
-            "tool": "reference",
-            "args": {}
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_REFERENCE_START",
-                "payload": {
-                  "topic": ""
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "reference-tool-answer-200-is-the-structured-reference",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_REFERENCE_ANSWERED",
-          "payload": {
-            "status": 200,
-            "body": "{\"category\":\"circuit\",\"codes\":[]}"
-          },
-          "entity": {
-            "tool": "reference"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "category": "circuit",
-                    "codes": []
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "reference-tool-answer-500-is-a-tool-error",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_REFERENCE_ANSWERED",
-          "payload": {
-            "status": 500,
-            "body": "Error: no reference topic `x`; `orb reference` lists them"
-          },
-          "entity": {
-            "tool": "reference"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_FAILED",
-                "payload": {
-                  "error": "Error: no reference topic `x`; `orb reference` lists them"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
       "id": "test-tool-starts-std-orb-test-with-the-json-report",
       "steps": [
         {
@@ -819,36 +710,6 @@
                 "event": "MCP_TOOL_FAILED",
                 "payload": {
                   "error": "verify-walk: f.lolo: unreadable"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "read-behavior-answers-the-path-and-the-source-text",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_TOOL_DONE",
-          "payload": {
-            "result": {
-              "path": "/p/std-x.lolo",
-              "source": "app std-x [ version: \"1.0.0\" ]"
-            }
-          },
-          "entity": {
-            "tool": "read_behavior",
-            "rid": 7
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_LINE_OUT",
-                "payload": {
-                  "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"path\\\":\\\"/p/std-x.lolo\\\",\\\"source\\\":\\\"app std-x [ version: \\\\\\\"1.0.0\\\\\\\" ]\\\"}\"}],\"structuredContent\":{\"path\":\"/p/std-x.lolo\",\"source\":\"app std-x [ version: \\\"1.0.0\\\" ]\"},\"isError\":false}}"
                 }
               }
             ]
@@ -1130,447 +991,6 @@
               "write": true
             },
             "source": "app x [\n]"
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-without-scopes-asks-for-the-installed-packages",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_RUN",
-          "payload": {},
-          "expect": {
-            "effects": [
-              {
-                "type": "behavior/packages",
-                "key": null
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {}
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-behaviors-tool-with-scopes-catalogs-them-without-vectors",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_RUN",
-          "payload": {},
-          "expect": {
-            "effects": [
-              {
-                "type": "behavior/catalog"
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {
-              "scopes": [
-                "almadar-std/ui/core"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-without-scopes-starts-with-the-first-package",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PACKAGES",
-          "payload": {
-            "result": [
-              {
-                "root": "/r/std",
-                "prefix": "almadar-std",
-                "vectors": null
-              },
-              {
-                "root": "/r/beh",
-                "prefix": "almadar-behaviors",
-                "vectors": "/r/beh/orb.vectors"
-              }
-            ]
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_PKG_NEXT",
-                "payload": {}
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {}
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-without-scopes-catalogs-the-next-package-without-vectors",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PKG_NEXT",
-          "payload": {},
-          "expect": {
-            "effects": [
-              {
-                "type": "behavior/catalog",
-                "arg0": {
-                  "exposure": [
-                    "default",
-                    [
-                      "object/get",
-                      "@entity.args",
-                      "exposure"
-                    ],
-                    []
-                  ],
-                  "paths": [
-                    [
-                      "if",
-                      [
-                        ">=",
-                        "@entity.pkgCursor",
-                        0
-                      ],
-                      [
-                        "array/nth",
-                        "@entity.pkgs",
-                        "@entity.pkgCursor"
-                      ],
-                      null
-                    ]
-                  ]
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {},
-            "pkgs": [
-              "almadar-std",
-              "almadar-behaviors"
-            ],
-            "pkgCursor": 1,
-            "found": [],
-            "skipped": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-without-scopes-answers-when-every-package-is-done",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PKG_NEXT",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "behaviors": [
-                      {
-                        "behavior": "almadar-std/std-a"
-                      }
-                    ],
-                    "skipped": []
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {},
-            "pkgs": [
-              "almadar-std"
-            ],
-            "pkgCursor": 1,
-            "found": [
-              {
-                "behavior": "almadar-std/std-a"
-              }
-            ],
-            "skipped": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-without-scopes-keeps-a-package-s-entries-and-moves-on",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PKG_CATALOGED",
-          "payload": {
-            "result": [
-              {
-                "behavior": "almadar-std/std-b"
-              }
-            ]
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "behaviors": [
-                      {
-                        "behavior": "almadar-std/std-a"
-                      },
-                      {
-                        "behavior": "almadar-std/std-b"
-                      }
-                    ],
-                    "skipped": []
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {},
-            "pkgs": [
-              "almadar-std"
-            ],
-            "pkgCursor": 0,
-            "found": [
-              {
-                "behavior": "almadar-std/std-a"
-              }
-            ],
-            "skipped": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-without-scopes-reports-and-skips-a-package-that-does-not-lower",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PKG_FAILED",
-          "payload": {
-            "error": "cannot load `almadar-std/std-circuit-breaker`: Failed to lower"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "behaviors": [],
-                    "skipped": [
-                      {
-                        "package": "almadar-std",
-                        "error": "cannot load `almadar-std/std-circuit-breaker`: Failed to lower"
-                      }
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {},
-            "pkgs": [
-              "almadar-std"
-            ],
-            "pkgCursor": 0,
-            "found": [],
-            "skipped": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-behaviors-tool-skips-only-the-failed-package-and-keeps-the-rest",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PKG_FAILED",
-          "payload": {
-            "error": "boom"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "behaviors": [
-                      {
-                        "behavior": "almadar-std/std-a"
-                      }
-                    ],
-                    "skipped": [
-                      {
-                        "package": "almadar-behaviors",
-                        "error": "boom"
-                      }
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {},
-            "pkgs": [
-              "almadar-std",
-              "almadar-behaviors"
-            ],
-            "pkgCursor": 1,
-            "found": [
-              {
-                "behavior": "almadar-std/std-a"
-              }
-            ],
-            "skipped": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "behaviors-tool-with-scopes-answers-the-entries-under-behaviors",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_CATALOGED",
-          "payload": {
-            "result": [
-              {
-                "behavior": "almadar-std/std-a"
-              }
-            ]
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "behaviors": [
-                      {
-                        "behavior": "almadar-std/std-a"
-                      }
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "behaviors",
-            "args": {
-              "scopes": [
-                "almadar-std"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "validate-tool-hands-the-final-flag-to-the-host",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PROGRAM",
-          "payload": {
-            "result": {
-              "name": "x"
-            }
-          },
-          "expect": {
-            "effects": [
-              {
-                "type": "program/validate",
-                "arg1": {
-                  "emit": {
-                    "failure": "MCP_TOOL_FAILED",
-                    "success": "MCP_TOOL_DONE"
-                  },
-                  "final": [
-                    "=",
-                    [
-                      "object/get",
-                      "@entity.args",
-                      "final"
-                    ],
-                    true
-                  ]
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "validate",
-            "args": {
-              "path": "a.lolo",
-              "final": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "read-behavior-tool-asks-for-the-file-with-its-path",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_RUN",
-          "payload": {},
-          "expect": {
-            "effects": [
-              {
-                "type": "behavior/source",
-                "arg1": {
-                  "emit": {
-                    "failure": "MCP_TOOL_FAILED",
-                    "success": "MCP_TOOL_DONE"
-                  },
-                  "file": true
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "read_behavior",
-            "args": {
-              "spec": "almadar-std/std-retry"
-            }
           }
         }
       ]
@@ -1929,33 +1349,6 @@
       ]
     },
     {
-      "id": "control-reference-tool-answer-200-that-is-not-json-is-a-tool-error",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_REFERENCE_ANSWERED",
-          "payload": {
-            "status": 200,
-            "body": "not json"
-          },
-          "entity": {
-            "tool": "reference"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_FAILED",
-                "payload": {
-                  "error": "not json"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
       "id": "control-a-call-whose-arguments-cannot-be-read-answers-500",
       "steps": [
         {
@@ -1989,158 +1382,6 @@
                 }
               }
             ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "operators-table-file-emits-its-operators-section",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_TABLE",
-          "payload": {
-            "data": "eyJvcGVyYXRvcnMiOnsiKyI6eyJjYXRlZ29yeSI6Im1hdGgiLCJkZXNjcmlwdGlvbiI6ImFkZCIsInBhcmFtcyI6WzFdfX0sInBhdHRlcm5zIjp7fX0="
-          },
-          "expect": {
-            "state": "working",
-            "emits": [
-              {
-                "event": "MCP_TABLE_READ",
-                "payload": {
-                  "table": {
-                    "+": {
-                      "category": "math",
-                      "description": "add",
-                      "params": [
-                        1
-                      ]
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "operators",
-            "args": {}
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-operators-table-file-without-its-section-is-a-tool-error",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_TABLE",
-          "payload": {
-            "data": "eyJwYXR0ZXJucyI6e319"
-          },
-          "expect": {
-            "state": "working",
-            "emits": [
-              {
-                "event": "MCP_TOOL_FAILED"
-              }
-            ]
-          },
-          "entity": {
-            "tool": "operators",
-            "args": {}
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-named-table-entry-answers-with-every-field-of-the-entry",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_TABLE_READ",
-          "payload": {
-            "table": {
-              "+": {
-                "category": "math",
-                "description": "add",
-                "params": [
-                  1
-                ]
-              }
-            }
-          },
-          "expect": {
-            "state": "working",
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "name": "+",
-                    "entry": {
-                      "category": "math",
-                      "description": "add",
-                      "params": [
-                        1
-                      ]
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "operators",
-            "args": {
-              "name": "+"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-the-table-list-answers-name-category-and-description",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_TABLE_READ",
-          "payload": {
-            "table": {
-              "+": {
-                "category": "math",
-                "description": "add",
-                "params": [
-                  1
-                ]
-              }
-            }
-          },
-          "expect": {
-            "state": "working",
-            "emits": [
-              {
-                "event": "MCP_TOOL_DONE",
-                "payload": {
-                  "result": {
-                    "operators": [
-                      {
-                        "name": "+",
-                        "category": "math",
-                        "description": "add"
-                      }
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          "entity": {
-            "tool": "operators",
-            "args": {}
           }
         }
       ]
@@ -2265,37 +1506,6 @@
       ]
     },
     {
-      "id": "behaviors-tool-with-an-empty-store-answers-a-named-error",
-      "steps": [
-        {
-          "trait": "McpServer",
-          "from": "working",
-          "event": "MCP_PACKAGES",
-          "payload": {
-            "result": []
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "MCP_TOOL_FAILED",
-                "payload": {
-                  "error": "the behavior store is empty: no behavior packages are installed (orb list --global shows none)"
-                }
-              }
-            ],
-            "neverEmits": [
-              "MCP_PKG_NEXT",
-              "MCP_TOOL_DONE"
-            ]
-          }
-        }
-      ],
-      "entity": {
-        "tool": "behaviors",
-        "args": {}
-      }
-    },
-    {
       "id": "play-tool-answers-the-played-steps",
       "steps": [
         {
@@ -2347,6 +1557,169 @@
         "tool": "play",
         "args": {}
       }
+    },
+    {
+      "id": "read-behavior-answers-the-path-and-the-source-text",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_TOOL_DONE",
+          "payload": {
+            "result": {
+              "path": "/p/std-x.lolo",
+              "source": "app std-x [ version: \"1.0.0\" ]"
+            }
+          },
+          "entity": {
+            "tool": "read_behavior",
+            "rid": 7
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "MCP_LINE_OUT",
+                "payload": {
+                  "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"path\\\":\\\"/p/std-x.lolo\\\",\\\"source\\\":\\\"app std-x [ version: \\\\\\\"1.0.0\\\\\\\" ]\\\"}\"}],\"structuredContent\":{\"path\":\"/p/std-x.lolo\",\"source\":\"app std-x [ version: \\\"1.0.0\\\" ]\"},\"isError\":false}}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-language-tool-asks-std-orb-lookup-with-its-arguments",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "operators",
+            "args": {
+              "name": "+",
+              "category": "math"
+            },
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "MCP_LOOKUP",
+                "payload": {
+                  "key": "mcp",
+                  "tool": "operators",
+                  "args": {
+                    "name": "+",
+                    "category": "math"
+                  },
+                  "cwd": "/w"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "McpLookup",
+        "McpTransport"
+      ]
+    },
+    {
+      "id": "control-validate-is-asked-of-std-orb-lookup-with-path-and-final",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "validate",
+            "args": {
+              "path": "a.lolo",
+              "final": true
+            },
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "MCP_LOOKUP",
+                "payload": {
+                  "key": "mcp",
+                  "tool": "validate",
+                  "args": {
+                    "path": "a.lolo",
+                    "final": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "McpLookup",
+        "McpTransport"
+      ]
+    },
+    {
+      "id": "a-lookup-answer-is-the-tool-s-structured-result",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "McpLookupFound",
+          "payload": {
+            "key": "mcp",
+            "result": {
+              "operators": []
+            }
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "MCP_TOOL_DONE",
+                "payload": {
+                  "result": {
+                    "operators": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-lookup-failure-is-a-tool-error",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "McpLookupFailed",
+          "payload": {
+            "key": "mcp",
+            "error": "no operators entry named `x`"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "MCP_TOOL_FAILED",
+                "payload": {
+                  "error": "no operators entry named `x`"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
