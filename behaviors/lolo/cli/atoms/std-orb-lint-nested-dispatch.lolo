@@ -1,0 +1,236 @@
+app std-orb-lint-nested-dispatch [
+  version: "1.0.0",
+  inbound: ["cli-lint-nested-dispatch"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-nested-dispatch — the `orb lint nested-dispatch <file>` command (P-058 owner ruling 2026-12-01, EXEC-CONC-10). An unkeyed `program/dispatch` into the program itself runs nested in place inside the asking dispatch, holding its turn, so on a served host it may not reach another owner. The calls come from std-orb-lint-host-calls (heads program/dispatch and emit, in transitions); a call with a `key` in its last argument or a `guest` or `local` option is not nested and is skipped. The address must be literal: `EVENT` (the asking trait), `Trait.EVENT` or `Orbital.Trait.EVENT`, or a `{ inbound: name }` delivery whose name is literal, which reaches the trait whose event declares that inbound. Only a session-class asker placed on a route page is checked: its dispatch runs on its session's kernel. The cascade is followed over the kernel's owners fact (LINT_OWNERS from std-orb-lint-input: the owner class of each trait and the listens edges) and the emits of each transition reached: an emitted event is delivered to the emitting trait when it has a transition on it, and along every edge whose event it is and whose source is the emitting trait or none. The first trait reached whose class is not `session` is reported as ORB_X_NESTED_DISPATCH_CROSSES_OWNER (error) at the call, naming the asker, the address and the owner. A dispatch that waits on a `.lolo` store driver's deferred reply is not checked. Clean answers `lint nested-dispatch: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-nested-dispatch"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type HcVal = string | number | boolean | [HcVal?] | Map string HcVal?
+type HcOrbital = { name : string, traits : [HcVal] }
+type HcCall = { head : string!, path : string!, call : [HcVal?]!, tname : string!, tick : string!, bg : boolean!, declared : [string]!, config : Map string HcVal?, inGuard : boolean? }
+type HcType = string | HcTypeNode
+type HcTypeNode = { kind : string!, fields : Map string HcType?, optional : [string]? }
+type HcParam = { name : string!, optional : boolean?, type : HcType }
+type HcIntRange = { arg : number!, min : number!, max : number! }
+type HcByLiteral = { key : string!, required : Map string [string]! }
+type HcClosed = { request : boolean?, intRange : HcIntRange?, requestKeysByLiteral : HcByLiteral? }
+type HcGrantNeed = Map string HcVal
+type HcShape = { category : string?, minArity : number?, maxArity : number?, runsOn : string?, host : string?, hasSideEffects : boolean!, params : [HcParam]! }
+type HcExtras = { closedCall : HcClosed?, grant : [HcGrantNeed]?, defaultPorts : Map string number?, family : string?, emitKeys : [string]? }
+type HcFact = { minArity : number!, maxArity : number?, runsOn : string?, host : string?, params : [HcParam]!, closedCall : HcClosed?, grant : [HcGrantNeed]?, defaultPorts : Map string number?, family : string?, emitOrder : [string]?, hasOptions : boolean!, optionKeys : [string]!, emitKeys : [string]!, hasRequest : boolean!, requestFields : [string]!, requestRequired : [string]!, words : Map string [string]!, keys : Map string [string]! }
+type HcValMap = Map string HcVal?
+type LintOwner = { trait : string!, owner : string! }
+type LintOwnerEdge = { event : string!, from : string, to : string!, triggers : string!, keyed : boolean!, crossing : boolean! }
+type NdInbound = { name : string }
+type NdEvent = { key : string, inbound : NdInbound }
+type NdTransition = { event : string }
+type NdMachine = { events : [NdEvent], transitions : [NdTransition] }
+type NdTrait = { name : string, stateMachine : NdMachine }
+type NdPageTrait = { ref : string, name : string }
+type NdPage = { path : string, protocol : string, traits : [NdPageTrait] }
+type NdOrbital = { name : string, traits : [HcVal], pages : [NdPage] }
+type NdProgram = { orbitals : [NdOrbital] }
+type NdWalk = { seen : [string]!, front : [string]!, hit : string! }
+type NdStrs = [string]
+type NdEmitRow = { k : string!, x : string! }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintNestedDispatchCodes = { crossesOwner : LintCodeDecl }
+
+orbital OrbLintNestedDispatchOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+  uses Calls from "std/behaviors/std-orb-lint-host-calls"
+
+  entity OrbLintNestedDispatchRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+    classes : Map string string = {}
+    edges : [LintOwnerEdge] = []
+    tevs : Map string [string] = {}
+    viewers : [string] = []
+    inbound : Map string string = {}
+  }
+
+  trait OrbLintNestedDispatch -> OrbLintNestedDispatchRun [optimistic] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_OWNERS -> ready
+        (set @entity.classes (default (object/fromEntries (array/map @payload.traits (fn t [(object/get @t "trait"), (object/get @t "owner")]))) {}))
+        (set @entity.edges @payload.edges)
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings [])
+        (let ((trs : [NdTrait] (array/flatten (array/map (default (object/get @payload.program "orbitals" null) []) (fn o (array/map (default (object/get @o "traits" null) []) (fn t (default (as @t NdTrait) { name: "" })))))))
+              (pgs : [NdPage] (array/flatten (array/map (default (object/get @payload.program "orbitals" null) []) (fn o (default (object/get @o "pages" null) []))))))
+          (do
+            (set @entity.tevs (default (object/fromEntries (array/map @trs (fn t [(default (object/get @t "name" null) ""), (array/map (default (object/get (default (object/get @t "stateMachine" null) { transitions: [] }) "transitions" null) []) (fn x (default (object/get @x "event" null) "")))]))) {}))
+            (set @entity.viewers (array/unique (array/flatten (array/map (array/filter @pgs (fn pg (and (!= (default (object/get @pg "path" null) "") "") (= (default (object/get @pg "protocol" null) "") "")))) (fn pg (array/map (default (object/get @pg "traits" null) []) (fn pt (default (object/get @pt "ref" null) (default (object/get @pt "name" null) "")))))))))
+            (set @entity.inbound (default (object/fromEntries (array/flatten (array/map @trs (fn t (array/map (array/filter (default (object/get (default (object/get @t "stateMachine" null) { transitions: [] }) "events" null) []) (fn ev (!= (default (object/get (default (object/get @ev "inbound" null) { name: "" }) "name" null) "") ""))) (fn ev [(default (object/get (default (object/get @ev "inbound" null) { name: "" }) "name" null) ""), (str/concat (default (object/get @t "name" null) "") "|" (default (object/get @ev "key" null) ""))])))))) {}))))
+        (emit HOST_CALLS_COLLECT { requestId: (str/concat "nested-dispatch:" @payload.scope), orbitals: (default (object/get @payload.program "orbitals" null) []), heads: ["program/dispatch", "emit"], operators: [], fields: [] })
+      HOST_CALLS_HEARD -> ready when (str/startsWith @payload.requestId "nested-dispatch:")
+        (set @entity.findings (let ((calls : [HcCall] (array/filter @payload.calls (fn c (and (= (object/get @c "tick") "") (not (default (object/get @c "inGuard") false)) (str/includes (object/get @c "path") ".transitions[")))))
+                                    (nos : NdStrs []))
+          (let ((rows : [NdEmitRow] (array/flatten (array/map (array/filter @calls (fn c (= (object/get @c "head") "emit"))) (fn c
+                  (let ((x (array/nth (object/get @c "call") 1)) (tn : string (object/get @c "tname")) (ti : number (default (str/to-int (default (array/first (str/split (default (array/nth (str/split (object/get @c "path") ".transitions[") 1) "") "]")) "")) -1)))
+                    (if (validate/string @x) [{ k: (str/concat @tn "|" (default (array/nth (object/get @entity.tevs @tn @nos) @ti) "")), x: (default (as @x string) "") }] [])))))))
+            (let ((emitted : Map string [string] (object/mapValues (array/groupBy @rows "k") (fn g (array/map @g (fn r (object/get @r "x")))))))
+              (array/flatten (array/map (array/filter @calls (fn c (= (object/get @c "head") "program/dispatch"))) (fn c
+                (let ((a : [HcVal?] (object/get @c "call")) (asker : string (object/get @c "tname")))
+                  (let ((addr (array/nth @a 1)) (last (array/last @a))
+                        (opts : [HcVal?] (array/filter (array/drop @a 2) (fn o (validate/object @o)))))
+                    (let ((keyed (and (> (array/len @a) 2) (validate/object @last) (object/has (default (as @last HcValMap) {}) "key")))
+                          (guest (array/some @opts (fn o (or (object/has (default (as @o HcValMap) {}) "guest") (object/has (default (as @o HcValMap) {}) "local")))))
+                          (lit (and (validate/string @addr) (!= (default (as @addr string) "") "") (not (str/startsWith (default (as @addr string) "") (quote "@")))))
+                          (inb (if (validate/object @addr) (object/get (default (as @addr HcValMap) {}) "inbound" null) null)))
+                      (let ((start : string (if @lit (let ((ps (str/split (default (as @addr string) "") "."))) (if (= (array/len @ps) 1) (str/concat @asker "|" (default (array/nth @ps 0) "")) (if (= (array/len @ps) 2) (str/concat (default (array/nth @ps 0) "") "|" (default (array/nth @ps 1) "")) (str/concat (default (array/nth @ps 1) "") "|" (default (array/nth @ps 2) ""))))) (if (validate/string @inb) (object/get @entity.inbound (default (as @inb string) "") "") "")))
+                            (shown : string (if @lit (default (as @addr string) "") (if (validate/string @inb) (str/concat "{ inbound: " (default (as @inb string) "") " }") ""))))
+                        (if (or @keyed @guest (= @start "") (!= (object/get @entity.classes @asker "") "session") (not (array/includes @entity.viewers @asker))) []
+                          (let ((init : NdWalk { seen: [@start], front: [@start], hit: "" }))
+                            (let ((walk : NdWalk (array/reduce (array/range 0 64) @init (fn (w i)
+                                    (if (or (!= (object/get @w "hit") "") (= (array/len (object/get @w "front")) 0)) @w
+                                      (let ((hits : [string] (array/filter (object/get @w "front") (fn k (let ((cl (object/get @entity.classes (default (array/first (str/split @k "|")) "") ""))) (and (!= @cl "") (!= @cl "session")))))))
+                                        (if (> (array/len @hits) 0) { seen: (object/get @w "seen"), front: [], hit: (default (array/first @hits) "") }
+                                          (let ((next : [string] (array/unique (array/flatten (array/map (array/filter (object/get @w "front") (fn k (= (object/get @entity.classes (default (array/first (str/split @k "|")) "") "") "session"))) (fn k
+                                                  (let ((t (default (array/first (str/split @k "|")) "")))
+                                                    (array/flatten (array/map (object/get @emitted @k @nos) (fn x
+                                                      (array/concat
+                                                        (if (array/includes (object/get @entity.tevs @t @nos) @x) [(str/concat @t "|" @x)] [])
+                                                        (array/map (array/filter @entity.edges (fn ed (and (or (= (object/get @ed "event") @x) (str/endsWith (object/get @ed "event") (str/concat "." @x))) (or (= (default (object/get @ed "from") "") "") (= (default (object/get @ed "from") "") @t))))) (fn ed (str/concat (object/get @ed "to") "|" (object/get @ed "triggers")))))))))))))))
+                                            (let ((fresh : [string] (array/filter @next (fn k (not (array/includes (object/get @w "seen") @k))))))
+                                              { seen: (array/concat (object/get @w "seen") @fresh), front: @fresh, hit: "" })))))))))
+                              (let ((hit : string (object/get @walk "hit")))
+                                (if (= @hit "") []
+                                  (let ((ht (default (array/first (str/split @hit "|")) "")))
+                                    [{ code: @config.codes.crossesOwner.code, path: (object/get @c "path"), message: (str/concat "`" @asker "` dispatches `" @shown "` without a key, so it runs nested in place inside its own dispatch, and that dispatch's cascade reaches `" @ht "`, whose owner class is `" (object/get @entity.classes @ht "") "`: a dispatch nested in place may not cross to another owner (EXEC-CONC-10), and the served host refuses it"), suggestion: "give the program/dispatch a `key` and continue on its success route, or emit the event and listen for the answer", severity: "error" }])))))))))))))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "nested-dispatch", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      HOST_CALLS_COLLECT -> external { requestId : string!  orbitals : [HcOrbital]!  heads : [string]!  operators : [string]!  fields : [string]! }
+        @description "Ask the shared collector for the program/dispatch and emit calls of the program."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_OWNERS { scope : string!  traits : [LintOwner]!  edges : [LintOwnerEdge]! }
+        @description "The lint input's owners fact: each trait's owner class and the listens edges, sent before LINT_INPUT."
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : NdProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      HOST_CALLS_HEARD { requestId : string!  unread : boolean!  calls : [HcCall]!  facts : Map string HcFact! }
+        @description "The shared collector's answer: the program/dispatch and emit calls in program order."
+      OrbLintInput.LINT_OWNERS -> LINT_OWNERS
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+      HostCalls.HOST_CALLS_COLLECTED -> HOST_CALLS_HEARD
+    }
+    config {
+      codes : LintNestedDispatchCodes = { crossesOwner: { code: "ORB_X_NESTED_DISPATCH_CROSSES_OWNER", category: "cross", description: "An unkeyed program/dispatch into the program runs nested in place and its cascade reaches a trait of another owner, which the served host refuses" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+  }
+
+  trait OrbLintNestedDispatchCli -> OrbLintNestedDispatchRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (or (= @a null) (!= (array/len (object/get @a "argv")) 1)))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint nested-dispatch <file>" })
+      LINT_CALLED -> waiting when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @a null) (= (array/len (object/get @a "argv")) 1)))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint nested-dispatch <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint nested-dispatch <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "nested-dispatch") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint nested-dispatch: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "nested-dispatch") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint nested-dispatch: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-nested-dispatch" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint nested-dispatch` with its arguments and working directory."
+        @synonyms "orb lint nested-dispatch"
+      OrbLintNestedDispatch.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintNestedDispatchCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+  trait HostCalls = Calls.traits.HostCalls {
+    listens {
+      OrbLintNestedDispatch.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT
+      LINT_OPERATOR_SHAPES_HEARD { operators : Map string HcShape! }
+        @description "std-orb-lint-input's LINT_OPERATOR_SHAPES: every operator's arity, host and params."
+      LINT_OPERATOR_SHAPES_UNREAD_HEARD { error : string! }
+        @description "std-orb-lint-input's LINT_OPERATOR_SHAPES_UNREAD: the operator shapes could not be read."
+      LINT_HOST_FACTS_HEARD { operators : Map string HcExtras! }
+        @description "std-orb-lint-input's LINT_HOST_FACTS: the closedCall, grant, defaultPorts, family and emitKeys of the operators that state any."
+      LINT_HOST_FACTS_UNREAD_HEARD { error : string! }
+        @description "std-orb-lint-input's LINT_HOST_FACTS_UNREAD: the host-effect facts could not be read."
+      OrbLintInput.LINT_OPERATOR_SHAPES -> LINT_OPERATOR_SHAPES_HEARD
+      OrbLintInput.LINT_OPERATOR_SHAPES_UNREAD -> LINT_OPERATOR_SHAPES_UNREAD_HEARD
+      OrbLintInput.LINT_HOST_FACTS -> LINT_HOST_FACTS_HEARD
+      OrbLintInput.LINT_HOST_FACTS_UNREAD -> LINT_HOST_FACTS_UNREAD_HEARD
+    }
+  }
+  page boot as OrbLintNestedDispatchOrbitalStart -> OrbLintNestedDispatch, OrbLintNestedDispatchCli, OrbLintInput, Packs, Versions, HostCalls
+}

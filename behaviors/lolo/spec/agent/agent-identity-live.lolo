@@ -202,6 +202,8 @@ orbital AgentIdentityLive {
     state idle {
       INIT -> idle
         (set @entity.kicked true)
+        (program/dispatch "AgentIdentityLive..$MOUNT" {} { orbital: "AgentIdentityLive", event: "$MOUNT", mount: [], clientId: "tab-a" } { key: "kick-mount", emit: { success: KICK_MOUNTED, failure: KICK_FAILED } })
+      KICK_MOUNTED -> idle
         (program/dispatch "AgentIdentityLive.Drive.START" {} { orbital: "AgentIdentityLive", targetTrait: "Drive", event: "START", clientId: "tab-a", input: true } { key: "kick", emit: { success: KICKED, failure: KICK_FAILED } })
       KICKED -> idle
         (os/stdout-write (bytes/from-string (str/concat "kicked: " (json/stringify @payload.result) "\n")) { emit: { failure: KICK_FAILED } })
@@ -210,6 +212,11 @@ orbital AgentIdentityLive {
     }
 
     emits {
+      KICK_MOUNTED {
+        result : LiveOutcome!
+        key : string
+      }
+        @tier "internal"
       KICKED {
         result : LiveOutcome!
         key : string

@@ -1,0 +1,21 @@
+app lint-nested-dispatch-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb lint nested-dispatch <file>` (P-058 owner ruling 2026-12-01, EXEC-CONC-10). An unkeyed `program/dispatch` into the program itself (a literal `Trait.EVENT` address, or a literal `{ inbound }` delivery), made by a session-class trait placed on a route page, runs nested in place inside the asking dispatch. Its cascade is followed over the kernel's owners fact (LINT_OWNERS: each trait's owner class and the listens edges) and the emits of each reached transition; the first trait reached whose owner class is not `session` is another owner, and the call is reported as ORB_X_NESTED_DISPATCH_CROSSES_OWNER at the call's path (status 500, exit 1). Keyed and guest dispatches are not nested and are never reported. Clean answers `lint nested-dispatch: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintNestedDispatchSpec {
+  expects trait OrbLintNestedDispatch {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintNestedDispatchCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintNestedDispatch, OrbLintNestedDispatchCli
+}

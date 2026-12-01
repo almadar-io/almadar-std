@@ -59,12 +59,14 @@ orbital AgentIdentityOrbital {
                 (program/dispatch (str/concat @config.ownOrbital "." @config.signInTrait ".AGENT_SIGN_IN") { token: (str/concat @signingInput "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @signature (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), session: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")) } { orbital: @config.ownOrbital, targetTrait: @config.signInTrait, event: "AGENT_SIGN_IN", input: true, wire: true } { key: "agent-identity", emit: { success: AGENT_CREDENTIAL_ANSWERED, failure: AGENT_CREDENTIAL_FAILED } })))))
 
       AGENT_CREDENTIAL_ANSWERED -> idle when (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_BOUND")))
-        (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))) (if (= @room null) (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" }) (program/dispatch (str/concat @config.ownOrbital "." @config.ownTrait ".AGENT_WHO") {} { orbital: @config.ownOrbital, targetTrait: @config.ownTrait, event: "AGENT_WHO", clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true, wire: true } { key: "agent-who", emit: { success: AGENT_WHO_ANSWERED, failure: AGENT_CREDENTIAL_FAILED } })))
+        (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))) (if (= @room null) (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" }) (program/dispatch (str/concat @config.ownOrbital "..$MOUNT") {} { orbital: @config.ownOrbital, event: "$MOUNT", mount: [], clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), wire: true } { key: "agent-session", emit: { success: AGENT_SESSION_MOUNTED, failure: AGENT_CREDENTIAL_FAILED } })))
       AGENT_CREDENTIAL_ANSWERED -> idle when (and (not (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_BOUND")))) (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_REFUSED"))))
         (let ((refused (default (array/find (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_REFUSED"))) { event: "", payload: {} })))
           (emit AGENT_IDENTITY_REFUSED { reason: (default @refused.payload.reason "credential-refused") }))
       AGENT_CREDENTIAL_ANSWERED -> idle when (not (array/some (default @payload.result.emittedEvents []) (fn e (array/includes ["IDENTITY_BOUND", "IDENTITY_REFUSED"] @e.event))))
         (emit AGENT_IDENTITY_REFUSED { reason: "credential-dispatch" })
+      AGENT_SESSION_MOUNTED -> idle
+        (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))) (if (= @room null) (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" }) (program/dispatch (str/concat @config.ownOrbital "." @config.ownTrait ".AGENT_WHO") {} { orbital: @config.ownOrbital, targetTrait: @config.ownTrait, event: "AGENT_WHO", clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true, wire: true } { key: "agent-who", emit: { success: AGENT_WHO_ANSWERED, failure: AGENT_CREDENTIAL_FAILED } })))
       AGENT_CREDENTIAL_FAILED -> idle
         (emit AGENT_IDENTITY_REFUSED { reason: "credential-dispatch" })
       AGENT_WHO_ANSWERED -> idle when (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS")))
@@ -210,6 +212,12 @@ orbital AgentIdentityOrbital {
         key : string
       }
         @description "Internal: the sign-in or who-am-I dispatch could not be made."
+        @tier "internal"
+      AGENT_SESSION_MOUNTED {
+        result : AgentIdentityWire!
+        key : string
+      }
+        @description "Internal: the agent's own session was mounted, so its who-am-I and later inputs run in a session that exists."
         @tier "internal"
       AGENT_WHO_ANSWERED {
         result : AgentIdentityWire!
