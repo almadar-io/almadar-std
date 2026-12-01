@@ -2,7 +2,8 @@ app dispatch-asking-session-fixture [
   version: "1.0.0",
   locales: [en],
   fs: { cwd: "package.json": [read] },
-  description: "Reproduction fixture for EXEC-AGENT-1 (a program/dispatch runs in the asking session), the shape of std-agent-tool-loop behind a program-wide model client. A visitor mounts /t and sends START: the per-session Loop asks the program-wide Hub, whose answer comes back from a keyed host ask (os/read-file), as a model's reply does. Loop then announces the call (PENDING { callId }) to the per-session Tool and dispatches Tool.INPUT (program/dispatch); Tool answers with the call id it holds, after a lookup in the program-wide Index whose answer also comes from a keyed host ask, as std-agent-kb-tools answers after the knowledge base. Loop emits CALL_MATCHED when the answer carries the announced id, CALL_STALE { got } when it does not. Run: orb serve this file, mount /t with a clientId, POST START, read the visitor's stream (ticket, then /api/events) for CALL_MATCHED or CALL_STALE."
+  net: { "127.0.0.1:8080": [tcp] },
+  description: "Reproduction fixture for EXEC-AGENT-1 (a program/dispatch runs in the asking session), the shape of std-agent-tool-loop behind a program-wide model client. A visitor mounts /t and sends START: the per-session Loop asks the program-wide Hub, whose answer comes back from a keyed network ask (os/tcp-connect), as a model's HTTP reply does. Loop then announces the call (PENDING { callId }) to the per-session Tool and dispatches Tool.INPUT (program/dispatch); Tool answers with the call id it holds, after a lookup in the program-wide Index whose answer also comes from a keyed host ask, as std-agent-kb-tools answers after the knowledge base. Loop emits CALL_MATCHED when the answer carries the announced id, CALL_STALE { got } when it does not. Run: orb serve this file, mount /t with a clientId, POST START, read the visitor's stream (ticket, then /api/events) for CALL_MATCHED or CALL_STALE."
 ]
 
 orbital SessionFixture {
@@ -17,7 +18,7 @@ orbital SessionFixture {
     state idle {
       INIT -> idle
       HubAsked -> idle
-        (os/read-file { anchor: "cwd", path: "package.json" } { key: "hub", emit: { success: HubRead, failure: HubRead } })
+        (os/tcp-connect "127.0.0.1" 8080 { key: "hub", emit: { success: HubRead, failure: HubRead } })
       HubRead -> idle
         (emit HUB_REPLY {})
     }

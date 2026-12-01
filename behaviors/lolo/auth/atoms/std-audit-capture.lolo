@@ -3,8 +3,6 @@ app std-audit-capture [
   description: "std-audit-capture — event-interceptor audit log / audit trail. Use when a user voices that a record's changes must be tracked, logged, or auditable (audit trail, track changes, change history, who edited what, mutation log, record changes, log every edit, edit history, modification log, who did what when, accountability log). Listens for the generic `EntityMutated` sentinel (rename via traitOverrides.events to the real mutation event, e.g. ContactSaved) and persists an AuditEntry row capturing actor, action, entity type/id, before/after snapshots, and timestamp. `captureEventTypes` filters on @payload.data.kind, or on the delivered event's own name when the payload carries no kind (empty = capture all). Every entry also records where the change came from — the delivering event, the behavior and module that emitted it, and the scheduled job when a tick caused it — with no change to the upstream emitter. Compose with `std-lifecycle` to apply retention. Composable via `extraTraits` to interpose audit logging behind any mutating trait."
 ]
 orbital AuditCaptureOrbital {
-    type AuditValue = string | number | boolean | [string]
-    type AuditRow = Map string AuditValue
     type EntityMutated = Event { data : @entity @config.captureEntity! } "Rename via traitOverrides.events to the upstream mutation event (e.g. ContactSaved, ContactDeleted)."
 
     type AuditRecorded = Event { actor : string, actorName : string, action : string, entityType : string, entityId : string, entityLabel : string, recordedAt : instant, sourceEvent : string, sourceTrait : string, sourceOrbital : string, sourceTick : string } "Re-emitted after the audit row persists; rename to wire downstream listeners (e.g. AuditDashboardAppended)."
@@ -24,7 +22,6 @@ orbital AuditCaptureOrbital {
     entityLabel : string @description "The record's name as the producer gave it (a task's title, a person's name) when the change was written; empty when the producer gave none." @synonyms "record name, what changed, record title" = ""
     before : string @description "The state of the entity prior to the modification, as JSON text." @synonyms "previous, original, old value" = ""
     after : string @description "The state of the entity after a modification, as JSON text." @synonyms "new, updated, post, subsequent" = ""
-    changes : string @description "What the change did, field by field (`field: old → new`), when before-and-after snapshots are kept; empty otherwise." @synonyms "diff, what changed, old and new" = ""
     actorName : string @description "The display name of the user who performed the action, as it was when the row was written." @synonyms "user name, who, performed by" = ""
     recordedAt : instant? @description "When the audit event was recorded." @synonyms "timestamp, date, time"
     sourceEvent : string @description "The event that delivered the change to the audit trail, e.g. ContactSaved." @synonyms "triggering event, cause, origin event" = ""
@@ -38,13 +35,12 @@ orbital AuditCaptureOrbital {
 
     state idle {
       EntityMutated -> idle when @config.enabled
-        (when (and (validate/required ?data) (or (= (array/len @config.captureEventTypes) 0) (array/includes @config.captureEventTypes (object/get ?data kind @event.event)))) (do (set @entity.actor @user.id) (set @entity.actorName (default @user.name "")) (set @entity.action (object/get ?data kind @event.event)) (set @entity.entityType @config.captureEntity) (set @entity.entityId (object/get ?data id "")) (set @entity.entityLabel (default (as (object/get ?data label "") string) "")) (set @entity.before (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data before {}) @config.excludeFields)) "")) (set @entity.after (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data after {}) @config.excludeFields)) "")) (set @entity.changes (if @config.captureBeforeAfter (let ((was : AuditRow (object/omit (object/get ?data before {}) @config.excludeFields)) (became : AuditRow (object/omit (object/get ?data after {}) @config.excludeFields))) (str/join (array/map (array/filter (object/keys @became) (fn k (and (not (array/includes @config.changeIgnoreFields @k)) (!= (json/stringify (object/get @was @k)) (json/stringify (object/get @became @k)))))) (fn k (str/concat @k ": " (json/stringify (object/get @was @k)) " → " (json/stringify (object/get @became @k))))) "; ")) "")) (set @entity.recordedAt @now) (persist create AuditEntry {
+        (when (and (validate/required ?data) (or (= (array/len @config.captureEventTypes) 0) (array/includes @config.captureEventTypes (object/get ?data kind @event.event)))) (do (set @entity.actor @user.id) (set @entity.actorName (default @user.name "")) (set @entity.action (object/get ?data kind @event.event)) (set @entity.entityType @config.captureEntity) (set @entity.entityId (object/get ?data id "")) (set @entity.entityLabel (default (as (object/get ?data label "") string) "")) (set @entity.before (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data before {}) @config.excludeFields)) "")) (set @entity.after (if @config.captureBeforeAfter (json/stringify (object/omit (object/get ?data after {}) @config.excludeFields)) "")) (set @entity.recordedAt @now) (persist create AuditEntry {
           action: @entity.action
           actor: @user.id
           actorName: @entity.actorName
           after: @entity.after
           before: @entity.before
-          changes: @entity.changes
           entityId: @entity.entityId
           entityLabel: @entity.entityLabel
           entityType: @config.captureEntity
@@ -118,10 +114,6 @@ orbital AuditCaptureOrbital {
         @label "Event-kind filter"
         @description "When set, only these kinds are audited: the payload's `kind` field, or the delivering event's name when there is no kind. Empty list = capture every event."
         @tier "internal"
-      changeIgnoreFields : [string] = ["id", "createdAt", "updatedAt"]
-        @label "Fields left out of the change summary"
-        @description "Fields that change on every write (ids, timestamps) and so say nothing about what a person changed."
-        @tier "policy"
       excludeFields : [string] = []
         @label "Skip fields"
         @description "Entity fields to omit from the before/after snapshots — e.g. passwords or other sensitive fields you do not want copied into the audit trail."
