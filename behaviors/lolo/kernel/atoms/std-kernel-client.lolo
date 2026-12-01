@@ -1,12 +1,35 @@
 app std-kernel-client [
   version: "0.1.0",
   kernel: { "guest": [step] },
-  description: "std-kernel-client — the .lolo kernel a browser runs its client dispatches through (P-044 Part B). Composed into a split guest's client program by std-guest-session when the guest runs on the .lolo kernel, and named by the program's dispatchKernel (program/open { kernel: \"lolo\", clientKernel }), which mounts its three traits when the browser loads the program. ClientKernelSelf reads the program the browser loaded (program/self { loaded: true }) and attaches ClientKernel to the browser's own kernel (guest \"self\"); from then on each client dispatch is KERNEL_DISPATCH to ClientKernel, which steps the browser's traits with kernel/commit \"self\", each step kept and joining the client dispatch, while the browser kernel builds the dispatch's server legs and folds their answers as it does natively. ClientKernelMachine is std-machine's Machine, read by ClientKernel for the program's transition rows and delivery facts. A failed read leaves the browser on its native cascade for this program and says why in CLIENT_KERNEL_FAILED."
+  description: "std-kernel-client — the .lolo kernel a browser runs its client dispatches through (P-044 Part B), and the .lolo twin of the client role's leg planning. Composed into a split guest's client program by std-guest-session when the guest runs on the .lolo kernel, and named by the program's dispatchKernel (program/open { kernel: \"lolo\", clientKernel }), which mounts its three traits when the browser loads the program. ClientKernelSelf reads the program the browser loaded (program/self { loaded: true }) and attaches ClientKernel to the browser's own kernel (guest \"self\"); from then on each client dispatch is KERNEL_DISPATCH to ClientKernel, which steps the browser's traits with kernel/commit \"self\", each step kept and joining the client dispatch, while the browser kernel builds the dispatch's server legs and folds their answers as it does natively. ClientKernelMachine is std-machine's Machine, read by ClientKernel for the program's transition rows and delivery facts. A failed read leaves the browser on its native cascade for this program and says why in CLIENT_KERNEL_FAILED. ClientLegPlanner plans the requests one client dispatch posts from the steps it ran, as kernel/step { facts: true } answers each (EXEC-DIST-2, -10, -11, -17): CLIENT_PLAN_LOAD { program } reads each trait's declared dispatch mode, owning orbital and whether it reads a [shared] frame, and CLIENT_PLAN { trait, event, payload, seedRow, steps, awaitingInit, topology } answers CLIENT_PLANNED { legs, awaiting, refused }, each leg { kind, orbital, request } as a host of that topology is posted it: a delegating seed replays itself and each delegating listener a browser-run step delivered is its own leg, otherwise the first server-run trait of a chain that reaches server work (its own delegated effect, or a delivery from a browser-run step into a server-run trait, which only the host decides) is the leg and the traits after it are the host's cascade; each leg runs where its own work is (its target's delegated effects and those of the steps the host cascades from it that post no leg of their own): in the browser when that work reaches browser-stored rows alone, else at the server, and a seed whose own leg is in the browser posts a host-owned step its emit delivered as its own leg; a leg whose own work reaches both is refused and the dispatch posts nothing (EXEC-DIST-6); a step the browser does not run on its own whose guard reads @user is the host's to decide, as a delegating step is (EXEC-DIST-2b); a server-backed dispatch that posts no leg has a stateful leg, posted only to a host that holds the circuit state; a host that carries the circuit state is posted each leg with the states and rows it carries, one that holds it each leg of a seed that is not [client] with no states and only the [shared] rows. ClientParity plays a script on a client-role guest (the native client) and on the twin, planned from the facts the .lolo kernel's own steps answer, and ClientParityJudge compares a step's legs as the native client planned them with the twin's, in order, by kind, orbital, event, target trait, source trait, payload, carried traits, rows by trait and residence, and the states. Not yet carried: a delivery the browser did not step into a server-run trait (it posts as its own leg natively), a step that paints a host-stored relation's options, mount planning and hops, the session's route and its recovery, and folds: ClientFold is the seam a fold lands in, one pure function fold(confirmed at its version, layers, message, flight) -> (confirmed, layers, resync), and answers CLIENT_FOLD_REFUSED until it is carried."
 ]
-;; @capabilities "lolo kernel in the browser, client dispatch through the lolo kernel"
+;; @capabilities "lolo kernel in the browser, client dispatch through the lolo kernel, client leg planning, client parity"
 
 uses Kernel from "std/behaviors/std-kernel-dispatch"
 uses Machine from "std/behaviors/std-machine"
+
+type CTouch = { type : string?, outcome : string?, residence : string?, browserRows : boolean? }
+type CStep = { trait : string!, event : string?, emitter : string?, fired : boolean!, from : string!, to : string!, payload : SExpr?, entryBefore : SExpr?, owesHost : boolean?, viewerGuarded : boolean?, effects : [CTouch]?, emits : [CTouch]? }
+type CTraitFrom = { trait : string!, from : string!, event : string? }
+type CRows = Map string SExpr
+type CPayload = Map string SExpr
+type CBox = { value : SExpr? }
+type CRequest = { event : string!, payload : SExpr?, targetTrait : string!, sourceTrait : string!, traits : [CTraitFrom]?, entityByTrait : CRows?, residence : string? }
+type CLeg = { kind : "leg" | "stateful" | "hop", orbital : string!, request : CRequest! }
+type CAwaiting = { trait : string!, event : string!, from : string! }
+type CChain = { reached : [string]!, hit : boolean! }
+type CLegTouch = { browser : boolean!, server : boolean! }
+type CHeldProgram = { orbitals : [orbital] }
+type CScriptStep = { trait : string!, event : string!, payload : SExpr? }
+type CNativeOpen = { guest : string! }
+type CNativeAnswer = { states : Map string string!, legs : [CLeg]? }
+type CResult = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeLegs : [CLeg]!, loloLegs : [CLeg]! }
+type CCover = { covered : [string]!, legs : [CRequest]! }
+type CEntityDecl = { name : string!, shared : boolean? }
+type CTraitDecl = { name : string!, linkedEntity : string?, dispatch : string? }
+type COrbitalDecl = { name : string!, traits : [CTraitDecl]?, entity : CEntityDecl?, auxiliaryEntities : [CEntityDecl]? }
+type CProgram = { orbitals : [COrbitalDecl]! }
+type CJudged = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeLegs : [CLeg]!, loloLegs : [CLeg]!, nativeStates : Map string string!, loloStates : Map string string! }
 
 orbital ClientKernelOrbital {
   entity ClientKernelRun [runtime] {
@@ -24,6 +47,7 @@ orbital ClientKernelOrbital {
   trait ClientKernel = Kernel.traits.KernelDispatch [client] {
     config {
       hostedGuests: false
+      stepFacts: true
     }
     listens {
       ClientKernelSelf.CLIENT_KERNEL_ATTACH -> KERNEL_ATTACH
@@ -71,4 +95,402 @@ orbital ClientKernelOrbital {
   }
 
   page boot as ClientKernelBoot -> ClientKernelMachine, ClientKernel, ClientKernelSelf
+}
+
+orbital ClientPlanOrbital {
+  entity ClientPlanRun [runtime] {
+    id : string!
+    modes : Map string string! @description "Each trait's declared dispatch mode: client, optimistic or server (undeclared)." = {}
+    orbitals : Map string string! @description "The orbital that declares each trait: a leg is posted to it." = {}
+    shared : [string]! @description "The traits that read their entity's one [shared] frame." = []
+    seed : string! = ""
+    event : string! = ""
+    payload : CBox = { value: null }
+    seedRow : CBox = { value: null }
+    awaitingInit : [string]! = []
+    topology : "carries" | "holds" = "carries"
+    steps : [CStep]! = []
+    fired : [CStep]! = []
+    delegating : [string]! = []
+    seedInBrowser : boolean! @description "The seed's own delegated work reaches browser-stored rows alone: its leg replays against the browser store (EXEC-DIST-6)." = false
+    dropped : boolean! @description "A [client] seed delegated server work nothing downstream needs: a validator bug, its leg dropped (EXEC-DIST-10)." = false
+    legTouch : [CLegTouch]! @description "For each planned leg, whether its own work reaches browser-stored rows and server work (EXEC-DIST-6)." = []
+    viewerDecided : [string]! @description "The steps only the host decides because their guard reads @user (EXEC-DIST-2b)." = []
+    mixed : boolean! = false
+    ownerAt : [boolean]! = []
+    delegAt : [boolean]! = []
+    carried : [CTraitFrom]! = []
+    ridesAt : [[string]]! @description "For each fired step, the steps the host runs in its cascade from it (EXEC-DIST-10)." = []
+    seedRides : [string]! = []
+    legAt : [CRequest]! = []
+    seedLeg : CRequest? = null
+    reachesAt : [boolean]! = []
+    requests : [CRequest]! = []
+  }
+
+  trait ClientLegPlanner -> ClientPlanRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLIENT_PLAN_LOAD -> ready
+        (set @entity.modes (object/fromEntries (array/flatten (array/map (object/get (default (as ?program CProgram) { orbitals: [] }) "orbitals") (fn o
+          (array/map (default @o.traits []) (fn t [@t.name (default @t.dispatch "server")])))))))
+        (set @entity.orbitals (object/fromEntries (array/flatten (array/map (object/get (default (as ?program CProgram) { orbitals: [] }) "orbitals") (fn o
+          (array/map (default @o.traits []) (fn t [@t.name @o.name])))))))
+        (set @entity.shared (array/flatten (array/map (object/get (default (as ?program CProgram) { orbitals: [] }) "orbitals") (fn o
+          (let ((sharedEntities : [string] (array/map (array/filter (array/concat (if (= @o.entity null) [] [(default @o.entity { name: "" })]) (default @o.auxiliaryEntities [])) (fn e (default @e.shared false))) (fn e @e.name))))
+            (array/map (array/filter (default @o.traits []) (fn t (array/includes @sharedEntities (default @t.linkedEntity @t.name)))) (fn t @t.name)))))))
+        (emit CLIENT_PLAN_LOADED { traits: (array/len (object/keys @entity.modes)) })
+      CLIENT_PLAN -> idle
+        (emit CLIENT_PLAN_FAILED { error: "no program is loaded: send CLIENT_PLAN_LOAD first" })
+    }
+
+    state ready {
+      INIT -> ready
+      CLIENT_PLAN_LOAD -> idle
+        (emit CLIENT_PLAN_RELOAD { program: ?program })
+      CLIENT_PLAN -> ready
+        (set @entity.seed ?trait)
+        (set @entity.event ?event)
+        (set @entity.payload { value: ?payload })
+        (set @entity.seedRow { value: (default ?seedRow null) })
+        (set @entity.awaitingInit (array/sort (array/filter (default ?awaitingInit []) (fn t (!= (object/get @entity.modes @t "server") "client")))))
+        (set @entity.topology (default ?topology "carries"))
+        (set @entity.steps ?steps)
+        (set @entity.fired (array/filter ?steps (fn s @s.fired)))
+        ;; EXEC-DIST-2: the traits whose steps delegated an effect, as the kernel reported each
+        (set @entity.delegating (array/unique (array/map (array/filter @entity.fired (fn s (array/some (array/concat (default @s.effects []) (default @s.emits [])) (fn e (= (default @e.outcome "") "delegated"))))) (fn s @s.trait))))
+        ;; EXEC-DIST-2b: only the host knows the viewer, so a step it does not leave to the browser whose guard reads @user is the host's to decide
+        (set @entity.viewerDecided (array/unique (array/map (array/filter @entity.steps (fn s (and (default @s.viewerGuarded false) (!= (object/get @entity.modes @s.trait "server") "client") (or (= @s.trait @entity.seed) @s.fired)))) (fn s @s.trait))))
+        (set @entity.delegating (array/unique (array/concat @entity.delegating @entity.viewerDecided)))
+        ;; EXEC-DIST-6, -17: a seed whose own work is browser-stored rows replays against the browser store, which decides no host-owned state
+        (set @entity.seedInBrowser
+          (let ((own : [CTouch] (array/flatten (array/map (array/filter @entity.fired (fn s (= @s.trait @entity.seed)))
+                                  (fn s (array/filter (array/concat (default @s.effects []) (default @s.emits [])) (fn e (= (default @e.outcome "") "delegated"))))))))
+            (and (array/some @own (fn e (default @e.browserRows false))) (not (array/some @own (fn e (= (default @e.residence "") "server")))))))
+        ;; a [client] seed's own server work is a validator bug, dropped, unless it is browser-stored data or only emits (EXEC-DIST-10)
+        (set @entity.dropped (and (= (object/get @entity.modes @entity.seed "server") "client")
+                                  (not (array/some @entity.delegating (fn t (!= @t @entity.seed))))
+                                  (not (array/every @entity.fired (fn s (array/every (array/concat (default @s.effects []) (default @s.emits [])) (fn e (or (!= (default @e.outcome "") "delegated") (= (default @e.residence "") "browser")))))))
+                                  (not (array/every @entity.fired (fn s (array/every (default @s.effects []) (fn e (!= (default @e.outcome "") "delegated"))))))))
+        (set @entity.delegAt (array/map @entity.fired (fn s (array/includes @entity.delegating @s.trait))))
+        ;; EXEC-DIST-17: a step of a server-run trait a browser-run trait's emit delivered is the host's to decide
+        (set @entity.ownerAt (array/map @entity.fired (fn s (and (= (object/get @entity.modes @s.trait "server") "server") (!= (default @s.emitter "") "") (!= (default @s.emitter "") @s.trait) (= (object/get @entity.modes (default @s.emitter "") "server") "client")))))
+        (set @entity.carried (array/reduce (array/filter @entity.steps (fn s (or @s.fired (= @s.trait @entity.seed)))) [] (fn (acc s)
+          (if (array/some @acc (fn c (= @c.trait @s.trait))) @acc (array/append @acc { trait: @s.trait, from: @s.from, event: @s.event })))))
+        (set @entity.ridesAt (array/map (array/range (array/len @entity.fired)) (fn i
+          (array/reduce @entity.fired [(object/get (default (array/nth @entity.fired @i) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} }) "trait")] (fn (acc s)
+            (if (and (!= (object/get @entity.modes @s.trait "server") "client") (array/includes @acc (default @s.emitter ""))) (array/unique (array/append @acc @s.trait)) @acc))))))
+        (set @entity.seedRides (array/reduce @entity.fired [@entity.seed] (fn (acc s)
+          (if (and (!= (object/get @entity.modes @s.trait "server") "client") (array/includes @acc (default @s.emitter ""))) (array/unique (array/append @acc @s.trait)) @acc))))
+        ;; a delivery leg carries the target and the steps riding it from where each started, every other carried trait where the browser left it (EXEC-DIST-2)
+        (set @entity.legAt (array/map (array/range (array/len @entity.fired)) (fn i
+          (let ((s : CStep (default (array/nth @entity.fired @i) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} }))
+                (riding : [string] (default (array/nth @entity.ridesAt @i) [])))
+           (let ((rows : CRows (default (as (array/reduce @entity.fired (default (as (if (= (default @s.entryBefore null) null) {} (object/set {} @s.trait @s.entryBefore)) CRows) {}) (fn (acc x)
+                   (if (and (!= @x.trait @s.trait) (array/includes @riding @x.trait) (not (object/has @acc @x.trait)) (!= (default @x.entryBefore null) null)) (object/set @acc @x.trait @x.entryBefore) @acc))) CRows) {})))
+            { event: (default @s.event ""),
+              payload: (if (= @s.payload null) (object/set {} "_awaitingInit" @entity.awaitingInit) (if (= (as @s.payload CPayload) null) @s.payload (object/set (default (as @s.payload CPayload) {}) "_awaitingInit" @entity.awaitingInit))),
+              targetTrait: @s.trait, sourceTrait: (default @s.emitter ""),
+              traits: (array/map @entity.carried (fn c (if (array/includes @riding @c.trait) @c
+                        (let ((first : CStep (default (array/find @entity.steps (fn x (= @x.trait @c.trait))) { trait: @c.trait, fired: false, from: @c.from, to: @c.from, payload: {}, entryBefore: {} })))
+                          { trait: @c.trait, from: @first.to, event: @c.event })))),
+              entityByTrait: (if (= (array/len (object/keys @rows)) 0) null @rows) })))))
+        ;; the seed replays from the row it held before the dispatch (a [shared] frame never written: the view its step read)
+        (set @entity.seedLeg
+          (let ((seedStep : CStep (default (array/find @entity.fired (fn s (= @s.trait @entity.seed))) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} })))
+           (let ((from : SExpr (if (and (= @entity.seedRow.value null) (array/includes @entity.shared @entity.seed)) (default @seedStep.entryBefore null) @entity.seedRow.value)))
+            (let ((rows : CRows (default (as (array/reduce @entity.fired (default (as (if (= @from null) {} (object/set {} @entity.seed @from)) CRows) {}) (fn (acc x)
+                    (if (and (!= @x.trait @entity.seed) (array/includes @entity.seedRides @x.trait) (not (object/has @acc @x.trait)) (!= (default @x.entryBefore null) null)) (object/set @acc @x.trait @x.entryBefore) @acc))) CRows) {})))
+             { event: @entity.event,
+               payload: (if (= @entity.payload.value null) (object/set {} "_awaitingInit" @entity.awaitingInit) (if (= (as @entity.payload.value CPayload) null) @entity.payload.value (object/set (default (as @entity.payload.value CPayload) {}) "_awaitingInit" @entity.awaitingInit))),
+               targetTrait: @entity.seed, sourceTrait: @entity.seed, traits: @entity.carried,
+               entityByTrait: (if (= (array/len (object/keys @rows)) 0) null @rows) }))))
+        ;; EXEC-DIST-10: whether the cascade from step i reaches a step that needs the server, the step itself or one its emits reach later
+        (set @entity.reachesAt (array/map (array/range (array/len @entity.fired)) (fn i
+          (object/get (array/reduce (array/drop (array/range (array/len @entity.fired)) @i)
+            { reached: [(object/get (default (array/nth @entity.fired @i) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} }) "trait")], hit: false }
+            (fn (acc j) (let ((s : CStep (default (array/nth @entity.fired @j) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} })))
+              (let ((joined : boolean (or (array/includes @acc.reached @s.trait) (array/includes @acc.reached (default @s.emitter "")))))
+                { reached: (if @joined (array/append @acc.reached @s.trait) @acc.reached),
+                  hit: (or @acc.hit (and @joined (or (default (array/nth @entity.delegAt @j) false) (default (array/nth @entity.ownerAt @j) false)))) })))) "hit"))))
+        (set @entity.requests (if @entity.dropped []
+          (if (not (or (array/some @entity.delegAt (fn d @d)) (array/some @entity.ownerAt (fn d @d)) (> (array/len @entity.viewerDecided) 0))) []
+          (if (array/includes @entity.delegating @entity.seed)
+            ;; a delegating seed replays itself; a delegating listener a browser-run step delivered is its own leg (EXEC-DIST-2)
+            (array/concat [(default @entity.seedLeg { event: "", payload: {}, targetTrait: "", sourceTrait: "" })]
+              (array/map (array/filter (array/range (array/len @entity.fired)) (fn i
+                  (let ((s : CStep (default (array/nth @entity.fired @i) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} })))
+                    (and (or (array/includes @entity.delegating @s.trait) (and (default (array/nth @entity.ownerAt @i) false) (or (!= (default @s.emitter "") @entity.seed) @entity.seedInBrowser)))
+                         (or (!= (object/get @entity.modes @s.trait "server") "client") (default @s.owesHost false))
+                         (!= (default @s.emitter "") "") (!= (default @s.emitter "") @s.trait)
+                         (= (object/get @entity.modes (default @s.emitter "") "server") "client")))))
+                (fn i (default (array/nth @entity.legAt @i) { event: "", payload: {}, targetTrait: "", sourceTrait: "" }))))
+            ;; EXEC-DIST-10, -17: the first server-run trait of a chain that reaches server work is the leg, the rest is the host's cascade
+            (object/get (array/reduce (array/range (array/len @entity.fired)) { covered: [], legs: [] } (fn (acc i)
+              (let ((s : CStep (default (array/nth @entity.fired @i) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} })))
+               (let ((emitterCovered : boolean (array/includes @acc.covered (default @s.emitter "")))
+                     (clientOnly : boolean (= (object/get @entity.modes @s.trait "server") "client"))
+                     (reaches : boolean (default (array/nth @entity.reachesAt @i) false)))
+                (if (and @emitterCovered (not @clientOnly)) { covered: (array/append @acc.covered @s.trait), legs: @acc.legs }
+                (if (and (= (default @s.emitter "") "") (= @s.trait @entity.seed) (not @clientOnly) @reaches)
+                  { covered: (array/append @acc.covered @s.trait), legs: (array/append @acc.legs (default @entity.seedLeg { event: "", payload: {}, targetTrait: "", sourceTrait: "" })) }
+                (if (or (= (default @s.emitter "") "") (and @clientOnly (not (and (not @emitterCovered) (default @s.owesHost false)))) (not @reaches))
+                  @acc
+                  { covered: (array/append @acc.covered @s.trait), legs: (array/append @acc.legs (default (array/nth @entity.legAt @i) { event: "", payload: {}, targetTrait: "", sourceTrait: "" })) })))))))
+              "legs")))))
+        ;; EXEC-DIST-6: each leg's own work is its target's delegated effects and those of the steps the host cascades from it that post no leg of their own
+        (set @entity.legTouch (array/map @entity.requests (fn r
+          (let ((riders : [string] (array/reduce @entity.fired [@r.targetTrait] (fn (acc s)
+                  (if (and (!= (object/get @entity.modes @s.trait "server") "client") (array/includes @acc (default @s.emitter ""))) (array/unique (array/append @acc @s.trait)) @acc))))
+                (posted : [string] (array/map @entity.requests (fn p @p.targetTrait))))
+            (let ((work : [CTouch] (array/flatten (array/map (array/filter @entity.fired (fn s (and (array/includes @riders @s.trait) (or (= @s.trait @r.targetTrait) (not (array/includes @posted @s.trait))))))
+                                     (fn s (array/filter (array/concat (default @s.effects []) (default @s.emits [])) (fn e (= (default @e.outcome "") "delegated"))))))))
+              { browser: (array/some @work (fn e (default @e.browserRows false))), server: (array/some @work (fn e (= (default @e.residence "") "server"))) })))))
+        ;; a leg runs in the browser only when its own work reaches browser-stored rows alone; one with none is posted because the host decides
+        (set @entity.requests (array/map (array/range (array/len @entity.requests)) (fn i
+          (let ((r : CRequest (default (array/nth @entity.requests @i) { event: "", payload: {}, targetTrait: "", sourceTrait: "" }))
+                (touch : CLegTouch (default (array/nth @entity.legTouch @i) { browser: false, server: false })))
+            { event: @r.event, payload: @r.payload, targetTrait: @r.targetTrait, sourceTrait: @r.sourceTrait, traits: @r.traits, entityByTrait: @r.entityByTrait,
+              residence: (if (and @touch.browser (not @touch.server)) "browser" "server") }))))
+        ;; one leg whose own work reaches both is refused, and so is a dropped [client] seed's work that does
+        (set @entity.mixed (or (array/some @entity.legTouch (fn t (and @t.browser @t.server)))
+                               (and @entity.dropped
+                                    (array/some @entity.fired (fn s (array/some (array/concat (default @s.effects []) (default @s.emits [])) (fn e (and (= (default @e.outcome "") "delegated") (default @e.browserRows false))))))
+                                    (array/some @entity.fired (fn s (array/some (array/concat (default @s.effects []) (default @s.emits [])) (fn e (and (= (default @e.outcome "") "delegated") (= (default @e.residence "") "server")))))))))
+        (set @entity.requests (if @entity.mixed [] @entity.requests))
+        (let ((hybrid : boolean (= (object/get @entity.modes @entity.seed "server") "client"))
+              (awaiting : [CAwaiting] (array/reduce @entity.fired [] (fn (acc s)
+                (if (or (= (object/get @entity.modes @s.trait "server") "client") (array/some @acc (fn a (= @a.trait @s.trait)))) @acc (array/append @acc { trait: @s.trait, event: (default @s.event ""), from: @s.from }))))))
+         (let ((keeps : boolean (or (= @entity.topology "carries") @hybrid))
+               (seedStep : CStep (default (array/find @entity.fired (fn s (= @s.trait @entity.seed))) { trait: "", fired: false, from: "", to: "", payload: {}, entryBefore: {} })))
+          (if (> (array/len @entity.requests) 0)
+            (emit CLIENT_PLANNED {
+              legs: (array/map @entity.requests (fn r { kind: "leg", orbital: (object/get @entity.orbitals @r.targetTrait ""),
+                       request: (if @keeps @r
+                                  (let ((kept : CRows (object/pick (default @r.entityByTrait {}) @entity.shared)))
+                                    { event: @r.event, payload: @r.payload, targetTrait: @r.targetTrait, sourceTrait: @r.sourceTrait, entityByTrait: (if (= (array/len (object/keys @kept)) 0) null @kept), residence: @r.residence })) })),
+              awaiting: @awaiting, refused: "" })
+            (if (and (= @entity.topology "holds") (not @hybrid) (not @entity.mixed))
+              ;; EXEC-DIST-2: a server-backed dispatch that delegated nothing posts its stateful leg to a host that holds the circuit state
+              (emit CLIENT_PLANNED {
+                legs: [{ kind: "stateful", orbital: (object/get @entity.orbitals @entity.seed ""),
+                         request: { event: @entity.event,
+                                    payload: (if (= @entity.payload.value null) (object/set {} "_awaitingInit" @entity.awaitingInit) (if (= (as @entity.payload.value CPayload) null) @entity.payload.value (object/set (default (as @entity.payload.value CPayload) {}) "_awaitingInit" @entity.awaitingInit))),
+                                    targetTrait: @entity.seed, sourceTrait: @entity.seed,
+                                    entityByTrait: (if (and (array/includes @entity.shared @entity.seed) (!= (default @seedStep.entryBefore null) null)) (object/set {} @entity.seed @seedStep.entryBefore) null) } }],
+                awaiting: @awaiting, refused: "" })
+              (emit CLIENT_PLANNED { legs: [], awaiting: [],
+                refused: (if @entity.mixed (str/concat "residence: one dispatch of " @entity.seed " on " @entity.event " reaches browser-stored data and server data; split it with an emit and a listen") "") })))))
+    }
+
+    emits {
+      CLIENT_PLAN_LOADED -> external { traits : number! }
+        @description "The program's dispatch modes, owning orbitals and [shared] readers are read: the planner is ready."
+        @tier "domain"
+      CLIENT_PLAN_RELOAD -> internal { program : SExpr! }
+      CLIENT_PLANNED -> external { legs : [CLeg]!, awaiting : [CAwaiting]!, refused : string! }
+        @description "The requests one client dispatch posts to a host of its topology, in order, each { kind, orbital, request } (request: event, payload with _awaitingInit, targetTrait, sourceTrait, traits, entityByTrait, residence), the traits awaiting them, and the refusal of a dispatch one of whose legs reaches browser-stored rows and server work by its own work (empty when none)."
+        @tier "domain"
+      CLIENT_PLAN_FAILED -> external { error : string! }
+        @description "A plan was asked before the program was loaded."
+        @tier "domain"
+    }
+
+    listens {
+      CLIENT_PLAN_LOAD -> input { program : SExpr! }
+        @description "Read a resolved program's traits: each one's declared dispatch mode, its orbital and whether it reads a [shared] frame."
+      CLIENT_PLAN -> input { trait : string!, event : string!, payload : SExpr?, seedRow : SExpr?, steps : [CStep]!, awaitingInit : [string]?, topology : "carries" | "holds" }
+        @description "Plan one client dispatch of event on trait: steps are the dispatch's steps in run order as kernel/step { facts: true } answers each (trait, event, emitter, fired, from, to, payload as run, entryBefore, owesHost, viewerGuarded, effects and emits with their outcome, residence and browserRows); seedRow is the row the browser held for the seed before it ran (null when none); awaitingInit the traits of the client's mount still awaiting their lifecycle event."
+      ClientLegPlanner.CLIENT_PLAN_RELOAD -> CLIENT_PLAN_LOAD
+      ClientParity.CLIENT_PLAN_LOAD -> CLIENT_PLAN_LOAD
+      ClientParity.CLIENT_PLAN -> CLIENT_PLAN
+    }
+  }
+
+  trait ClientFold -> ClientPlanRun [client] {
+    initial: seam
+
+    state seam {
+      INIT -> seam
+      CLIENT_FOLD -> seam
+        (emit CLIENT_FOLD_REFUSED { error: "a fold is not carried by the .lolo client yet: fold(confirmed at its version, layers, message, flight) -> (confirmed, layers, resync) lands with versioned delta frames" })
+    }
+
+    emits {
+      CLIENT_FOLDED -> external { confirmed : Map string SExpr!, version : number!, layers : [Map string SExpr]!, resync : boolean! }
+        @description "A message folded: the owner's frames at the new confirmed version, the prediction layer of each flight still open, and whether the client must resync (a gap or another epoch)."
+        @tier "domain"
+      CLIENT_FOLD_REFUSED -> external { error : string! }
+        @description "The fold is not carried yet."
+        @tier "domain"
+    }
+
+    listens {
+      CLIENT_FOLD -> input { confirmed : Map string SExpr!, version : number!, layers : [Map string SExpr]!, message : SExpr!, flight : number? }
+        @description "Fold one message (a dispatch answer, a push, a mount answer or a frames answer) into the confirmed frames at version and the open flights' layers; flight names the flight whose answer it is."
+    }
+  }
+
+  trait ClientParityJudge -> ClientPlanRun [client] {
+    initial: judging
+
+    state judging {
+      INIT -> judging
+      CLIENT_PARITY_JUDGE -> judging
+        (let ((legKey : SExpr (fn l (value/key [@l.kind @l.orbital @l.request.event @l.request.targetTrait @l.request.sourceTrait (default @l.request.payload null)
+                                                (array/map (default @l.request.traits []) (fn c [@c.trait @c.from (default @c.event null)]))
+                                                (default @l.request.entityByTrait null) (default @l.request.residence null)]))))
+          (let ((legsEqual : boolean (= (value/key (array/map ?nativeLegs (fn l (legKey @l)))) (value/key (array/map ?loloLegs (fn l (legKey @l))))))
+                (statesEqual : boolean (= (value/key ?nativeStates) (value/key (object/pick ?loloStates (object/keys ?nativeStates))))))
+            (let ((differs : [string] (array/concat (if @legsEqual [] ["legs"]) (if @statesEqual [] ["states"]))))
+              (emit CLIENT_PARITY_JUDGED { step: ?step, trait: ?trait, event: ?event, equal: (= (array/len @differs) 0), differs: @differs,
+                nativeLegs: ?nativeLegs, loloLegs: ?loloLegs, nativeStates: ?nativeStates, loloStates: ?loloStates }))))
+    }
+
+    emits {
+      CLIENT_PARITY_JUDGED -> external { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeLegs : [CLeg]!, loloLegs : [CLeg]!, nativeStates : Map string string!, loloStates : Map string string! }
+        @description "One step judged: equal when the legs match in order by kind, orbital, event, target trait, source trait, payload, carried traits (trait, from, event), rows by trait and residence, and every trait the native client reports is in the same state on the twin; differs names what did not match (legs, states)."
+        @tier "domain"
+    }
+
+    listens {
+      CLIENT_PARITY_JUDGE -> input { step : number!, trait : string!, event : string!, nativeLegs : [CLeg]!, loloLegs : [CLeg]!, nativeStates : Map string string!, loloStates : Map string string! }
+        @description "Judge one step: the legs and states the native client answered (program/dispatch on a client-role guest) against the twin's."
+      ClientParity.CLIENT_PARITY_JUDGE -> CLIENT_PARITY_JUDGE
+    }
+  }
+
+  entity ClientParityRun [runtime] {
+    id : string!
+    program : CHeldProgram?
+    topology : "carries" | "holds" = "carries"
+    script : [CScriptStep]! = []
+    at : number! = 0
+    native : string! @description "The client-role guest the native client plans in (program/dispatch answers its legs)." = ""
+    nativeLegs : [CLeg]! = []
+    nativeStates : Map string string! = {}
+    loloStates : Map string string! = {}
+    results : [CResult]! = []
+  }
+
+  trait ClientParityMachine = Machine.traits.Machine {
+    listens {
+      ClientParityKernel.KERNEL_MACHINE_READ -> MACHINE_READ
+      ClientParityKernel.KERNEL_FACTS_READ -> MACHINE_FACTS_READ
+    }
+  }
+
+  trait ClientParityKernel = Kernel.traits.KernelDispatch [server] {
+    config {
+      stepFacts: true
+    }
+    listens {
+      ClientParity.KERNEL_ATTACH -> KERNEL_ATTACH
+      ClientParity.KERNEL_DISPATCH -> KERNEL_DISPATCH
+      ClientParityMachine.MACHINE_ANSWERED -> KERNEL_ROWS
+      ClientParityMachine.MACHINE_FACTS -> KERNEL_FACTS
+    }
+  }
+
+  trait ClientParity -> ClientParityRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLIENT_PARITY_RUN -> opening
+        (set @entity.program (as ?program CHeldProgram))
+        (set @entity.topology (default ?topology "carries"))
+        (set @entity.script ?script)
+        (set @entity.at 0)
+        (set @entity.results [])
+        (program/open ?program { role: "client", topology: (default ?topology "carries"), mount: false } { emit: { success: CLIENT_PARITY_NATIVE_OPENED, failure: CLIENT_PARITY_FAILED_IN } })
+    }
+
+    state opening {
+      INIT -> opening
+      CLIENT_PARITY_NATIVE_OPENED -> opening
+        (set @entity.native ?result.guest)
+        (program/open @entity.program { role: "client", topology: @entity.topology, mount: false } { emit: { success: CLIENT_PARITY_LOLO_OPENED, failure: CLIENT_PARITY_FAILED_IN } })
+      CLIENT_PARITY_LOLO_OPENED -> opening
+        (emit CLIENT_PLAN_LOAD { program: (default @entity.program { orbitals: [] }) })
+        (emit KERNEL_ATTACH { program: (default @entity.program { orbitals: [] }), guest: ?result.guest, browser: [] })
+      CLIENT_PARITY_LOADED -> stepping
+        (emit CLIENT_PARITY_NEXT { })
+      CLIENT_PARITY_FAILED_IN -> idle
+        (emit CLIENT_PARITY_FAILED { error: (default ?error "the program could not be opened as a client") })
+    }
+
+    state stepping {
+      INIT -> stepping
+      CLIENT_PARITY_NEXT -> idle when (>= @entity.at (array/len @entity.script))
+        (emit CLIENT_PARITY_ANSWERED { equal: (array/every @entity.results (fn r @r.equal)), results: @entity.results })
+      CLIENT_PARITY_NEXT -> stepping when (< @entity.at (array/len @entity.script))
+        (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
+          (program/dispatch (str/concat @s.trait "." @s.event) (default @s.payload {}) { guest: @entity.native, emit: { success: CLIENT_PARITY_NATIVE_DONE, failure: CLIENT_PARITY_FAILED_IN } }))
+      CLIENT_PARITY_NATIVE_DONE -> idle when (= ?result.legs null)
+        (emit CLIENT_PARITY_FAILED { error: "the native guest answered no legs: it was not opened as a client (program/open { role: client })" })
+      CLIENT_PARITY_NATIVE_DONE -> stepping when (!= ?result.legs null)
+        (set @entity.nativeLegs (default ?result.legs []))
+        (set @entity.nativeStates ?result.states)
+        (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
+          (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: (default @s.payload {}) }))
+      CLIENT_PARITY_KERNEL_DONE -> stepping
+        (set @entity.loloStates ?states)
+        (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
+          (emit CLIENT_PLAN { trait: @s.trait, event: @s.event, payload: (default @s.payload {}), seedRow: null,
+            steps: (array/map (default ?steps []) (fn x (default (as @x CStep) { trait: "", fired: false, from: "", to: "" }))),
+            awaitingInit: [], topology: @entity.topology }))
+      CLIENT_PARITY_PLANNED -> stepping
+        (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
+          (emit CLIENT_PARITY_JUDGE { step: @entity.at, trait: @s.trait, event: @s.event,
+            nativeLegs: @entity.nativeLegs,
+            loloLegs: ?legs, nativeStates: @entity.nativeStates, loloStates: @entity.loloStates }))
+      CLIENT_PARITY_ANSWER -> stepping
+        (set @entity.results (array/append @entity.results { step: ?step, trait: ?trait, event: ?event, equal: ?equal, differs: ?differs, nativeLegs: ?nativeLegs, loloLegs: ?loloLegs }))
+        (set @entity.at (+ @entity.at 1))
+        (emit CLIENT_PARITY_NEXT { })
+      CLIENT_PARITY_KERNEL_FAILED -> idle
+        (emit CLIENT_PARITY_FAILED { error: ?error })
+      CLIENT_PARITY_FAILED_IN -> idle
+        (emit CLIENT_PARITY_FAILED { error: (default ?error "a native client dispatch failed") })
+    }
+
+    emits {
+      CLIENT_PLAN_LOAD -> internal { program : CHeldProgram! }
+      CLIENT_PLAN -> internal { trait : string!, event : string!, payload : SExpr?, seedRow : SExpr?, steps : [CStep]!, awaitingInit : [string]?, topology : "carries" | "holds" }
+      KERNEL_ATTACH -> internal { program : CHeldProgram!, guest : string!, browser : [string]? }
+      KERNEL_DISPATCH -> internal { trait : string!, event : string!, payload : SExpr! }
+      CLIENT_PARITY_JUDGE -> internal { step : number!, trait : string!, event : string!, nativeLegs : [CLeg]!, loloLegs : [CLeg]!, nativeStates : Map string string!, loloStates : Map string string! }
+      CLIENT_PARITY_NEXT -> internal { }
+      CLIENT_PARITY_ANSWERED -> external { equal : boolean!, results : [CResult]! }
+        @description "The script ran on the native client and on the twin: equal when, after each dispatch, the legs the native client-role guest posts equal the legs ClientLegPlanner plans from the step facts the .lolo kernel's steps answered (kernel/commit { facts: true } on a client-role guest), and every trait is in the same state; each result names what differed."
+        @tier "domain"
+      CLIENT_PARITY_FAILED -> external { error : string! }
+        @description "A client-role open, a native dispatch or the .lolo kernel failed, so client parity could not be judged."
+        @tier "domain"
+    }
+
+    listens {
+      CLIENT_PARITY_RUN -> input { program : SExpr!, topology : "carries" | "holds", script : [CScriptStep]! }
+        @description "Run a resolved program's client dispatches on the native client and on the twin side by side: open it twice as the kernel a browser host embeds (program/open { role: client, topology, mount: false }), one for the native client and one for std-kernel-dispatch to step with stepFacts, then play the script, judging each dispatch's legs and states with ClientParityJudge."
+      CLIENT_PARITY_NATIVE_OPENED { result : CNativeOpen! }
+      CLIENT_PARITY_LOLO_OPENED { result : CNativeOpen! }
+      CLIENT_PARITY_NATIVE_DONE { result : CNativeAnswer! }
+      CLIENT_PARITY_FAILED_IN { error : string }
+      ClientParityKernel.KERNEL_OPENED -> CLIENT_PARITY_LOADED
+      ClientParityKernel.KERNEL_FAILED -> CLIENT_PARITY_KERNEL_FAILED
+      ClientParityKernel.KERNEL_DISPATCHED -> CLIENT_PARITY_KERNEL_DONE
+      ClientLegPlanner.CLIENT_PLANNED -> CLIENT_PARITY_PLANNED
+      ClientParityJudge.CLIENT_PARITY_JUDGED -> CLIENT_PARITY_ANSWER
+      CLIENT_PARITY_LOADED { initial : Map string string! }
+      CLIENT_PARITY_KERNEL_FAILED { error : string! }
+      CLIENT_PARITY_KERNEL_DONE { states : Map string string!, steps : [SExpr]? }
+      CLIENT_PARITY_PLANNED { legs : [CLeg]!, awaiting : [CAwaiting]!, refused : string! }
+      CLIENT_PARITY_ANSWER { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeLegs : [CLeg]!, loloLegs : [CLeg]!, nativeStates : Map string string!, loloStates : Map string string! }
+    }
+  }
+
+  page boot as ClientPlanBoot -> ClientLegPlanner, ClientFold, ClientParityJudge, ClientParity, ClientParityKernel, ClientParityMachine
 }

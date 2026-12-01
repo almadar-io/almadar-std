@@ -13367,7 +13367,7 @@
       "minArity": 2,
       "maxArity": 3,
       "returnType": "void",
-      "description": "Fire one transition of a kernel and keep it (EXEC-METAL-7; grant kernel: { \"guest\": [step] }): the request is kernel/step's, and the success route carries its answer as { step } (a step's own key, the per key a keyed delivery names, is not the call's key). Nothing is restored after the step, as a .lolo kernel running that kernel needs. The kernel is a hosted guest (the handle program/open answered), whose host runs the step with its I/O, or \"self\", the kernel this step runs on, whose .lolo kernel steps its own traits inside the client dispatch it runs (from absent: the trait's current state), each outcome joining that dispatch. A request naming leg (the handle program/dispatch { lolo: \"begin\" } answered for a hosted split guest's server leg) runs in that leg's session, origin and locale, from the trait's current state when from is absent and on the guest's own frame, and its outcome joins the leg for program/dispatch { lolo: \"finish\" } to answer as the host answers a leg it ran itself. A request naming session (a client session id) on a guest with no host runs in that client session, as program/dispatch { session } does (EXEC-DIST-9): a session trait's instance in that session moves, and the program session's does not; absent, the program session as before. Failure kind invalid, with the reason: every refusal kernel/step answers as data, a guest with no host (its steps are only dry runs), a leg on a guest with no host or a leg that is not open, a session that is not non-empty text or named on a hosted guest, \"self\" or kernel/step.",
+      "description": "Fire one transition of a kernel and keep it (EXEC-METAL-7; grant kernel: { \"guest\": [step] }): the request is kernel/step's, and the success route carries its answer as { step } (a step's own key, the per key a keyed delivery names, is not the call's key). Nothing is restored after the step, as a .lolo kernel running that kernel needs. The kernel is a hosted guest (the handle program/open answered), whose host runs the step with its I/O, or \"self\", the kernel this step runs on, whose .lolo kernel steps its own traits inside the client dispatch it runs (from absent: the trait's current state), each outcome joining that dispatch. A request naming leg (the handle program/dispatch { lolo: \"begin\" } answered for a hosted split guest's server leg) runs in that leg's session, origin and locale, from the trait's current state when from is absent and on the guest's own frame, and its outcome joins the leg for program/dispatch { lolo: \"finish\" } to answer as the host answers a leg it ran itself. A request naming session (a client session id) on a guest with no host runs in that client session, as program/dispatch { session } does (EXEC-DIST-9): a session trait's instance in that session moves, and the program session's does not; absent, the program session as before. With session, request true makes the step part of that client's request (EXEC-DIST-18): it runs with the payload the host's request runs with (the params of route, which the step records as the page the session opened, or, naming none, those of the page the session opened; a key the payload carries wins). Failure kind invalid, with the reason: every refusal kernel/step answers as data, a guest with no host (its steps are only dry runs), a leg on a guest with no host or a leg that is not open, a session that is not non-empty text or named on a hosted guest, \"self\" or kernel/step, request without a session, or route without request.",
       "module": "kernel",
       "visual": {
         "form": "actuator"
@@ -13409,7 +13409,10 @@
                       "payload": {
                         "kind": "sexpr"
                       },
-                      "completion": "boolean"
+                      "completion": "boolean",
+                      "seen": {
+                        "kind": "sexpr"
+                      }
                     }
                   }
                 },
@@ -13507,6 +13510,32 @@
                       "path": "string"
                     }
                   }
+                },
+                "queue": {
+                  "kind": "array",
+                  "of": {
+                    "kind": "object",
+                    "fields": {
+                      "event": "string",
+                      "front": "boolean"
+                    }
+                  }
+                },
+                "repaints": {
+                  "kind": "array",
+                  "of": {
+                    "kind": "object",
+                    "fields": {
+                      "trait": "string",
+                      "event": "string",
+                      "from": "string",
+                      "to": "string",
+                      "fired": "boolean",
+                      "callsite": {
+                        "kind": "sexpr"
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -13567,7 +13596,9 @@
               "emitter": "string",
               "tick": "string",
               "leg": "string",
-              "session": "string"
+              "session": "string",
+              "request": "boolean",
+              "route": "string"
             },
             "optional": [
               "from",
@@ -13582,7 +13613,9 @@
               "emitter",
               "tick",
               "leg",
-              "session"
+              "session",
+              "request",
+              "route"
             ]
           },
           "description": "kernel/step's request, optionally naming the open server leg the step joins or the client session it runs in"
@@ -13987,7 +14020,7 @@
           }
         }
       },
-      "description": "Fire one transition of an open guest (the handle program/open answered) and answer it as data (EXEC-METAL-7; grant kernel: { \"guest\": [step] }). The request names the trait, the state it fires from, the event, and optionally the payload, the entity row the step reads (entity; absent: the trait's or keyed row's declared defaults and then its stored row, as a step of a trait nothing has touched reads it, never a frame the guest holds), a keyed row (entityId) and the dispatch clock (now, ms; absent: the asking step's). Nothing cascades and the guest is left as it was: its trait is restored and its renders dropped after the step. The answer: fired, from, to, arm (null when none fired), before (the row the step started from), entity (the row after the step), emits ({ event, payload, completion, seen } in order; seen is what a host may see of the payload, each field the emit declares as a sealed type answered as { sealed: <type> } (EXEC-IDENTITY-1), for the caller to publish, while payload is what the next step reads; completion marks the reply or failure an effect's declared route fired, which a dispatch never collapses, EXEC-QUEUE-4), effects (the step's other resolved effects: render-ui, navigate, navigate-back, log; its sets are in entity and its emits in emits), guards ({ arm, passed } of each arm tried), failure (the thrown effect failure, or null), refused and asks, and queue ({ event, front } for each kernel/queue-front or kernel/queue-back the step ran, in written order: a reorder is a directive for whoever holds the worklist, EXEC-METAL-5, so the kernel stepping the guest applies it to its own queue). A guest with no host (opened with no host ports, as program/open opens one without grants) runs every step in place: its own rows answer its fetches and persists and any other ask fails there, exactly as a native dispatch into it does, and the routed success and failure emits are in emits. On a hosted guest the step is handed to the guest's host (GuestHost step), which runs that one step with its I/O answered as it answers a dispatch's, under the guest's own grants, and nothing it emits is delivered. The answer also carries rendered ({ slot, trait, orbital, embedded, content } for each render-ui the step painted) and navigations ({ trait, path }), as a guest dispatch answer reports them. It also carries repaints ({ trait, event, from, to, fired, callsite } for each call-site child the step's render-ui composed that reads @callsitePayload or passes through to one that does: that child's lifecycle arm run under the composing payload, callsite, in the order a native dispatch runs them, right after the step and before anything the step queued, EXEC-RENDER-8; a repaint only renders, so its paints are in rendered and it queues nothing). A request with delivery: { at } is a delivery through the trait's listen at that position (EXEC-QUEUE-3, EXEC-STEP-1a): its per key is resolved against the raw payload first, then its when guard is checked from the requested state, then its with mapping makes the trigger's payload, and the listen's trigger fires on the keyed row (key). A keyed delivery that names no row (no entityId) runs nothing and answers keyRequired true with its key, for the caller to step that row (making it on first use and running its INIT first, as a native delivery does); one that names a different row than its key is refused. A guard that fails answers delivered false, and on a keyed row also quiet (whether the row is now quiet, EXEC-STEP-1b, as a native dispatch checks it after a blocked delivery); a key that is not a non-empty string answers delivered false and keyRefused with the reason (a failing guard wins, as a native delivery does); nothing runs either way. A plain request answers delivered true and key null. A request with entry true is a dispatch's own event entering the kernel: its payload is checked against the event the trait declares first, and a misfit runs nothing and answers rejected with the refusal a native dispatch answers (EXEC-EVAL-10); a delivery is never an entry. A delivery with mount: { route, crumb? } is a route mount's $MOUNT through that listen: its payload is the announcement of that route { page, route, traits, entities, ancestors, label?, crumb? }, built by the guest as a native route mount builds it (EXEC-SEED-7), and a route that resolves to no page delivers nothing. A delivery may name its emitter (the trait whose emit it carries): a per key that is refused (and that the listen's when guard, judged from the listener's initial state, admits) is then answered to that emitter as a native delivery's is: deliveryRejected carries the DELIVERY_REJECTED payload for the emitter's declared listeners, or, when it declares none, the step answers rejected with the refusal a native dispatch answers. A step on a keyed row answers quiet: true when it left the row in its trait's initial state with its fields the declared defaults and nothing held or deferred for it (EXEC-STEP-1b), for the caller to drop the row once nothing more is queued for it; an unkeyed step answers no quiet. A request naming tick (and no event or delivery) runs that tick of the trait from the state given, its appliesTo, afterEntryMs and guard judged as a tick pass judges them, with no payload; a tick that does not apply answers fired false. A step whose emit breaks its emitter's declaration of that emit answers rejected likewise; rejected is null otherwise. kernel/step is a dry run and never keeps a step: kernel/commit runs the same request and keeps it. A step that cannot run is answered as data, never thrown: delivered false, fired false, and failure the reason (no grant, a handle naming no open guest, a request missing trait, from or event, a trait the guest does not declare, a keyed delivery naming another row than its key, a request naming leg or commit, or the handle \"self\", which only kernel/commit steps); a step that ran has delivered true or a held-back delivery's failure null.",
+      "description": "Fire one transition of an open guest (the handle program/open answered) and answer it as data (EXEC-METAL-7; grant kernel: { \"guest\": [step] }). The request names the trait, the state it fires from, the event, and optionally the payload, the entity row the step reads (entity; absent: the trait's or keyed row's declared defaults and then its stored row, as a step of a trait nothing has touched reads it, never a frame the guest holds), a keyed row (entityId) and the dispatch clock (now, ms; absent: the asking step's). Nothing cascades and the guest is left as it was: its trait is restored and its renders dropped after the step. The answer: fired, from, to, arm (null when none fired), before (the row the step started from), entity (the row after the step), emits ({ event, payload, completion, seen } in order; seen is what a host may see of the payload, each field the emit declares as a sealed type answered as { sealed: <type> } (EXEC-IDENTITY-1), for the caller to publish, while payload is what the next step reads; completion marks the reply or failure an effect's declared route fired, which a dispatch never collapses, EXEC-QUEUE-4), effects (the step's other resolved effects: render-ui, navigate, navigate-back, log; its sets are in entity and its emits in emits), guards ({ arm, passed } of each arm tried), failure (the thrown effect failure, or null), refused and asks, and queue ({ event, front } for each kernel/queue-front or kernel/queue-back the step ran, in written order: a reorder is a directive for whoever holds the worklist, EXEC-METAL-5, so the kernel stepping the guest applies it to its own queue). A guest with no host (opened with no host ports, as program/open opens one without grants) runs every step in place: its own rows answer its fetches and persists and any other ask fails there, exactly as a native dispatch into it does, and the routed success and failure emits are in emits. On a hosted guest the step is handed to the guest's host (GuestHost step), which runs that one step with its I/O answered as it answers a dispatch's, under the guest's own grants, and nothing it emits is delivered. The answer also carries rendered ({ slot, trait, orbital, embedded, content } for each render-ui the step painted) and navigations ({ trait, path }), as a guest dispatch answer reports them. It also carries repaints ({ trait, event, from, to, fired, callsite } for each call-site child the step's render-ui composed that reads @callsitePayload or passes through to one that does: that child's lifecycle arm run under the composing payload, callsite, in the order a native dispatch runs them, right after the step and before anything the step queued, EXEC-RENDER-8; a repaint only renders, so its paints are in rendered and it queues nothing). A request with delivery: { at } is a delivery through the trait's listen at that position (EXEC-QUEUE-3, EXEC-STEP-1a): its per key is resolved against the raw payload first, then its when guard is checked from the requested state, then its with mapping makes the trigger's payload, and the listen's trigger fires on the keyed row (key). A keyed delivery that names no row (no entityId) runs nothing and answers keyRequired true with its key, for the caller to step that row (making it on first use and running its INIT first, as a native delivery does); one that names a different row than its key is refused, and on a keyed row also quiet (whether the row is now quiet, EXEC-STEP-1b, as a native dispatch checks it after a blocked delivery). A guard that fails answers delivered false; a key that is not a non-empty string answers delivered false and keyRefused with the reason (a failing guard wins, as a native delivery does); nothing runs either way. A plain request answers delivered true and key null. A request with entry true is a dispatch's own event entering the kernel: its payload is checked against the event the trait declares first, and a misfit runs nothing and answers rejected with the refusal a native dispatch answers (EXEC-EVAL-10); a delivery is never an entry. A delivery with mount: { route, crumb? } is a route mount's $MOUNT through that listen: its payload is the announcement of that route { page, route, traits, entities, ancestors, label?, crumb? }, built by the guest as a native route mount builds it (EXEC-SEED-7), and a route that resolves to no page delivers nothing. A delivery may name its emitter (the trait whose emit it carries): a per key that is refused (and that the listen's when guard, judged from the listener's initial state, admits) is then answered to that emitter as a native delivery's is: deliveryRejected carries the DELIVERY_REJECTED payload for the emitter's declared listeners, or, when it declares none, the step answers rejected with the refusal a native dispatch answers. A step on a keyed row answers quiet: true when it left the row in its trait's initial state with its fields the declared defaults and nothing held or deferred for it (EXEC-STEP-1b), for the caller to drop the row once nothing more is queued for it; an unkeyed step answers no quiet. A request naming tick (and no event or delivery) runs that tick of the trait from the state given, its appliesTo, afterEntryMs and guard judged as a tick pass judges them, with no payload; a tick that does not apply answers fired false. A step whose emit breaks its emitter's declaration of that emit answers rejected likewise; rejected is null otherwise. kernel/step is a dry run and never keeps a step: kernel/commit runs the same request and keeps it. A step that cannot run is answered as data, never thrown: delivered false, fired false, and failure the reason (no grant, a handle naming no open guest, a request missing trait, from or event, a trait the guest does not declare, a keyed delivery naming another row than its key, a request naming leg or commit, or the handle \"self\", which only kernel/commit steps); a step that ran has delivered true or a held-back delivery's failure null.",
       "module": "kernel",
       "visual": {
         "form": "block"
@@ -28478,7 +28511,7 @@
         },
         "open": true
       },
-      "description": "Dispatch one declared external input AS THE ASKING SESSION'S IDENTITY, through the ordinary dispatch: its guards, grants and entity policies apply, never a bypass. The address is `EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT` (resolved from the calling trait) and must name a declared external input; the arguments are the payload object or its JSON text (absent or empty is `{}`). An optional `{ schema: [field] }` holds the arguments to a stated payload before dispatch. Success carries `{ result, text }`, the outcome the model is answered with: `{ ok: true, emitted: [{ event, payload? }] }`, or `{ ok: false, error }` for a refusal (an undeclared input, arguments that are not a JSON object, `{ error, issues }` when they miss the schema) or a dispatch that did not take effect (a rejection code, a failed guard, a failed effect, no transition). Given one options object `{ inbound: name, body?, headers? }` in place of the address, it instead delivers `body` (text) and `headers` (`{ name: text }`) to the program's inbound handler `name` through the kernel's inbound route, credential check and answer path, as a request to `/api/hooks/<name>` is delivered, and success carries the handler's answer `{ status, body }` (an undeclared name is the kernel's 404 answer, not a failure). The delivery runs inside the asking dispatch, so an answer only a later completion would carry is not waited for: the answer is what the delivering dispatch settled. The options may instead describe an event request, as the HTTP dispatch routes carry it: `orbital` and `event` (required, and the address must be `orbital.targetTrait.event`), `targetTrait` (absent: the orbital's handlers are discovered, or `traits: [{ trait, from, event? }]` run as declared, an empty list being the inert `no-dispatchable-traits` rejection), `entityId` (default `default`), `mount: [{ trait, event }]` (a lifecycle batch), `route` (the path a mount batch opens: the kernel announces its `$MOUNT` first, EXEC-SEED-7), `input: true` (only a declared external input runs, otherwise the `not-an-external-input` rejection), `clientId` (the origin left out of the live broadcast), `locale`, `delivery` and `dispatchLog` (continuing a client-begun dispatch). The dispatch's `@user` is the identity bound to the session `clientId` names (the asking session without one); a `viewer` option is refused. Such a request is not limited to declared inputs; an empty text, record or mount list counts as absent. `wire: true` answers the whole `EventResponse` instead of the outcome, and `stream: true` (with `wire`) adds `items: [{ type: event|effect|complete, data, timestamp }]`, the dispatch's emitted events and client effects in execution order followed by the response. A failure carries `errors: [{ code, status }]`: `ORBITAL_NOT_FOUND` 404, `LOCALE_NOT_DECLARED` 400, `NO_TRAIT` 400, `INVALID_REQUEST` 400, `EVENT_PROCESSING_ERROR`. With `{ guest: id }` (a session `program/open` answered) the event is dispatched into that guest session, acting as the guest's client: the address is `Orbital.Trait.EVENT` or `Trait.EVENT` (or a bare `EVENT`, to every guest trait whose state handles it), on the keyed row `entityId` names when the options give one (EXEC-STEP-1a; absent or empty, each target's default row; not text, refused) and may name any event the guest trait handles, not only a declared external input; the payload is copied (an Arena crosses only if `program/open` shared it; any other sealed value is refused) and a `grants` option is refused (grants are given at `program/open`). The key decides the lane: unkeyed, the guest runs inside the asking dispatch and success carries `{ result: { states, rendered, emitted, outcomes, rejections? } }`, the same record `program/open` answers; keyed, the guest runs on its own lane on a host thread (gated by the grant `kernel: { \"guest\": [spawn] }`) and that record arrives later as the keyed completion `{ result, text, key }`. A guest stands in for its browser (EXEC-ENDPOINT-3a), so a client host ask it makes (any `runsOn: client` op but the `std-auth` identity asks, which are its own) is listed in `hostAsks: [{ trait, op, ask }]` of the record, `ask` being text the kernel wrote; a viewer relays it with `program/host-ask`, and `program/dispatch { ask, answer } { guest }` returns the host's answer: the kernel fires the ask's declared success route with the answer's fields and `key`, or its failure route with `{ error, kind, key }`, on the trait that asked, as a browser host returns a host ask (EXEC-DIST-13). `{ ask, refuse: reason }` is an opener with no viewer: the failure route fires with kind `unavailable`. An ask made on a row frame cannot be returned yet and is refused. With `local: true` in its options the guest runs in the kernel the step runs on (a browser for a `[client]` trait) instead of on the server. A split guest's wire leg with `lolo: \"begin\"` stops before its dispatch so a `.lolo` kernel runs it (EXEC-METAL-7): the request is parsed, refused or released, its session admitted and its carried states and rows seeded as for any leg, and success carries `{ result: { leg, run, states } }`: `leg` the handle, `run` what the dispatch would run (`{ kind: \"targeted\", trait, event, payload, entityId }`, `{ kind: \"mount\", seeds, route, payload, entityId }` or `{ kind: \"discover\", traits, event, payload, entityId }`) and `states` the orbital's held trait states; a request answered before any dispatch carries `{ result: { answered } }`, the wire answer. The leg names its client (`clientId`); a leg continuing a delivered dispatch (`delivery`, `dispatchLog`) is refused. `kernel/step { leg }` commits its steps into the open leg, and `lolo: \"finish\", leg` answers it exactly as the host answers a leg it ran itself and closes it. `{ guest, lolo: \"begin\", run }` opens a leg for a completion the guest's host held (`program/open { kernel: \"lolo\" }`): `run` is `{ kind: \"completion\", trait, event, payload, entityId }`, and its finish hands the outcomes to the host, which pushes them to the viewer as a completion it ran itself, answering `{ completed: true }`. `{ guest, lolo: \"begin\", plain: true }` opens the plain dispatch of the address (each target its own seed, in the guest's program session) as a leg, `run` being `{ kind: \"discover\", traits, event, payload, entityId }`, and `{ guest, lolo: \"finish\", plain: true, leg }` answers it as the plain dispatch answers. A call carrying `lolo` names no event request, so its address is read only for a plain leg. `session: id` runs an unkeyed dispatch into a guest with no host in that client session (EXEC-DIST-9): a session trait steps that session's instance, and each outcome also carries `session` and `ownerId` (`session:<id>` for a session trait, a keyed row's `<trait>#<row>`, else the trait); it is refused on a keyed, granted, hosted or leg dispatch, and a client id (`clientId`) stays the event request's wire client. A dispatch into a guest refused for a keyed delivery whose `per` key is not a non-empty string carries `errors: [{ code: \"key-invalid\", trait, event }]` beside its text, the refusal's reason apart from its envelope id.",
+      "description": "Dispatch one declared external input AS THE ASKING SESSION'S IDENTITY, through the ordinary dispatch: its guards, grants and entity policies apply, never a bypass. The address is `EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT` (resolved from the calling trait) and must name a declared external input; the arguments are the payload object or its JSON text (absent or empty is `{}`). An optional `{ schema: [field] }` holds the arguments to a stated payload before dispatch. Success carries `{ result, text }`, the outcome the model is answered with: `{ ok: true, emitted: [{ event, payload? }] }`, or `{ ok: false, error }` for a refusal (an undeclared input, arguments that are not a JSON object, `{ error, issues }` when they miss the schema) or a dispatch that did not take effect (a rejection code, a failed guard, a failed effect, no transition). Given one options object `{ inbound: name, body?, headers? }` in place of the address, it instead delivers `body` (text) and `headers` (`{ name: text }`) to the program's inbound handler `name` through the kernel's inbound route, credential check and answer path, as a request to `/api/hooks/<name>` is delivered, and success carries the handler's answer `{ status, body }` (an undeclared name is the kernel's 404 answer, not a failure). The delivery runs inside the asking dispatch, so an answer only a later completion would carry is not waited for: the answer is what the delivering dispatch settled. The options may instead describe an event request, as the HTTP dispatch routes carry it: `orbital` and `event` (required, and the address must be `orbital.targetTrait.event`), `targetTrait` (absent: the orbital's handlers are discovered, or `traits: [{ trait, from, event? }]` run as declared, an empty list being the inert `no-dispatchable-traits` rejection), `entityId` (default `default`), `mount: [{ trait, event }]` (a lifecycle batch), `route` (the path a mount batch opens: the kernel announces its `$MOUNT` first, EXEC-SEED-7), `input: true` (only a declared external input runs, otherwise the `not-an-external-input` rejection), `clientId` (the origin left out of the live broadcast), `locale`, `delivery` and `dispatchLog` (continuing a client-begun dispatch). The dispatch's `@user` is the identity bound to the session `clientId` names (the asking session without one); a `viewer` option is refused. Such a request is not limited to declared inputs; an empty text, record or mount list counts as absent. `wire: true` answers the whole `EventResponse` instead of the outcome, and `stream: true` (with `wire`) adds `items: [{ type: event|effect|complete, data, timestamp }]`, the dispatch's emitted events and client effects in execution order followed by the response. A failure carries `errors: [{ code, status }]`: `ORBITAL_NOT_FOUND` 404, `LOCALE_NOT_DECLARED` 400, `NO_TRAIT` 400, `INVALID_REQUEST` 400, `EVENT_PROCESSING_ERROR`. With `{ guest: id }` (a session `program/open` answered) the event is dispatched into that guest session, acting as the guest's client: the address is `Orbital.Trait.EVENT` or `Trait.EVENT` (or a bare `EVENT`, to every guest trait whose state handles it), on the keyed row `entityId` names when the options give one (EXEC-STEP-1a; absent or empty, each target's default row; not text, refused) and may name any event the guest trait handles, not only a declared external input; the payload is copied (an Arena crosses only if `program/open` shared it; any other sealed value is refused) and a `grants` option is refused (grants are given at `program/open`). The key decides the lane: unkeyed, the guest runs inside the asking dispatch and success carries `{ result: { states, rendered, emitted, outcomes, rejections? } }`, the same record `program/open` answers; keyed, the guest runs on its own lane on a host thread (gated by the grant `kernel: { \"guest\": [spawn] }`) and that record arrives later as the keyed completion `{ result, text, key }`. A guest stands in for its browser (EXEC-ENDPOINT-3a), so a client host ask it makes (any `runsOn: client` op but the `std-auth` identity asks, which are its own) is listed in `hostAsks: [{ trait, op, ask }]` of the record, `ask` being text the kernel wrote; a viewer relays it with `program/host-ask`, and `program/dispatch { ask, answer } { guest }` returns the host's answer: the kernel fires the ask's declared success route with the answer's fields and `key`, or its failure route with `{ error, kind, key }`, on the trait that asked, as a browser host returns a host ask (EXEC-DIST-13). `{ ask, refuse: reason }` is an opener with no viewer: the failure route fires with kind `unavailable`. An ask made on a row frame cannot be returned yet and is refused. With `local: true` in its options the guest runs in the kernel the step runs on (a browser for a `[client]` trait) instead of on the server. A split guest's wire leg with `lolo: \"begin\"` stops before its dispatch so a `.lolo` kernel runs it (EXEC-METAL-7): the request is parsed, refused or released, its session admitted and its carried states and rows seeded as for any leg, and success carries `{ result: { leg, run, states } }`: `leg` the handle, `run` what the dispatch would run (`{ kind: \"targeted\", trait, event, payload, entityId }`, `{ kind: \"mount\", seeds, route, payload, entityId }` or `{ kind: \"discover\", traits, event, payload, entityId }`) and `states` the orbital's held trait states; a request answered before any dispatch carries `{ result: { answered } }`, the wire answer. The leg names its client (`clientId`); a leg continuing a delivered dispatch (`delivery`, `dispatchLog`) is refused. `kernel/step { leg }` commits its steps into the open leg, and `lolo: \"finish\", leg` answers it exactly as the host answers a leg it ran itself and closes it. `{ guest, lolo: \"begin\", run }` opens a leg for a completion the guest's host held (`program/open { kernel: \"lolo\" }`): `run` is `{ kind: \"completion\", trait, event, payload, entityId }`, and its finish hands the outcomes to the host, which pushes them to the viewer as a completion it ran itself, answering `{ completed: true }`. `{ guest, lolo: \"begin\", plain: true }` opens the plain dispatch of the address (each target its own seed, in the guest's program session) as a leg, `run` being `{ kind: \"discover\", traits, event, payload, entityId }`, and `{ guest, lolo: \"finish\", plain: true, leg }` answers it as the plain dispatch answers. A call carrying `lolo` names no event request, so its address is read only for a plain leg. `session: id` runs an unkeyed dispatch into a guest with no host in that client session (EXEC-DIST-9): a session trait steps that session's instance, and each outcome also carries `session` and `ownerId` (`session:<id>` for a session trait, a keyed row's `<trait>#<row>`, else the trait); it is refused on a keyed, granted, hosted or leg dispatch, and a client id (`clientId`) stays the event request's wire client. With `session`, `request: true` makes the call that client's request, run as a host runs one (EXEC-DIST-9, EXEC-DIST-18): admitted first by the kernel's own admission, where a request other than a mount to a session the guest never set up, or that ended, is refused with `errors: [{ code: \"SESSION_ENDED\", trait, event }]` and the kernel's text and runs nothing, and a mount (`mount: [{ trait, event }]` with the address `\"\"`, an empty list too, or a lone `INIT`, `LOAD` or `$MOUNT`) sets the session up or revives it and is recorded in the guest's mount ledger; then run with the payload the host's request runs with, the params of `route` or, naming none, of the page the session opened, a key the payload carries winning; a mount runs as the route mount of `route`. `end: true` (the address `\"\"`) ends that client session as a host ends one: everything it owned is dropped, its later requests are refused, and a `program/tick` named for it steps nothing in it. A dispatch into a guest refused for a keyed delivery whose `per` key is not a non-empty string carries `errors: [{ code: \"key-invalid\", trait, event }]` beside its text, the refusal's reason apart from its envelope id.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -28652,11 +28685,13 @@
               "leg": "string",
               "run": "string",
               "plain": "boolean",
-              "session": "string"
+              "session": "string",
+              "request": "boolean",
+              "end": "boolean"
             },
             "open": true
           },
-          "description": "An optional stated payload (`schema`) the arguments are checked against before dispatch, and the event-request options (`wire`, `stream`, `input`, `orbital`, `targetTrait`, `entityId`, `event`, `traits`, `mount`, `route`, `clientId`, `locale`, `delivery`, `dispatchLog`); `guest` (a session id from `program/open`) dispatches into that guest session instead of the running program, and with it `cost: true` adds each outcome's cost to the answer (EXEC-COST-1; a keyed guest dispatch is not measured) and `session` runs it in that client session",
+          "description": "An optional stated payload (`schema`) the arguments are checked against before dispatch, and the event-request options (`wire`, `stream`, `input`, `orbital`, `targetTrait`, `entityId`, `event`, `traits`, `mount`, `route`, `clientId`, `locale`, `delivery`, `dispatchLog`); `guest` (a session id from `program/open`) dispatches into that guest session instead of the running program, and with it `cost: true` adds each outcome's cost to the answer (EXEC-COST-1; a keyed guest dispatch is not measured) and `session` runs it in that client session, with `request: true` as that client's request (admitted, refused `SESSION_ENDED` or set up as a host does, with `route` and `mount`) or with `end: true` ending the session",
           "optional": true
         },
         {
@@ -29044,11 +29079,41 @@
               },
               "trace": "number",
               "guest": "string",
-              "session": "string"
+              "session": "string",
+              "owners": "boolean",
+              "environment": {
+                "kind": "union",
+                "of": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "credentials": {
+                "kind": "union",
+                "of": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "denials": "boolean"
             },
-            "open": true
+            "optional": [
+              "select",
+              "state",
+              "frames",
+              "stats",
+              "turns",
+              "ended",
+              "trace",
+              "guest",
+              "session",
+              "owners",
+              "environment",
+              "credentials",
+              "denials"
+            ]
           },
-          "description": "An optional selection (`select`) of inputs to reflect with a stated payload, and the runtime reads to add: `state` (an orbital; with `frames: true` each entity is the frame that trait's next step reads), `stats`, `trace` (a step count); `guest` (a session id from `program/open`) reflects that guest session instead of the running program; `session` (a client session id) reads `state` in that session",
+          "description": "An optional selection (`select`) of inputs to reflect with a stated payload, and the runtime reads to add: `state` (an orbital; with `frames: true` each entity is the frame that trait's next step reads), `stats`, `turns`, `ended`, `owners`, `trace` (a step count); `guest` (a session id from `program/open`) reflects that guest session instead of the running program, and with it `environment` and `credentials` (true: each one the guest declares, masked; a name: that one's value) and `denials` (true: every denied answer the guest was given) read what the guest holds (grant kernel: { \"guest\": [declared] }); `session` (a client session id) reads `state` in that session",
           "optional": true
         },
         {
@@ -29712,7 +29777,103 @@
                     "value": "lolo"
                   }
                 ]
-              }
+              },
+              "stepBudget": "number",
+              "path": "string",
+              "program": {
+                "kind": "union",
+                "of": [
+                  "boolean",
+                  {
+                    "kind": "literal",
+                    "value": "declared"
+                  }
+                ]
+              },
+              "split": "boolean",
+              "log": {
+                "kind": "map",
+                "key": "string",
+                "value": "string"
+              },
+              "drawSeed": "string",
+              "clientKernel": {
+                "kind": "object",
+                "fields": {
+                  "trait": "string",
+                  "mount": {
+                    "kind": "array",
+                    "of": "string"
+                  },
+                  "program": {
+                    "kind": "sexpr"
+                  }
+                },
+                "optional": [
+                  "mount",
+                  "program"
+                ]
+              },
+              "seed": "string",
+              "local": "boolean",
+              "declared": "boolean",
+              "withhold": {
+                "kind": "array",
+                "of": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "listen"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "self-signal"
+                    }
+                  ]
+                }
+              },
+              "integrations": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "live"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "mock"
+                  }
+                ]
+              },
+              "cwd": "string",
+              "role": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "server"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "client"
+                  }
+                ]
+              },
+              "topology": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "carries"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "holds"
+                  }
+                ]
+              },
+              "clientId": "string"
             },
             "optional": [
               "route",
@@ -29721,10 +29882,26 @@
               "rows",
               "env",
               "mount",
-              "kernel"
+              "kernel",
+              "stepBudget",
+              "path",
+              "program",
+              "split",
+              "log",
+              "drawSeed",
+              "clientKernel",
+              "seed",
+              "local",
+              "declared",
+              "withhold",
+              "integrations",
+              "cwd",
+              "role",
+              "topology",
+              "clientId"
             ]
           },
-          "description": "The guest options: `kernel` (\"lolo\": a split guest's answer names `browserRuns`, the `[client]` traits its viewer runs, which a `.lolo` kernel leaves to the browser as the guest's own kernel does; the guest's host holds every completion for a `.lolo` kernel to run instead of running it, handed out as `runs` on `program/live { kind: \"guest\" }` items, each `{ run, trait, event, payload, entityId, failure, key, clientId }` and run as a leg with `program/dispatch { lolo: \"begin\", run }`; a guest with no host of its own is refused; absent or \"native\": its host runs them), `mount` (false: open the guest without running its mount, and answer `seeds`, the boot and routed traits' lifecycle steps it would have run as `[{ trait, event }]`, and `route`, for a kernel that runs them itself; default true), `route` (the path of the page to mount besides the boot traits; absent: the `[initial]` page, else the first route page), `grants` (the os grants the guest's asks are answered under), `arenas` (shared Arenas of the opener the guest may use) and `rows` (`[{ entity, rows }]`, written into the guest's store before its page mounts, each row checked against its entity; an undeclared entity or a misfit row refuses the open) and `env` (variables set for this guest alone, null unsets one, each covered by the env grant of the opener); all optional. The `access` in the answer is the page access verdict: a denied page mounts nothing",
+          "description": "The guest options: `path` (the absolute path of the program file to open, the program argument being null), `program` (true: the guest holds the program port, which needs the grant kernel: { \"guest\": [spawn, program] }; \"declared\": only when its own program declares that grant), `split` (true: the guest's viewer runs its client program), `log` (text tags every log line of the guest carries), `drawSeed` (non-empty text: the guest's draw operators take their bytes from the stream it seeds), `clientKernel` (with kernel \"lolo\": `{ trait, mount?, program? }`, the `.lolo` kernel a client program dispatches through), `seed` (the trait whose `persist create` skips the `@create` policy, the guest's seed writer), `local` (see above), `declared` (true: the guest also holds the grants its own program declares, narrowed to the opener's), `withhold` (\"listen\", \"self-signal\": grant kinds the guest never holds, whatever it declares), `integrations` (\"live\", the default, or \"mock\": the guest's integrations and stores are mocked), `cwd` (a live guest's working directory, covered by the opener's fs grant), `role` (\"client\": the program opened as the kernel a browser host embeds, taking only `topology` (\"carries\", the default, or \"holds\": whether its host carries the circuit state or holds it), `route`, `mount` false, `drawSeed` and `clientId` (the browser session it is, default \"client\"); nothing mounts and the answer names the seeds and route a host mounts with program/dispatch; absent or \"server\": as described here), `stepBudget` (the unit step budget the guest's kernel runs on, EXEC-EVAL-13, a whole number above 0; absent: its host's; a guest that runs on a host of its own takes its host's and is refused one), `kernel` (\"lolo\": a split guest's answer names `browserRuns`, the `[client]` traits its viewer runs, which a `.lolo` kernel leaves to the browser as the guest's own kernel does; the guest's host holds every completion for a `.lolo` kernel to run instead of running it, handed out as `runs` on `program/live { kind: \"guest\" }` items, each `{ run, trait, event, payload, entityId, failure, key, clientId }` and run as a leg with `program/dispatch { lolo: \"begin\", run }`; a guest with no host of its own is refused; absent or \"native\": its host runs them), `mount` (false: open the guest without running its mount, and answer `seeds`, the boot and routed traits' lifecycle steps it would have run as `[{ trait, event }]`, and `route`, for a kernel that runs them itself; default true), `route` (the path of the page to mount besides the boot traits; absent: the `[initial]` page, else the first route page), `grants` (the os grants the guest's asks are answered under), `arenas` (shared Arenas of the opener the guest may use) and `rows` (`[{ entity, rows }]`, written into the guest's store before its page mounts, each row checked against its entity; an undeclared entity or a misfit row refuses the open) and `env` (variables set for this guest alone, null unsets one, each covered by the env grant of the opener); all optional. The `access` in the answer is the page access verdict: a denied page mounts nothing",
           "optional": true
         },
         {
@@ -30148,7 +30325,7 @@
           }
         ]
       },
-      "description": "Parse `.lolo` source text into a quoted program. With inspect:true and an absolute path, return the resolved program, original-source anchors and imported source provenance; version identifies the editor document. With embeds:true, the text's inline behavior embeds `[{ orbital, trait, behavior, line, column }]` (what `orb embeds` prints). With resolve:true and the absolute path, the file resolved as `orb resolve` prints it, `{ program, text, loadedResolved, programPath? }` (`loadedResolved` is true when the file already carried the `resolved` stamp and was loaded as it is, false when it was authored: a `.lolo` or an unresolved `.orb`; `programPath` is where the resolved program lives: the source when it was already resolved, `output` when it was resolved and written, absent when it was resolved in memory only). An already resolved source is answered as it was read and never written out again, even with output, and never refused for locales or lazy behaviors: its catalogs and lazy behaviors sit beside it from resolve time (EXEC-LOAD-1). With `text: false` and no output, `{ program, lazy: [{ orbital, program }] }` is answered and nothing is written (a program with lazy behaviors or locales is not refused); with `text: false` and output, the same read as above is answered without `text`, so the program text is never held in the answer. With `text: false`, no output and `owners: true`, the answer also carries `owners`, the root program's owners fact in the shape `program/inputs { owners: true }` answers (`{ traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }`, EXEC-CONC-10), read from a kernel the program is only registered in: no `INIT`, `$MOUNT`, tick or seed runs and nothing is asked of a host; `owners` with text or output is refused. An authored source with output is written there with its catalogs and lazy behaviors; without output, a program with lazy behaviors or locales is refused. With stamp:true and the absolute path of a `.orb`, the program stamped with V4 identity as `orb stamp` prints it, `{ program, text }`; `prior` (a `.orb` path) keeps ids stable, `imports` (a directory) resolves cross-file `uses` id edges, `output` also writes the text to that file. With references:true and the absolute path, `{ program, references }`: the program as it reads before resolution, and every trait or orbital reference its resolution resolves (those inside the imports included, in resolution order) as `{ kind: \"trait\" | \"orbital\", alias, name, path, callSite, declaration }` — the reference as written, and the upstream declaration it resolved to, loaded as an import with `@config.X` still deferred; `path` is the call-site path in the file that holds the reference.",
+      "description": "Parse `.lolo` source text into a quoted program. With inspect:true and an absolute path, return the resolved program, original-source anchors and imported source provenance; version identifies the editor document. With embeds:true, the text's inline behavior embeds `[{ orbital, trait, behavior, line, column }]` (what `orb embeds` prints). With resolve:true and the absolute path, the file resolved as `orb resolve` prints it, `{ program, text, loadedResolved, programPath? }` (`loadedResolved` is true when the file already carried the `resolved` stamp and was loaded as it is, false when it was authored: a `.lolo` or an unresolved `.orb`; `programPath` is where the resolved program lives: the source when it was already resolved, `output` when it was resolved and written, absent when it was resolved in memory only). An already resolved source is answered as it was read and never written out again, even with output, and never refused for locales or lazy behaviors: its catalogs and lazy behaviors sit beside it from resolve time (EXEC-LOAD-1). With `text: false` and no output, `{ program, lazy: [{ orbital, program }] }` is answered and nothing is written (a program with lazy behaviors or locales is not refused); with `text: false` and output, the same read as above is answered without `text`, so the program text is never held in the answer. With `text: false`, no output and `owners: true`, the answer also carries `owners`, the root program's owners fact in the shape `program/inputs { owners: true }` answers (`{ traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }`, EXEC-CONC-10), read from a kernel the program is only registered in: no `INIT`, `$MOUNT`, tick or seed runs and nothing is asked of a host; `owners` with text or output is refused. With `text: false`, no output and `placements: true`, the answer also carries `placements`: where the kernel runs each call of the program and its lazy programs that the operator table puts on the server but the kernel places elsewhere, keyed by the call's key; `placements` with text or output is refused. With findings:true, the `.lolo` source facts the lowered program cannot carry, as `[{ code, path, message, suggestion, severity }]`. An authored source with output is written there with its catalogs and lazy behaviors; without output, a program with lazy behaviors or locales is refused. With stamp:true and the absolute path of a `.orb`, the program stamped with V4 identity as `orb stamp` prints it, `{ program, text }`; `prior` (a `.orb` path) keeps ids stable, `imports` (a directory) resolves cross-file `uses` id edges, `output` also writes the text to that file. With references:true and the absolute path, `{ program, references }`: the program as it reads before resolution, and every trait or orbital reference its resolution resolves (those inside the imports included, in resolution order) as `{ kind: \"trait\" | \"orbital\", alias, name, path, callSite, declaration }` — the reference as written, and the upstream declaration it resolved to, loaded as an import with `@config.X` still deferred; `path` is the call-site path in the file that holds the reference.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -30176,11 +30353,30 @@
               "output": "string",
               "version": "number",
               "prior": "string",
-              "imports": "string"
+              "imports": "string",
+              "findings": "boolean",
+              "text": "boolean",
+              "owners": "boolean",
+              "placements": "boolean"
             },
-            "open": true
+            "optional": [
+              "inspect",
+              "embeds",
+              "resolve",
+              "stamp",
+              "references",
+              "path",
+              "output",
+              "version",
+              "prior",
+              "imports",
+              "findings",
+              "text",
+              "owners",
+              "placements"
+            ]
           },
-          "description": "Optional inspection (inspect, path, version), embed listing (embeds), resolution (resolve, path, output), stamping (stamp, path, prior, imports, output) or reference pairing (references, path) request",
+          "description": "Optional inspection (inspect, path, version), embed listing (embeds), source findings (findings), resolution (resolve, path, output, text, owners, placements), stamping (stamp, path, prior, imports, output) or reference pairing (references, path) request",
           "optional": true
         },
         {
@@ -30329,11 +30525,20 @@
                   }
                 },
                 "open": true
-              }
+              },
+              "guest": "string",
+              "loaded": "boolean",
+              "mounted": "boolean"
             },
-            "open": true
+            "optional": [
+              "key",
+              "emit",
+              "guest",
+              "loaded",
+              "mounted"
+            ]
           },
-          "description": "Emit configuration ({ emit: { success, failure } })",
+          "description": "Emit configuration ({ emit: { success, failure } }) and the reflection: `loaded` (true: the program the kernel the step runs on loaded), `mounted` (true: the asking session's mounted orbital as a tree), `guest` (a handle program/open answered: that guest's program, or with `mounted` its mounted orbital)",
           "optional": true
         }
       ],

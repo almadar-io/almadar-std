@@ -1,0 +1,5856 @@
+{
+ "atom": "kernel/atoms/std-kernel-client.lolo",
+ "trait": "ClientLegPlanner",
+ "note": "The .lolo client twin (std-kernel-client): ClientLegPlanner over the client_legs programs (orbital-core runtime tests/exec_dist/client_legs/cases.json), each step's facts as kernel/step { facts: true } answers them, its legs as the native client posts them (client_legs/golden.json, without clientId and delivery); ClientParityJudge's comparison; the ClientFold seam.",
+ "cases": [
+  {
+   "id": "dist-17-a-delivery-from-a-browser-run-step-into-a-server-run-trait-is-the-hosts-leg-carries",
+   "note": "EXEC-DIST-17, setup-browser-run-button step 0 (client_legs/golden.json): the browser stepped Fit, which only the host decides, so Fit's step is posted carrying where Page was left.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Page",
+      "event": "CHECK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "emitter": null,
+        "fired": true,
+        "from": "resting",
+        "to": "resting",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": [
+         {
+          "event": "MODEL_FIT",
+          "payload": {},
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "Fit",
+        "event": "MEASURE",
+        "emitter": "Page",
+        "fired": true,
+        "from": "idle",
+        "to": "measuring",
+        "payload": {},
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Setup",
+           "request": {
+            "event": "MEASURE",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Fit",
+            "sourceTrait": "Page",
+            "traits": [
+             {
+              "trait": "Page",
+              "from": "resting",
+              "event": "CHECK"
+             },
+             {
+              "trait": "Fit",
+              "from": "idle",
+              "event": "MEASURE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Fit",
+           "event": "MEASURE",
+           "from": "idle"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-17-a-delivery-from-a-browser-run-step-into-a-server-run-trait-is-the-hosts-leg-holds",
+   "note": "EXEC-DIST-17, setup-browser-run-button step 0 (client_legs/golden.json): the browser stepped Fit, which only the host decides, so Fit's step is posted carrying where Page was left.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Page",
+      "event": "CHECK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "emitter": null,
+        "fired": true,
+        "from": "resting",
+        "to": "resting",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": [
+         {
+          "event": "MODEL_FIT",
+          "payload": {},
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "Fit",
+        "event": "MEASURE",
+        "emitter": "Page",
+        "fired": true,
+        "from": "idle",
+        "to": "measuring",
+        "payload": {},
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Setup",
+           "request": {
+            "event": "MEASURE",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Fit",
+            "sourceTrait": "Page",
+            "traits": [
+             {
+              "trait": "Page",
+              "from": "resting",
+              "event": "CHECK"
+             },
+             {
+              "trait": "Fit",
+              "from": "idle",
+              "event": "MEASURE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Fit",
+           "event": "MEASURE",
+           "from": "idle"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-dist-2-a-server-run-chain-with-no-server-work-posts-nothing-to-a-carrying-host",
+   "note": "EXEC-DIST-2, setup-server-run-button step 0 on a carrying host: nothing delegated and no browser-run step delivered to a server-run trait.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Page",
+      "event": "CHECK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "emitter": null,
+        "fired": true,
+        "from": "resting",
+        "to": "resting",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": [
+         {
+          "event": "MODEL_FIT",
+          "payload": {},
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "Fit",
+        "event": "MEASURE",
+        "emitter": "Page",
+        "fired": true,
+        "from": "idle",
+        "to": "measuring",
+        "payload": {},
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-2-an-emit-only-seed-posts-its-delegating-listener-as-the-leg-carries",
+   "note": "EXEC-DIST-2, -10, notes-listener-retarget (client_legs/golden.json): the [client] seed only emits, so its persisting listener is the leg, with the mapped payload it ran with.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "App",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Main",
+         "entity": {
+          "name": "Note",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Note",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "browsing",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "EDIT_ROW",
+              "effects": [
+               [
+                "emit",
+                "EDIT",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             },
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "DELETE_ROW",
+              "effects": [
+               [
+                "emit",
+                "DELETE",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "NoteEdit",
+           "linkedEntity": "Note",
+           "listens": [
+            {
+             "event": "EDIT",
+             "triggers": "NOTE_EDIT",
+             "source": {
+              "kind": "trait",
+              "trait": "Browse"
+             },
+             "payloadMapping": {
+              "noteId": "@payload.id"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "ready",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "ready",
+              "to": "ready",
+              "event": "NOTE_EDIT",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Note",
+                "@payload.noteId",
+                {
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Browse",
+      "event": "EDIT_ROW",
+      "payload": {
+       "id": "n1"
+      },
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Browse",
+        "event": "EDIT_ROW",
+        "emitter": null,
+        "fired": true,
+        "from": "browsing",
+        "to": "browsing",
+        "payload": {
+         "id": "n1"
+        },
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": [
+         {
+          "event": "EDIT",
+          "payload": {
+           "id": "n1"
+          },
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "NoteEdit",
+        "event": "NOTE_EDIT",
+        "emitter": "Browse",
+        "fired": true,
+        "from": "ready",
+        "to": "ready",
+        "payload": {
+         "noteId": "n1"
+        },
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "persist",
+          "outcome": "delegated",
+          "residence": "server",
+          "browserRows": false
+         }
+        ],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Main",
+           "request": {
+            "event": "NOTE_EDIT",
+            "payload": {
+             "noteId": "n1",
+             "_awaitingInit": []
+            },
+            "targetTrait": "NoteEdit",
+            "sourceTrait": "Browse",
+            "traits": [
+             {
+              "trait": "Browse",
+              "from": "browsing",
+              "event": "EDIT_ROW"
+             },
+             {
+              "trait": "NoteEdit",
+              "from": "ready",
+              "event": "NOTE_EDIT"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "NoteEdit",
+           "event": "NOTE_EDIT",
+           "from": "ready"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-2-an-emit-only-seed-posts-its-delegating-listener-as-the-leg-holds",
+   "note": "EXEC-DIST-2, -10, notes-listener-retarget (client_legs/golden.json): the [client] seed only emits, so its persisting listener is the leg, with the mapped payload it ran with.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "App",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Main",
+         "entity": {
+          "name": "Note",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Note",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "browsing",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "EDIT_ROW",
+              "effects": [
+               [
+                "emit",
+                "EDIT",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             },
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "DELETE_ROW",
+              "effects": [
+               [
+                "emit",
+                "DELETE",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "NoteEdit",
+           "linkedEntity": "Note",
+           "listens": [
+            {
+             "event": "EDIT",
+             "triggers": "NOTE_EDIT",
+             "source": {
+              "kind": "trait",
+              "trait": "Browse"
+             },
+             "payloadMapping": {
+              "noteId": "@payload.id"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "ready",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "ready",
+              "to": "ready",
+              "event": "NOTE_EDIT",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Note",
+                "@payload.noteId",
+                {
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Browse",
+      "event": "EDIT_ROW",
+      "payload": {
+       "id": "n1"
+      },
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Browse",
+        "event": "EDIT_ROW",
+        "emitter": null,
+        "fired": true,
+        "from": "browsing",
+        "to": "browsing",
+        "payload": {
+         "id": "n1"
+        },
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": [
+         {
+          "event": "EDIT",
+          "payload": {
+           "id": "n1"
+          },
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "NoteEdit",
+        "event": "NOTE_EDIT",
+        "emitter": "Browse",
+        "fired": true,
+        "from": "ready",
+        "to": "ready",
+        "payload": {
+         "noteId": "n1"
+        },
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "persist",
+          "outcome": "delegated",
+          "residence": "server",
+          "browserRows": false
+         }
+        ],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Main",
+           "request": {
+            "event": "NOTE_EDIT",
+            "payload": {
+             "noteId": "n1",
+             "_awaitingInit": []
+            },
+            "targetTrait": "NoteEdit",
+            "sourceTrait": "Browse",
+            "traits": [
+             {
+              "trait": "Browse",
+              "from": "browsing",
+              "event": "EDIT_ROW"
+             },
+             {
+              "trait": "NoteEdit",
+              "from": "ready",
+              "event": "NOTE_EDIT"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "NoteEdit",
+           "event": "NOTE_EDIT",
+           "from": "ready"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-dist-2-a-server-backed-dispatch-that-delegated-nothing-posts-nothing-to-a-carrying-host",
+   "note": "EXEC-DIST-2, shop-stateful-leg step 0 on a carrying host.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "OPEN",
+      "payload": {
+       "q": 1
+      },
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "OPEN",
+        "emitter": null,
+        "fired": true,
+        "from": "idle",
+        "to": "open",
+        "payload": {
+         "q": 1
+        },
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-11-a-server-backed-dispatch-that-delegated-nothing-posts-its-stateful-leg-to-a-holding-host",
+   "note": "EXEC-DIST-2, -11, shop-stateful-leg step 0 on a host that holds the circuit state: the event itself, no states, no residence.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "OPEN",
+      "payload": {
+       "q": 1
+      },
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "OPEN",
+        "emitter": null,
+        "fired": true,
+        "from": "idle",
+        "to": "open",
+        "payload": {
+         "q": 1
+        },
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "stateful",
+           "orbital": "Shop",
+           "request": {
+            "event": "OPEN",
+            "payload": {
+             "q": 1,
+             "_awaitingInit": []
+            },
+            "targetTrait": "Lister",
+            "sourceTrait": "Lister",
+            "entityByTrait": null
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Lister",
+           "event": "OPEN",
+           "from": "idle"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-2-a-delegating-seed-replays-itself-carrying-its-state-to-a-carrying-host",
+   "note": "EXEC-DIST-2, shop-stateful-leg step 1 on a carrying host.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "LOAD",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "LOAD",
+        "emitter": null,
+        "fired": true,
+        "from": "open",
+        "to": "open",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "fetch",
+          "outcome": "delegated",
+          "residence": "server",
+          "browserRows": false
+         }
+        ],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Shop",
+           "request": {
+            "event": "LOAD",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Lister",
+            "sourceTrait": "Lister",
+            "traits": [
+             {
+              "trait": "Lister",
+              "from": "open",
+              "event": "LOAD"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Lister",
+           "event": "LOAD",
+           "from": "open"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-11-a-holding-host-is-posted-a-server-seeds-leg-with-no-states",
+   "note": "EXEC-DIST-2, -11, shop-stateful-leg step 1 on a holding host: the leg is shaped as stateful_leg shapes it (no traits, only [shared] rows).",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "LOAD",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "LOAD",
+        "emitter": null,
+        "fired": true,
+        "from": "open",
+        "to": "open",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "fetch",
+          "outcome": "delegated",
+          "residence": "server",
+          "browserRows": false
+         }
+        ],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Shop",
+           "request": {
+            "event": "LOAD",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Lister",
+            "sourceTrait": "Lister",
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Lister",
+           "event": "LOAD",
+           "from": "open"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-client-seed-with-no-server-work-posts-nothing-carries",
+   "note": "EXEC-DIST-2, shop-stateful-leg step 2: a [client] trait's dispatch has no stateful leg.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Badge",
+      "event": "FLIP",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Badge",
+        "event": "FLIP",
+        "emitter": null,
+        "fired": true,
+        "from": "off",
+        "to": "on",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-client-seed-with-no-server-work-posts-nothing-holds",
+   "note": "EXEC-DIST-2, shop-stateful-leg step 2: a [client] trait's dispatch has no stateful leg.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Badge",
+      "event": "FLIP",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Badge",
+        "event": "FLIP",
+        "emitter": null,
+        "fired": true,
+        "from": "off",
+        "to": "on",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-6-a-dispatch-reaching-browser-rows-and-server-work-is-refused-and-posts-nothing",
+   "note": "EXEC-DIST-6: the refusal names the trait and event.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "LOAD",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "LOAD",
+        "emitter": null,
+        "fired": true,
+        "from": "open",
+        "to": "open",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "fetch",
+          "outcome": "delegated",
+          "residence": "server",
+          "browserRows": false
+         },
+         {
+          "type": "persist",
+          "outcome": "delegated",
+          "residence": "browser",
+          "browserRows": true
+         }
+        ],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": "residence: one dispatch of Lister on LOAD reaches browser-stored data and server data; split it with an emit and a listen"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-6-a-browser-draft-and-a-host-owned-step-post-a-leg-to-each-place-carries",
+   "note": "EXEC-DIST-6 per leg, setup-browser-draft-and-run-button step 0: the [client] button's draft is browser-stored work, so its own leg runs in the browser; Fit's step is the host's to decide, its own server leg; one dispatch with both is no mix.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "auxiliaryEntities": [
+          {
+           "name": "Draft",
+           "persistence": "persistent",
+           "collection": "drafts",
+           "browser": true,
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            },
+            {
+             "name": "title",
+             "type": "string"
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Draft",
+                {
+                 "title": "x"
+                }
+               ],
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Page",
+      "event": "CHECK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "emitter": null,
+        "fired": true,
+        "from": "resting",
+        "to": "resting",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "persist",
+          "outcome": "delegated",
+          "residence": "browser",
+          "browserRows": true
+         }
+        ],
+        "emits": [
+         {
+          "event": "MODEL_FIT",
+          "payload": {},
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "Fit",
+        "event": "MEASURE",
+        "emitter": "Page",
+        "fired": true,
+        "from": "idle",
+        "to": "measuring",
+        "payload": {},
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Setup",
+           "request": {
+            "event": "CHECK",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Page",
+            "sourceTrait": "Page",
+            "traits": [
+             {
+              "trait": "Page",
+              "from": "resting",
+              "event": "CHECK"
+             },
+             {
+              "trait": "Fit",
+              "from": "idle",
+              "event": "MEASURE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "browser"
+           }
+          },
+          {
+           "kind": "leg",
+           "orbital": "Setup",
+           "request": {
+            "event": "MEASURE",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Fit",
+            "sourceTrait": "Page",
+            "traits": [
+             {
+              "trait": "Page",
+              "from": "resting",
+              "event": "CHECK"
+             },
+             {
+              "trait": "Fit",
+              "from": "idle",
+              "event": "MEASURE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Fit",
+           "event": "MEASURE",
+           "from": "idle"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-6-a-browser-draft-and-a-host-owned-step-post-a-leg-to-each-place-holds",
+   "note": "EXEC-DIST-6 per leg, as the carries case, to a host that holds the circuit state: a [client] seed's legs keep their state.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "auxiliaryEntities": [
+          {
+           "name": "Draft",
+           "persistence": "persistent",
+           "collection": "drafts",
+           "browser": true,
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            },
+            {
+             "name": "title",
+             "type": "string"
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Draft",
+                {
+                 "title": "x"
+                }
+               ],
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Page",
+      "event": "CHECK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "emitter": null,
+        "fired": true,
+        "from": "resting",
+        "to": "resting",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": true,
+        "effects": [
+         {
+          "type": "persist",
+          "outcome": "delegated",
+          "residence": "browser",
+          "browserRows": true
+         }
+        ],
+        "emits": [
+         {
+          "event": "MODEL_FIT",
+          "payload": {},
+          "completion": false,
+          "outcome": "ran"
+         }
+        ]
+       },
+       {
+        "trait": "Fit",
+        "event": "MEASURE",
+        "emitter": "Page",
+        "fired": true,
+        "from": "idle",
+        "to": "measuring",
+        "payload": {},
+        "entryBefore": null,
+        "owesHost": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Setup",
+           "request": {
+            "event": "CHECK",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Page",
+            "sourceTrait": "Page",
+            "traits": [
+             {
+              "trait": "Page",
+              "from": "resting",
+              "event": "CHECK"
+             },
+             {
+              "trait": "Fit",
+              "from": "idle",
+              "event": "MEASURE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "browser"
+           }
+          },
+          {
+           "kind": "leg",
+           "orbital": "Setup",
+           "request": {
+            "event": "MEASURE",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Fit",
+            "sourceTrait": "Page",
+            "traits": [
+             {
+              "trait": "Page",
+              "from": "resting",
+              "event": "CHECK"
+             },
+             {
+              "trait": "Fit",
+              "from": "idle",
+              "event": "MEASURE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [
+          {
+           "trait": "Fit",
+           "event": "MEASURE",
+           "from": "idle"
+          }
+         ],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-2b-a-step-whose-guard-reads-the-viewer-is-the-hosts-carries",
+   "note": "EXEC-DIST-2b: the browser cannot judge @user, so the server-run seed whose guard reads it is posted although its browser copy did not fire.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "Facts",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "LOOK",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "dispatch": "client",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "MINE",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "MINE",
+        "emitter": null,
+        "fired": false,
+        "from": "idle",
+        "to": "idle",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "viewerGuarded": true,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Shop",
+           "request": {
+            "event": "MINE",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Lister",
+            "sourceTrait": "Lister",
+            "traits": [
+             {
+              "trait": "Lister",
+              "from": "idle",
+              "event": "MINE"
+             }
+            ],
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dist-2b-a-step-whose-guard-reads-the-viewer-is-the-hosts-holds",
+   "note": "EXEC-DIST-2b, to a host that holds the circuit state: the seed's leg with no states.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "Facts",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "LOOK",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "dispatch": "client",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "MINE",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "MINE",
+        "emitter": null,
+        "fired": false,
+        "from": "idle",
+        "to": "idle",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "viewerGuarded": true,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "holds"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [
+          {
+           "kind": "leg",
+           "orbital": "Shop",
+           "request": {
+            "event": "MINE",
+            "payload": {
+             "_awaitingInit": []
+            },
+            "targetTrait": "Lister",
+            "sourceTrait": "Lister",
+            "entityByTrait": null,
+            "residence": "server"
+           }
+          }
+         ],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-dist-2b-a-step-with-no-viewer-guard-posts-nothing",
+   "note": "EXEC-DIST-2b control: the same seed on an event whose guard reads nothing posts nothing to a carrying host.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "Facts",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "LOOK",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "dispatch": "client",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Lister",
+      "event": "LOOK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Lister",
+        "event": "LOOK",
+        "emitter": null,
+        "fired": false,
+        "from": "idle",
+        "to": "idle",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "viewerGuarded": false,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-dist-2b-a-client-step-whose-guard-reads-the-viewer-stays-in-the-browser",
+   "note": "EXEC-DIST-2b control: a [client] trait is the browser's to decide, @user guard or not.",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN_LOAD",
+     "payload": {
+      "program": {
+       "name": "Facts",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "LOOK",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "dispatch": "client",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Badge",
+      "event": "MINE",
+      "payload": null,
+      "seedRow": null,
+      "steps": [
+       {
+        "trait": "Badge",
+        "event": "MINE",
+        "emitter": null,
+        "fired": false,
+        "from": "idle",
+        "to": "idle",
+        "payload": null,
+        "entryBefore": null,
+        "owesHost": false,
+        "viewerGuarded": true,
+        "effects": [],
+        "emits": []
+       }
+      ],
+      "awaitingInit": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLIENT_PLANNED",
+        "payload": {
+         "legs": [],
+         "awaiting": [],
+         "refused": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-plan-before-a-load-fails",
+   "steps": [
+    {
+     "trait": "ClientLegPlanner",
+     "event": "CLIENT_PLAN",
+     "payload": {
+      "trait": "Page",
+      "event": "CHECK",
+      "payload": null,
+      "seedRow": null,
+      "steps": [],
+      "topology": "carries"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PLAN_FAILED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-judge-legs-and-states-that-match-are-equal",
+   "note": "",
+   "steps": [
+    {
+     "trait": "ClientParityJudge",
+     "event": "CLIENT_PARITY_JUDGE",
+     "payload": {
+      "step": 0,
+      "trait": "Page",
+      "event": "CHECK",
+      "nativeLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "loloLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "nativeStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      },
+      "loloStates": {
+       "Page": "resting",
+       "Fit": "measuring",
+       "Stats": "reading"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_JUDGED",
+        "payload": {
+         "equal": true,
+         "differs": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "judge-a-leg-with-another-residence-is-unequal",
+   "note": "",
+   "steps": [
+    {
+     "trait": "ClientParityJudge",
+     "event": "CLIENT_PARITY_JUDGE",
+     "payload": {
+      "step": 0,
+      "trait": "Page",
+      "event": "CHECK",
+      "nativeLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "loloLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "browser"
+        }
+       }
+      ],
+      "nativeStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      },
+      "loloStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_JUDGED",
+        "payload": {
+         "equal": false,
+         "differs": [
+          "legs"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "judge-a-missing-leg-is-unequal",
+   "note": "",
+   "steps": [
+    {
+     "trait": "ClientParityJudge",
+     "event": "CLIENT_PARITY_JUDGE",
+     "payload": {
+      "step": 0,
+      "trait": "Page",
+      "event": "CHECK",
+      "nativeLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "loloLegs": [],
+      "nativeStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      },
+      "loloStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_JUDGED",
+        "payload": {
+         "equal": false,
+         "differs": [
+          "legs"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "judge-legs-in-another-order-are-unequal",
+   "note": "",
+   "steps": [
+    {
+     "trait": "ClientParityJudge",
+     "event": "CLIENT_PARITY_JUDGE",
+     "payload": {
+      "step": 0,
+      "trait": "Page",
+      "event": "CHECK",
+      "nativeLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       },
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "browser"
+        }
+       }
+      ],
+      "loloLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "browser"
+        }
+       },
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "nativeStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      },
+      "loloStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_JUDGED",
+        "payload": {
+         "equal": false,
+         "differs": [
+          "legs"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "judge-a-trait-in-another-state-is-unequal",
+   "note": "",
+   "steps": [
+    {
+     "trait": "ClientParityJudge",
+     "event": "CLIENT_PARITY_JUDGE",
+     "payload": {
+      "step": 0,
+      "trait": "Page",
+      "event": "CHECK",
+      "nativeLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "loloLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "nativeStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      },
+      "loloStates": {
+       "Page": "resting",
+       "Fit": "idle"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_JUDGED",
+        "payload": {
+         "equal": false,
+         "differs": [
+          "states"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "judge-carried-traits-in-another-order-are-unequal",
+   "note": "",
+   "steps": [
+    {
+     "trait": "ClientParityJudge",
+     "event": "CLIENT_PARITY_JUDGE",
+     "payload": {
+      "step": 0,
+      "trait": "Page",
+      "event": "CHECK",
+      "nativeLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          },
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "loloLegs": [
+       {
+        "kind": "leg",
+        "orbital": "Setup",
+        "request": {
+         "event": "MEASURE",
+         "payload": {
+          "_awaitingInit": []
+         },
+         "targetTrait": "Fit",
+         "sourceTrait": "Page",
+         "traits": [
+          {
+           "trait": "Fit",
+           "from": "idle",
+           "event": "MEASURE"
+          },
+          {
+           "trait": "Page",
+           "from": "resting",
+           "event": "CHECK"
+          }
+         ],
+         "entityByTrait": null,
+         "residence": "server"
+        }
+       }
+      ],
+      "nativeStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      },
+      "loloStates": {
+       "Page": "resting",
+       "Fit": "measuring"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_JUDGED",
+        "payload": {
+         "equal": false,
+         "differs": [
+          "legs"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-fold-seam-refuses-until-it-is-carried",
+   "steps": [
+    {
+     "trait": "ClientFold",
+     "event": "CLIENT_FOLD",
+     "payload": {
+      "confirmed": {},
+      "version": 0,
+      "layers": [],
+      "message": {}
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLIENT_FOLD_REFUSED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "gate-setup-browser-run-button-carries",
+   "note": "The gate: setup-browser-run-button (client_legs/cases.json) on a host that carries the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "carries",
+      "script": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "payload": {}
+       },
+       {
+        "trait": "Stats",
+        "event": "READ",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-setup-browser-run-button-holds",
+   "note": "The gate: setup-browser-run-button (client_legs/cases.json) on a host that holds the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "holds",
+      "script": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "payload": {}
+       },
+       {
+        "trait": "Stats",
+        "event": "READ",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-setup-server-run-button-carries",
+   "note": "The gate: setup-server-run-button (client_legs/cases.json) on a host that carries the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "carries",
+      "script": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "payload": {}
+       },
+       {
+        "trait": "Stats",
+        "event": "READ",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-setup-server-run-button-holds",
+   "note": "The gate: setup-server-run-button (client_legs/cases.json) on a host that holds the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Page",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            },
+            {
+             "event": "STATS_READ",
+             "triggers": "STATS_READ",
+             "source": {
+              "kind": "trait",
+              "trait": "Stats"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             },
+             {
+              "name": "decided"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             },
+             {
+              "from": "measuring",
+              "to": "decided",
+              "event": "STATS_READ",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Stats",
+           "emits": [
+            {
+             "event": "STATS_READ",
+             "scope": "internal"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "reading",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "reading",
+              "to": "reading",
+              "event": "READ",
+              "effects": [
+               [
+                "emit",
+                "STATS_READ",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "holds",
+      "script": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "payload": {}
+       },
+       {
+        "trait": "Stats",
+        "event": "READ",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-shop-stateful-leg-carries",
+   "note": "The gate: shop-stateful-leg (client_legs/cases.json) on a host that carries the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      },
+      "topology": "carries",
+      "script": [
+       {
+        "trait": "Lister",
+        "event": "OPEN",
+        "payload": {
+         "q": 1
+        }
+       },
+       {
+        "trait": "Lister",
+        "event": "LOAD",
+        "payload": {}
+       },
+       {
+        "trait": "Badge",
+        "event": "FLIP",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-shop-stateful-leg-holds",
+   "note": "The gate: shop-stateful-leg (client_legs/cases.json) on a host that holds the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "shop",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "open"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "open",
+              "event": "OPEN",
+              "effects": []
+             },
+             {
+              "from": "open",
+              "to": "open",
+              "event": "LOAD",
+              "effects": [
+               [
+                "fetch",
+                "Item",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "linkedEntity": "Scratch",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "off",
+              "isInitial": true
+             },
+             {
+              "name": "on"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "off",
+              "to": "on",
+              "event": "FLIP",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "name": "Scratchpad",
+         "entity": {
+          "name": "Scratch",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": []
+        }
+       ]
+      },
+      "topology": "holds",
+      "script": [
+       {
+        "trait": "Lister",
+        "event": "OPEN",
+        "payload": {
+         "q": 1
+        }
+       },
+       {
+        "trait": "Lister",
+        "event": "LOAD",
+        "payload": {}
+       },
+       {
+        "trait": "Badge",
+        "event": "FLIP",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-notes-listener-retarget-carries",
+   "note": "The gate: notes-listener-retarget (client_legs/cases.json) on a host that carries the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "App",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Main",
+         "entity": {
+          "name": "Note",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Note",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "browsing",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "EDIT_ROW",
+              "effects": [
+               [
+                "emit",
+                "EDIT",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             },
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "DELETE_ROW",
+              "effects": [
+               [
+                "emit",
+                "DELETE",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "NoteEdit",
+           "linkedEntity": "Note",
+           "listens": [
+            {
+             "event": "EDIT",
+             "triggers": "NOTE_EDIT",
+             "source": {
+              "kind": "trait",
+              "trait": "Browse"
+             },
+             "payloadMapping": {
+              "noteId": "@payload.id"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "ready",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "ready",
+              "to": "ready",
+              "event": "NOTE_EDIT",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Note",
+                "@payload.noteId",
+                {
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "carries",
+      "script": [
+       {
+        "trait": "Browse",
+        "event": "EDIT_ROW",
+        "payload": {
+         "id": "n1"
+        }
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-notes-listener-retarget-holds",
+   "note": "The gate: notes-listener-retarget (client_legs/cases.json) on a host that holds the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "App",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Main",
+         "entity": {
+          "name": "Note",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Note",
+           "dispatch": "client",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "browsing",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "EDIT_ROW",
+              "effects": [
+               [
+                "emit",
+                "EDIT",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             },
+             {
+              "from": "browsing",
+              "to": "browsing",
+              "event": "DELETE_ROW",
+              "effects": [
+               [
+                "emit",
+                "DELETE",
+                {
+                 "id": "@payload.id"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "NoteEdit",
+           "linkedEntity": "Note",
+           "listens": [
+            {
+             "event": "EDIT",
+             "triggers": "NOTE_EDIT",
+             "source": {
+              "kind": "trait",
+              "trait": "Browse"
+             },
+             "payloadMapping": {
+              "noteId": "@payload.id"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "ready",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "ready",
+              "to": "ready",
+              "event": "NOTE_EDIT",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Note",
+                "@payload.noteId",
+                {
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "holds",
+      "script": [
+       {
+        "trait": "Browse",
+        "event": "EDIT_ROW",
+        "payload": {
+         "id": "n1"
+        }
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-setup-browser-draft-and-run-button-carries",
+   "note": "The gate: setup-browser-draft-and-run-button (client_legs/cases.json) on a host that carries the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "auxiliaryEntities": [
+          {
+           "name": "Draft",
+           "persistence": "persistent",
+           "collection": "drafts",
+           "browser": true,
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            },
+            {
+             "name": "title",
+             "type": "string"
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Draft",
+                {
+                 "title": "x"
+                }
+               ],
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "carries",
+      "script": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-setup-browser-draft-and-run-button-holds",
+   "note": "The gate: setup-browser-draft-and-run-button (client_legs/cases.json) on a host that holds the circuit state, each dispatch's legs as the native client-role guest posts them against ClientLegPlanner's, planned from the facts the .lolo kernel's steps answer (kernel/commit { facts: true }). Needs the client role (program/open { role: client }) and step facts in the binary.",
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "orb",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Setup",
+         "entity": {
+          "name": "Probe",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ]
+         },
+         "auxiliaryEntities": [
+          {
+           "name": "Draft",
+           "persistence": "persistent",
+           "collection": "drafts",
+           "browser": true,
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            },
+            {
+             "name": "title",
+             "type": "string"
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "name": "Page",
+           "dispatch": "client",
+           "emits": [
+            {
+             "event": "MODEL_FIT",
+             "scope": "external"
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "resting",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "resting",
+              "to": "resting",
+              "event": "CHECK",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Draft",
+                {
+                 "title": "x"
+                }
+               ],
+               [
+                "emit",
+                "MODEL_FIT",
+                {}
+               ]
+              ]
+             }
+            ]
+           }
+          },
+          {
+           "name": "Fit",
+           "listens": [
+            {
+             "event": "MODEL_FIT",
+             "triggers": "MEASURE",
+             "source": {
+              "kind": "trait",
+              "trait": "Page"
+             }
+            }
+           ],
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "measuring"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "measuring",
+              "event": "MEASURE",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "holds",
+      "script": [
+       {
+        "trait": "Page",
+        "event": "CHECK",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ]
+  },
+  {
+   "id": "gate-viewer-guarded-seed-carries",
+   "note": "The gate for EXEC-DIST-2b: a server-run seed whose guard reads @user, and a [client] one, on the native client-role guest and the twin. Needs the client role and step facts in the binary.",
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ],
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "Facts",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "LOOK",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "dispatch": "client",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "carries",
+      "script": [
+       {
+        "trait": "Lister",
+        "event": "MINE",
+        "payload": {}
+       },
+       {
+        "trait": "Lister",
+        "event": "LOOK",
+        "payload": {}
+       },
+       {
+        "trait": "Badge",
+        "event": "MINE",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "gate-viewer-guarded-seed-holds",
+   "note": "The gate for EXEC-DIST-2b: a server-run seed whose guard reads @user, and a [client] one, on the native client-role guest and the twin. Needs the client role and step facts in the binary.",
+   "defaults": [
+    "ClientLegPlanner",
+    "ClientParityJudge",
+    "ClientParityKernel",
+    "ClientParityMachine"
+   ],
+   "steps": [
+    {
+     "trait": "ClientParity",
+     "event": "CLIENT_PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "Facts",
+       "typeContractVersion": 1,
+       "orbitals": [
+        {
+         "name": "Shop",
+         "entity": {
+          "name": "Item",
+          "persistence": "persistent",
+          "collection": "items",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Lister",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "LOOK",
+              "effects": []
+             }
+            ]
+           }
+          },
+          {
+           "name": "Badge",
+           "dispatch": "client",
+           "linkedEntity": "Item",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "MINE",
+              "guard": [
+               "=",
+               "@user.id",
+               "u1"
+              ],
+              "effects": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "topology": "holds",
+      "script": [
+       {
+        "trait": "Lister",
+        "event": "MINE",
+        "payload": {}
+       },
+       {
+        "trait": "Lister",
+        "event": "LOOK",
+        "payload": {}
+       },
+       {
+        "trait": "Badge",
+        "event": "MINE",
+        "payload": {}
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIENT_PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "CLIENT_PARITY_FAILED": 0
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
