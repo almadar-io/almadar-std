@@ -54635,7 +54635,7 @@
   },
   {
    "id": "parity-a-signed-out-viewers-persist-is-refused-alike-under-exec-field-4",
-   "note": "EXEC-FIELD-4: a program that declares an [identity] entity; a client session with no identity bound creates a Note (no write rule): both kernels refuse it before the store is asked (the native executor runs under kernel/commit), so the outcomes are equal.",
+   "note": "EXEC-FIELD-4: a program that declares an [identity] entity; a client session with no identity bound creates a Note (no write rule) through the opener's program step: the step is the guest's, not the opener's, so both kernels refuse it (SAVE_FAILED, Composer refused) and the outcomes are equal.",
    "steps": [
     {
      "trait": "KernelParity",
@@ -54712,6 +54712,12 @@
              {
               "name": "idle",
               "isInitial": true
+             },
+             {
+              "name": "saved"
+             },
+             {
+              "name": "refused"
              }
             ],
             "events": [
@@ -54817,13 +54823,13 @@
              },
              {
               "from": "idle",
-              "to": "idle",
+              "to": "saved",
               "event": "SAVED",
               "effects": []
              },
              {
               "from": "idle",
-              "to": "idle",
+              "to": "refused",
               "event": "SAVE_FAILED",
               "effects": []
              }
@@ -54863,6 +54869,15 @@
      "expect": {
       "emits": [
        {
+        "event": "KERNEL_DISPATCHED",
+        "payload": {
+         "states": {
+          "Composer": "idle",
+          "visitor::Composer": "refused"
+         }
+        }
+       },
+       {
         "event": "PARITY_ANSWERED",
         "payload": {
          "equal": true
@@ -54878,7 +54893,7 @@
   },
   {
    "id": "control-parity-a-signed-out-viewers-persist-is-accepted-alike-where-anyone-opens-it",
-   "note": "The same session creates a Ticket, whose `@create anyone` opens it: both kernels write it.",
+   "note": "The same session creates a Ticket, whose `@create anyone` opens it: both kernels write it (SAVED, Composer saved).",
    "steps": [
     {
      "trait": "KernelParity",
@@ -54955,6 +54970,12 @@
              {
               "name": "idle",
               "isInitial": true
+             },
+             {
+              "name": "saved"
+             },
+             {
+              "name": "refused"
              }
             ],
             "events": [
@@ -55060,13 +55081,13 @@
              },
              {
               "from": "idle",
-              "to": "idle",
+              "to": "saved",
               "event": "SAVED",
               "effects": []
              },
              {
               "from": "idle",
-              "to": "idle",
+              "to": "refused",
               "event": "SAVE_FAILED",
               "effects": []
              }
@@ -55105,6 +55126,15 @@
      },
      "expect": {
       "emits": [
+       {
+        "event": "KERNEL_DISPATCHED",
+        "payload": {
+         "states": {
+          "Composer": "idle",
+          "visitor::Composer": "saved"
+         }
+        }
+       },
        {
         "event": "PARITY_ANSWERED",
         "payload": {

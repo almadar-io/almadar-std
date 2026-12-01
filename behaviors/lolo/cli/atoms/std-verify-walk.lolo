@@ -281,11 +281,10 @@ orbital VerifyWalkOrbital {
       WALK_STEPPED -> stepping when (!= (array/len @payload.result) (array/len @entity.sent))
         (emit WALK_FAILED { error: "the step answer does not match the rows sent" })
       WALK_STEPPED -> judging when (= (array/len @payload.result) (array/len @entity.sent))
-        (if @entity.cost
+        (when @entity.cost
           (emit WALK_COST { path: @entity.path, outcomes: (array/flatten (array/map @payload.result (fn p
             (array/map (default (object/get (object/get @p "result") "outcomes") []) (fn o
-              { trait: @o.trait, event: @o.event, cost: @o.cost, effects: (array/map (default @o.effects []) (fn e { op: @e.type, cost: @e.cost })) }))))) })
-          null)
+              { trait: @o.trait, event: @o.event, cost: @o.cost, effects: (array/map (default @o.effects []) (fn e { op: @e.type, cost: @e.cost })) }))))) }))
         (set @entity.played (array/map (array/zip @entity.sent @payload.result) (fn z (let ((sn (array/nth @z 0)) (an (array/nth @z 1))) { trait: @sn.trait, from: @sn.from, event: @sn.event, to: @sn.to, guarded: @sn.guarded, targets: @sn.targets, result: @an.result }))))
         (set @entity.hops (array/map (array/filter @payload.result (fn p (object/get (object/get @p "result") "transitionFired"))) (fn p
           { trait: (object/get @p "trait"), from: (object/get @p "from"), event: (object/get @p "event"), to: (object/get (default (object/get (object/get @p "result") "state") {}) "after" ""), arm: (object/get (object/get @p "result") "firedArm" (- 0 1)) })))
