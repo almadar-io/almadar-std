@@ -59,7 +59,7 @@ orbital RasmDiagramOrbital {
     liveEdges : [DiagramEdge] @description "The arrows DIAGRAM_GRAPH handed over." = []
     liveSteps : [[string]] @description "With a live graph, the ids DIAGRAM_LIGHT lit, as one step." = []
     graphs : number @description "Counts the graphs that arrived as data." = 0
-    mark : string @description "The part of a measuring label's id after the diagram's own: it changes with every graph that arrives as data, so each graph's labels are measured afresh even when a name was measured before." = "-m"
+    mark : string @description "The part of a measuring label's id after the diagram's own: it changes with every graph that arrives as data and with every theme change after the first layout, so each graph's labels are measured afresh even when a name was measured before." = "-m"
   }
 
   trait RasmDiagram -> RasmDiagramRun [client] {
@@ -154,6 +154,7 @@ orbital RasmDiagramOrbital {
       RASM_THEME -> measuring
         (set @entity.looks ?looks)
         (set @entity.widths {})
+        (set @entity.mark (str/concat "-t" (+ @entity.paints 1)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
       RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
@@ -216,6 +217,7 @@ orbital RasmDiagramOrbital {
       RASM_THEME -> measuring
         (set @entity.looks ?looks)
         (set @entity.widths {})
+        (set @entity.mark (str/concat "-t" (+ @entity.paints 1)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
       RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))

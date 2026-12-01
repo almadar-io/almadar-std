@@ -52,6 +52,7 @@ orbital PlatformerBodyOrbital {
     id : string!
     body : PlatformerBody = { x: 0, y: 0, width: 1, height: 1, vx: 0, vy: 0, grounded: false, facingRight: true }
     fell : boolean = false
+    paused : boolean @description "PAUSE froze the body and its tick; RESUME runs it again." = false
     hazardId : string = ""
     curveMods : [CurveMod] = []
     goalId : string = ""
@@ -67,6 +68,7 @@ orbital PlatformerBodyOrbital {
 
     state active {
       INIT -> active
+        (set @entity.paused @config.startPaused)
         (set @entity.body @config.spawn)
         (set @entity.fell false)
         (set @entity.hazardId "")
@@ -112,6 +114,10 @@ orbital PlatformerBodyOrbital {
       SET_DRIFT_REGIONS -> active
         (set @entity.driftRegions @payload.regions)
 
+      PAUSE -> active
+        (set @entity.paused true)
+      RESUME -> active
+        (set @entity.paused false)
       RESTART -> active
         (set @entity.body @config.spawn)
         (set @entity.curveMods [])
@@ -124,7 +130,7 @@ orbital PlatformerBodyOrbital {
 
     ticks {
       physicsTick every 33ms
-        when (and @config.running (> @entity.body.width 0))
+        when (and @config.running (not @entity.paused) (> @entity.body.width 0))
         (let ((eg (if (== (object/get @entity.tuning gravity null) null) @config.gravity (object/get @entity.tuning gravity null))))
         (let ((gdir (if (> @eg 0) 1 -1)))
         (let ((bcx (+ (object/get @entity.body x) (/ (object/get @entity.body width) 2))) (bcy (+ (object/get @entity.body y) (/ (object/get @entity.body height) 2))))
@@ -280,9 +286,17 @@ orbital PlatformerBodyOrbital {
       SET_SKATE_CURVE { curve : [PlatformerCurveSample]! }
       SET_DRIFT_REGIONS { regions : [BodyDriftRegion]! }
       RESTART { id : string }
+      PAUSE { }
+        @description "Freeze the body: the 33ms tick stops until RESUME."
+      RESUME { }
+        @description "Run the body again after PAUSE."
     }
 
     config {
+      startPaused : boolean = false
+        @label "Start paused"
+        @description "When true the body starts frozen and its tick does not run until RESUME, so a board that waits for the player costs nothing while it waits."
+        @tier "domain"
       running : boolean = true
         @label "Running"
         @description "When true the 33ms physics tick integrates and collides; toggle to freeze the body"

@@ -1,7 +1,7 @@
 app std-agent-file-tools [
   version: "1.0.0",
   exec: ["pdftotext"],
-  description: "std-agent-file-tools — the file tools an agent loop offers over one workspace directory. Each tool is a declared input the loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and answers that call with TOOL_RESULT or TOOL_FAILED. READ_FILE { path } answers the file's text; a path ending in .pdf (any case) goes through std-pdf-text and answers the pages in order, each under a `--- page N ---` marker line and joined by a blank line, and a PDF with no text answers TOOL_FAILED. A file that is not valid UTF-8 text and is not a PDF answers TOOL_FAILED `binary file`. WRITE_FILE { path, content } writes text and answers `written`. LIST_FILES { path } answers a JSON array of { name, kind, size } for the directory's entries. GLOB { pattern } answers a JSON array of the matching paths relative to the root. Every path is relative to the rootDir knob, a directory under the working directory ending with /; an absolute path, or one that climbs out of the root with .., answers TOOL_FAILED before any file is touched. The fs grant for the root and the exec grant for pdftotext on a PDF path are the composer's to declare; nothing is truncated."
+  description: "std-agent-file-tools — the file tools an agent loop offers over one workspace directory. Each tool is a declared input the loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and answers that call with TOOL_RESULT or TOOL_FAILED. READ_FILE { path } answers the file's text; a path ending in .pdf (any case) goes through std-pdf-text and answers the pages in order, each under a `--- page N ---` marker line and joined by a blank line, and a PDF with no text answers TOOL_FAILED. A file that is not valid UTF-8 text and is not a PDF answers TOOL_FAILED `binary file`. WRITE_FILE { path, content } writes text and answers `written`. SEARCH_FILE { path, text } answers every line holding the text as `N: line` (line numbers from 1), or that no line holds it. READ_LINES { path, from, to } answers lines from..to the same way, stopping at the last line. EDIT_FILE { path, oldText, newText } replaces oldText when it is found exactly once and answers `edited <path>`; missing or found more than once answers TOOL_FAILED with the count and writes nothing, so a large file changes by one exact text instead of being rewritten whole. LIST_FILES { path } answers a JSON array of { name, kind, size } for the directory's entries. GLOB { pattern } answers a JSON array of the matching paths relative to the root. Every path is relative to the rootDir knob, a directory under the working directory ending with /; an absolute path, or one that climbs out of the root with .., answers TOOL_FAILED before any file is touched. The fs grant for the root and the exec grant for pdftotext on a PDF path are the composer's to declare; nothing is truncated."
 ]
 ;; @capabilities "read, write, list and glob files under a workspace directory as agent tools, read the text of a PDF page by page"
 uses Spec from "almadar-std/agent-file-tools"
@@ -18,6 +18,13 @@ orbital AgentFileToolsOrbital {
     dir : string @description "The directory a LIST_FILES call is listing, relative to the root." = ""
     entries : [DirEntry] @description "The entries of the directory being listed, not yet sized." = []
     sized : [DirEntrySize] @description "The entries of the directory being listed that have their size." = []
+    op : "read" | "search" | "lines" | "edit" @description "What the file read in flight is for." = read
+    path : string @description "The path of the search, line read or edit in flight, as the call named it." = ""
+    needle : string @description "The text a search looks for." = ""
+    fromLine : number @description "The first line of a line read, counted from 1." = 1
+    toLine : number @description "The last line of a line read." = 1
+    oldText : string @description "The text an edit replaces." = ""
+    newText : string @description "The text an edit puts in its place." = ""
   }
 
   trait PdfCli = Pdf.traits.PdfCli {
@@ -70,11 +77,25 @@ orbital AgentFileToolsOrbital {
       READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (str/endsWith (str/lower @payload.path) ".pdf"))
         (os/realpath { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: PDF_PATH, failure: FILE_FAILED } })
       READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (str/endsWith (str/lower @payload.path) ".pdf")))
+        (set @entity.op read)
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
       FILE_READ -> ready when (== (bytes/to-string @payload.data) null)
         (emit TOOL_FAILED { callId: @entity.callId, error: "binary file" })
-      FILE_READ -> ready when (!= (bytes/to-string @payload.data) null)
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read"))
         (emit TOOL_RESULT { callId: @entity.callId, result: (default (bytes/to-string @payload.data) "") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "search"))
+        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n"))
+              (hits (array/filter (array/range (array/len @lines)) (fn i (str/includes (default (array/nth @lines @i) "") @entity.needle)))))
+          (emit TOOL_RESULT { callId: @entity.callId, result: (if (= (array/len @hits) 0) (str/concat "no line of " @entity.path " holds \"" @entity.needle "\"") (str/join (array/map @hits (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n")) }))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "lines"))
+        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n")))
+          (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map (array/range (if (< @entity.fromLine 1) 0 (- @entity.fromLine 1)) (if (< @entity.toLine (array/len @lines)) @entity.toLine (array/len @lines))) (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n") }))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 2))
+        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string (str/join (str/split (default (bytes/to-string @payload.data) "") @entity.oldText) @entity.newText)) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 1))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is not in " @entity.path) })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (> (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 2))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is in " @entity.path " " (- (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 1) " times; include more of the surrounding lines so it is found once") })
       PDF_PATH -> ready
         (emit PDF_REQUEST { key: @entity.callId, path: @payload.path })
       PDF_TEXT -> ready
@@ -87,9 +108,38 @@ orbital AgentFileToolsOrbital {
       WRITE_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       WRITE_FILE -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+        (set @entity.op read)
         (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } (bytes/from-string @payload.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
-      FILE_WROTE -> ready
+      FILE_WROTE -> ready when (!= @entity.op "edit")
         (emit TOOL_RESULT { callId: @entity.callId, result: "written" })
+      FILE_WROTE -> ready when (= @entity.op "edit")
+        (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat "edited " @entity.path) })
+
+      SEARCH_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
+      SEARCH_FILE -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+        (set @entity.op search)
+        (set @entity.path @payload.path)
+        (set @entity.needle @payload.text)
+        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
+
+      READ_LINES -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
+      READ_LINES -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+        (set @entity.op lines)
+        (set @entity.path @payload.path)
+        (set @entity.fromLine @payload.from)
+        (set @entity.toLine @payload.to)
+        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
+
+      EDIT_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
+      EDIT_FILE -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+        (set @entity.op edit)
+        (set @entity.path @payload.path)
+        (set @entity.oldText @payload.oldText)
+        (set @entity.newText @payload.newText)
+        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
 
       LIST_FILES -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
@@ -202,6 +252,26 @@ orbital AgentFileToolsOrbital {
       }
         @description "List the paths under the workspace root that match a glob pattern."
         @synonyms "find files, match paths"
+      SEARCH_FILE -> input {
+        path : string!
+        text : string!
+      }
+        @description "List every line of a file under the workspace root that holds the text, each with its line number counted from 1."
+        @synonyms "grep, find text, search file"
+      READ_LINES -> input {
+        path : string!
+        from : number!
+        to : number!
+      }
+        @description "Read lines from..to of a file under the workspace root (counted from 1, both included), each with its line number."
+        @synonyms "read part of a file, show lines"
+      EDIT_FILE -> input {
+        path : string!
+        oldText : string!
+        newText : string!
+      }
+        @description "Replace one exact text in a file under the workspace root. The text must be found exactly once: when it is missing or found more than once nothing is written and the reason is answered."
+        @synonyms "replace text, change a line, patch file"
       *.TOOL_PENDING -> TOOL_PENDING
       TOOL_PENDING {
         callId : string!
