@@ -1,0 +1,1001 @@
+{
+  "atom": "cli/atoms/std-orb-lookup.lolo",
+  "trait": "OrbLookup",
+  "cases": [
+    {
+      "id": "reference-tool-starts-std-orb-reference-with-the-topic",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "reference",
+            "args": {
+              "topic": "Trait"
+            },
+            "key": "mcp"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LOOKUP_REFERENCE_START",
+                "payload": {
+                  "topic": "Trait"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-reference-tool-without-a-topic-starts-with-the-empty-topic",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "reference",
+            "args": {},
+            "key": "mcp"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LOOKUP_REFERENCE_START",
+                "payload": {
+                  "topic": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference-tool-answer-200-is-the-structured-reference",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupReferenceAnswered",
+          "payload": {
+            "status": 200,
+            "body": "{\"category\":\"circuit\",\"codes\":[]}"
+          },
+          "entity": {
+            "tool": "reference",
+            "key": "mcp"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "category": "circuit",
+                    "codes": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference-tool-answer-500-is-a-tool-error",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupReferenceAnswered",
+          "payload": {
+            "status": 500,
+            "body": "Error: no reference topic `x`; `orb reference` lists them"
+          },
+          "entity": {
+            "tool": "reference",
+            "key": "mcp"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "mcp",
+                  "error": "Error: no reference topic `x`; `orb reference` lists them"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-without-scopes-asks-for-the-installed-packages",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "behavior/packages",
+                "key": null
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-behaviors-tool-with-scopes-catalogs-them-without-vectors",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "behavior/catalog"
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {
+              "scopes": [
+                "almadar-std/ui/core"
+              ]
+            },
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-without-scopes-starts-with-the-first-package",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PACKAGES",
+          "payload": {
+            "result": [
+              {
+                "root": "/r/std",
+                "prefix": "almadar-std",
+                "vectors": null
+              },
+              {
+                "root": "/r/beh",
+                "prefix": "almadar-behaviors",
+                "vectors": "/r/beh/orb.vectors"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LOOKUP_PKG_NEXT",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-without-scopes-catalogs-the-next-package-without-vectors",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PKG_NEXT",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "behavior/catalog",
+                "arg0": {
+                  "exposure": [
+                    "default",
+                    "@entity.args.exposure",
+                    []
+                  ],
+                  "paths": [
+                    [
+                      "if",
+                      [
+                        ">=",
+                        "@entity.pkgCursor",
+                        0
+                      ],
+                      [
+                        "array/nth",
+                        "@entity.pkgs",
+                        "@entity.pkgCursor"
+                      ],
+                      null
+                    ]
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "pkgs": [
+              "almadar-std",
+              "almadar-behaviors"
+            ],
+            "pkgCursor": 1,
+            "found": [],
+            "skipped": [],
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-without-scopes-answers-when-every-package-is-done",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PKG_NEXT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "behaviors": [
+                      {
+                        "behavior": "almadar-std/std-a"
+                      }
+                    ],
+                    "skipped": []
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "pkgs": [
+              "almadar-std"
+            ],
+            "pkgCursor": 1,
+            "found": [
+              {
+                "behavior": "almadar-std/std-a"
+              }
+            ],
+            "skipped": [],
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-without-scopes-keeps-a-package-s-entries-and-moves-on",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PKG_CATALOGED",
+          "payload": {
+            "result": [
+              {
+                "behavior": "almadar-std/std-b"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "behaviors": [
+                      {
+                        "behavior": "almadar-std/std-a"
+                      },
+                      {
+                        "behavior": "almadar-std/std-b"
+                      }
+                    ],
+                    "skipped": []
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "pkgs": [
+              "almadar-std"
+            ],
+            "pkgCursor": 0,
+            "found": [
+              {
+                "behavior": "almadar-std/std-a"
+              }
+            ],
+            "skipped": [],
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-without-scopes-reports-and-skips-a-package-that-does-not-lower",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PKG_FAILED",
+          "payload": {
+            "error": "cannot load `almadar-std/std-circuit-breaker`: Failed to lower"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "behaviors": [],
+                    "skipped": [
+                      {
+                        "package": "almadar-std",
+                        "error": "cannot load `almadar-std/std-circuit-breaker`: Failed to lower"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "pkgs": [
+              "almadar-std"
+            ],
+            "pkgCursor": 0,
+            "found": [],
+            "skipped": [],
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-behaviors-tool-skips-only-the-failed-package-and-keeps-the-rest",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PKG_FAILED",
+          "payload": {
+            "error": "boom"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "behaviors": [
+                      {
+                        "behavior": "almadar-std/std-a"
+                      }
+                    ],
+                    "skipped": [
+                      {
+                        "package": "almadar-behaviors",
+                        "error": "boom"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {},
+            "pkgs": [
+              "almadar-std",
+              "almadar-behaviors"
+            ],
+            "pkgCursor": 1,
+            "found": [
+              {
+                "behavior": "almadar-std/std-a"
+              }
+            ],
+            "skipped": [],
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-with-scopes-answers-the-entries-under-behaviors",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_CATALOGED",
+          "payload": {
+            "result": [
+              {
+                "behavior": "almadar-std/std-a"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "behaviors": [
+                      {
+                        "behavior": "almadar-std/std-a"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "behaviors",
+            "args": {
+              "scopes": [
+                "almadar-std"
+              ]
+            },
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "validate-tool-hands-the-final-flag-to-the-host",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PROGRAM",
+          "payload": {
+            "result": {
+              "name": "x"
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/validate",
+                "arg1": {
+                  "emit": {
+                    "success": "LOOKUP_DONE",
+                    "failure": "LOOKUP_FAILED_ASK"
+                  },
+                  "final": [
+                    "=",
+                    "@entity.args.final",
+                    true
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "validate",
+            "args": {
+              "path": "a.lolo",
+              "final": true
+            },
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "read-behavior-tool-asks-for-the-file-with-its-path",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "behavior/source",
+                "arg1": {
+                  "emit": {
+                    "success": "LOOKUP_DONE",
+                    "failure": "LOOKUP_FAILED_ASK"
+                  },
+                  "file": true
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "read_behavior",
+            "args": {
+              "spec": "almadar-std/std-retry"
+            },
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-reference-tool-answer-200-that-is-not-json-is-a-tool-error",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupReferenceAnswered",
+          "payload": {
+            "status": 200,
+            "body": "not json"
+          },
+          "entity": {
+            "tool": "reference",
+            "key": "mcp"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "mcp",
+                  "error": "not json"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "operators-table-file-emits-its-operators-section",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_TABLE",
+          "payload": {
+            "data": "eyJvcGVyYXRvcnMiOnsiKyI6eyJjYXRlZ29yeSI6Im1hdGgiLCJkZXNjcmlwdGlvbiI6ImFkZCIsInBhcmFtcyI6WzFdfX0sInBhdHRlcm5zIjp7fX0="
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "LOOKUP_TABLE_READ",
+                "payload": {
+                  "table": {
+                    "+": {
+                      "category": "math",
+                      "description": "add",
+                      "params": [
+                        1
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "operators",
+            "args": {},
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-operators-table-file-without-its-section-is-a-tool-error",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_TABLE",
+          "payload": {
+            "data": "eyJwYXR0ZXJucyI6e319"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "mcp"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "operators",
+            "args": {},
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-named-table-entry-answers-with-every-field-of-the-entry",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_TABLE_READ",
+          "payload": {
+            "table": {
+              "+": {
+                "category": "math",
+                "description": "add",
+                "params": [
+                  1
+                ]
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "name": "+",
+                    "entry": {
+                      "category": "math",
+                      "description": "add",
+                      "params": [
+                        1
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "operators",
+            "args": {
+              "name": "+"
+            },
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-table-list-answers-name-category-and-description",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_TABLE_READ",
+          "payload": {
+            "table": {
+              "+": {
+                "category": "math",
+                "description": "add",
+                "params": [
+                  1
+                ]
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "mcp",
+                  "result": {
+                    "operators": [
+                      {
+                        "name": "+",
+                        "category": "math",
+                        "description": "add"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "tool": "operators",
+            "args": {},
+            "key": "mcp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "behaviors-tool-with-an-empty-store-answers-a-named-error",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_PACKAGES",
+          "payload": {
+            "result": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "mcp",
+                  "error": "the behavior store is empty: no behavior packages are installed (orb list --global shows none)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_PKG_NEXT",
+              "MCP_TOOL_DONE"
+            ]
+          },
+          "entity": {
+            "key": "mcp"
+          }
+        }
+      ],
+      "entity": {
+        "tool": "behaviors",
+        "args": {}
+      }
+    },
+    {
+      "id": "a-lookup-starts-with-its-key-and-runs",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "ready",
+          "event": "ORB_LOOKUP",
+          "payload": {
+            "key": "call-1",
+            "tool": "operators",
+            "args": {
+              "name": "+"
+            },
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "LOOKUP_RUN",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "validate-with-source-reads-the-text-without-a-file",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "key": "k",
+            "tool": "validate",
+            "args": {
+              "source": "app a [ version: \"1.0.0\" ]"
+            }
+          },
+          "expect": {
+            "state": "working",
+            "effects": [
+              {
+                "type": "program/read",
+                "arg0": [
+                  "default",
+                  "@entity.args.source",
+                  ""
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-validate-with-a-path-reads-the-file",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "key": "k",
+            "tool": "validate",
+            "args": {
+              "path": "a.lolo"
+            }
+          },
+          "expect": {
+            "state": "working",
+            "effects": [
+              {
+                "type": "os/read-file"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-validate-with-neither-source-nor-path-is-refused",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "key": "k",
+            "tool": "validate",
+            "args": {}
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k",
+                  "error": "validate needs the program text in source or a path"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unknown-tool-is-refused-by-name-under-its-key",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "key": "k9",
+            "tool": "format",
+            "args": {}
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k9",
+                  "error": "no lookup named `format`"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-lookup-asked-while-another-runs-is-refused-under-its-own-key",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "ORB_LOOKUP",
+          "payload": {
+            "key": "second",
+            "tool": "operators",
+            "args": {}
+          },
+          "entity": {
+            "key": "first",
+            "tool": "behaviors"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "second",
+                  "error": "another lookup is running"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-host-answer-is-found-under-the-key-of-the-lookup-in-flight",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_DONE",
+          "payload": {
+            "result": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "entity": {
+            "key": "call-3",
+            "tool": "validate"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "call-3",
+                  "result": {
+                    "errors": [],
+                    "warnings": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

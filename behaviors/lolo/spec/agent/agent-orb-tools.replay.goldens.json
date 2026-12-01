@@ -1,0 +1,277 @@
+{
+  "atom": "agent/atoms/std-agent-orb-tools.lolo",
+  "trait": "AgentOrbTools",
+  "cases": [
+    {
+      "id": "the-loops-call-id-keys-the-lookup",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c1",
+            "tool": "AgentOrbTools.ORB_OPERATORS"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_OPERATORS",
+          "payload": {
+            "name": "str/concat"
+          },
+          "expect": {
+            "fired": true,
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "c1",
+                  "tool": "operators",
+                  "args": {
+                    "name": "str/concat"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "validate-asks-with-the-program-text-only",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c2",
+            "tool": "AgentOrbTools.ORB_VALIDATE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_VALIDATE",
+          "payload": {
+            "source": "app a [ version: \"1.0.0\" ]"
+          },
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "c2",
+                  "tool": "validate",
+                  "args": {
+                    "source": "app a [ version: \"1.0.0\" ]"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-empty-program-text-fails-the-call-without-a-lookup",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c3",
+            "tool": "AgentOrbTools.ORB_VALIDATE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_VALIDATE",
+          "payload": {
+            "source": "  "
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c3",
+                  "error": "the program text is empty"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-empty-behavior-spec-fails-the-call",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c4",
+            "tool": "AgentOrbTools.ORB_READ_BEHAVIOR"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_READ_BEHAVIOR",
+          "payload": {
+            "spec": ""
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c4",
+                  "error": "the behavior spec is empty"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference-without-a-topic-asks-for-the-index",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c5",
+            "tool": "AgentOrbTools.ORB_REFERENCE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_REFERENCE",
+          "payload": {},
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "c5",
+                  "tool": "reference",
+                  "args": {
+                    "topic": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-lookup-answer-under-the-call-id-ends-the-call-with-its-json",
+      "steps": [
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "entity": {
+            "callId": "c6"
+          },
+          "payload": {
+            "key": "c6",
+            "result": {
+              "valid": true,
+              "errors": []
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c6",
+                  "result": "{\"valid\":true,\"errors\":[]}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-lookup-answer-under-another-key-is-ignored",
+      "steps": [
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "entity": {
+            "callId": "c7"
+          },
+          "payload": {
+            "key": "mcp",
+            "result": {
+              "valid": true
+            }
+          },
+          "expect": {
+            "fired": false,
+            "state": "waiting",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-lookup-failure-fails-the-call-with-its-reason",
+      "steps": [
+        {
+          "event": "OrbLookupFailed",
+          "from": "waiting",
+          "entity": {
+            "callId": "c8"
+          },
+          "payload": {
+            "key": "c8",
+            "error": "no operators entry named `x`"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c8",
+                  "error": "no operators entry named `x`"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

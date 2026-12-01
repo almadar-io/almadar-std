@@ -2585,6 +2585,70 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-tool-request-and-its-step-carry-the-call-key",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_TOOLS_TURN",
+          "payload": {
+            "session": "{\"key\":\"conv-7\",\"model\":\"m\",\"userPrompt\":\"u\",\"maxSteps\":8,\"tools\":[{\"name\":\"list_x\",\"description\":\"d\",\"parameters\":{\"type\":\"object\"}}],\"messages\":[{\"role\":\"user\",\"content\":\"u\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"list_x\",\"arguments\":\"{\\\"q\\\":\\\"a\\\"}\"}}]}],\"steps\":[{\"type\":\"tool_call\",\"tool\":\"list_x\",\"kind\":\"input\",\"argsText\":\"{\\\"q\\\":\\\"a\\\"}\",\"timestamp\":\"2023-11-14T00:00:00.000Z\"}],\"usage\":{\"promptTokens\":0,\"completionTokens\":0,\"totalTokens\":0,\"modelCalls\":1},\"finish\":\"tool_calls\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_TOOLS_STEP",
+                "payload": {
+                  "key": "conv-7"
+                }
+              },
+              {
+                "event": "LLM_TOOLS_REQUESTED",
+                "payload": {
+                  "key": "conv-7"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-tool-request-with-no-call-key-carries-an-empty-key",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_TOOLS_TURN",
+          "payload": {
+            "session": "{\"model\":\"m\",\"userPrompt\":\"u\",\"maxSteps\":8,\"tools\":[{\"name\":\"list_x\",\"description\":\"d\",\"parameters\":{\"type\":\"object\"}}],\"messages\":[{\"role\":\"user\",\"content\":\"u\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"list_x\",\"arguments\":\"{\\\"q\\\":\\\"a\\\"}\"}}]}],\"steps\":[{\"type\":\"tool_call\",\"tool\":\"list_x\",\"kind\":\"input\",\"argsText\":\"{\\\"q\\\":\\\"a\\\"}\",\"timestamp\":\"2023-11-14T00:00:00.000Z\"}],\"usage\":{\"promptTokens\":0,\"completionTokens\":0,\"totalTokens\":0,\"modelCalls\":1},\"finish\":\"tool_calls\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_TOOLS_STEP",
+                "payload": {
+                  "key": ""
+                }
+              },
+              {
+                "event": "LLM_TOOLS_REQUESTED",
+                "payload": {
+                  "key": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

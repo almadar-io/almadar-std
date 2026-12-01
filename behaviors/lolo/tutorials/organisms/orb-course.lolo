@@ -153,6 +153,7 @@ uses Reqs from "std/behaviors/orb-course-requests"
 uses Reps from "std/behaviors/orb-course-replies"
 uses Kb from "std/behaviors/orb-course-knowledge"
 uses KbTools from "std/behaviors/std-agent-kb-tools"
+uses QuotaA from "std/behaviors/std-daily-quota"
 
 orbital CourseData {
   entity Member [persistent: orbCourseMembers, identity] {
@@ -644,31 +645,29 @@ orbital CourseBench {
     }
   }
 
-  trait BenchGate -> BenchDesk {
+  trait BenchQuota = QuotaA.traits.DailyQuota {
     config {
-      cap : number = @config.runsPerDay
-        @label "Runs a learner may start each day"
-        @tier "domain"
-      totalCap : number = @config.runsPerDayTotal
-        @label "Runs all learners together may start each day"
-        @tier "domain"
+      cap: @config.runsPerDay
+      totalCap: @config.runsPerDayTotal
     }
+    listens {
+      BenchGate.QUOTA_PEEK -> QUOTA_PEEK
+      BenchGate.QUOTA_CLAIM -> QUOTA_CLAIM
+    }
+  }
+
+  trait BenchGate -> BenchDesk {
     initial: ready
 
     state ready {
       INIT -> ready
       BENCH_OPEN -> ready
         (emit KB_LOAD {})
-        (fetch WorkflowRun {
-          emit: { success: CountRead, failure: CountFailed }
-          filter: (= (object/get @entity ownerId) @user.id)
-          orderBy: "startedAt:desc"
-          limit: 200
-        })
-      CountRead -> ready
-        (emit BENCH_QUOTA { left: (math/max 0 (- @config.cap (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))))) })
-      CountFailed -> ready
-        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+        (emit QUOTA_PEEK { key: "bench", subject: @user.id })
+      QuotaLeft -> ready when (= ?key "bench")
+        (emit BENCH_QUOTA { left: ?left })
+      QuotaFailed -> ready when (= ?key "bench")
+        (emit BENCH_FAILED { error: ?error })
       KbLoaded -> ready
         (emit BENCH_READY {})
       KbLoadFailed -> ready
@@ -680,12 +679,7 @@ orbital CourseBench {
         (emit BENCH_REFUSED { reason: "empty" })
       BENCH_RUN -> checking when (!= (str/trim ?request) "")
         (set @entity.request ?request)
-        (fetch WorkflowRun {
-          emit: { success: StartCounted, failure: CountFailed }
-          filter: (= (object/get @entity ownerId) @user.id)
-          orderBy: "startedAt:desc"
-          limit: 200
-        })
+        (emit QUOTA_CLAIM { key: "bench", subject: @user.id })
     }
 
     state checking {
@@ -696,49 +690,23 @@ orbital CourseBench {
         (emit BENCH_READY {})
       KbLoadFailed -> checking
         (emit BENCH_KB_FAILED { error: ?error })
-      StartCounted -> ready when (>= (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))) @config.cap)
+      QuotaRefused -> ready when (and (= ?key "bench") (!= ?scope "busy"))
         (emit BENCH_REFUSED { reason: "quota" })
         (emit BENCH_QUOTA { left: 0 })
-      StartCounted -> totalling when (< (array/len (array/filter ?data (fn r (time/isToday @r.startedAt)))) @config.cap)
-        (set @entity.left (- (- @config.cap (array/len (array/filter ?data (fn r (time/isToday @r.startedAt))))) 1))
-        (fetch BenchDay {
-          emit: { success: TotalRead, failure: CountFailed }
-          filter: (= (object/get @entity id) (time/format (time/now) "YYYY-MM-DD"))
-          limit: 1
-        })
-      CountFailed -> ready
-        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
-    }
-
-    state totalling {
-      INIT -> totalling
-      BENCH_RUN -> totalling
+      QuotaRefused -> ready when (and (= ?key "bench") (= ?scope "busy"))
         (emit BENCH_REFUSED { reason: "busy" })
-      KbLoaded -> totalling
-        (emit BENCH_READY {})
-      KbLoadFailed -> totalling
-        (emit BENCH_KB_FAILED { error: ?error })
-      TotalRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
-        (emit BENCH_REFUSED { reason: "quota" })
-        (emit BENCH_QUOTA { left: 0 })
-      TotalRead -> running when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
-        (persist upsert BenchDay { id: (time/format (time/now) "YYYY-MM-DD"), runs: (+ (default (array/first (array/map ?data (fn r @r.runs))) 0) 1) } {
-          emit: { success: TotalSaved, failure: TotalSaveFailed }
-        })
+      QuotaFailed -> ready when (= ?key "bench")
+        (emit BENCH_FAILED { error: ?error })
+      QuotaGranted -> running when (= ?key "bench")
+        (set @entity.left ?left)
         (set @entity.finalKept false)
         (set @entity.runId (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowInstant) @now) "ms")))
         (emit RUN_START { runId: (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowInstant) @now) "ms")), input: { request: @entity.request } })
-        (emit BENCH_QUOTA { left: @entity.left })
-      CountFailed -> ready
-        (emit BENCH_FAILED { error: (default ?error "The number of runs today could not be read") })
+        (emit BENCH_QUOTA { left: ?left })
     }
 
     state running {
       INIT -> running
-      TotalSaved -> running
-      TotalSaveFailed -> running
-        (log (str/concat "orb-course: the bench day total could not be saved: " (default ?error "")) "warn")
-        (emit BENCH_TOTAL_UNSAVED { error: (default ?error "") })
       BENCH_RUN -> running
         (emit BENCH_REFUSED { reason: "busy" })
       BENCH_APPROVE -> running
@@ -811,6 +779,18 @@ orbital CourseBench {
         runId : string!
       }
       KB_LOAD -> internal {}
+      QUOTA_PEEK -> external {
+        key : string!
+        subject : string!
+      }
+        @description "Ask the daily quota how many runs the learner has left today."
+        @tier "internal"
+      QUOTA_CLAIM -> external {
+        key : string!
+        subject : string!
+      }
+        @description "Take one of the learner's runs for today, if the learner's cap and the total cap allow."
+        @tier "internal"
       BENCH_QUOTA -> external {
         left : number!
       }
@@ -839,11 +819,6 @@ orbital CourseBench {
         answer : string!
       }
         @description "The run finished; the final reply."
-      BENCH_TOTAL_UNSAVED -> external {
-        error : string!
-      }
-        @description "The run started but the day's total across all learners could not be saved, so the total cap may count one run too few."
-        @tier "secondary"
       BENCH_FAILED -> external {
         error : string!
       }
@@ -886,18 +861,14 @@ orbital CourseBench {
         @description "Do not approve the draft reply; the run ends."
       BENCH_CANCEL -> input {}
         @description "Stop the run."
-      CountRead {
-        data : [BenchRunRow]!
-      }
-      StartCounted {
-        data : [BenchRunRow]!
-      }
-      CountFailed {
-        error : string
-      }
-      TotalRead {
-        data : [BenchDayRow]!
-      }
+      BenchQuota.QUOTA_LEFT -> QuotaLeft
+      BenchQuota.QUOTA_GRANTED -> QuotaGranted
+      BenchQuota.QUOTA_REFUSED -> QuotaRefused
+      BenchQuota.QUOTA_FAILED -> QuotaFailed
+      QuotaLeft { key : string!  left : number! }
+      QuotaGranted { key : string!  left : number! }
+      QuotaRefused { key : string!  scope : "subject" | "total" | "busy"! }
+      QuotaFailed { key : string!  error : string! }
       ApproveRead {
         data : [BenchRunRow]!
       }
@@ -905,10 +876,6 @@ orbital CourseBench {
         data : [BenchRunRow]!
       }
       DecisionUnread {
-        error : string
-      }
-      TotalSaved
-      TotalSaveFailed {
         error : string
       }
       AgentWorkflow.WORKFLOW_STEP -> StepMoved
@@ -998,7 +965,7 @@ orbital CourseBench {
     }
   }
 
-  page "/bench/engine" as CourseBenchEngine -> BenchEngine, BenchKbTools, BenchGate, AgentWorkflow, AgentCoordinator, CoordLlm, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame, CoordContext, CoordLoop [access: authenticated]
+  page "/bench/engine" as CourseBenchEngine -> BenchEngine, BenchKbTools, BenchQuota, BenchGate, AgentWorkflow, AgentCoordinator, CoordLlm, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame, CoordContext, CoordLoop [access: authenticated]
 
 }
 

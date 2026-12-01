@@ -67,7 +67,7 @@ orbital RasmPresenceOrbital {
       RASM_TREND -> ready
         (set @entity.motion ?motion)
       PRESENCE_GO -> ready
-        (emit RASM_ENTER { order: ?order, staggerMs: (if (= @entity.motion null) @config.staggerMs @entity.motion.stagger), entries: (let ((mo @entity.motion)) (if (or (= @mo null) (= @mo.keyframes null)) [] (let ((ks (default @mo.keyframes [])) (ms (default @mo.enterMs 520))) (array/map (array/range 0 (array/len ?order)) (fn i (let ((delay (* @i @mo.stagger))) (let ((dur (+ @ms @delay))) (let ((d (default (/ @delay @dur) 0)) (first (default (array/first @ks) { at: 0, opacity: 1, offsetX: 0, offsetY: 0 }))) { id: (default (array/nth ?order @i) ""), durationMs: @dur, keyframes: (array/concat [{ at: 0, opacity: @first.opacity, offsetX: @first.offsetX, offsetY: @first.offsetY, scale: (default @first.scale 1), rotate: (default @first.rotate 0) }] (array/map @ks (fn k { at: (+ @d (* @k.at (- 1 @d))), opacity: @k.opacity, offsetX: @k.offsetX, offsetY: @k.offsetY, scale: (default @k.scale 1), rotate: (default @k.rotate 0) }))) })))))))) })
+        (let ((m (default @config.motion @entity.motion))) (emit RASM_ENTER { order: ?order, staggerMs: (if (= @m null) @config.staggerMs @m.stagger), entries: (let ((mo @m)) (if (or (= @mo null) (= @mo.keyframes null)) [] (let ((ks (default @mo.keyframes [])) (ms (default @mo.enterMs 520))) (array/map (array/range 0 (array/len ?order)) (fn i (let ((delay (* @i @mo.stagger))) (let ((dur (+ @ms @delay))) (let ((d (default (/ @delay @dur) 0)) (first (default (array/first @ks) { at: 0, opacity: 1, offsetX: 0, offsetY: 0 }))) { id: (default (array/nth ?order @i) ""), durationMs: @dur, keyframes: (array/concat [{ at: 0, opacity: @first.opacity, offsetX: @first.offsetX, offsetY: @first.offsetY, scale: (default @first.scale 1), rotate: (default @first.rotate 0) }] (array/map @ks (fn k { at: (+ @d (* @k.at (- 1 @d))), opacity: @k.opacity, offsetX: @k.offsetX, offsetY: @k.offsetY, scale: (default @k.scale 1), rotate: (default @k.rotate 0) }))) })))))))) }))
     }
 
     listens {
@@ -119,6 +119,10 @@ orbital RasmPresenceOrbital {
       onView : [RasmPresenceView] = []
         @label "On view"
         @description "Groups that enter as the page scrolls to them: an anchor (a placed id, a section) and the control ids that enter, in order, the first time the anchor's top crosses the viewAt line."
+        @tier "presentation"
+      motion : RasmMotion? = null
+        @label "Motion"
+        @description "An entry motion of this presence's own: when set it shapes every entry in place of the style's (RASM_TREND), for a control that enters unlike the rest of the page."
         @tier "presentation"
       viewAt : number = 0.85
         @label "View line"

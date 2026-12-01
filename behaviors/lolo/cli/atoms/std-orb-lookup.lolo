@@ -1,0 +1,212 @@
+app std-orb-lookup [
+  version: "1.0.0",
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/**": [read] },
+  description: "std-orb-lookup — the language's read-only lookups, one owner for every asker (std-orb-mcp's tools, std-agent-orb-tools for an assistant). ORB_LOOKUP { key, tool, args, cwd } answers ORB_LOOKUP_FOUND { key, result } or ORB_LOOKUP_FAILED { key, error } under the key it carried; one lookup runs at a time and one asked while another runs is refused. Tools: validate (the program text in `source`, or the file at `path`, read with program/read and checked by program/validate with `final`; nothing is written), describe_behavior (behavior/describe of `spec`, the part before `.traits.`), read_behavior ({ path, source } through behavior/source file: true), behaviors (with `scopes`: those registry folders cataloged by behavior/catalog with `exposure`; without: every installed package from behavior/packages cataloged one package at a time, answering { behaviors, skipped: [{ package, error }] }, a package whose behaviors do not lower reported and skipped; an empty store is an error), operators and patterns (the installed table, node_modules/@almadar/std/canonical-operators.json or node_modules/@almadar/core/dist/patterns/patterns-registry.json under the working directory, else under ~/.orb/; with `name` that entry as { name, entry }, else every entry's name, category and description, filtered by `category`), reference (std-orb-reference's answer for `topic`, as structured JSON). Any other tool is refused by name. Headless."
+]
+uses Reference from "std/behaviors/std-orb-reference"
+
+type LookupJson = string | number | boolean | [LookupJson?] | Map string LookupJson?
+type LookupArgs = { path : string?, source : string?, final : boolean?, name : string?, category : string?, scopes : [string]?, exposure : [string]?, spec : string?, topic : string? }
+type LookupPackage = { root : string!, prefix : string!, vectors : string? }
+type LookupTableEntry = { category : string?, description : string? }
+type LookupTableFile = { operators : Map string LookupTableEntry, patterns : Map string LookupTableEntry }
+
+orbital OrbLookupOrbital {
+  entity OrbLookupCall [runtime] {
+    id : string!
+    key : string @description "The key of the lookup in flight; every answer carries it." = ""
+    tool : string @description "The tool of the lookup in flight." = ""
+    args : LookupArgs @description "The arguments of the lookup in flight." = {}
+    cwd : string @description "The working directory the asker named, for reference." = ""
+    file : string @description "The installed table being read." = ""
+    attempt : number @description "0 while the table is read under the working directory, 1 once under ~/.orb/." = 0
+    pkgs : [string] @description "The installed package prefixes a behaviors lookup without scopes walks." = []
+    pkgCursor : number @description "The package being cataloged." = 0
+    found : [LookupJson] @description "The behaviors cataloged so far." = []
+    skipped : [LookupJson] @description "The packages that did not lower, with why." = []
+  }
+
+  trait LookupReference = Reference.traits.ReferenceEngine {
+    listens {
+      OrbLookup.LOOKUP_REFERENCE_START -> REFERENCE_START
+    }
+  }
+
+  trait OrbLookup -> OrbLookupCall [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      ORB_LOOKUP -> working
+        (set @entity.key ?key)
+        (set @entity.tool ?tool)
+        (set @entity.args (default ?args {}))
+        (set @entity.cwd (default ?cwd ""))
+        (set @entity.attempt 0)
+        (emit LOOKUP_RUN {})
+    }
+
+    state working {
+      INIT -> ready
+      ORB_LOOKUP -> working
+        (emit ORB_LOOKUP_FAILED { key: ?key, error: "another lookup is running" })
+
+      LOOKUP_RUN -> ready when (not (array/includes ["validate", "describe_behavior", "read_behavior", "behaviors", "operators", "patterns", "reference"] @entity.tool))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "no lookup named `" @entity.tool "`") })
+
+      LOOKUP_RUN -> working when (and (= @entity.tool "validate") (!= @entity.args.source null))
+        (program/read (default @entity.args.source "") { key: "lookup-program" emit: { success: LOOKUP_PROGRAM, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_RUN -> ready when (and (= @entity.tool "validate") (= @entity.args.source null) (= @entity.args.path null))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "validate needs the program text in source or a path" })
+      LOOKUP_RUN -> working when (and (= @entity.tool "validate") (= @entity.args.source null) (!= @entity.args.path null) (not (os/path-is-absolute (default @entity.args.path ""))))
+        (os/read-file { anchor: "cwd" path: (default @entity.args.path "") } { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_RUN -> working when (and (= @entity.tool "validate") (= @entity.args.source null) (!= @entity.args.path null) (os/path-is-absolute (default @entity.args.path "")))
+        (os/read-file (str/concat "/" (str/slice (default @entity.args.path "") 1 (str/len (default @entity.args.path "")))) { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_FILE -> ready when (= (bytes/to-string @payload.data) null)
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "the file is not text" })
+      LOOKUP_FILE -> working when (!= (bytes/to-string @payload.data) null)
+        (program/read (default (bytes/to-string @payload.data) "") { key: "lookup-program" emit: { success: LOOKUP_PROGRAM, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_PROGRAM -> working
+        (program/validate @payload.result { final: (= @entity.args.final true) emit: { success: LOOKUP_DONE, failure: LOOKUP_FAILED_ASK } })
+
+      LOOKUP_RUN -> working when (= @entity.tool "describe_behavior")
+        (behavior/describe { behavior: (array/first (str/split (default @entity.args.spec "") ".traits.")) } { emit: { success: LOOKUP_DONE, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_RUN -> working when (= @entity.tool "read_behavior")
+        (behavior/source { behavior: (array/first (str/split (default @entity.args.spec "") ".traits.")) } { file: true emit: { success: LOOKUP_DONE, failure: LOOKUP_FAILED_ASK } })
+
+      LOOKUP_RUN -> working when (and (= @entity.tool "behaviors") (> (array/len (default @entity.args.scopes [])) 0))
+        (behavior/catalog { paths: (default @entity.args.scopes []), exposure: (default @entity.args.exposure []) } { emit: { success: LOOKUP_CATALOGED, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_CATALOGED -> ready
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: { behaviors: @payload.result } })
+      LOOKUP_RUN -> working when (and (= @entity.tool "behaviors") (= (array/len (default @entity.args.scopes [])) 0))
+        (behavior/packages { emit: { success: LOOKUP_PACKAGES, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_PACKAGES -> ready when (= (array/len @payload.result) 0)
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "the behavior store is empty: no behavior packages are installed (orb list --global shows none)" })
+      LOOKUP_PACKAGES -> working when (> (array/len @payload.result) 0)
+        (set @entity.pkgs (array/map @payload.result (fn p (object/get @p "prefix"))))
+        (set @entity.pkgCursor 0)
+        (set @entity.found [])
+        (set @entity.skipped [])
+        (emit LOOKUP_PKG_NEXT {})
+      LOOKUP_PKG_NEXT -> working when (< @entity.pkgCursor (array/len @entity.pkgs))
+        (behavior/catalog { paths: [(if (>= @entity.pkgCursor 0) (array/nth @entity.pkgs @entity.pkgCursor) null)], exposure: (default @entity.args.exposure []) } { emit: { success: LOOKUP_PKG_CATALOGED, failure: LOOKUP_PKG_FAILED } })
+      LOOKUP_PKG_NEXT -> ready when (>= @entity.pkgCursor (array/len @entity.pkgs))
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: { behaviors: @entity.found, skipped: @entity.skipped } })
+      LOOKUP_PKG_CATALOGED -> working
+        (set @entity.found (array/concat @entity.found @payload.result))
+        (set @entity.pkgCursor (+ @entity.pkgCursor 1))
+        (emit LOOKUP_PKG_NEXT {})
+      LOOKUP_PKG_FAILED -> working
+        (set @entity.skipped (array/append @entity.skipped { package: (if (>= @entity.pkgCursor 0) (array/nth @entity.pkgs @entity.pkgCursor) null), error: @payload.error }))
+        (set @entity.pkgCursor (+ @entity.pkgCursor 1))
+        (emit LOOKUP_PKG_NEXT {})
+
+      LOOKUP_RUN -> working when (= @entity.tool "reference")
+        (emit LOOKUP_REFERENCE_START { topic: (default @entity.args.topic ""), cwd: @entity.cwd })
+      LookupReferenceAnswered -> ready when (and (= ?status 200) (!= (json/parse ?body LookupJson) null))
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (default (json/parse ?body LookupJson) "") })
+      LookupReferenceAnswered -> ready when (or (!= ?status 200) (= (json/parse ?body LookupJson) null))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: ?body })
+
+      LOOKUP_RUN -> working when (= @entity.tool "operators")
+        (set @entity.file "node_modules/@almadar/std/canonical-operators.json")
+        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/std/canonical-operators.json" } { key: "lookup-table" emit: { success: LOOKUP_TABLE, failure: LOOKUP_TABLE_FAILED } })
+      LOOKUP_RUN -> working when (= @entity.tool "patterns")
+        (set @entity.file "node_modules/@almadar/core/dist/patterns/patterns-registry.json")
+        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "lookup-table" emit: { success: LOOKUP_TABLE, failure: LOOKUP_TABLE_FAILED } })
+      LOOKUP_TABLE_FAILED -> working when (= @entity.attempt 0)
+        (set @entity.attempt 1)
+        (os/read-file (str/concat "~/.orb/" @entity.file) { key: "lookup-table" emit: { success: LOOKUP_TABLE, failure: LOOKUP_TABLE_FAILED } })
+      LOOKUP_TABLE_FAILED -> ready when (!= @entity.attempt 0)
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "the installed " @entity.tool " table is not installed: " (default ?error "")) })
+      LOOKUP_TABLE -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) null)
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "the installed " @entity.tool " table is not valid JSON") })
+      LOOKUP_TABLE -> ready when (and (!= (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) null) (not (object/has (default (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) {}) @entity.tool)))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "the installed " @entity.tool " table has no " @entity.tool " section") })
+      LOOKUP_TABLE -> working when (and (!= (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) null) (object/has (default (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) {}) @entity.tool))
+        (emit LOOKUP_TABLE_READ { table: (default (object/get (default (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) {}) @entity.tool) {}) })
+      LOOKUP_TABLE_READ -> ready when (and (!= @entity.args.name null) (= (object/get @payload.table (default @entity.args.name "")) null))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "no " @entity.tool " entry named `" (default @entity.args.name "") "`") })
+      LOOKUP_TABLE_READ -> ready when (and (!= @entity.args.name null) (!= (object/get @payload.table (default @entity.args.name "")) null))
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: { name: (default @entity.args.name ""), entry: (object/get @payload.table (default @entity.args.name "")) } })
+      LOOKUP_TABLE_READ -> ready when (= @entity.args.name null)
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (let ((rows (array/map (array/filter (object/keys @payload.table) (fn k (or (= @entity.args.category null) (= (object/get (default (object/get @payload.table @k) {}) "category") @entity.args.category)))) (fn k { name: @k, category: (object/get (default (object/get @payload.table @k) {}) "category"), description: (object/get (default (object/get @payload.table @k) {}) "description") })))) (if (= @entity.tool "operators") { operators: @rows } { patterns: @rows })) })
+
+      LOOKUP_DONE -> ready
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (as @payload.result LookupJson) })
+      LOOKUP_FAILED_ASK -> ready
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (default ?error "the lookup failed") })
+    }
+
+    emits {
+      ORB_LOOKUP_FOUND -> external {
+        key : string!
+        result : LookupJson!
+      }
+        @description "A lookup's answer, under the key it carried."
+        @tier "domain"
+      ORB_LOOKUP_FAILED -> external {
+        key : string!
+        error : string!
+      }
+        @description "A lookup that could not be answered (an unknown tool, a missing argument, a file or table that cannot be read, a failed host ask, or another lookup running), under the key it carried."
+        @tier "domain"
+      LOOKUP_REFERENCE_START -> external {
+        topic : string!
+        cwd : string!
+      }
+        @description "Ask std-orb-reference for the topic."
+        @tier "internal"
+      LOOKUP_RUN -> internal {
+      }
+        @description "Internal: run the lookup in flight."
+        @tier "internal"
+      LOOKUP_PKG_NEXT -> internal {
+      }
+        @description "Internal: catalog the next installed package."
+        @tier "internal"
+      LOOKUP_TABLE_READ -> internal {
+        table : Map string LookupTableEntry!
+      }
+        @description "Internal: the installed table's section for the tool."
+        @tier "internal"
+    }
+
+    listens {
+      ORB_LOOKUP -> input {
+        key : string! @description "The asker's key; the answer carries it."
+        tool : string! @description "validate, describe_behavior, read_behavior, behaviors, operators, patterns or reference."
+        args : LookupArgs? @description "The tool's arguments."
+        cwd : string? @description "The working directory, for reference."
+      }
+        @description "Look something up in the language: check a program, describe or read a behavior, list the installed behaviors, operators or patterns, or read the reference."
+        @synonyms "lookup, language lookup, orb tool"
+      LookupReference.REFERENCE_ANSWERED -> LookupReferenceAnswered
+      LookupReferenceAnswered { status : number!  body : string! }
+        @description "Internal: std-orb-reference's answer."
+        @tier "internal"
+      LOOKUP_FILE { data : bytes! }
+        @tier "internal"
+      LOOKUP_PROGRAM { result : SExpr! }
+        @tier "internal"
+      LOOKUP_DONE { result : LookupJson! }
+        @tier "internal"
+      LOOKUP_FAILED_ASK { error : string }
+        @tier "internal"
+      LOOKUP_CATALOGED { result : [LookupJson]! }
+        @tier "internal"
+      LOOKUP_PACKAGES { result : [LookupPackage]! }
+        @tier "internal"
+      LOOKUP_PKG_CATALOGED { result : [LookupJson]! }
+        @tier "internal"
+      LOOKUP_PKG_FAILED { error : string! }
+        @tier "internal"
+      LOOKUP_TABLE { data : bytes! }
+        @tier "internal"
+      LOOKUP_TABLE_FAILED { error : string }
+        @tier "internal"
+    }
+  }
+
+  page boot as OrbLookupPage -> OrbLookup, LookupReference
+}

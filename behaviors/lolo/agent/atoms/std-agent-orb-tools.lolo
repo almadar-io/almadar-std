@@ -1,0 +1,132 @@
+app std-agent-orb-tools [
+  version: "1.0.0",
+  description: "std-agent-orb-tools — the Orb language's read-only lookups as tools an agent loop offers, for an assistant that teaches or checks the language. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id, asks std-orb-lookup under that call id (ORB_LOOKUP { key, tool, args }) and ends the call with TOOL_RESULT (the lookup's answer as JSON text) or TOOL_FAILED (its reason). ORB_REFERENCE { topic } reads the language reference; ORB_OPERATORS and ORB_PATTERNS { name, category } list the operators or UI patterns, or give one entry; ORB_BEHAVIORS { scopes } lists the installed behaviors (scopes narrow it to registry folders); ORB_DESCRIBE_BEHAVIOR { spec } gives one behavior's contract; ORB_READ_BEHAVIOR { spec } gives its source, a worked example (a documentation page is a behavior too); ORB_VALIDATE { source } checks .lolo program text and answers its errors and warnings. Nothing is written: validate reads only the text it is given. An answer under another key is ignored. Headless: the composer composes std-orb-lookup and wires ORB_LOOKUP to it and ORB_LOOKUP_FOUND, ORB_LOOKUP_FAILED back."
+]
+;; @capabilities "read the Orb language reference, list operators, patterns and installed behaviors, describe or read a behavior, check .lolo program text, as agent tools"
+
+type OrbToolLookupArgs = { source : string?, name : string?, category : string?, scopes : [string]?, spec : string?, topic : string? }
+type OrbToolJson = string | number | boolean | [OrbToolJson?] | Map string OrbToolJson?
+
+orbital AgentOrbToolsOrbital {
+  entity AgentOrbCall [runtime] {
+    id : string!
+    callId : string @description "The tool call the loop waits on; the lookup is asked under it." = ""
+  }
+
+  trait AgentOrbTools -> AgentOrbCall [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TOOL_PENDING -> ready
+        (set @entity.callId @payload.callId)
+
+      ORB_REFERENCE -> waiting
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "reference", args: { topic: (default ?topic "") } })
+      ORB_OPERATORS -> waiting
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "operators", args: { name: ?name, category: ?category } })
+      ORB_PATTERNS -> waiting
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "patterns", args: { name: ?name, category: ?category } })
+      ORB_BEHAVIORS -> waiting
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "behaviors", args: { scopes: (default ?scopes []) } })
+      ORB_DESCRIBE_BEHAVIOR -> ready when (= (str/trim ?spec) "")
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
+      ORB_DESCRIBE_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "describe_behavior", args: { spec: ?spec } })
+      ORB_READ_BEHAVIOR -> ready when (= (str/trim ?spec) "")
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
+      ORB_READ_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "read_behavior", args: { spec: ?spec } })
+      ORB_VALIDATE -> ready when (= (str/trim ?source) "")
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the program text is empty" })
+      ORB_VALIDATE -> waiting when (!= (str/trim ?source) "")
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "validate", args: { source: ?source } })
+    }
+
+    state waiting {
+      INIT -> ready
+      TOOL_PENDING -> waiting
+      OrbLookupFound -> ready when (= ?key @entity.callId)
+        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify ?result) })
+      OrbLookupFailed -> ready when (= ?key @entity.callId)
+        (emit TOOL_FAILED { callId: @entity.callId, error: ?error })
+    }
+
+    emits {
+      TOOL_RESULT -> external {
+        callId : string!
+        result : string!
+      }
+        @description "A tool's outcome, which std-agent-tool-loop hands back to the model."
+        @tier "internal"
+      TOOL_FAILED -> external {
+        callId : string!
+        error : string!
+      }
+        @description "A tool failed or was refused; std-agent-tool-loop hands the reason back to the model."
+        @tier "internal"
+      ORB_LOOKUP -> external {
+        key : string!
+        tool : string!
+        args : OrbToolLookupArgs!
+      }
+        @description "Ask std-orb-lookup, under the call id."
+        @tier "secondary"
+    }
+
+    listens {
+      ORB_REFERENCE -> input {
+        topic : string? @description "A construct name, `vocabulary`, or `codes/<category>`; leave out for the index of every topic"
+      }
+        @description "Read the Orb language reference: the constructs, the vocabulary, or the validation codes of a category. Start here to explain how the language is written."
+        @synonyms "language reference, syntax, constructs, validation codes"
+      ORB_OPERATORS -> input {
+        name : string? @description "One operator's name, for example str/concat, for its full entry"
+        category : string? @description "Only the operators of this category"
+      }
+        @description "List the operators a program can call, or give one operator's parameters, return type and examples."
+        @synonyms "operators, functions, effects, what can I call"
+      ORB_PATTERNS -> input {
+        name : string? @description "One pattern's name for every prop it takes"
+        category : string? @description "Only the patterns of this category"
+      }
+        @description "List the UI patterns a page can render, or give one pattern's props."
+        @synonyms "ui patterns, components, render-ui"
+      ORB_BEHAVIORS -> input {
+        scopes : [string]? @description "Registry folders to list, for example std/behaviors; leave out for every installed package (long)"
+      }
+        @description "List the installed behaviors a program composes with `uses`, each with what it does."
+        @synonyms "behaviors, atoms, standard library, what can I compose"
+      ORB_DESCRIBE_BEHAVIOR -> input {
+        spec : string! @description "The behavior, for example std/behaviors/std-delay"
+      }
+        @description "Give one behavior's contract: its knobs, events, transitions and pages."
+        @synonyms "describe behavior, behavior contract, knobs, events"
+      ORB_READ_BEHAVIOR -> input {
+        spec : string! @description "The behavior or documentation page, for example std/behaviors/std-delay"
+      }
+        @description "Give a behavior's .lolo source to read as a worked example; a documentation page is a behavior too, so this also reads a docs page in full."
+        @synonyms "read behavior, source, example, read docs page"
+      ORB_VALIDATE -> input {
+        source : string! @description "The whole .lolo program text to check"
+      }
+        @description "Check .lolo program text and answer its errors and warnings, each with a code and a suggested fix. Nothing is saved."
+        @synonyms "validate, check my program, lint, why does this fail"
+      *.TOOL_PENDING -> TOOL_PENDING
+      TOOL_PENDING {
+        callId : string!
+        tool : string!
+      }
+      *.ORB_LOOKUP_FOUND -> OrbLookupFound
+      *.ORB_LOOKUP_FAILED -> OrbLookupFailed
+      OrbLookupFound { key : string!  result : OrbToolJson! }
+        @description "std-orb-lookup's answer."
+        @tier "internal"
+      OrbLookupFailed { key : string!  error : string! }
+        @description "std-orb-lookup could not answer."
+        @tier "internal"
+    }
+  }
+
+  page boot as AgentOrbToolsPage -> AgentOrbTools
+}
