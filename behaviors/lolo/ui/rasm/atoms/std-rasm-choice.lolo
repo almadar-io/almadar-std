@@ -4,7 +4,8 @@ app std-rasm-choice [
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
-type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmPoint = { x : number!, y : number! }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
 type RasmSpring = { stiffness : number!, damping : number! }
@@ -27,6 +28,8 @@ orbital RasmChoiceOrbital {
     hasLooks : boolean = false
     rect : RasmRect = { x: 0, y: 0, w: 0, h: 0 }
     hasRect : boolean = false
+    origin : string @description "The origin this control was placed in, empty for the page." = ""
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset, from RASM_PAGE_ORIGINS: the popup's rect is moved from the origin it was placed in into this control's own, since the control paints the popup with itself." = {}
     popupRect : RasmRect = { x: 0, y: 0, w: 0, h: 0 }
     hasPopup : boolean @description "The anchor placed the popup since it last opened." = false
     entering : number = -1
@@ -57,13 +60,16 @@ orbital RasmChoiceOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> idle
+        (set @entity.pageOrigins ?offsets)
       RASM_PLACE -> idle when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.origin (default @mine.origin ""))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PLACE -> idle when (array/some ?placed (fn p (= @p.id (str/concat @config.id ":popup"))))
-        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })) (from (object/get @entity.pageOrigins (default @mine.origin "") { x: 0, y: 0 })) (into (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (- (+ @mine.rect.x @from.x) @into.x), y: (- (+ @mine.rect.y @from.y) @into.y), w: @mine.rect.w, h: @mine.rect.h }))
         (set @entity.hasPopup true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -134,13 +140,16 @@ orbital RasmChoiceOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> hovered
+        (set @entity.pageOrigins ?offsets)
       RASM_PLACE -> hovered when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.origin (default @mine.origin ""))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PLACE -> hovered when (array/some ?placed (fn p (= @p.id (str/concat @config.id ":popup"))))
-        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })) (from (object/get @entity.pageOrigins (default @mine.origin "") { x: 0, y: 0 })) (into (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (- (+ @mine.rect.x @from.x) @into.x), y: (- (+ @mine.rect.y @from.y) @into.y), w: @mine.rect.w, h: @mine.rect.h }))
         (set @entity.hasPopup true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -211,13 +220,16 @@ orbital RasmChoiceOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> focused
+        (set @entity.pageOrigins ?offsets)
       RASM_PLACE -> focused when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.origin (default @mine.origin ""))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PLACE -> focused when (array/some ?placed (fn p (= @p.id (str/concat @config.id ":popup"))))
-        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })) (from (object/get @entity.pageOrigins (default @mine.origin "") { x: 0, y: 0 })) (into (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (- (+ @mine.rect.x @from.x) @into.x), y: (- (+ @mine.rect.y @from.y) @into.y), w: @mine.rect.w, h: @mine.rect.h }))
         (set @entity.hasPopup true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -291,13 +303,16 @@ orbital RasmChoiceOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> open
+        (set @entity.pageOrigins ?offsets)
       RASM_PLACE -> open when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.origin (default @mine.origin ""))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PLACE -> open when (array/some ?placed (fn p (= @p.id (str/concat @config.id ":popup"))))
-        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.popupRect (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":popup")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })) (from (object/get @entity.pageOrigins (default @mine.origin "") { x: 0, y: 0 })) (into (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (- (+ @mine.rect.x @from.x) @into.x), y: (- (+ @mine.rect.y @from.y) @into.y), w: @mine.rect.w, h: @mine.rect.h }))
         (set @entity.hasPopup true)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -427,6 +442,8 @@ orbital RasmChoiceOrbital {
         @description "A closed focused control steps its selection."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
         @description "A key while open: arrows, Home, End, Enter, Space, Escape, type-ahead."
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset, to paint a popup placed in another origin in this control's own."
     }
 
     config {
