@@ -996,6 +996,61 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-lookup-without-a-cwd-reads-the-working-directory-first",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "ready",
+          "event": "ORB_LOOKUP",
+          "payload": {
+            "key": "k",
+            "tool": "reference",
+            "args": {}
+          },
+          "expect": {
+            "state": "working",
+            "effects": [
+              {
+                "type": "os/cwd"
+              }
+            ],
+            "neverEmits": [
+              "LOOKUP_RUN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-working-directory-is-the-lookup-s-cwd",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_CWD",
+          "payload": {
+            "path": "/app"
+          },
+          "entity": {
+            "key": "k",
+            "tool": "reference"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "LOOKUP_RUN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "cwd": "/app"
+            }
+          }
+        }
+      ]
     }
   ]
 }

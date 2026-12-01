@@ -1,0 +1,266 @@
+app std-app-session [
+  version: "1.0.0",
+  egress: ["https://api.example.test"],
+  description: "std-app-session — a browser program's own session with an app hosted on a central host (std-app-route, std-program-host ProgramApps): the visitor gets a session of their own there, keyed by a client id kept in the browser, so whatever that app keeps per session (a conversation, a tool loop, a quota row) is the visitor's alone. SESSION_OPEN reads the client id from the browser (AppSessionVisitor, stored in the browser), or makes one (two random nine-digit numbers) and keeps it, mounts the route for that session (an EventRequest { mount, route, clientId } whose mount is each of mountTraits with INIT), mints a stream ticket (POST <app path>/api/events/ticket?clientId=<id>) and opens the live stream (GET <app path>/api/events?ticket=<t>, server-sent events) on the sibling fetch trait SessionStream, then answers SESSION_OPENED { clientId }. SESSION_SEND { event, trait, payload } posts the EventRequest { event, targetTrait, payload, clientId, route } to <app path>/api/orbitals/<orbital>/events on SessionCalls (route mounts the app's page for this session on its first request). Every event the app emits for this session is answered as SESSION_HEARD { event, payload }, in order: the events of a request's own answer, then every bus frame the live stream delivers (an app's later answers, such as a model's reply, arrive this way). A request answered 409 (the host ended a quiet session) mounts the route again and sends that request once more. A request answered with another status, a ticket that is not { ticket }, or a failed call answers SESSION_FAILED { error, status }. When the live stream ends (a host restart ends it) it is opened again with a new ticket, as a page reconnects. The app path is /apps/<appName>; the composer sets the origin knob of SessionStream and SessionCalls to the central host's origin and declares it in egress. Opening is the composer's call: nothing connects until SESSION_OPEN."
+]
+;; @capabilities "a browser program's own session with a hosted app: client id kept in the browser, live stream, send events, hear the app's answers"
+
+uses Fetch from "std/behaviors/std-http-fetch"
+
+type AppSessionJson = string | number | boolean | [AppSessionJson?] | Map string AppSessionJson?
+type AppSessionHeader = { name : string!, value : string! }
+type AppSessionVisitorRow = { id : string!, clientId : string! }
+type AppSessionTicket = { ticket : string! }
+type AppSessionEmitted = { event : string!, payload : Map string AppSessionJson? }
+type AppSessionAnswer = { emittedEvents : [AppSessionEmitted] }
+type AppSessionFrame = { type : string!, event : string, payload : Map string AppSessionJson? }
+
+orbital AppSessionOrbital {
+  entity AppSessionVisitor [persistent: app_session_visitors, browser] {
+    @read none "The row lives in the visitor's own browser; no other viewer can reach it."
+    @create none "The visitor's browser makes its own row; there is no one else to check."
+    @update none "Only the visitor's own browser holds the row."
+    @delete none "Only the visitor's own browser holds the row."
+    id : string!
+    clientId : string @description "The client id this browser uses with the hosted app; it keys the visitor's session there." = ""
+  }
+
+  entity AppSessionRun [runtime] {
+    id : string!
+    clientId : string @description "The client id of the open session, empty before SESSION_OPEN." = ""
+    sent : number @description "Counts requests, so each has a key of its own." = 0
+    relay : [AppSessionEmitted] @description "The events of a request's answer still to be heard, first one next." = []
+    last : string @description "The body of the last request sent, sent again once a session the host ended is mounted again." = ""
+  }
+
+  trait SessionStream = Fetch.traits.HttpFetch {
+    listens {
+      AppSession.SESSION_STREAM_SEND -> HTTP_SEND
+    }
+  }
+
+  trait SessionStreamFrame = Fetch.traits.FetchFrame {
+    listens {
+      SessionStream.HF_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait SessionCalls = Fetch.traits.HttpFetch {
+    listens {
+      AppSession.SESSION_CALL_SEND -> HTTP_SEND
+    }
+  }
+
+  trait AppSession -> AppSessionRun [client] {
+    config {
+      appName : string = ""
+        @label "Hosted app"
+        @description "The app's name on the central host; requests go to /apps/<app>/."
+        @tier "domain"
+      orbitalName : string = ""
+        @label "Orbital"
+        @description "The hosted app's orbital that SESSION_SEND events are posted to."
+        @tier "domain"
+      mountTraits : [string] = []
+        @label "Traits to mount"
+        @description "The hosted app's traits on the route, each mounted with INIT when the session opens (and again when the host ended it), so the visitor's session runs them."
+        @tier "domain"
+      route : string = ""
+        @label "Route"
+        @description "The hosted app's page route each request names, so the visitor's session mounts that page's traits."
+        @tier "domain"
+    }
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      SESSION_OPEN -> reading
+        (fetch AppSessionVisitor { filter: (= (object/get @entity id) "visitor"), limit: 1, emit: { success: VisitorRead, failure: VisitorUnread } })
+      SESSION_SEND -> closed
+        (emit SESSION_FAILED { error: "the session is not open", status: 0 })
+    }
+
+    state reading {
+      INIT -> closed
+      SESSION_OPEN -> reading
+      SESSION_SEND -> reading
+        (emit SESSION_FAILED { error: "the session is still opening", status: 0 })
+      VisitorRead -> mounting when (> (array/len ?data) 0)
+        (set @entity.clientId (default (object/get (default (array/first ?data) { id: "visitor", clientId: "" }) "clientId" "") ""))
+        (emit SESSION_CALL_SEND { key: "mount", method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { mount: (array/map @config.mountTraits (fn t { trait: @t, event: "INIT" })), route: @config.route, clientId: @entity.clientId })), stream: "none" })
+      VisitorRead -> naming when (= (array/len ?data) 0)
+        (set @entity.clientId (str/concat "v-" (default (math/randomInt 100000000 999999999) 0) "-" (default (math/randomInt 100000000 999999999) 0)))
+        (persist upsert AppSessionVisitor { id: "visitor", clientId: @entity.clientId } { emit: { success: VisitorKept, failure: VisitorUnread } })
+      VisitorUnread -> closed
+        (emit SESSION_FAILED { error: (str/concat "the client id could not be read: " (default ?error "")), status: 0 })
+    }
+
+    state naming {
+      INIT -> closed
+      SESSION_OPEN -> naming
+      SESSION_SEND -> naming
+        (emit SESSION_FAILED { error: "the session is still opening", status: 0 })
+      VisitorKept -> mounting
+        (emit SESSION_CALL_SEND { key: "mount", method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { mount: (array/map @config.mountTraits (fn t { trait: @t, event: "INIT" })), route: @config.route, clientId: @entity.clientId })), stream: "none" })
+      VisitorUnread -> closed
+        (emit SESSION_FAILED { error: (str/concat "the client id could not be kept: " (default ?error "")), status: 0 })
+    }
+
+    state mounting {
+      INIT -> closed
+      SESSION_OPEN -> mounting
+      SESSION_SEND -> mounting
+        (emit SESSION_FAILED { error: "the session is still opening", status: 0 })
+      CallReplied -> minting when (and (= ?key "mount") (= ?status 200))
+        (emit SESSION_CALL_SEND { key: "ticket", method: "POST", target: (str/concat "/apps/" @config.appName "/api/events/ticket?clientId=" (str/encode-uri-component @entity.clientId)), headers: [], body: (bytes/from-string ""), stream: "none" })
+      CallReplied -> closed when (and (= ?key "mount") (!= ?status 200))
+        (emit SESSION_FAILED { error: (str/concat "the session could not be mounted: " (default (bytes/to-string ?body) "")), status: ?status })
+      CallFailed -> closed when (= ?key "mount")
+        (emit SESSION_FAILED { error: ?error, status: 0 })
+    }
+
+    state remounting {
+      INIT -> closed
+      SESSION_SEND -> remounting
+        (emit SESSION_FAILED { error: "the session is opening again", status: 0 })
+      CallReplied -> open when (and (= ?key "remount") (= ?status 200))
+        (set @entity.sent (+ @entity.sent 1))
+        (emit SESSION_CALL_SEND { key: (str/concat "send-" @entity.sent), method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string @entity.last), stream: "none" })
+      CallReplied -> open when (and (= ?key "remount") (!= ?status 200))
+        (emit SESSION_FAILED { error: (str/concat "the session could not be mounted again: " (default (bytes/to-string ?body) "")), status: ?status })
+      CallFailed -> open when (= ?key "remount")
+        (emit SESSION_FAILED { error: ?error, status: 0 })
+      StreamFrame -> remounting
+      StreamEnded -> remounting
+      StreamFailed -> remounting
+    }
+
+    state minting {
+      INIT -> closed
+      SESSION_OPEN -> minting
+      SESSION_SEND -> minting
+        (emit SESSION_FAILED { error: "the session is still opening", status: 0 })
+      CallReplied -> open when (and (= ?key "ticket") (= ?status 200) (!= (json/parse (default (bytes/to-string ?body) "") AppSessionTicket) null))
+        (emit SESSION_STREAM_SEND { key: "stream", method: "GET", target: (str/concat "/apps/" @config.appName "/api/events?ticket=" (str/encode-uri-component (default (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionTicket) { ticket: "" }) "ticket" "") ""))), headers: [], body: (bytes/from-string ""), stream: "sse" })
+        (emit SESSION_OPENED { clientId: @entity.clientId })
+      CallReplied -> closed when (and (= ?key "ticket") (or (!= ?status 200) (= (json/parse (default (bytes/to-string ?body) "") AppSessionTicket) null)))
+        (emit SESSION_FAILED { error: (str/concat "the stream ticket was refused: " (default (bytes/to-string ?body) "")), status: ?status })
+      CallFailed -> closed when (= ?key "ticket")
+        (emit SESSION_FAILED { error: ?error, status: 0 })
+    }
+
+    state open {
+      INIT -> closed
+      SESSION_OPEN -> open
+        (emit SESSION_OPENED { clientId: @entity.clientId })
+      SESSION_SEND -> open
+        (set @entity.sent (+ @entity.sent 1))
+        (set @entity.last (json/stringify { event: ?event, targetTrait: ?trait, payload: (default ?payload {}), clientId: @entity.clientId, route: @config.route }))
+        (emit SESSION_CALL_SEND { key: (str/concat "send-" @entity.sent), method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { event: ?event, targetTrait: ?trait, payload: (default ?payload {}), clientId: @entity.clientId, route: @config.route })), stream: "none" })
+      CallReplied -> open when (and (str/startsWith ?key "send-") (= ?status 200))
+        (set @entity.relay (default (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionAnswer) { emittedEvents: [] }) "emittedEvents" []) []))
+        (emit SESSION_RELAY { n: @entity.sent })
+      CallReplied -> remounting when (and (str/startsWith ?key "send-") (= ?status 409))
+        (emit SESSION_CALL_SEND { key: "remount", method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { mount: (array/map @config.mountTraits (fn t { trait: @t, event: "INIT" })), route: @config.route, clientId: @entity.clientId })), stream: "none" })
+      CallReplied -> open when (and (str/startsWith ?key "send-") (!= ?status 200) (!= ?status 409))
+        (emit SESSION_FAILED { error: (default (bytes/to-string ?body) ""), status: ?status })
+      CallFailed -> open when (str/startsWith ?key "send-")
+        (emit SESSION_FAILED { error: ?error, status: 0 })
+      SESSION_RELAY -> open when (> (array/len @entity.relay) 0)
+        (let ((e (default (array/first @entity.relay) { event: "", payload: {} })))
+          (do
+            (set @entity.relay (array/drop @entity.relay 1))
+            (emit SESSION_HEARD { event: @e.event, payload: (default @e.payload {}) })
+            (emit SESSION_RELAY { n: (+ ?n 1) })))
+      SESSION_RELAY -> open when (= (array/len @entity.relay) 0)
+      StreamFrame -> open when (and (= ?key "stream") (!= (json/parse ?data AppSessionFrame) null) (= (object/get (default (json/parse ?data AppSessionFrame) { type: "" }) "type" "") "bus"))
+        (emit SESSION_HEARD { event: (default (object/get (default (json/parse ?data AppSessionFrame) { type: "" }) "event" "") ""), payload: (default (object/get (default (json/parse ?data AppSessionFrame) { type: "" }) "payload" {}) {}) })
+      StreamFrame -> open when (or (!= ?key "stream") (= (json/parse ?data AppSessionFrame) null) (!= (object/get (default (json/parse ?data AppSessionFrame) { type: "" }) "type" "") "bus"))
+      StreamEnded -> minting when (= ?key "stream")
+        (emit SESSION_CALL_SEND { key: "ticket", method: "POST", target: (str/concat "/apps/" @config.appName "/api/events/ticket?clientId=" (str/encode-uri-component @entity.clientId)), headers: [], body: (bytes/from-string ""), stream: "none" })
+      StreamFailed -> minting when (= ?key "stream")
+        (emit SESSION_CALL_SEND { key: "ticket", method: "POST", target: (str/concat "/apps/" @config.appName "/api/events/ticket?clientId=" (str/encode-uri-component @entity.clientId)), headers: [], body: (bytes/from-string ""), stream: "none" })
+    }
+
+    emits {
+      SESSION_OPENED -> external {
+        clientId : string!
+      }
+        @description "The session is open: its client id, which is also the visitor's id."
+        @tier "domain"
+      SESSION_HEARD -> external {
+        event : string!
+        payload : Map string AppSessionJson?
+      }
+        @description "An event the hosted app emitted for this session."
+        @tier "domain"
+      SESSION_FAILED -> external {
+        error : string!
+        status : number!
+      }
+        @description "The session could not open, or a request was not answered (status 0 when no response came)."
+        @tier "domain"
+      SESSION_CALL_SEND -> external {
+        key : string!
+        method : string!
+        target : string!
+        headers : [AppSessionHeader]!
+        body : bytes!
+        stream : string!
+      }
+        @description "A request to the hosted app, on SessionCalls."
+        @tier "internal"
+      SESSION_STREAM_SEND -> external {
+        key : string!
+        method : string!
+        target : string!
+        headers : [AppSessionHeader]!
+        body : bytes!
+        stream : string!
+      }
+        @description "The live stream of the session, on SessionStream."
+        @tier "internal"
+      SESSION_RELAY -> internal {
+        n : number!
+      }
+        @description "Internal: hear the next event of a request's answer."
+        @tier "internal"
+    }
+
+    listens {
+      SESSION_OPEN -> input {}
+        @description "Open the visitor's session with the hosted app (again: answers SESSION_OPENED with the open session)."
+        @synonyms "connect, open session, start"
+      SESSION_SEND -> input {
+        event : string! @description "The hosted app's event."
+        trait : string! @description "The trait of the hosted app that takes it."
+        payload : Map string AppSessionJson? @description "The event's payload."
+      }
+        @description "Send an event to the hosted app in the visitor's session."
+        @synonyms "send, post event, ask the app"
+      VisitorRead { data : [AppSessionVisitorRow]! }
+        @tier "internal"
+      VisitorUnread { error : string }
+        @tier "internal"
+      VisitorKept { }
+        @tier "internal"
+      SessionCalls.HTTP_REPLIED -> CallReplied
+      SessionCalls.HTTP_FAILED -> CallFailed
+      SessionStream.HTTP_STREAM_EVENT -> StreamFrame
+      SessionStream.HTTP_REPLIED -> StreamEnded
+      SessionStream.HTTP_FAILED -> StreamFailed
+      CallReplied { key : string!  status : number!  headers : Map string string  body : bytes! }
+        @tier "internal"
+      CallFailed { key : string!  error : string!  kind : string! }
+        @tier "internal"
+      StreamFrame { key : string!  data : string!  event : string?  id : string? }
+        @tier "internal"
+      StreamEnded { key : string!  status : number!  headers : Map string string  body : bytes! }
+        @tier "internal"
+      StreamFailed { key : string!  error : string!  kind : string! }
+        @tier "internal"
+    }
+  }
+
+  page boot as AppSessionPage -> AppSession, SessionStream, SessionStreamFrame, SessionCalls
+}

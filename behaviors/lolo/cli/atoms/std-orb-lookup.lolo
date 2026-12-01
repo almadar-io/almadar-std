@@ -1,7 +1,7 @@
 app std-orb-lookup [
   version: "1.0.0",
-  fs: { cwd: "**": [read], "/**": [read], "~/.orb/**": [read] },
-  description: "std-orb-lookup — the language's read-only lookups, one owner for every asker (std-orb-mcp's tools, std-agent-orb-tools for an assistant). ORB_LOOKUP { key, tool, args, cwd } answers ORB_LOOKUP_FOUND { key, result } or ORB_LOOKUP_FAILED { key, error } under the key it carried; one lookup runs at a time and one asked while another runs is refused. Tools: validate (the program text in `source`, or the file at `path`, read with program/read and checked by program/validate with `final`; nothing is written), describe_behavior (behavior/describe of `spec`, the part before `.traits.`), read_behavior ({ path, source } through behavior/source file: true), behaviors (with `scopes`: those registry folders cataloged by behavior/catalog with `exposure`; without: every installed package from behavior/packages cataloged one package at a time, answering { behaviors, skipped: [{ package, error }] }, a package whose behaviors do not lower reported and skipped; an empty store is an error), operators and patterns (the installed table, node_modules/@almadar/std/canonical-operators.json or node_modules/@almadar/core/dist/patterns/patterns-registry.json under the working directory, else under ~/.orb/; with `name` that entry as { name, entry }, else every entry's name, category and description, filtered by `category`), reference (std-orb-reference's answer for `topic`, as structured JSON). Any other tool is refused by name. Headless."
+  fs: { cwd: "**": [read, meta], "/**": [read], "~/.orb/**": [read] },
+  description: "std-orb-lookup — the language's read-only lookups, one owner for every asker (std-orb-mcp's tools, std-agent-orb-tools for an assistant). ORB_LOOKUP { key, tool, args, cwd } (an empty or absent cwd is the working directory, read with os/cwd) answers ORB_LOOKUP_FOUND { key, result } or ORB_LOOKUP_FAILED { key, error } under the key it carried; one lookup runs at a time and one asked while another runs is refused. Tools: validate (the program text in `source`, or the file at `path`, read with program/read and checked by program/validate with `final`; nothing is written), describe_behavior (behavior/describe of `spec`, the part before `.traits.`), read_behavior ({ path, source } through behavior/source file: true), behaviors (with `scopes`: those registry folders cataloged by behavior/catalog with `exposure`; without: every installed package from behavior/packages cataloged one package at a time, answering { behaviors, skipped: [{ package, error }] }, a package whose behaviors do not lower reported and skipped; an empty store is an error), operators and patterns (the installed table, node_modules/@almadar/std/canonical-operators.json or node_modules/@almadar/core/dist/patterns/patterns-registry.json under the working directory, else under ~/.orb/; with `name` that entry as { name, entry }, else every entry's name, category and description, filtered by `category`), reference (std-orb-reference's answer for `topic`, as structured JSON). Any other tool is refused by name. Headless."
 ]
 uses Reference from "std/behaviors/std-orb-reference"
 
@@ -37,17 +37,26 @@ orbital OrbLookupOrbital {
 
     state ready {
       INIT -> ready
-      ORB_LOOKUP -> working
+      ORB_LOOKUP -> working when (!= (default ?cwd "") "")
         (set @entity.key ?key)
         (set @entity.tool ?tool)
         (set @entity.args (default ?args {}))
         (set @entity.cwd (default ?cwd ""))
         (set @entity.attempt 0)
         (emit LOOKUP_RUN {})
+      ORB_LOOKUP -> working when (= (default ?cwd "") "")
+        (set @entity.key ?key)
+        (set @entity.tool ?tool)
+        (set @entity.args (default ?args {}))
+        (set @entity.attempt 0)
+        (os/cwd { emit: { success: LOOKUP_CWD, failure: LOOKUP_FAILED_ASK } })
     }
 
     state working {
       INIT -> ready
+      LOOKUP_CWD -> working
+        (set @entity.cwd ?path)
+        (emit LOOKUP_RUN {})
       ORB_LOOKUP -> working
         (emit ORB_LOOKUP_FAILED { key: ?key, error: "another lookup is running" })
 
@@ -184,6 +193,8 @@ orbital OrbLookupOrbital {
       LookupReference.REFERENCE_ANSWERED -> LookupReferenceAnswered
       LookupReferenceAnswered { status : number!  body : string! }
         @description "Internal: std-orb-reference's answer."
+        @tier "internal"
+      LOOKUP_CWD { path : string! }
         @tier "internal"
       LOOKUP_FILE { data : bytes! }
         @tier "internal"

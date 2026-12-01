@@ -1,0 +1,146 @@
+app dispatch-asking-session-fixture [
+  version: "1.0.0",
+  locales: [en],
+  fs: { cwd: "package.json": [read] },
+  description: "Reproduction fixture for EXEC-AGENT-1 (a program/dispatch runs in the asking session), the shape of std-agent-tool-loop behind a program-wide model client. A visitor mounts /t and sends START: the per-session Loop asks the program-wide Hub, whose answer comes back from a keyed host ask (os/read-file), as a model's reply does. Loop then announces the call (PENDING { callId }) to the per-session Tool and dispatches Tool.INPUT (program/dispatch); Tool answers with the call id it holds, after a lookup in the program-wide Index whose answer also comes from a keyed host ask, as std-agent-kb-tools answers after the knowledge base. Loop emits CALL_MATCHED when the answer carries the announced id, CALL_STALE { got } when it does not. Run: orb serve this file, mount /t with a clientId, POST START, read the visitor's stream (ticket, then /api/events) for CALL_MATCHED or CALL_STALE."
+]
+
+orbital SessionFixture {
+  entity FixtureRun [runtime] {
+    id : string!
+    callId : string = ""
+  }
+
+  trait Hub -> FixtureRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      HubAsked -> idle
+        (os/read-file { anchor: "cwd", path: "package.json" } { key: "hub", emit: { success: HubRead, failure: HubRead } })
+      HubRead -> idle
+        (emit HUB_REPLY {})
+    }
+
+    emits {
+      HUB_REPLY -> external {}
+        @tier "internal"
+    }
+
+    listens {
+      Loop.HUB_ASK -> HubAsked
+      HubAsked {}
+        @tier "internal"
+      HubRead { }
+        @tier "internal"
+    }
+  }
+
+  trait Loop -> FixtureRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: typography, content: "fixture" })
+      START -> idle
+        (emit HUB_ASK {})
+      HubReplied -> idle
+        (set @entity.callId "c1")
+        (emit PENDING { callId: "c1" })
+        (program/dispatch "Tool.INPUT" {} { key: "tool-call:c1", emit: { success: Dispatched, failure: Dispatched } })
+      Dispatched -> idle
+      Answered -> idle when (= ?callId @entity.callId)
+        (log "fixture: CALL_MATCHED" "warn")
+        (emit CALL_MATCHED {})
+      Answered -> idle when (!= ?callId @entity.callId)
+        (log (str/concat "fixture: CALL_STALE got [" ?callId "]") "warn")
+        (emit CALL_STALE { got: ?callId })
+    }
+
+    emits {
+      HUB_ASK -> external {}
+        @tier "internal"
+      PENDING -> external { callId : string! }
+        @tier "internal"
+      CALL_MATCHED -> external {}
+        @description "The tool answered under the announced call id."
+        @tier "domain"
+      CALL_STALE -> external { got : string! }
+        @description "The tool answered under another call id: the dispatch reached a copy of the tool that never heard PENDING."
+        @tier "domain"
+    }
+
+    listens {
+      START -> input {}
+        @description "Start the call."
+      Hub.HUB_REPLY -> HubReplied
+      HubReplied {}
+        @tier "internal"
+      Dispatched { }
+        @tier "internal"
+      Tool.TOOL_ANSWER -> Answered
+      Answered { callId : string! }
+        @tier "internal"
+    }
+  }
+
+  trait Tool -> FixtureRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      Pending -> idle
+        (set @entity.callId ?callId)
+      INPUT -> idle
+        (emit TOOL_LOOKUP {})
+      LookedUp -> idle
+        (emit TOOL_ANSWER { callId: @entity.callId })
+    }
+
+    emits {
+      TOOL_ANSWER -> external { callId : string! }
+        @tier "internal"
+      TOOL_LOOKUP -> external {}
+        @tier "internal"
+    }
+
+    listens {
+      INPUT -> input {}
+        @description "The tool's input, dispatched by Loop."
+      Loop.PENDING -> Pending
+      Pending { callId : string! }
+        @tier "internal"
+      Index.LOOKUP_DONE -> LookedUp
+      LookedUp {}
+        @tier "internal"
+    }
+  }
+
+  trait Index -> FixtureRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      IndexAsked -> idle
+        (os/read-file { anchor: "cwd", path: "package.json" } { key: "index", emit: { success: IndexRead, failure: IndexRead } })
+      IndexRead -> idle
+        (emit LOOKUP_DONE {})
+    }
+
+    emits {
+      LOOKUP_DONE -> external {}
+        @tier "internal"
+    }
+
+    listens {
+      Tool.TOOL_LOOKUP -> IndexAsked
+      IndexAsked {}
+        @tier "internal"
+      IndexRead { }
+        @tier "internal"
+    }
+  }
+
+  page boot as FixtureBoot -> Hub, Index
+  page "/t" as FixturePage -> Loop, Tool
+}

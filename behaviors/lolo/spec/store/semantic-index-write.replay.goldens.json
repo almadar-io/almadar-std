@@ -351,6 +351,59 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-batched-vector-write-with-rows-left-writes-the-next-batch",
+   "entity": {
+    "id": "r",
+    "semPhase": "write",
+    "semOp": "index",
+    "semKey": "k1",
+    "semItems": [
+     {
+      "id": "a"
+     },
+     {
+      "id": "b"
+     }
+    ],
+    "semSkipped": []
+   },
+   "steps": [
+    {
+     "from": "working",
+     "event": "SemanticWritten",
+     "payload": {
+      "completedCount": 2,
+      "totalCount": 2
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "emits": [
+       {
+        "event": "SEMANTIC_FAILED",
+        "payload": {
+         "op": "index",
+         "message": "Batch operation [update, SemanticRow] failed: SemanticRow b not found"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SEMANTIC_INDEXED"
+      ]
+     },
+     "entity": {
+      "semWritten": 1
+     }
+    }
+   ],
+   "config": {
+    "writeBatchMax": 1
+   }
   }
  ]
 }

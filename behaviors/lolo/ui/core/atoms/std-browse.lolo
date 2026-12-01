@@ -1,5 +1,5 @@
 app std-browse [
-  version: "2.5.0",
+  version: "2.6.0",
   locales: [en, ar, sl],
   description: "std-browse as a Function — single primitive: data-grid. Owns the fetch + REFETCH (query/filter/page) state machine. Consumers configure fields/imageField/itemActions/cols/gap/variant; the atom renders the grid. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage) selects one of six render bodies; dense/feed/gallery were folded in from std-browse-dense/-feed/-gallery (Phase 5.B); master-detail (split record view driven by the guarded VIEW/CLOSE self-transitions) and triage (inbox rows) were folded in 2026-07-26. Consumers retarget by setting browseLook."
 ]
@@ -108,6 +108,7 @@ orbital BrowseItemOrbital {
             totalPages: (math/max 1 (math/ceil (/ @entity.browseTotalCount @config.pageSize)))
             type: pagination
           })]
+          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
           direction: vertical
           gap: md
           type: stack
@@ -200,6 +201,7 @@ orbital BrowseItemOrbital {
             totalPages: (math/max 1 (math/ceil (/ @entity.browseTotalCount @config.pageSize)))
             type: pagination
           })]
+          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
           direction: vertical
           gap: md
           type: stack
@@ -224,6 +226,7 @@ orbital BrowseItemOrbital {
             totalPages: (math/max 1 (math/ceil (/ @entity.browseTotalCount @config.pageSize)))
             type: pagination
           })]
+          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
           direction: vertical
           gap: md
           type: stack
@@ -364,6 +367,11 @@ orbital BrowseItemOrbital {
         @label "Spacing between rows"
         @description "Gap between grid cells: sm, md, or lg."
         @synonyms "row gap, cell spacing, grid gap, padding between items"
+        @tier "presentation"
+      fitHeight : boolean = false
+        @label "Fit the list to the window height?"
+        @description "On: the list fills the height its page gives it and the rows scroll inside their own panel, with the search, filters and pager staying in view; off: the list grows with its rows and the page scrolls. Pair with the app layout's fitWindow so the page itself does not scroll."
+        @synonyms "no page scroll, scroll inside, fill height, fit window, internal scroll"
         @tier "presentation"
       pageSize : number = 10
         @label "How many rows to fetch per page?"
@@ -552,7 +560,9 @@ orbital BrowseItemOrbital {
           surface: @config.surface
           type: data-grid
           itemEnter: @config.itemEnter
+          className: (if @config.fitHeight "min-h-0 flex-1 overflow-y-auto" "")
         }]
+        className: (if @config.fitHeight "h-full min-h-0" "")
         direction: vertical
         gap: md
         type: stack
@@ -608,12 +618,12 @@ orbital BrowseItemOrbital {
             emptyTitle: @config.emptyTitle
             type: table-view
           }]
-          className: overflow-x-auto
+          className: (if @config.fitHeight "flex-1 min-h-0 overflow-auto" "overflow-x-auto")
           direction: vertical
           gap: none
           type: stack
         }]
-        className: (if (= @config.surface "auto") "surface-content overflow-hidden" "")
+        className: (str/concat (if (= @config.surface "auto") "surface-content overflow-hidden" "") (if @config.fitHeight " h-full min-h-0" ""))
         direction: vertical
         gap: none
         type: stack
@@ -671,8 +681,9 @@ orbital BrowseItemOrbital {
           type: data-list
           itemEnter: @config.itemEnter
           variant: (if (= @config.feedSurface "divided") card default)
+          className: (if @config.fitHeight "min-h-0 flex-1 overflow-y-auto" "")
         }]
-        className: w-full
+        className: (if @config.fitHeight "w-full h-full min-h-0" "w-full")
         direction: vertical
         gap: lg
         type: stack
@@ -715,7 +726,7 @@ orbital BrowseItemOrbital {
           gap: none
           type: stack
         }), {
-          className: w-full
+          className: (if @config.fitHeight "w-full min-h-0 flex-1 overflow-y-auto" "w-full")
           entity: ?data
           fields: @config.fields
           gap: lg
@@ -731,7 +742,7 @@ orbital BrowseItemOrbital {
           type: data-grid
           itemEnter: @config.itemEnter
         }]
-        className: w-full
+        className: (if @config.fitHeight "w-full h-full min-h-0" "w-full")
         direction: vertical
         gap: lg
         type: stack
@@ -788,12 +799,12 @@ orbital BrowseItemOrbital {
             itemEnter: @config.itemEnter
             variant: compact
           }]
-          className: overflow-x-auto
+          className: (if @config.fitHeight "flex-1 min-h-0 overflow-auto" "overflow-x-auto")
           direction: vertical
           gap: none
           type: stack
         }]
-        className: (if (= @config.surface "auto") "surface-content overflow-hidden" "")
+        className: (str/concat (if (= @config.surface "auto") "surface-content overflow-hidden" "") (if @config.fitHeight " h-full min-h-0" ""))
         direction: vertical
         gap: none
         type: stack
@@ -856,7 +867,7 @@ orbital BrowseItemOrbital {
           }
           type: master-detail-layout
         }]
-        className: (if (= @config.surface "auto") "surface-content overflow-hidden" "")
+        className: (str/concat (if (= @config.surface "auto") "surface-content overflow-hidden" "") (if @config.fitHeight " h-full min-h-0" ""))
         direction: vertical
         gap: none
         type: stack
@@ -917,7 +928,7 @@ orbital BrowseItemOrbital {
           }
           type: master-detail-layout
         }]
-        className: (if (= @config.surface "auto") "surface-content overflow-hidden" "")
+        className: (str/concat (if (= @config.surface "auto") "surface-content overflow-hidden" "") (if @config.fitHeight " h-full min-h-0" ""))
         direction: vertical
         gap: none
         type: stack

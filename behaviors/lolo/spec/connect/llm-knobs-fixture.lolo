@@ -1,6 +1,6 @@
 app llm-knobs-fixture [
   version: "1.0.0",
-  description: "Replay fixture for the std-llm request knobs: an openrouter client with every routing, reasoning, tool, cache-control and first-byte knob set, one with the response cache on, and an untouched openrouter client as the control, the first-byte deadline composed with a keyed std-delay the way a consumer composes it. The wire itself is pinned by llm-wire-fixture."
+  description: "Replay fixture for the std-llm request knobs: an openrouter client with every routing, reasoning, tool, cache-control and first-byte knob set, one with the response cache on, an openrouter client that embeds in batches of two, and an untouched openrouter client as the control, the first-byte deadline composed with a keyed std-delay the way a consumer composes it. The wire itself is pinned by llm-wire-fixture."
 ]
 uses Llm from "std/behaviors/std-llm"
 uses Delay from "std/behaviors/std-delay"
@@ -139,6 +139,15 @@ orbital LlmKnobsFixtureOrbital {
     }
   }
 
+  trait BatchLlm = Llm.traits.LlmClient {
+    config {
+      provider: openrouter
+      basePath: "/api/v1"
+      model: "vendor/model"
+      embedBatchMax: 2
+    }
+  }
+
   trait OnLlm = Llm.traits.LlmClient {
     config {
       provider: openrouter
@@ -181,5 +190,5 @@ orbital LlmKnobsFixtureOrbital {
     }
   }
 
-  page boot as LlmKnobsFixturePage -> KnobDriver, KnobLlm, KnobDelay, CacheLlm, PlainLlm, OnLlm, CapLlm, FirstToolLlm, DeepseekOffLlm, DeepseekDefaultLlm
+  page boot as LlmKnobsFixturePage -> KnobDriver, KnobLlm, KnobDelay, CacheLlm, PlainLlm, BatchLlm, OnLlm, CapLlm, FirstToolLlm, DeepseekOffLlm, DeepseekDefaultLlm
 }

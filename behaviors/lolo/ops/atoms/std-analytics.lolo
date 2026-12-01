@@ -1,6 +1,6 @@
 app std-analytics [
   version: "1.0.0",
-  description: "std-analytics — cookieless first-party analytics for one page: on entry it reports a pageview of `path` to the collector at `endpoint`, and each TRACK it hears reports a named event (a download, a sign-up) with its properties. The page host, referrer and screen width are read in the browser and each report goes out as a browser beacon (the beacon queue, with one keepalive fetch fallback, so it survives page unload); a local host or an `endpoint` that is not an absolute http(s) URL in the egress list sends nothing or fails. Compose one per tracked page, listed in that page's traits.",
+  description: "std-analytics — cookieless first-party analytics for one page: on entry it reports a pageview of `path` to the collector at `endpoint`, and each TRACK it hears reports a named event (a download, a sign-up) with its properties. The page host, referrer and screen width are read in the browser and each report goes out as a one text/plain POST through the host fetch (os/fetch; the collector must answer CORS for the page origin, and a report still in flight when the page unloads may be lost); a local host or an `endpoint` that is not an absolute http(s) URL in the egress list sends nothing or fails. Compose one per tracked page, listed in that page's traits.",
   egress: ["https://almadar-analytics--kflow-b3a39.europe-west4.hosted.app"]
 ]
 uses Spec from "almadar-std/analytics"
@@ -47,13 +47,13 @@ orbital AnalyticsOrbital {
       ANALYTICS_PAGEVIEW_FACTS -> active when (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))
         (emit REPORTED { sent: false })
       ANALYTICS_PAGEVIEW_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (and (= @payload.referrer "") (= @payload.screenWidth null)))
-        (browser/beacon @config.endpoint { text: (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/") }) } { emit: { success: ANALYTICS_BEACON_DONE, failure: ANALYTICS_BEACON_FAILED } })
+        (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/") })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
       ANALYTICS_PAGEVIEW_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (and (!= @payload.referrer "") (= @payload.screenWidth null)))
-        (browser/beacon @config.endpoint { text: (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), r: @payload.referrer }) } { emit: { success: ANALYTICS_BEACON_DONE, failure: ANALYTICS_BEACON_FAILED } })
+        (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), r: @payload.referrer })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
       ANALYTICS_PAGEVIEW_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (and (= @payload.referrer "") (!= @payload.screenWidth null)))
-        (browser/beacon @config.endpoint { text: (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), w: @payload.screenWidth }) } { emit: { success: ANALYTICS_BEACON_DONE, failure: ANALYTICS_BEACON_FAILED } })
+        (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), w: @payload.screenWidth })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
       ANALYTICS_PAGEVIEW_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (and (!= @payload.referrer "") (!= @payload.screenWidth null)))
-        (browser/beacon @config.endpoint { text: (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), r: @payload.referrer, w: @payload.screenWidth }) } { emit: { success: ANALYTICS_BEACON_DONE, failure: ANALYTICS_BEACON_FAILED } })
+        (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: "pageview", d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), r: @payload.referrer, w: @payload.screenWidth })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
 
       ANALYTICS_TRACK -> active when (= @payload.name "pageview")
         (emit ANALYTICS_FAILED { code: "VALIDATION_ERROR", message: "Event name 'pageview' is reserved; call pageview" })
@@ -66,13 +66,15 @@ orbital AnalyticsOrbital {
       ANALYTICS_TRACK_FACTS -> active when (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))
         (emit REPORTED { sent: false })
       ANALYTICS_TRACK_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (not (object/get (default (json/parse @payload.key AnalyticsCtx) {}) hasProps false)))
-        (browser/beacon @config.endpoint { text: (json/stringify { n: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) name ""), d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/") }) } { emit: { success: ANALYTICS_BEACON_DONE, failure: ANALYTICS_BEACON_FAILED } })
+        (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) name ""), d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/") })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
       ANALYTICS_TRACK_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (object/get (default (json/parse @payload.key AnalyticsCtx) {}) hasProps false))
-        (browser/beacon @config.endpoint { text: (json/stringify { n: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) name ""), d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), p: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) props {}) }) } { emit: { success: ANALYTICS_BEACON_DONE, failure: ANALYTICS_BEACON_FAILED } })
+        (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) name ""), d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), p: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) props {}) })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
 
-      ANALYTICS_BEACON_DONE -> active
-        (emit REPORTED { sent: @payload.sent })
-      ANALYTICS_BEACON_FAILED -> active
+      ANALYTICS_SENT -> active when (and (>= @payload.status 200) (< @payload.status 300))
+        (emit REPORTED { sent: true })
+      ANALYTICS_SENT -> active when (not (and (>= @payload.status 200) (< @payload.status 300)))
+        (emit ANALYTICS_FAILED { message: (str/concat "the collector answered " @payload.status) })
+      ANALYTICS_SEND_FAILED -> active
         (emit ANALYTICS_FAILED { message: @payload.error })
       ANALYTICS_FACTS_FAILED -> active
         (emit ANALYTICS_FAILED { message: @payload.error })
@@ -117,16 +119,12 @@ orbital AnalyticsOrbital {
         error : string!
         key : string
       }
-      ANALYTICS_BEACON_DONE {
-        sent : boolean!
-        via : string!
-        status : number
-        key : string
+      ANALYTICS_SENT {
+        status : number!
       }
-      ANALYTICS_BEACON_FAILED {
+      ANALYTICS_SEND_FAILED {
         error : string!
         kind : string!
-        key : string
       }
     }
 
@@ -152,16 +150,12 @@ orbital AnalyticsOrbital {
         error : string!
         key : string
       }
-      ANALYTICS_BEACON_DONE {
-        sent : boolean!
-        via : string!
-        status : number
-        key : string
+      ANALYTICS_SENT {
+        status : number!
       }
-      ANALYTICS_BEACON_FAILED {
+      ANALYTICS_SEND_FAILED {
         error : string!
         kind : string!
-        key : string
       }
       ANALYTICS_FAILED { code : string, message : string! }
     }

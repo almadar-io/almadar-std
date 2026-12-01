@@ -1,0 +1,210 @@
+{
+  "atom": "ml/atoms/std-text-chunker.lolo",
+  "trait": "ChunkerRun",
+  "cases": [
+    {
+      "id": "paragraphs-split-at-the-paragraph-delimiter",
+      "config": {
+        "strategy": "paragraph",
+        "chunkSize": 4
+      },
+      "steps": [
+        {
+          "trait": "ChunkerRun",
+          "from": "idle",
+          "event": "CHUNK",
+          "payload": {
+            "docId": "d",
+            "text": "aa\n\nbb\n\ncc"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CHUNKED",
+                "payload": {
+                  "docId": "d",
+                  "chunks": [
+                    {
+                      "id": "d#0",
+                      "docId": "d",
+                      "index": 0,
+                      "text": "aa\n\n",
+                      "start": 0,
+                      "end": 4
+                    },
+                    {
+                      "id": "d#1",
+                      "docId": "d",
+                      "index": 1,
+                      "text": "bb\n\n",
+                      "start": 4,
+                      "end": 8
+                    },
+                    {
+                      "id": "d#2",
+                      "docId": "d",
+                      "index": 2,
+                      "text": "cc",
+                      "start": 8,
+                      "end": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-text-without-a-delimiter-is-one-chunk",
+      "config": {
+        "strategy": "paragraph",
+        "chunkSize": 40
+      },
+      "steps": [
+        {
+          "trait": "ChunkerRun",
+          "from": "idle",
+          "event": "CHUNK",
+          "payload": {
+            "docId": "d",
+            "text": "aa bb cc"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CHUNKED",
+                "payload": {
+                  "docId": "d",
+                  "chunks": [
+                    {
+                      "id": "d#0",
+                      "docId": "d",
+                      "index": 0,
+                      "text": "aa bb cc",
+                      "start": 0,
+                      "end": 8
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-run-of-delimiter-characters-is-one-boundary",
+      "config": {
+        "strategy": "paragraph",
+        "chunkSize": 4
+      },
+      "steps": [
+        {
+          "trait": "ChunkerRun",
+          "from": "idle",
+          "event": "CHUNK",
+          "payload": {
+            "docId": "d",
+            "text": "aa\n\n\nbb"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CHUNKED",
+                "payload": {
+                  "docId": "d",
+                  "chunks": [
+                    {
+                      "id": "d#0",
+                      "docId": "d",
+                      "index": 0,
+                      "text": "aa\n\n",
+                      "start": 0,
+                      "end": 4
+                    },
+                    {
+                      "id": "d#1",
+                      "docId": "d",
+                      "index": 1,
+                      "text": "\nbb",
+                      "start": 4,
+                      "end": 7
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sentences-split-after-each-sentence-delimiter",
+      "config": {
+        "strategy": "sentence",
+        "chunkSize": 5
+      },
+      "steps": [
+        {
+          "trait": "ChunkerRun",
+          "from": "idle",
+          "event": "CHUNK",
+          "payload": {
+            "docId": "d",
+            "text": "Hi. Yo! Ok? Go"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CHUNKED",
+                "payload": {
+                  "docId": "d",
+                  "chunks": [
+                    {
+                      "id": "d#0",
+                      "docId": "d",
+                      "index": 0,
+                      "text": "Hi. ",
+                      "start": 0,
+                      "end": 4
+                    },
+                    {
+                      "id": "d#1",
+                      "docId": "d",
+                      "index": 1,
+                      "text": "Yo! ",
+                      "start": 4,
+                      "end": 8
+                    },
+                    {
+                      "id": "d#2",
+                      "docId": "d",
+                      "index": 2,
+                      "text": "Ok? ",
+                      "start": 8,
+                      "end": 12
+                    },
+                    {
+                      "id": "d#3",
+                      "docId": "d",
+                      "index": 3,
+                      "text": "Go",
+                      "start": 12,
+                      "end": 14
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -2649,6 +2649,144 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-long-embed-goes-out-in-batches-of-the-knob",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "BatchLlm",
+          "event": "LLM_EMBED",
+          "payload": {
+            "texts": [
+              "a",
+              "b",
+              "c"
+            ],
+            "key": "e2"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_SEND",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[\"c\"],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e2\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-no-batch-size-every-text-goes-in-one-request",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_EMBED",
+          "payload": {
+            "texts": [
+              "a",
+              "b",
+              "c"
+            ],
+            "key": "e2"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_SEND",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\",\"c\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e2\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-batch-with-texts-left-sends-the-next-and-keeps-its-vectors-and-usage",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "BatchLlm",
+          "event": "LLM_EMBED_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"data\": [{\"index\": 0, \"embedding\": [1]}, {\"index\": 1, \"embedding\": [2]}], \"usage\": {\"prompt_tokens\": 3, \"total_tokens\": 3}}",
+            "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[\"c\"],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e2\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_SEND",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"c\"],\"rest\":[],\"done\":[[1],[2]],\"prompt\":3,\"total\":3,\"callKey\":\"e2\"}"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_EMBED_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-last-batch-answers-every-vector-in-input-order-with-the-usage-summed",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "BatchLlm",
+          "event": "LLM_EMBED_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"data\": [{\"index\": 0, \"embedding\": [3]}], \"usage\": {\"prompt_tokens\": 2, \"total_tokens\": 2}}",
+            "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"c\"],\"rest\":[],\"done\":[[1],[2]],\"prompt\":3,\"total\":3,\"callKey\":\"e2\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_RESULT",
+                "payload": {
+                  "embeddings": [
+                    [
+                      1
+                    ],
+                    [
+                      2
+                    ],
+                    [
+                      3
+                    ]
+                  ],
+                  "usage": {
+                    "promptTokens": 5,
+                    "totalTokens": 5
+                  },
+                  "key": "e2"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

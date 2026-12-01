@@ -77,7 +77,7 @@ orbital TextChunkerOrbital {
               (docId ?docId)
               (len (str/len @text))
               (delims (array/filter (if (== @config.strategy "paragraph") (array/prepend [] @config.paragraphDelimiter) @config.sentenceDelimiters) (fn d (> (str/len @d) 0))))
-              (rawEnds (array/flatten (array/map @delims (fn d (array/map (array/filter (array/range @len) (fn i (== (str/slice @text @i (+ @i (str/len @d))) @d))) (fn i (+ @i (str/len @d))))))))
+              (rawEnds (array/flatten (array/map @delims (fn d (let ((parts (str/split @text @d)) (dl (str/len @d))) (object/get (array/reduce (array/take @parts (- (array/len @parts) 1)) { pos: 0, ends: [] } (fn acc p (let ((e (+ (+ @acc.pos (str/len @p)) @dl))) { pos: @e, ends: (array/append @acc.ends @e) }))) ends []))))))
               (ue (array/sort (array/unique (array/append @rawEnds @len))))
               (us (array/prepend (array/dropLast @ue 1) 0))
               (n (array/len @ue))

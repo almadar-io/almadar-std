@@ -13,6 +13,8 @@ orbital AnnotatedMediaOrbital {
     time : number
     label : string
     resolved : boolean
+    status : string
+    selected : boolean
   }
 
   entity AnnotatedMediaItem [runtime] {
@@ -34,6 +36,10 @@ orbital AnnotatedMediaOrbital {
           placing: @config.placing
           placeEvent: @config.placeEvent
           inspectTraits: @config.inspectTraits
+          selectable: @config.selectable
+          selectionEvent: @config.selectionEvent
+          draftContent: @config.draftContent
+          draftPinId: @config.draftPinId
           pinSelectEvent: @config.pinSelectEvent
           className: @config.className
           type: annotated-media
@@ -50,6 +56,11 @@ orbital AnnotatedMediaOrbital {
         text : string
       }
         @description "Event fired when the media is clicked to place a pin; the payload carries x and y as percentages and the playback second (0 for an image)"
+        @tier "essential"
+      @config.selectionEvent -> external {
+        selectedIds : [string]!
+      }
+        @description "Event fired when the selection changes; the payload lists the selected pins' ids (the data grid's selection contract)"
         @tier "essential"
       @config.pinSelectEvent -> external {
         id : string!
@@ -90,6 +101,22 @@ orbital AnnotatedMediaOrbital {
       inspectTraits : [string] = []
         @label "Inspected traits"
         @description "Traits whose output the inspector outlines while a pin is placed on content; the click then names the trait under it, its pattern and the clicked text"
+        @tier "presentation"
+      selectable : boolean = false
+        @label "Selectable pins"
+        @description "Whether pins can be selected: each placed pin gets a checkbox and shift-click toggles it"
+        @tier "presentation"
+      selectionEvent : event = ""
+        @label "Selection event"
+        @description "Event fired when the selection changes"
+        @tier "presentation"
+      draftContent : node
+        @label "Draft card"
+        @description "Content shown in a card anchored at the draft pin, for example the comment form of a pin just placed"
+        @tier "presentation"
+      draftPinId : string = "draft"
+        @label "Draft pin"
+        @description "The id of the pin the draft card is anchored to"
         @tier "presentation"
       pinSelectEvent : event = ""
         @label "Pin select event"

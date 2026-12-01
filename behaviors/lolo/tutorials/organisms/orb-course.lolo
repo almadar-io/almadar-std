@@ -28,7 +28,6 @@ type WorkflowStep = { title : string!, instructions : string, tools : [string], 
 type WorkflowInput = Map string string
 type WorkflowInstant = instant
 type BenchRunRow = { id : string!, startedAt : instant! }
-type BenchDayRow = { id : string!, runs : number! }
 
 type AgentChatMessage = {
   role : "user" | "assistant"!
@@ -455,15 +454,6 @@ orbital CourseBench {
     finalKept : boolean @description "The Replies module announced a reply made final during this run." = false
     denyReason : string @description "Why the learner did not approve, kept while the run row is read." = ""
     left : number @description "The runs the learner has left today once this one starts." = 0
-  }
-
-  entity BenchDay [persistent: orbCourseBenchDays] {
-    @read (!= @user.role "anonymous")
-    @create (!= @user.role "anonymous")
-    @update (!= @user.role "anonymous")
-    @delete (= @user.role "owner")
-    id : string! @description "The UTC date, YYYY-MM-DD."
-    runs : number @description "How many runs all learners started on that date." = 0
   }
 
   entity WorkflowRun [persistent: workflowRuns] {
