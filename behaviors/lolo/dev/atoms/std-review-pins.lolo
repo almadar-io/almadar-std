@@ -2,11 +2,11 @@ app std-review-pins [
   version: "1.0.0",
   locales: [en, ar, sl],
   fs: { "/srv/orb/apps/**": [read] },
-  description: "std-review-pins — comments pinned on a live view, and actions on them. ReviewPinsBoard wraps the trait its contentTrait knob names in the annotated-media pattern's content mode, so the view stays usable. A bar always sits at the view's bottom right: Comment (with the subject's comment count) and List; Comment turns the cursor into the inspector, and one click drops a pin there (x and y as percentages of the view, plus what the inspector picked under it: targetTrait, targetPattern and targetText; ROUTE_SEEN { page } or the opened program's traits, REVIEW_PROGRAM, name what it may outline) and opens a nonmodal card at the pin with the text box, Cancel, Save and every compose action of the actions knob the viewer's role may use. Every comment of the page the view shows is drawn as a numbered pin with a checkbox (shift-click also selects) and a chip with its state; selecting turns the bar into k selected, Clear and every selection action. List opens a side drawer with the bar, every comment of the subject on every route (resolved ones only when shown) and, for an open comment, its replies, a reply box, resolve or reopen, and the actions its state offers; a comment on another route sends the guest there (GUEST_NAVIGATE { guest, route }). An action is asked with PIN_ACTION { action, pins, replies, traits } (a compose action once its pin is written and read back), and the composer answers PIN_STATES { states } ({ pin, status, label, detail, actions }), which the chips and the open comment show. The board knows no action of its own: what an action does is the composer's. A pin is one ReviewPin row (subject, route, x, y, kind, text, target, author, open or resolved); a reply is a row whose parentId names its pin. The atom states no access policy of its own: the composing program declares who may read and write ReviewPin rows."
+  description: "std-review-pins — comments pinned on a live view, and actions on them. ReviewPinsBoard wraps the trait its contentTrait knob names in the annotated-media pattern's content mode, so the view stays usable. A bar always sits at the view's bottom right: Comment (with the subject's comment count) and List; Comment turns the cursor into the inspector, and one click drops a pin there (x and y as percentages of the view, plus what the inspector picked under it: targetTrait, targetPattern and targetText; ROUTE_SEEN { page } or the opened program's traits, REVIEW_PROGRAM, name what it may outline) and opens a nonmodal card at the pin with the text box, Cancel, Save and every compose action of the actions knob the viewer's role may use. Every comment of the page the view shows is drawn as a numbered pin with a checkbox (shift-click also selects) and a chip with its state; selecting turns the bar into k selected, Clear and every selection action. List opens a side drawer with the bar, every comment of the subject on every route (resolved ones only when shown) and, for an open comment, its replies, a reply box, resolve or reopen, and the actions its state offers; a comment on another route sends the guest there (GUEST_NAVIGATE { guest, route }). An action is asked with PIN_ACTION { action, pins, replies, traits } (a compose action once its pin is written and read back), and the composer answers PIN_STATES { states } ({ pin, status, label, detail, actions }). ReviewPinStateStore, a program-wide trait, writes each state onto its pin (actionStatus, actionLabel, actionDetail, actionOffers), so every viewer reads the same chips and open-pin actions; while any state has a status in the board's liveStatuses knob, ReviewPinsRefresh (on the page beside the board) asks it to re-read the pins every 10 seconds. The board knows no action of its own: what an action does is the composer's. A pin is one ReviewPin row (subject, route, x, y, kind, text, target, author, open or resolved); a reply is a row whose parentId names its pin. The atom states no access policy of its own: the composing program declares who may read and write ReviewPin rows."
 ]
 ;; @capabilities "pin feedback on a live app, review comments on a prototype, client questions on a page, design review pins, annotate a running screen"
 
-type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string }
+type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
 type ReviewLink = { name : string!, version : string!, behavior : string!, label : string!, route : string!, path : string? }
 type ReviewProgram = { name : string, orbitals : [orbital] }
 type ReviewProgramRead = { program : ReviewProgram! }
@@ -37,6 +37,10 @@ orbital ReviewPinsOrbital {
     targetTrait : string @description "The trait of the reviewed app that drew what the pin was dropped on, as the inspector named it; empty when nothing was picked. A hint for whoever acts on the pin: the change it asks for may live in another trait." @synonyms "clicked trait, picked trait" = ""
     targetPattern : string @description "The UI pattern the pin was dropped on (for example button or table); empty when nothing was picked." = ""
     targetText : string @description "The visible text of what the pin was dropped on; empty when it showed none." = ""
+    actionStatus : string @description "Where an action on the pin stands, as its composer last reported it (PIN_STATES); empty when none was asked." = ""
+    actionLabel : string @description "The short label of that state, shown in the pin's chip." = ""
+    actionDetail : string @description "More about that state, shown on the open pin." = ""
+    actionOffers : [string] @description "The actions the pin offers in that state." = []
     rows : [ReviewPinRow] @intrinsic @description "The subject's pins and replies, as last read." = []
     viewSubject : string @intrinsic @description "The subject the board shows." = ""
     viewRoute : string @intrinsic @description "The route the reviewed view is on." = ""
@@ -102,10 +106,14 @@ orbital ReviewPinsOrbital {
         (emit PINS_PAINT {})
       PINS_READ -> ready when (or (= @entity.pendingAction "") (not (array/some ?data (fn r (= @r.id @entity.pendingPin)))))
         (set @entity.rows ?data)
+        (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), actions: (default @r.actionOffers []) })))
+        (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))) })
         (set @entity.problem "")
         (emit PINS_PAINT {})
       PINS_READ -> ready when (and (!= @entity.pendingAction "") (array/some ?data (fn r (= @r.id @entity.pendingPin))))
         (set @entity.rows ?data)
+        (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), actions: (default @r.actionOffers []) })))
+        (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))) })
         (set @entity.problem "")
         (emit PIN_ACTION { action: @entity.pendingAction, pins: (array/filter ?data (fn r (= @r.id @entity.pendingPin))), replies: (array/filter ?data (fn r (= @r.parentId @entity.pendingPin))), traits: @entity.viewTraits })
         (set @entity.pendingAction "")
@@ -216,6 +224,8 @@ orbital ReviewPinsOrbital {
         (emit PINS_PAINT {})
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?action) (array/includes @a.roles (default @user.role ""))))) (array/some @entity.states (fn st (and (= @st.pin ?id) (array/includes @st.actions ?action)))))
         (emit PIN_ACTION { action: ?action, pins: (array/filter @entity.rows (fn r (= @r.id ?id))), replies: (array/filter @entity.rows (fn r (= @r.parentId ?id))), traits: @entity.viewTraits })
+      PINS_REFRESH -> ready
+        (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
       PIN_STATES -> ready
         (set @entity.states (array/concat (array/filter @entity.states (fn st (not (array/some ?states (fn n (= @n.pin @st.pin)))))) ?states))
         (emit PINS_PAINT {})
@@ -293,6 +303,10 @@ orbital ReviewPinsOrbital {
     }
 
     emits {
+      PINS_LIVE -> external {
+        live : boolean!
+      }
+        @description "Whether any pin's state is still moving (a liveStatuses status): ReviewPinsRefresh re-reads the pins while it is."
       PINS_PAINT
         @description "Internal: draw the view with the current route's pins and the side panel."
         @tier "internal"
@@ -392,6 +406,9 @@ orbital ReviewPinsOrbital {
       }
         @description "The view's pin selection changed."
       SELECTION_CLEAR { }
+      ReviewPinsRefresh.PINS_REFRESH -> PINS_REFRESH
+      PINS_REFRESH { }
+        @description "Time to re-read the pins: a state is still moving."
       SELECTION_ACTION {
         action : string!
       }
@@ -454,6 +471,10 @@ orbital ReviewPinsOrbital {
         @tier "presentation"
       newPinTitle : string = "New comment"
         @tier "presentation"
+      liveStatuses : [string] = []
+        @label "Statuses that are still moving"
+        @description "While any pin's state has one of these statuses, the board re-reads the pins every 10 seconds, so every viewer sees the composer's progress (the composer names its statuses)."
+        @tier "policy"
       actions : [ReviewPinAction] = []
         @label "Actions on comments"
         @description "What a viewer may ask for on comments, each with the roles allowed to: compose puts it on the draft card beside Save (it saves the comment, then asks), selection puts it on the bar for the selected comments, and an action named in a pin's state (PIN_STATES) shows on that open pin. Empty offers none; the composer acts on PIN_ACTION."
@@ -494,6 +515,69 @@ orbital ReviewPinsOrbital {
         @tier "presentation"
       replyPlaceholder : string = "Write a reply…"
         @tier "presentation"
+    }
+  }
+
+  entity ReviewPinsClock [runtime] {
+    id : string!
+    live : boolean @description "Whether the board has a state that is still moving." = false
+  }
+
+  trait ReviewPinsRefresh -> ReviewPinsClock [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PINS_LIVE -> ready
+        (set @entity.live ?live)
+    }
+
+    ticks {
+      pinsLiveRefresh every 10s
+        when @entity.live
+        (emit PINS_REFRESH {})
+    }
+
+    emits {
+      PINS_REFRESH -> external
+        @description "Re-read the pins: a state is still moving."
+    }
+
+    listens {
+      ReviewPinsBoard.PINS_LIVE -> PINS_LIVE
+      PINS_LIVE {
+        live : boolean!
+      }
+    }
+  }
+
+  trait ReviewPinStateStore -> ReviewPin {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PIN_STATES -> ready when (> (array/len ?states) 0)
+        (persist batch (array/map ?states (fn st ["update" "ReviewPin" @st.pin { actionStatus: @st.status, actionLabel: @st.label, actionDetail: (default @st.detail ""), actionOffers: @st.actions }])) { emit: { success: STATES_STORED, failure: STATES_NOT_STORED } })
+      STATES_STORED -> ready
+      STATES_NOT_STORED -> ready
+    }
+
+    emits {
+      STATES_STORED
+        @tier "internal"
+      STATES_NOT_STORED
+        @tier "internal"
+    }
+
+    listens {
+      PIN_STATES {
+        states : [ReviewPinState]!
+      }
+        @description "A composer's word on pins it acts on: each state is written onto its pin, so every viewer reads it."
+      STATES_STORED { }
+      STATES_NOT_STORED {
+        error : string
+      }
     }
   }
 
@@ -726,6 +810,7 @@ orbital ReviewPinsOrbital {
     }
   }
 
-  page "/review/:name/:version" as ReviewPage -> ReviewOpener, ReviewPinsBoard, ReviewProgramFile
+  page "/review/:name/:version" as ReviewPage -> ReviewOpener, ReviewPinsBoard, ReviewProgramFile, ReviewPinsRefresh
+  page boot as ReviewPinStatesBoot -> ReviewPinStateStore
   page "/review" as ReviewIndexPage -> ReviewIndex
 }

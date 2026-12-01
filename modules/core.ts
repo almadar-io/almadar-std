@@ -1097,6 +1097,29 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     example: '["theme/clear", { "emit": { "success": "THEME_CLEARED" } }]',
     effect: { kind: 'custom', produces: shape({ theme: STRING }) },
   },
+  'locale/set': {
+    module: 'core',
+    emitKeys: ['success', 'failure'],
+    category: 'effect',
+    minArity: 1,
+    maxArity: 2,
+    description:
+      "Bind one of the program's declared locales to the session (G-CROSS-941), as theme/set binds a theme: (locale/set code { emit }). A code the program does not declare in `locales`, or an empty one, answers failure kind undeclared-locale, and a value that is not a string answers failure kind invalid. @locale and i18n/t in this session then read the code, ahead of the request's locale; the binding takes hold when the step commits. Whether a pick is kept beyond the session is the program's: it keeps the code on an entity it declares (a person's language) and calls locale/set from it. The success payload is { locale }; the failure payload is { error, kind }. It runs on whichever side the calling trait runs (runsOn any): a client trait binds the locale in the browser's kernel at once, and a server trait's binding reaches the client in its frames; a later binding replaces an earlier one.",
+    hasSideEffects: true,
+    runsOn: 'any',
+    returnType: 'void',
+    params: [
+      { name: 'code', type: 'string', description: 'A declared locale code, such as "sl"' },
+      {
+        name: 'options',
+        type: HOST_CALL_ENVELOPE,
+        description: 'Optional trailing options: { emit: { success, failure } } routes the { locale } payload and the { error, kind } failure',
+        optional: true,
+      },
+    ],
+    example: '["locale/set", "@payload.code", { "emit": { "success": "LOCALE_SET", "failure": "LOCALE_REFUSED" } }]',
+    effect: { kind: 'custom', produces: shape({ locale: STRING }) },
+  },
   'credential-connect': {
     module: 'core',
     category: 'effect',

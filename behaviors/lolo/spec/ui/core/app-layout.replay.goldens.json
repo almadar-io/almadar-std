@@ -691,6 +691,98 @@
      }
     }
    ]
+  },
+  {
+   "id": "a picked language binds the locale to the session",
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LANGUAGE_PICKED",
+     "payload": {
+      "id": "sl"
+     },
+     "expect": {
+      "state": "composing",
+      "effects": [
+       {
+        "type": "locale/set",
+        "arg0": "@payload.id"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a bound locale is announced for the program to keep",
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LOCALE_BOUND",
+     "payload": {
+      "locale": "sl"
+     },
+     "expect": {
+      "state": "composing",
+      "emits": [
+       {
+        "event": "LANGUAGE_CHOSEN",
+        "payload": {
+         "code": "sl"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a refused code binds nothing and says why",
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LOCALE_REFUSED",
+     "payload": {
+      "error": "not declared",
+      "kind": "undeclared-locale"
+     },
+     "expect": {
+      "state": "composing",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "toast"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a kept language is bound again when a page opens",
+   "config": {
+    "viewerLanguage": "sl"
+   },
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LAYOUT_MOUNTED",
+     "payload": {
+      "route": "/time"
+     },
+     "expect": {
+      "state": "composing",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "when"
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

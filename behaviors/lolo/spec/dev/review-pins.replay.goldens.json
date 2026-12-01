@@ -2941,6 +2941,131 @@
           }
         }
       ]
+    },
+    {
+      "id": "the pins' stored states become the chips when they are read",
+      "steps": [
+        {
+          "event": "PINS_READ",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": "",
+                "actionStatus": "working",
+                "actionLabel": "working",
+                "actionDetail": "agent",
+                "actionOffers": []
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [],
+            "panelOpen": false,
+            "pendingAction": ""
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "states": [
+                {
+                  "pin": "p1",
+                  "status": "working",
+                  "label": "working",
+                  "detail": "agent",
+                  "actions": []
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the store writes every reported state onto its pin in one batch",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "event": "PIN_STATES",
+          "payload": {
+            "states": [
+              {
+                "pin": "p1",
+                "status": "ready",
+                "label": "ready",
+                "detail": "1 file",
+                "actions": [
+                  "push"
+                ]
+              }
+            ]
+          },
+          "entity": {
+            "id": "s"
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty report writes nothing",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "event": "PIN_STATES",
+          "payload": {
+            "states": []
+          },
+          "entity": {
+            "id": "s"
+          },
+          "from": "ready",
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
     }
   ]
 }
