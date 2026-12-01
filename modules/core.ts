@@ -1262,7 +1262,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     closedCall: { request: true },
     returnType: 'void',
     params: [
-      { name: 'request', type: shape({ service: STRING, envVar: STRING }), description: '{ service, envVar }' },
+      { name: 'request', type: shape({ service: STRING, envVar: STRING }, ['service']), description: '{ envVar, service? }: the stored row is named by envVar' },
       {
         name: 'options',
         type: HOST_CALL_ENVELOPE,
@@ -1279,13 +1279,13 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Credential presence check for a service or program group: the required declared credentials the store or the environment do not hold. Presence only, never a live probe. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { service, configured, missing, probed, ok, message }.",
+      "Credential presence check: whether the store or the environment holds a non-empty value for the credential envVar names. Presence only, never a live probe. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { held }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
     returnType: 'void',
     params: [
-      { name: 'request', type: shape({ service: STRING }), description: '{ service }' },
+      { name: 'request', type: shape({ envVar: STRING }), description: '{ envVar }' },
       {
         name: 'options',
         type: HOST_CALL_ENVELOPE,
@@ -1293,8 +1293,8 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    example: '["credential-test", { "service": "LlmOrbital" }, { "emit": { "success": "TESTED" } }]',
-    effect: { kind: 'credential-test', produces: shape({ service: STRING, configured: BOOLEAN, missing: list(STRING), probed: BOOLEAN, ok: BOOLEAN, message: STRING }) },
+    example: '["credential-test", { "envVar": "OPENAI_API_KEY" }, { "emit": { "success": "TESTED" } }]',
+    effect: { kind: 'credential-test', produces: shape({ held: BOOLEAN }) },
   },
   'credential-mode': {
     module: 'core',
@@ -1308,7 +1308,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     closedCall: { request: true },
     returnType: 'void',
     params: [
-      { name: 'request', type: shape({ mode: union(lit('mock'), lit('real')) }), description: '{ mode: "mock" | "real" }' },
+      { name: 'request', type: shape({ mode: union(lit('mock'), lit('real')) }, ['mode']), description: '{ mode?: "mock" | "real" }: with mode it switches, without it reads the mode' },
       {
         name: 'options',
         type: HOST_CALL_ENVELOPE,
