@@ -10,6 +10,9 @@ type ReviewPinRow = { id : string!, subject : string!, route : string!, x : numb
 type ReviewLink = { name : string!, version : string!, behavior : string!, label : string!, route : string!, path : string? }
 type ReviewProgram = { name : string, orbitals : [orbital] }
 type ReviewProgramRead = { program : ReviewProgram! }
+type ReviewTraitName = { name : string }
+type ReviewOrbitalTraits = { traits : [ReviewTraitName] }
+type ReviewProgramTraits = { orbitals : [ReviewOrbitalTraits] }
 type ReviewLeaf = { package : string!, topic : string!, behavior : string!, kind : string!, value : behavior! }
 type ReviewMediaPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
 
@@ -46,6 +49,7 @@ orbital ReviewPinsOrbital {
     draftTrait : string @intrinsic @description "The trait the dropped pin was placed on." = ""
     draftPattern : string @intrinsic = ""
     draftText : string @intrinsic = ""
+    programTraits : [string] @intrinsic @description "Every trait of the reviewed program, as REVIEW_PROGRAM read it; the inspector outlines these when the view names no page traits (a split guest reports its route only)." = []
     viewTraits : [string] @intrinsic @description "The traits on the reviewed view's page, as the guest painted them; the inspector outlines their output while a pin is being placed." = []
     draftBody : string @intrinsic = ""
     activeId : string @intrinsic @description "The pin opened in the side panel; empty lists the pins." = ""
@@ -65,6 +69,8 @@ orbital ReviewPinsOrbital {
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: alert, variant: error, title: ?title, message: ?message }, { type: button, variant: secondary, icon: list, label: @config.indexLabel, action: REVIEWS_SHOW }] }] })
       REVIEWS_SHOW -> idle
         (navigate "/review")
+      REVIEW_PROGRAM -> idle
+        (set @entity.programTraits (array/filter (array/unique (array/flatten (array/map (default ?program.orbitals []) (fn o (array/map (default @o.traits []) (fn t (default @t.name ""))))))) (fn n (!= @n ""))))
       REVIEW_OPEN -> ready
         (set @entity.viewSubject ?subject)
         (fetch ReviewPin { filter: (= (object/get @entity subject) ?subject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
@@ -85,6 +91,9 @@ orbital ReviewPinsOrbital {
         (set @entity.viewTraits (default ?page @entity.viewTraits))
         (set @entity.viewRoute ?route)
         (set @entity.draftOpen false)
+        (emit PINS_PAINT {})
+      REVIEW_PROGRAM -> ready
+        (set @entity.programTraits (array/filter (array/unique (array/flatten (array/map (default ?program.orbitals []) (fn o (array/map (default @o.traits []) (fn t (default @t.name ""))))))) (fn n (!= @n ""))))
         (emit PINS_PAINT {})
       PINS_READ -> ready
         (set @entity.rows ?data)
@@ -213,7 +222,7 @@ orbital ReviewPinsOrbital {
               pins: (array/concat
                 (array/map @shown (fn p { id: @p.id, x: @p.x, y: @p.y, time: 0, label: @p.body, resolved: (= @p.status "resolved") }))
                 (if @entity.draftOpen [{ id: "draft", x: @entity.draftX, y: @entity.draftY, time: 0, label: @config.newPinTitle, resolved: false }] [])),
-              activePinId: (if @entity.draftOpen "draft" @entity.activeId), placing: @entity.placing, placeEvent: PIN_PLACE, inspectTraits: @entity.viewTraits, pinSelectEvent: PIN_SELECT, className: "h-full w-full overflow-auto" },
+              activePinId: (if @entity.draftOpen "draft" @entity.activeId), placing: @entity.placing, placeEvent: PIN_PLACE, inspectTraits: (if (= (array/len @entity.viewTraits) 0) @entity.programTraits @entity.viewTraits), pinSelectEvent: PIN_SELECT, className: "h-full w-full overflow-auto" },
             { type: box, position: fixed, className: (if @entity.panelOpen hidden (if @entity.placing "right-0 top-1/2 -translate-y-1/2 z-40" "right-0 top-1/2 -translate-y-1/2 z-40 w-10 hover:w-auto overflow-hidden")), children: [
               { type: button, icon: (if @entity.placing x message-square), variant: primary, size: sm, className: "rounded-l-md rounded-r-none shadow-lg whitespace-nowrap justify-start",
                 label: (if @entity.placing @config.placingTabLabel (str/concat @config.tabLabel " · " (array/len @all))),
@@ -323,6 +332,11 @@ orbital ReviewPinsOrbital {
       ReviewOpener.REVIEW_OPEN -> REVIEW_OPEN
       ReviewOpener.REVIEW_REFUSED -> REVIEW_REFUSED
       ReviewProgramFile.REVIEW_REFUSED -> REVIEW_REFUSED
+      ReviewProgramFile.REVIEW_PROGRAM -> REVIEW_PROGRAM
+      REVIEW_PROGRAM {
+        program : ReviewProgramTraits!
+      }
+        @description "The reviewed program was read; its traits are what the inspector may outline (only their names are read)."
       REVIEW_REFUSED {
         title : string!
         message : string!

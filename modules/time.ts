@@ -126,6 +126,21 @@ export const TIME_OPERATORS: Record<string, StdOperatorMeta> = {
     ],
     example: '["time/format", "2023-11-14T22:13:20Z", "MMM DD, YYYY"]',
   },
+  'time/format-locale': {
+    module: 'time',
+    category: 'std-time',
+    evaluation: 'strict',
+    minArity: 2,
+    maxArity: 2,
+    description: 'Format a date or datetime the way the viewer\'s language writes it (the dispatch\'s @locale): date, day-month, datetime or month; en writes 20 Nov 2026, sl writes 20. 11. 2026. A locale with no date table is refused, never shown in another language',
+    hasSideEffects: false,
+    returnType: 'string',
+    params: [
+      { name: 'date', type: POINT, description: 'Date or datetime' },
+      { name: 'style', type: union(lit('date'), lit('day-month'), lit('datetime'), lit('month')), description: 'Which parts to write' },
+    ],
+    example: '["time/format-locale", "2026-11-20", "date"] // => "20. 11. 2026" when @locale is sl',
+  },
   'time/year': {
     module: 'time',
     category: 'std-time',

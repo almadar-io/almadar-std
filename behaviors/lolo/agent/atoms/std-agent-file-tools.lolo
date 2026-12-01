@@ -1,7 +1,7 @@
 app std-agent-file-tools [
   version: "1.0.0",
   exec: ["pdftotext"],
-  description: "std-agent-file-tools — the file tools an agent loop offers over one workspace directory. Each tool is a declared input the loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and answers that call with TOOL_RESULT or TOOL_FAILED. READ_FILE { path } answers the file's text; a path ending in .pdf (any case) goes through std-pdf-text and answers the pages in order, each under a `--- page N ---` marker line and joined by a blank line, and a PDF with no text answers TOOL_FAILED. A file that is not valid UTF-8 text and is not a PDF answers TOOL_FAILED `binary file`. WRITE_FILE { path, content } writes text and answers `written`. SEARCH_FILE { path, text } answers every line holding the text as `N: line` (line numbers from 1), or that no line holds it. READ_LINES { path, from, to } answers lines from..to the same way, stopping at the last line. EDIT_FILE { path, oldText, newText } replaces oldText when it is found exactly once and answers `edited <path>`; missing or found more than once answers TOOL_FAILED with the count and writes nothing, so a large file changes by one exact text instead of being rewritten whole. LIST_FILES { path } answers a JSON array of { name, kind, size } for the directory's entries. GLOB { pattern } answers a JSON array of the matching paths relative to the root. Every path is relative to the rootDir knob, a directory under the working directory ending with /; an absolute path, or one that climbs out of the root with .., answers TOOL_FAILED before any file is touched. The fs grant for the root and the exec grant for pdftotext on a PDF path are the composer's to declare; nothing is truncated."
+  description: "std-agent-file-tools — the file tools an agent loop offers over one workspace directory. Each tool is a declared input the loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and answers that call with TOOL_RESULT or TOOL_FAILED. READ_FILE { path } answers the file's text; a path ending in .pdf (any case) goes through std-pdf-text and answers the pages in order, each under a `--- page N ---` marker line and joined by a blank line, and a PDF with no text answers TOOL_FAILED. A file that is not valid UTF-8 text and is not a PDF answers TOOL_FAILED `binary file`. WRITE_FILE { path, content } writes text and answers `written`. SEARCH_FILE { path, text } answers every line holding the text as `N: line` (line numbers from 1), or that no line holds it. READ_LINES { path, from, to } answers lines from..to the same way, stopping at the last line. EDIT_FILE { path, oldText, newText } replaces oldText when it is found exactly once and answers `edited <path>`; missing or found more than once answers TOOL_FAILED with the count and writes nothing, so a large file changes by one exact text instead of being rewritten whole. SCOPE_SET { paths } (from the composer, not a tool) limits WRITE_FILE and EDIT_FILE to those files: a path outside answers TOOL_FAILED before any file is touched; reads, searches and listings stay open, and an empty list lifts the limit. LIST_FILES { path } answers a JSON array of { name, kind, size } for the directory's entries. GLOB { pattern } answers a JSON array of the matching paths relative to the root. Every path is relative to the rootDir knob, a directory under the working directory ending with /; an absolute path, or one that climbs out of the root with .., answers TOOL_FAILED before any file is touched. The fs grant for the root and the exec grant for pdftotext on a PDF path are the composer's to declare; nothing is truncated."
 ]
 ;; @capabilities "read, write, list and glob files under a workspace directory as agent tools, read the text of a PDF page by page"
 uses Spec from "almadar-std/agent-file-tools"
@@ -25,6 +25,7 @@ orbital AgentFileToolsOrbital {
     toLine : number @description "The last line of a line read." = 1
     oldText : string @description "The text an edit replaces." = ""
     newText : string @description "The text an edit puts in its place." = ""
+    scope : [string] @description "The workspace files a write or an edit may touch, as SCOPE_SET named them; empty lets every workspace file be written. Reads are never limited by it." = []
   }
 
   trait PdfCli = Pdf.traits.PdfCli {
@@ -71,6 +72,8 @@ orbital AgentFileToolsOrbital {
       INIT -> ready
       TOOL_PENDING -> ready
         (set @entity.callId @payload.callId)
+      SCOPE_SET -> ready
+        (set @entity.scope (array/map @payload.paths (fn p (default (os/path-normalize @p) ""))))
 
       READ_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
@@ -107,7 +110,9 @@ orbital AgentFileToolsOrbital {
 
       WRITE_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
-      WRITE_FILE -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+      WRITE_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.path " is outside the files this change may touch") })
+      WRITE_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))
         (set @entity.op read)
         (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } (bytes/from-string @payload.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
       FILE_WROTE -> ready when (!= @entity.op "edit")
@@ -134,7 +139,9 @@ orbital AgentFileToolsOrbital {
 
       EDIT_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
-      EDIT_FILE -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+      EDIT_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.path " is outside the files this change may touch") })
+      EDIT_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))
         (set @entity.op edit)
         (set @entity.path @payload.path)
         (set @entity.oldText @payload.oldText)
@@ -252,6 +259,10 @@ orbital AgentFileToolsOrbital {
       }
         @description "List the paths under the workspace root that match a glob pattern."
         @synonyms "find files, match paths"
+      SCOPE_SET {
+        paths : [string]!
+      }
+        @description "Limit writes and edits to these workspace files (relative to the root); an empty list lifts the limit. Reads stay open."
       SEARCH_FILE -> input {
         path : string!
         text : string!

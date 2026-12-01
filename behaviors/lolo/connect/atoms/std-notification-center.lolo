@@ -12,9 +12,10 @@ orbital NotificationCenterOrbital {
     type PUSH_SUBSCRIBED = Event { kind : "webpush" | "fcm" | "apns"!, endpoint : string, p256dh : string, auth : string, token : string } "browser/push-subscribe resolved — the subscription arrives FLAT on the payload: ?kind names the push service (webpush with ?endpoint, ?p256dh, ?auth; fcm or apns with ?token), not wrapped in a `result` field."
 
   entity NotificationPreference [persistent: notificationPreferences] {
-
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     personId : string! @description "Owner of this preference row — rows are meant to be private to their owner. Access predicates need an [identity] roster, so the binding organism (which declares one) owns the @read/@update scoping; the generic atom cannot." @synonyms "user, owner, account"
     eventKey : string @description "Event key this preference applies to (matches a listener's eventKey); blank = all events." @synonyms "event, trigger, subscription, topic" = ""
@@ -30,7 +31,7 @@ orbital NotificationCenterOrbital {
   entity PushSubscription [persistent: pushSubscriptions] {
 
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read server "Read only by the notifier on the server to send pushes; a subscription holds a device token, so no viewer lists them."
     id : string!
     userId : string @description "Owner of this browser push subscription. Owner-scoped access predicates belong to the binding organism's [identity] roster, as with NotificationPreference." @synonyms "user, owner, account" = ""
     kind : "webpush" | "fcm" | "apns" @description "The push service this subscription belongs to: webpush (a browser), fcm (Android) or apns (iOS)." @synonyms "push service, platform" = webpush
@@ -45,7 +46,7 @@ orbital NotificationCenterOrbital {
   expects entity NotificationRecord
   entity NotificationRecord [persistent: notifications] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     recipient : string @description "The identifier of the entity receiving the notification." @synonyms "user, target, receiver, destination" = ""
     channel : string @description "The delivery method for the notification (e.g., email, SMS, in-app)." @synonyms "delivery, medium, type" = in-app

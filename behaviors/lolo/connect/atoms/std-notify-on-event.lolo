@@ -24,7 +24,7 @@ orbital NotifyOnEventOrbital {
   entity NotificationRecord [persistent: notifications] {
 
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     recipient : string @description "The identifier of the entity receiving the notification." @synonyms "user, target, receiver, destination" = ""
     channel : string @description "The delivery method for the notification (e.g., email, SMS, in-app)." @synonyms "delivery, medium, type" = in-app
@@ -52,9 +52,10 @@ orbital NotifyOnEventOrbital {
   }
 
   entity NotificationPreference [persistent: notificationPreferences] {
-
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     personId : string! @description "Owner of this preference row." @synonyms "user, owner, account"
     eventKey : string @description "Event key this preference applies to (matches the listener's eventKey); blank = all events." @synonyms "event, trigger, subscription" = ""
@@ -70,7 +71,7 @@ orbital NotifyOnEventOrbital {
   entity PushSubscription [persistent: pushSubscriptions] {
 
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read server "Read only by the notifier on the server to send pushes; a subscription holds a device token, so no viewer lists them."
     id : string!
     userId : string @description "Owner of this browser push subscription." @synonyms "user, owner, account" = ""
     kind : "webpush" | "fcm" | "apns" @description "The push service this subscription belongs to: webpush (a browser), fcm (Android) or apns (iOS)." @synonyms "push service, platform" = webpush

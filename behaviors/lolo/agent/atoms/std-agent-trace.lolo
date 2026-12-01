@@ -57,7 +57,7 @@ orbital AgentTraceOrbital {
 
   entity AgentRun [persistent: agentRuns] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "Rows are keyed by ownerId and every fetch and write in this atom is scoped to the signed-in owner; the atom declares no identity entity, so the app that binds its own entity here states the @read policy."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     ownerId : string! @description "Whose request this run answered (the real @user). The binding organism scopes @read to it." @synonyms "user, owner, account"
     outcome : "answered" | "failed" @description "Whether the assistant answered." @synonyms "result, status" = answered
@@ -74,7 +74,7 @@ orbital AgentTraceOrbital {
 
   entity AgentRunStep [persistent: agentRunSteps] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, as for AgentRun."
-    @read none "Rows are keyed by ownerId and every fetch in this atom is scoped to the signed-in owner; the binding organism states the @read policy, as for AgentRun."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["runId", "ownerId"], orderBy: "position" }
     id : string!
     ownerId : string! @description "Whose run this step belongs to (the real @user)." @synonyms "user, owner"

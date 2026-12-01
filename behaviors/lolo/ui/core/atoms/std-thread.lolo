@@ -40,9 +40,10 @@ orbital ThreadPostOrbital {
     type ThreadPostRow = { id : string!, parentId : string, threadRootId : string, authorId : string, authorName : string, content : string, createdAt : string, voteCount : number, replyCount : number }
 
   entity ThreadPost [persistent: threadposts] {
-
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:view"))
+    @create (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:create"))
+    @update (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:edit"))
+    @delete (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:approve"))
     id : string!
     parentId : string @description "Identifier of the parent ThreadPost in a nested thread." @synonyms "parent, ancestor, source"
     threadRootId : string! @description "Identifier of the top-level thread this post belongs to." @synonyms "rootId, topLevelId, parentThreadId"
