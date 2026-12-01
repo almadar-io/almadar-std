@@ -880,6 +880,7 @@ orbital KernelDispatchOrbital {
     native : string! = ""
     route : string! = ""
     budget : number! @description "The unit step budget both guests run on (PARITY_RUN stepBudget); 0: the host's." = 0
+    served : boolean! @description "The native guest is opened served (PARITY_RUN serve, program/open { serve: true }, test-only)." = false
     program : KHeldProgram?
     loloSeeds : [KSeed]! = []
     loloRoute : string! = ""
@@ -922,13 +923,14 @@ orbital KernelDispatchOrbital {
         (set @entity.orbitals (array/map (object/get (default (as ?program KProgram) { orbitals: [] }) "orbitals") (fn o (object/get @o "name"))))
         (set @entity.program (as ?program KHeldProgram))
         (set @entity.budget (default ?stepBudget 0))
+        (set @entity.served (= ?serve true))
         (if (= (default ?stepBudget 0) 0)
           (if (= ?route null)
-            (program/open ?program { drawSeed: "parity" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open ?program { route: ?route, drawSeed: "parity" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
+            (program/open ?program { drawSeed: "parity", serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
           (if (= ?route null)
-            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0) } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0) } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })))
+            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })))
     }
 
     state opening {
@@ -1167,8 +1169,8 @@ orbital KernelDispatchOrbital {
     }
 
     listens {
-      PARITY_RUN -> input { program : SExpr!, route : string?, script : [KScriptStep]!, stepBudget : number? }
-        @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step. A step naming a session runs in that client session on both kernels (program/dispatch and program/tick { session }, KERNEL_DISPATCH { session }; a tick pass's ran rows carry the session each ran in), and the rows of every session the script names are read and compared after each step. A step with request true is that session's client request on both (program/dispatch { session, request, route?, mount? }, KERNEL_DISPATCH or, with mount, KERNEL_MOUNT_SEEDS { request }): admitted or refused SESSION_ENDED as a host admits it, with the payload a host's request runs with; a step with end true ends the session on both (program/dispatch { session, end }, KERNEL_SESSION_END). stepBudget opens both guests on that unit step budget (program/open { stepBudget })."
+      PARITY_RUN -> input { program : SExpr!, route : string?, script : [KScriptStep]!, stepBudget : number?, serve : boolean? }
+        @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step. A step naming a session runs in that client session on both kernels (program/dispatch and program/tick { session }, KERNEL_DISPATCH { session }; a tick pass's ran rows carry the session each ran in), and the rows of every session the script names are read and compared after each step. A step with request true is that session's client request on both (program/dispatch { session, request, route?, mount? }, KERNEL_DISPATCH or, with mount, KERNEL_MOUNT_SEEDS { request }): admitted or refused SESSION_ENDED as a host admits it, with the payload a host's request runs with; a step with end true ends the session on both (program/dispatch { session, end }, KERNEL_SESSION_END). stepBudget opens both guests on that unit step budget (program/open { stepBudget }). serve true opens the native guest served (program/open { serve: true }, test-only): its owners run in this process and each script step runs through its owner's mailbox on the canonical schedule, while the .lolo kernel runs its one flat run; the step's states, outcomes, emits, paints and rows are compared as for an unserved guest."
       PARITY_NATIVE_OPENED { result : KNativeOpen! }
       PARITY_LOLO_OPENED { result : KLoloOpen! }
       PARITY_NATIVE_DONE { result : KNative! }

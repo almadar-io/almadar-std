@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalOperatorTable, type CanonicalOperatorTable } from '../scripts/canonical-table.js';
+import { operatorOptionsRust, OPERATOR_OPTIONS_RUST_PATH } from '../scripts/operator-options.js';
 
-const TABLE_PATH = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'canonical-operators.json');
+const STD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TABLE_PATH = join(STD_ROOT, 'canonical-operators.json');
+const OPTIONS_RUST_PATH = resolve(STD_ROOT, '../..', OPERATOR_OPTIONS_RUST_PATH);
 const checkedIn = JSON.parse(readFileSync(TABLE_PATH, 'utf8')) as CanonicalOperatorTable;
 
 /** The operators whose entry in `file` is not what the module sources generate from it. */
@@ -34,5 +37,30 @@ describe('canonical-operators.json is only ever generated', () => {
     const commit = edited.operators['kernel/commit'];
     commit.params = [...(commit.params ?? []), { name: 'handAdded', type: 'string' }];
     expect(drift(edited)).toEqual(['kernel/commit']);
+  });
+});
+
+/** The kernel's option readers (K6-3) are generated from the same table by the same script, never edited by hand. */
+describe('operator_options.rs is only ever generated', () => {
+  const generated = operatorOptionsRust(canonicalOperatorTable(checkedIn.operators, checkedIn.generated).operators);
+
+  it('the checked-in Rust readers are the generated text', () => {
+    expect(readFileSync(OPTIONS_RUST_PATH, 'utf8')).toBe(generated);
+  });
+
+  it('program/open reads exactly the fields its table record declares', () => {
+    const record = checkedIn.operators['program/open'].params?.[1]?.type as { fields: Record<string, unknown> };
+    const fields = generated.match(/impl ProgramOpenOptions \{\n    pub const OPERATOR[^\n]*\n    pub const FIELDS: &'static \[&'static str\] = &\[([^\]]*)\]/);
+    expect(fields?.[1].split(', ').map((name) => JSON.parse(name))).toEqual(Object.keys(record.fields));
+  });
+
+  it('control: an option added to the table changes the generated readers', () => {
+    const edited = JSON.parse(JSON.stringify(checkedIn)) as CanonicalOperatorTable;
+    const record = edited.operators['kernel/step'].params?.[1]?.type as { fields: Record<string, unknown>; optional: string[] };
+    record.fields.handAdded = 'string';
+    record.optional.push('handAdded');
+    const regenerated = operatorOptionsRust(edited.operators);
+    expect(regenerated).not.toBe(generated);
+    expect(regenerated).toContain('pub hand_added: Option<String>,');
   });
 });

@@ -1,7 +1,7 @@
 {
   "atom": "kernel/atoms/std-kernel-client.lolo",
   "trait": "ClientLegPlanner",
-  "note": "The .lolo client twin (std-kernel-client): ClientLegPlanner over the client_legs programs (orbital-core runtime tests/exec_dist/client_legs/cases.json), the gate cases playing each program on a client-role guest (the native client) and on the twin, planned from the facts the .lolo kernel's own steps answer (kernel/commit { facts: true }), and a hand-fed refusal where no program produces the mix; ClientParityJudge's comparison; the ClientFold seam.",
+  "note": "The .lolo client twin (std-kernel-client): ClientLegPlanner over the client_legs programs (orbital-core runtime tests/exec_dist/client_legs/cases.json), the gate cases playing each program on a client-role guest (the native client) and on the twin, planned from the facts the .lolo kernel's own steps answer (kernel/commit { facts: true }), and a hand-fed refusal where no program produces the mix; ClientParityJudge's comparison; ClientFold, the twin of client_fold::fold, one case per rule with a control.",
   "cases": [
     {
       "id": "dist-6-a-dispatch-reaching-browser-rows-and-server-work-is-refused-and-posts-nothing",
@@ -771,22 +771,5159 @@
       ]
     },
     {
-      "id": "control-the-fold-seam-refuses-until-it-is-carried",
+      "id": "fold-a-delta-in-range-applies-to-the-acknowledged-frames",
+      "note": "client_fold::admit: from <= held version < to in the epoch held applies; the frame no prediction covers is painted as a merge and the version moves to the delta's to. Control: an unversioned delta (no session) applies wherever it lands and moves no version.",
       "steps": [
         {
           "trait": "ClientFold",
           "event": "CLIENT_FOLD",
           "payload": {
-            "confirmed": {},
-            "version": 0,
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
             "layers": [],
-            "message": {}
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 2
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
           },
           "expect": {
             "fired": true,
-            "emits": [
+            "exactEmits": [
               {
-                "event": "CLIENT_FOLD_REFUSED"
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 2
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 2
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 0,
+                "to": 0,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 9
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 0,
+                      "to": 0,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 9
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-passed-delta-is-ignored",
+      "note": "client_fold::admit: a delta whose to is at or below the held version is skipped: nothing applies or paints. Control: the empty delta from the held version (a current client's answer) applies, painting nothing.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 2,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 0,
+                "to": 1,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 1
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 2,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 2,
+                "to": 2,
+                "ops": [],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [],
+                  "applied": [
+                    {
+                      "from": 2,
+                      "to": 2,
+                      "ops": [],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-an-early-delta-is-held-then-applied-when-the-gap-closes",
+      "note": "client_fold::receive: a delta past the held version is held and the client owes framesSince from its version; the delta that closes the gap applies, then the held one (take_ready), and no resync is owed. Control: a held delta the gap's delta already passed is dropped, not applied.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 2,
+                "to": 3,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 3
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [
+                      {
+                        "from": 2,
+                        "to": 3,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 3
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      }
+                    ],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": 1,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [
+                {
+                  "from": 2,
+                  "to": 3,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 3
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                }
+              ],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 2
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 3,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 2
+                      }
+                    },
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 3
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 2
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    },
+                    {
+                      "from": 2,
+                      "to": 3,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 3
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [
+                {
+                  "from": 2,
+                  "to": 3,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 3
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                }
+              ],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 3,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 3
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 3,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 3
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 3,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 3
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-the-held-buffer-keeps-the-newest-thirty-two",
+      "note": "client_fold::HELD_DELTAS: past 32 held deltas the oldest goes. Control: with 31 held, nothing goes.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [
+                {
+                  "from": 10,
+                  "to": 11,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 11
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 11,
+                  "to": 12,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 12
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 12,
+                  "to": 13,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 13
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 13,
+                  "to": 14,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 14
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 14,
+                  "to": 15,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 15
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 15,
+                  "to": 16,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 16
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 16,
+                  "to": 17,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 17
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 17,
+                  "to": 18,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 18
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 18,
+                  "to": 19,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 19
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 19,
+                  "to": 20,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 20
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 20,
+                  "to": 21,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 21
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 21,
+                  "to": 22,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 22
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 22,
+                  "to": 23,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 23
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 23,
+                  "to": 24,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 24
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 24,
+                  "to": 25,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 25
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 25,
+                  "to": 26,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 26
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 26,
+                  "to": 27,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 27
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 27,
+                  "to": 28,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 28
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 28,
+                  "to": 29,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 29
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 29,
+                  "to": 30,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 30
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 30,
+                  "to": 31,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 31
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 31,
+                  "to": 32,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 32
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 32,
+                  "to": 33,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 33
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 33,
+                  "to": 34,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 34
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 34,
+                  "to": 35,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 35
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 35,
+                  "to": 36,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 36
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 36,
+                  "to": 37,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 37
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 37,
+                  "to": 38,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 38
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 38,
+                  "to": 39,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 39
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 39,
+                  "to": 40,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 40
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 40,
+                  "to": 41,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 41
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 41,
+                  "to": 42,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 42
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                }
+              ],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 50,
+                "to": 51,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 51
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [
+                      {
+                        "from": 11,
+                        "to": 12,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 12
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 12,
+                        "to": 13,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 13
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 13,
+                        "to": 14,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 14
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 14,
+                        "to": 15,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 15
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 15,
+                        "to": 16,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 16
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 16,
+                        "to": 17,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 17
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 17,
+                        "to": 18,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 18
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 18,
+                        "to": 19,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 19
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 19,
+                        "to": 20,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 20
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 20,
+                        "to": 21,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 21
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 21,
+                        "to": 22,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 22
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 22,
+                        "to": 23,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 23
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 23,
+                        "to": 24,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 24
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 24,
+                        "to": 25,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 25
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 25,
+                        "to": 26,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 26
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 26,
+                        "to": 27,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 27
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 27,
+                        "to": 28,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 28
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 28,
+                        "to": 29,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 29
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 29,
+                        "to": 30,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 30
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 30,
+                        "to": 31,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 31
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 31,
+                        "to": 32,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 32
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 32,
+                        "to": 33,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 33
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 33,
+                        "to": 34,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 34
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 34,
+                        "to": 35,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 35
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 35,
+                        "to": 36,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 36
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 36,
+                        "to": 37,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 37
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 37,
+                        "to": 38,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 38
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 38,
+                        "to": 39,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 39
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 39,
+                        "to": 40,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 40
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 40,
+                        "to": 41,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 41
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 41,
+                        "to": 42,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 42
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 50,
+                        "to": 51,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 51
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      }
+                    ],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": 1,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [
+                {
+                  "from": 10,
+                  "to": 11,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 11
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 11,
+                  "to": 12,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 12
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 12,
+                  "to": 13,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 13
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 13,
+                  "to": 14,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 14
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 14,
+                  "to": 15,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 15
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 15,
+                  "to": 16,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 16
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 16,
+                  "to": 17,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 17
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 17,
+                  "to": 18,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 18
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 18,
+                  "to": 19,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 19
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 19,
+                  "to": 20,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 20
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 20,
+                  "to": 21,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 21
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 21,
+                  "to": 22,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 22
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 22,
+                  "to": 23,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 23
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 23,
+                  "to": 24,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 24
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 24,
+                  "to": 25,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 25
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 25,
+                  "to": 26,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 26
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 26,
+                  "to": 27,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 27
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 27,
+                  "to": 28,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 28
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 28,
+                  "to": 29,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 29
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 29,
+                  "to": 30,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 30
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 30,
+                  "to": 31,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 31
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 31,
+                  "to": 32,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 32
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 32,
+                  "to": 33,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 33
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 33,
+                  "to": 34,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 34
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 34,
+                  "to": 35,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 35
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 35,
+                  "to": 36,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 36
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 36,
+                  "to": 37,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 37
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 37,
+                  "to": 38,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 38
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 38,
+                  "to": 39,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 39
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 39,
+                  "to": 40,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 40
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                },
+                {
+                  "from": 40,
+                  "to": 41,
+                  "ops": [
+                    {
+                      "op": "set",
+                      "frames": {
+                        "Counter": {
+                          "n": 41
+                        }
+                      }
+                    }
+                  ],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                }
+              ],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 50,
+                "to": 51,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 51
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [
+                      {
+                        "from": 10,
+                        "to": 11,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 11
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 11,
+                        "to": 12,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 12
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 12,
+                        "to": 13,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 13
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 13,
+                        "to": 14,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 14
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 14,
+                        "to": 15,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 15
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 15,
+                        "to": 16,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 16
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 16,
+                        "to": 17,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 17
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 17,
+                        "to": 18,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 18
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 18,
+                        "to": 19,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 19
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 19,
+                        "to": 20,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 20
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 20,
+                        "to": 21,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 21
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 21,
+                        "to": 22,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 22
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 22,
+                        "to": 23,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 23
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 23,
+                        "to": 24,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 24
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 24,
+                        "to": 25,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 25
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 25,
+                        "to": 26,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 26
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 26,
+                        "to": 27,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 27
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 27,
+                        "to": 28,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 28
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 28,
+                        "to": 29,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 29
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 29,
+                        "to": 30,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 30
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 30,
+                        "to": 31,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 31
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 31,
+                        "to": 32,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 32
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 32,
+                        "to": 33,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 33
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 33,
+                        "to": 34,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 34
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 34,
+                        "to": 35,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 35
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 35,
+                        "to": 36,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 36
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 36,
+                        "to": 37,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 37
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 37,
+                        "to": 38,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 38
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 38,
+                        "to": 39,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 39
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 39,
+                        "to": 40,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 40
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 40,
+                        "to": 41,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 41
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      },
+                      {
+                        "from": 50,
+                        "to": 51,
+                        "ops": [
+                          {
+                            "op": "set",
+                            "frames": {
+                              "Counter": {
+                                "n": 51
+                              }
+                            }
+                          }
+                        ],
+                        "session": "tab",
+                        "epoch": {
+                          "boot": 1,
+                          "life": 1
+                        }
+                      }
+                    ],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": 1,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-delta-of-a-newer-epoch-asks-a-resync-unless-it-is-a-snapshot",
+      "note": "client_fold::admit: versions of two incarnations never compare, so a newer epoch's delta is Foreign: nothing applies and the client asks framesSince 0. Control: the newer epoch's snapshot applies: clear removes every known frame, put paints the new one, the version and epoch are the snapshot's and the held deltas of the old epoch go.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 5,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 3,
+                "to": 4,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 4
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 2,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 5,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": 0,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 5,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [
+                {
+                  "from": 7,
+                  "to": 8,
+                  "ops": [],
+                  "session": "tab",
+                  "epoch": {
+                    "boot": 1,
+                    "life": 1
+                  }
+                }
+              ],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 0,
+                "to": 1,
+                "ops": [
+                  {
+                    "op": "clear"
+                  },
+                  {
+                    "op": "put",
+                    "frame": "Counter",
+                    "fields": {
+                      "n": 1
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 2,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 2,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "remove",
+                      "fields": null
+                    },
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 1
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 0,
+                      "to": 1,
+                      "ops": [
+                        {
+                          "op": "clear"
+                        },
+                        {
+                          "op": "put",
+                          "frame": "Counter",
+                          "fields": {
+                            "n": 1
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 2,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-delta-of-an-older-epoch-is-ignored",
+      "note": "client_fold::epoch_order: incarnations order by (boot, life); a late delta of an older one is history, ignored even as a snapshot and asking no resync. Control: the same range in the epoch held applies.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 4,
+              "epoch": {
+                "boot": 2,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 0,
+                "to": 1,
+                "ops": [
+                  {
+                    "op": "clear"
+                  },
+                  {
+                    "op": "put",
+                    "frame": "Counter",
+                    "fields": {
+                      "n": 1
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 9
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 4,
+                    "epoch": {
+                      "boot": 2,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 4,
+              "epoch": {
+                "boot": 2,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 4,
+                "to": 5,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 5
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 2,
+                  "life": 0
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 4,
+                    "epoch": {
+                      "boot": 2,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 4,
+              "epoch": {
+                "boot": 2,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 4,
+                "to": 5,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 5
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 2,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 5,
+                    "epoch": {
+                      "boot": 2,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "merge",
+                      "fields": {
+                        "n": 5
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 4,
+                      "to": 5,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 5
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 2,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-delta-never-writes-a-field-the-client-owns",
+      "note": "client_fold::merge: a host's write to a field only [client] traits set is not applied; the rest of the frame is. A delta's del of a covered frame keeps the client's own fields (remove). Control: with no field owned, the host's write applies whole.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "$shared::Doc"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "$shared::Doc": {
+                        "draft": "theirs",
+                        "title": "T"
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {
+                "$shared::Doc": [
+                  "draft"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "$shared::Doc"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "$shared::Doc",
+                      "paint": "merge",
+                      "fields": {
+                        "title": "T"
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "$shared::Doc": {
+                              "draft": "theirs",
+                              "title": "T"
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "$shared::Doc"
+              ],
+              "held": [],
+              "covered": {
+                "$shared::Doc": {
+                  "value": {
+                    "draft": "mine",
+                    "title": "S"
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 3,
+                "frames": {
+                  "$shared::Doc": {
+                    "title": "U"
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "del",
+                    "frame": "$shared::Doc"
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {
+                "$shared::Doc": [
+                  "draft"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [],
+                    "held": [],
+                    "covered": {
+                      "$shared::Doc": {
+                        "value": {
+                          "draft": "mine"
+                        }
+                      }
+                    }
+                  },
+                  "layers": [
+                    {
+                      "flight": 3,
+                      "frames": {
+                        "$shared::Doc": {
+                          "title": "U"
+                        }
+                      }
+                    }
+                  ],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "$shared::Doc",
+                      "paint": "replace",
+                      "fields": {
+                        "draft": "mine",
+                        "title": "U"
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "del",
+                          "frame": "$shared::Doc"
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "$shared::Doc"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "$shared::Doc": {
+                        "draft": "theirs",
+                        "title": "T"
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "$shared::Doc"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "$shared::Doc",
+                      "paint": "merge",
+                      "fields": {
+                        "draft": "theirs",
+                        "title": "T"
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "$shared::Doc": {
+                              "draft": "theirs",
+                              "title": "T"
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-host-answer-replaces-the-prediction-it-answers",
+      "note": "client_fold::close: the answered flight's layer closes and its predictions of host-owned fields drop, so the frame shows the host's value and, no layer covering it, is acknowledged as painted. Control: a prediction of a field the client owns is kept as acknowledged when its flight's answer folds.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {
+                "Counter": {
+                  "value": {
+                    "n": 1
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "Counter": {
+                    "n": 4
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 3
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 1
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "replace",
+                      "fields": {
+                        "n": 3
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 3
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "$shared::Doc"
+              ],
+              "held": [],
+              "covered": {
+                "$shared::Doc": {
+                  "value": {
+                    "title": "S"
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "$shared::Doc": {
+                    "draft": "mine",
+                    "title": "P"
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 1
+            },
+            "owners": {
+              "frames": [],
+              "fields": {
+                "$shared::Doc": [
+                  "draft"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "$shared::Doc"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "$shared::Doc",
+                      "paint": "replace",
+                      "fields": {
+                        "title": "S",
+                        "draft": "mine"
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-late-answer-does-not-paint-over-a-newer-prediction",
+      "note": "client_fold::repaint (frame_sync.rs a_late_answer_after_a_newer_prediction_does_not_paint_over_it): the first INC's answer (n=1) closes its layer, but the second flight's prediction (n=2) is laid on top, so the frame still shows 2 and stays covered. Control: the second answer closes the last layer and the frame is acknowledged at the host's 2.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {
+                "Counter": {
+                  "value": {
+                    "n": 0
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "Counter": {
+                    "n": 1
+                  }
+                }
+              },
+              {
+                "flight": 2,
+                "frames": {
+                  "Counter": {
+                    "n": 2
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 1,
+                "to": 2,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 1
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 1
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 2,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {
+                      "Counter": {
+                        "value": {
+                          "n": 1
+                        }
+                      }
+                    }
+                  },
+                  "layers": [
+                    {
+                      "flight": 2,
+                      "frames": {
+                        "Counter": {
+                          "n": 2
+                        }
+                      }
+                    }
+                  ],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "replace",
+                      "fields": {
+                        "n": 2
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 1,
+                      "to": 2,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 1
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 2,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {
+                "Counter": {
+                  "value": {
+                    "n": 1
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 2,
+                "frames": {
+                  "Counter": {
+                    "n": 2
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "delta",
+              "delta": {
+                "from": 2,
+                "to": 3,
+                "ops": [
+                  {
+                    "op": "set",
+                    "frames": {
+                      "Counter": {
+                        "n": 2
+                      }
+                    }
+                  }
+                ],
+                "session": "tab",
+                "epoch": {
+                  "boot": 1,
+                  "life": 1
+                }
+              }
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 2
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 3,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "replace",
+                      "fields": {
+                        "n": 2
+                      }
+                    }
+                  ],
+                  "applied": [
+                    {
+                      "from": 2,
+                      "to": 3,
+                      "ops": [
+                        {
+                          "op": "set",
+                          "frames": {
+                            "Counter": {
+                              "n": 2
+                            }
+                          }
+                        }
+                      ],
+                      "session": "tab",
+                      "epoch": {
+                        "boot": 1,
+                        "life": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-refusal-drops-its-flights-layer",
+      "note": "client_fold::fold Refused (EXEC-DIST-3): the refused flight's layer drops whole, the frame repaints at its acknowledged value and, no layer covering it, is acknowledged. Control: a refusal of a flight with no layer changes nothing and paints nothing.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {
+                "Counter": {
+                  "value": {
+                    "n": 0
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "Counter": {
+                    "n": 1
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "refused"
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 1
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [
+                    {
+                      "frame": "Counter",
+                      "paint": "replace",
+                      "fields": {
+                        "n": 0
+                      }
+                    }
+                  ],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {
+                "Counter": {
+                  "value": {
+                    "n": 0
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "Counter": {
+                    "n": 1
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "refused"
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 2
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {
+                      "Counter": {
+                        "value": {
+                          "n": 0
+                        }
+                      }
+                    }
+                  },
+                  "layers": [
+                    {
+                      "flight": 1,
+                      "frames": {
+                        "Counter": {
+                          "n": 1
+                        }
+                      }
+                    }
+                  ],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-a-prediction-joins-its-flights-layer-in-flight-order",
+      "note": "client_fold::predict: a dispatch's writes open its flight's layer in flight order and cover each frame with its value before the first write (a frame already covered keeps its acknowledged value); nothing paints (the kernel painted the write). Control: a dispatch that wrote nothing opens no layer.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {
+                "Counter": {
+                  "value": {
+                    "n": 1
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "Counter": {
+                    "n": 2
+                  }
+                }
+              },
+              {
+                "flight": 3,
+                "frames": {
+                  "Counter": {
+                    "n": 4
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "predicted",
+              "predicted": {
+                "Counter": {
+                  "before": {
+                    "n": 9
+                  },
+                  "written": {
+                    "n": 3
+                  }
+                },
+                "Note": {
+                  "before": null,
+                  "written": {
+                    "text": "a"
+                  }
+                }
+              }
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 2
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {
+                      "Counter": {
+                        "value": {
+                          "n": 1
+                        }
+                      },
+                      "Note": {
+                        "value": null
+                      }
+                    }
+                  },
+                  "layers": [
+                    {
+                      "flight": 1,
+                      "frames": {
+                        "Counter": {
+                          "n": 2
+                        }
+                      }
+                    },
+                    {
+                      "flight": 2,
+                      "frames": {
+                        "Counter": {
+                          "n": 3
+                        },
+                        "Note": {
+                          "text": "a"
+                        }
+                      }
+                    },
+                    {
+                      "flight": 3,
+                      "frames": {
+                        "Counter": {
+                          "n": 4
+                        }
+                      }
+                    }
+                  ],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "Counter"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [],
+            "message": {
+              "kind": "predicted",
+              "predicted": {}
+            },
+            "flight": {
+              "kind": "one",
+              "flight": 2
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "Counter"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fold-an-acknowledged-local-write-removes-those-fields-from-every-open-layer",
+      "note": "client_fold::acknowledge (a prediction with no flight): a local write to a covered frame is acknowledged at once and replaces every open layer's prediction of the fields it wrote. Control: a write to a frame no prediction covers is not tracked.",
+      "steps": [
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "$shared::Doc"
+              ],
+              "held": [],
+              "covered": {
+                "$shared::Doc": {
+                  "value": {
+                    "title": "S"
+                  }
+                }
+              }
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "$shared::Doc": {
+                    "title": "P",
+                    "body": "b"
+                  }
+                }
+              },
+              {
+                "flight": 2,
+                "frames": {
+                  "$shared::Doc": {
+                    "title": "Q"
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "predicted",
+              "predicted": {
+                "$shared::Doc": {
+                  "before": null,
+                  "written": {
+                    "title": "mine"
+                  }
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "$shared::Doc"
+                    ],
+                    "held": [],
+                    "covered": {
+                      "$shared::Doc": {
+                        "value": {
+                          "title": "mine"
+                        }
+                      }
+                    }
+                  },
+                  "layers": [
+                    {
+                      "flight": 1,
+                      "frames": {
+                        "$shared::Doc": {
+                          "body": "b"
+                        }
+                      }
+                    },
+                    {
+                      "flight": 2,
+                      "frames": {
+                        "$shared::Doc": {}
+                      }
+                    }
+                  ],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ClientFold",
+          "event": "CLIENT_FOLD",
+          "payload": {
+            "confirmed": {
+              "version": 1,
+              "epoch": {
+                "boot": 1,
+                "life": 1
+              },
+              "known": [
+                "$shared::Doc"
+              ],
+              "held": [],
+              "covered": {}
+            },
+            "layers": [
+              {
+                "flight": 1,
+                "frames": {
+                  "Counter": {
+                    "n": 2
+                  }
+                }
+              }
+            ],
+            "message": {
+              "kind": "predicted",
+              "predicted": {
+                "$shared::Doc": {
+                  "before": null,
+                  "written": {
+                    "title": "mine"
+                  }
+                }
+              }
+            },
+            "flight": {
+              "kind": "none"
+            },
+            "owners": {
+              "frames": [],
+              "fields": {}
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CLIENT_FOLDED",
+                "payload": {
+                  "confirmed": {
+                    "version": 1,
+                    "epoch": {
+                      "boot": 1,
+                      "life": 1
+                    },
+                    "known": [
+                      "$shared::Doc"
+                    ],
+                    "held": [],
+                    "covered": {}
+                  },
+                  "layers": [
+                    {
+                      "flight": 1,
+                      "frames": {
+                        "Counter": {
+                          "n": 2
+                        }
+                      }
+                    }
+                  ],
+                  "resync": null,
+                  "paint": [],
+                  "applied": []
+                }
               }
             ]
           }

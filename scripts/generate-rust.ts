@@ -11,10 +11,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STD_OPERATORS_BY_MODULE } from '../registry.js';
 import { canonicalOperatorTable, type CanonicalOperatorEntry } from './canonical-table.js';
+import { operatorOptionsRust, OPERATOR_OPTIONS_RUST_PATH } from './operator-options.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const STD_ROOT = resolve(__dirname, '..');
 const JSON_OUT = join(STD_ROOT, 'canonical-operators.json');
+const OPTIONS_RUST_OUT = resolve(STD_ROOT, '../..', OPERATOR_OPTIONS_RUST_PATH);
 
 interface ExistingCanonicalFile {
     operators?: Record<string, CanonicalOperatorEntry>;
@@ -34,6 +36,8 @@ function writeCanonicalJson(): number {
     const schema = canonicalOperatorTable(readExistingOperators(), new Date().toISOString());
     mkdirSync(dirname(JSON_OUT), { recursive: true });
     writeFileSync(JSON_OUT, JSON.stringify(schema, null, 2) + '\n');
+    mkdirSync(dirname(OPTIONS_RUST_OUT), { recursive: true });
+    writeFileSync(OPTIONS_RUST_OUT, operatorOptionsRust(schema.operators));
     return Object.keys(schema.operators).length;
 }
 
@@ -43,6 +47,7 @@ function writeCanonicalJson(): number {
 
 const jsonCount = writeCanonicalJson();
 console.log(`✓ wrote ${JSON_OUT} (${jsonCount} operators)`);
+console.log(`✓ wrote ${OPTIONS_RUST_OUT}`);
 
 const byModule: Record<string, number> = {};
 for (const [mod, ops] of Object.entries(STD_OPERATORS_BY_MODULE)) {
