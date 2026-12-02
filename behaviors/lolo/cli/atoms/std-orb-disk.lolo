@@ -4,7 +4,7 @@ app std-orb-disk [
   exec: ["df", "du", "find", "id", "date", "rm", "pnpm", "brew", "xcrun"],
   env: ["HOME", "PATH"],
   sys: [identity],
-  description: "std-orb-disk — the `orb disk` command (port of tools/almadar-disk; spec/cli/orb-disk.lolo). It reports what fills the disk on a machine working the monorepo: the volume line from `df -k /System/Volumes/Data`, then one row per registry item, largest first, each `<size> <tag> <id> <label>` with tag safe, cost, danger or keep, and the closing `safe batch: ~<size>` footer (status 200, exit 0). Items are sized with `du -sk`: fixed home or working-directory paths in one call, and the items that need a directory walk (node_modules, Rust target/debug and target/release, .turbo, .venv, orbital-verify-* temp apps, idle Claude Code session temp) from one `find` walk of the working directory and two of /private/tmp, one `du` per group. Rust targets are found by their Cargo.toml, so a target/ that is a symlink is measured through the link. `--json` answers the report as one JSON document tagged by kind. `--safe` and `--clear <id>` are dry runs that list what would be cleared; adding `--yes` clears it (the safe batch is the batch items; a clear item must be clearable). Clearing removes only paths strictly below HOME (two levels deep) or inside /tmp or /private/tmp, runs the pnpm, brew and xcrun commands of the TS tool, and reports freed bytes from a second df. Any other argument answers the usage (status 400, exit 2); a probe that cannot run answers `<code>: <message>` (status 500, exit 1). Probes and clear actions are std-cli runners (df, du, find, id, date, rm, pnpm, brew, xcrun); no fs grant is declared because the children, not the program, touch the paths."
+  description: "std-orb-disk — the `orb disk` command (port of tools/almadar-disk; spec/cli/orb-disk.lolo). It reports what fills the disk on a machine working the monorepo: the volume line from `df -k /System/Volumes/Data`, then one row per registry item, largest first, each `<size> <tag> <id> <label>` with tag safe, cost, danger or keep, and the closing `safe batch: ~<size>` footer (status 200, exit 0). Items are sized with `du -sk`: fixed home or working-directory paths in one call, and the items that need a directory walk (node_modules, Rust target/debug and target/release, .turbo, .venv, orbital-verify-* temp apps, idle Claude Code session temp) from one `find` walk of the working directory and two of /private/tmp, one `du` per group. Rust targets are found by their Cargo.toml, so a target/ that is a symlink is measured through the link. `--json` answers the report as one JSON document tagged by kind. `--safe` and `--clear <id>` are dry runs that list what would be cleared; adding `--yes` clears it (the safe batch is the batch items; a clear item must be clearable). Clearing removes only paths strictly below HOME (two levels deep) or inside /tmp or /private/tmp, runs the pnpm, brew and xcrun commands of the TS tool, and reports freed bytes from a second df. `--top [<folder>] [--min <size>]` finds what fills the whole disk instead of the registry: one `du -xk -d <topDepth> -t <min>` over the folder (the whole disk when none is given: the Data volume on macOS, shown from / because its folders are firmlinked there, and / on Linux), answered as a tree of every folder of at least the min size (default 1G), each folder's children largest first, with the folders du could not read; `--json` answers { kind: top, root, min, depth, df, rows: [{ path, bytes, depth }], unreadable, scannedAt } with the rows in the tree's order. `--delete <folder>` sizes that one folder and runs it through the clear plan as a one-item rm target, so it is a dry run without `--yes`, removes it with `--yes`, and is refused (status 400) when the safety rule does not allow it. Any other argument answers the usage (status 400, exit 2); a probe that cannot run answers `<code>: <message>` (status 500, exit 1). Probes and clear actions are std-cli runners (df, du, find, id, date, rm, pnpm, brew, xcrun); no fs grant is declared because the children, not the program, touch the paths."
 ]
 uses Spec from "almadar-std/orb-disk"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -17,6 +17,8 @@ type DiskResolved = { id : string!, label : string!, category : string!, note : 
 type DiskItem = { id : string!, label : string!, category : string!, note : string!, batch : boolean!, clearable : boolean!, danger : boolean!, sizeless : boolean!, paths : [string]!, walk : string!, act : string!, cmd : [string]!, os : string!, linuxPaths : [string]!, abs : [string]!, exist : [string]!, bytes : number! }
 type ClearPlan = { id : string!, act : string!, note : string!, cmd : [string]!, bytes : number!, dir : string!, paths : [string]!, safe : [string]!, unsafe : [string]! }
 type ClearFailure = { id : string!, error : string! }
+type DiskTopRow = { path : string!, bytes : number!, depth : number!, key : string! }
+type DiskRawRow = { path : string!, kb : number!, idx : number! }
 
 orbital OrbDiskOrbital {
   uses Cli from "std/behaviors/std-cli"
@@ -71,6 +73,16 @@ orbital OrbDiskOrbital {
     logs : [string] = []
     cleared : [string] = []
     failed : [ClearFailure] = []
+    topMode : boolean = false
+    topArg : string = ""
+    topMin : string = ""
+    topRoot : string = ""
+    topShown : string = ""
+    dataRoot : string = ""
+    topRows : [DiskTopRow] = []
+    unreadable : [string] = []
+    deleteMode : boolean = false
+    deletePath : string = ""
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -178,7 +190,7 @@ orbital OrbDiskOrbital {
         (emit DISK_ANSWERED { status: 500, body: "Error: the call's arguments could not be read" })
       DISK_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
         (set @entity.cwd (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
-        (emit DISK_ARGS_PARSE { stage: "disk" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "json" aliases: [] takesValue: false repeatable: true }, { name: "yes" aliases: [] takesValue: false repeatable: true }, { name: "safe" aliases: [] takesValue: false repeatable: true }, { name: "clear" aliases: [] takesValue: true repeatable: false }] })
+        (emit DISK_ARGS_PARSE { stage: "disk" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "json" aliases: [] takesValue: false repeatable: true }, { name: "yes" aliases: [] takesValue: false repeatable: true }, { name: "safe" aliases: [] takesValue: false repeatable: true }, { name: "clear" aliases: [] takesValue: true repeatable: false }, { name: "top" aliases: [] takesValue: false repeatable: true }, { name: "min" aliases: [] takesValue: true repeatable: false }, { name: "delete" aliases: [] takesValue: true repeatable: false }] })
     }
 
     state parsing {
@@ -186,13 +198,23 @@ orbital OrbDiskOrbital {
       DISK_ARGS_DONE -> parsing
         (set @entity.json (object/has @payload.flags "json"))
         (set @entity.yes (object/has @payload.flags "yes"))
-        (set @entity.clearMode (or (object/has @payload.flags "safe") (object/has @payload.flags "clear")))
+        (set @entity.topMode (object/has @payload.flags "top"))
+        (set @entity.topArg (if (object/has @payload.flags "top") (default (array/first @payload.positionals) "") ""))
+        (set @entity.topMin (if (object/has @payload.flags "min") (default (array/first (default (object/get @payload.flags "min") [])) "") @config.topMin))
+        (set @entity.deleteMode (object/has @payload.flags "delete"))
+        (set @entity.deletePath (default (array/first (default (object/get @payload.flags "delete") [])) ""))
+        (set @entity.clearMode (or (object/has @payload.flags "safe") (object/has @payload.flags "clear") (object/has @payload.flags "delete")))
         (set @entity.clearId (if (> (array/len (default (object/get @payload.flags "clear") [])) 0) (default (array/first (default (object/get @payload.flags "clear") [])) "") ""))
         (set @entity.safeMode (or (object/has @payload.flags "safe") (= @entity.clearId "__safe_batch__")))
-        (set @entity.badArgs (+ (array/len (array/filter @payload.errors (fn e (!= @e "missing value for --clear")))) (array/len @payload.positionals)))
+        (set @entity.badArgs (+ (array/len (array/filter @payload.errors (fn e (!= @e "missing value for --clear"))))
+          (if @entity.topMode (math/max 0 (- (array/len @payload.positionals) 1)) (array/len @payload.positionals))
+          (if (and @entity.topMode (or (object/has @payload.flags "safe") (object/has @payload.flags "clear") @entity.deleteMode)) 1 0)
+          (if (and @entity.deleteMode (or (object/has @payload.flags "safe") (object/has @payload.flags "clear"))) 1 0)
+          (if (and (object/has @payload.flags "min") (not @entity.topMode)) 1 0)
+          (if (= (array/len (default (str/find-pattern @entity.topMin "^[0-9]+(\\.[0-9]+)?[KMGT]?$") [])) 0) 1 0)))
         (emit DISK_ROUTE { })
       DISK_ROUTE -> ready when (> @entity.badArgs 0)
-        (emit DISK_ANSWERED { status: 400, body: "usage: orb disk [--json] [--safe | --clear <id>] [--yes]" })
+        (emit DISK_ANSWERED { status: 400, body: "usage: orb disk [--json] [--safe | --clear <id> | --delete <folder> | --top [<folder>] [--min <size>]] [--yes]" })
       DISK_ROUTE -> measuring when (= @entity.badArgs 0)
         (os/getenv "HOME" { key: "home" emit: { success: DISK_HOME failure: DISK_HOST_FAILED } })
     }
@@ -210,10 +232,19 @@ orbital OrbDiskOrbital {
         (set @entity.dfOff (if (!= @payload.sysname "Darwin") 0 1))
         (set @entity.dfMul (if (!= @payload.sysname "Darwin") 1 1024))
         (set @entity.avail (array/filter @config.items (fn it (or (= (object/get @it "os") "") (= (object/get @it "os") @entity.osName)))))
+        (set @entity.dataRoot (if (!= @payload.sysname "Darwin") "" @config.macDataRoot))
+        (let ((found (array/map [(if (= @entity.topArg "") "/" @entity.topArg), @entity.deletePath] (fn a (let ((a1 (if (= @a "~") @entity.home (if (str/startsWith @a "~/") (str/concat @entity.home (str/slice @a 1 (str/len @a))) (if (str/startsWith @a "/") @a (str/concat @entity.cwd "/" @a))))))
+                (let ((a2 (if (and (> (str/len @a1) 1) (str/endsWith @a1 "/")) (str/slice @a1 0 (- (str/len @a1) 1)) @a1)))
+                  { abs: (if (and (!= @entity.dataRoot "") (= @a2 "/")) @entity.dataRoot @a2), shown: (if (and (!= @entity.dataRoot "") (= @a2 @entity.dataRoot)) "/" (if (and (!= @entity.dataRoot "") (str/startsWith @a2 (str/concat @entity.dataRoot "/"))) (str/slice @a2 (str/len @entity.dataRoot) (str/len @a2)) @a2)) }))))))
+          (do
+            (set @entity.topRoot (default (object/get (default (array/nth @found 0) { abs: "", shown: "" }) "abs") ""))
+            (set @entity.topShown (default (object/get (default (array/nth @found 0) { abs: "", shown: "" }) "shown") ""))
+            (when @entity.deleteMode (set @entity.deletePath (default (object/get (default (array/nth @found 1) { abs: "", shown: "" }) "shown") "")))
+            (when @entity.deleteMode (set @entity.clearId @entity.deletePath))))
         (emit DISK_CHECK { })
-      DISK_CHECK -> ready when (and @entity.clearMode (= (array/len (array/filter @entity.avail (fn it (and (object/get @it "clearable") (if @entity.safeMode (object/get @it "batch") (= (object/get @it "id") @entity.clearId)))))) 0))
+      DISK_CHECK -> ready when (and @entity.clearMode (not @entity.deleteMode) (= (array/len (array/filter @entity.avail (fn it (and (object/get @it "clearable") (if @entity.safeMode (object/get @it "batch") (= (object/get @it "id") @entity.clearId)))))) 0))
         (emit DISK_ANSWERED { status: 500, body: (if @entity.json (json/stringify { kind: "error", error: (str/concat "unknown or non-clearable item: " @entity.clearId), clearable: (array/map (array/filter @entity.avail (fn it (object/get @it "clearable"))) (fn it (object/get @it "id"))) }) (str/concat "unknown or non-clearable item: " @entity.clearId "\nclearable: " (str/join (array/map (array/filter @entity.avail (fn it (object/get @it "clearable"))) (fn it (object/get @it "id"))) ", "))) })
-      DISK_CHECK -> measuring when (or (not @entity.clearMode) (> (array/len (array/filter @entity.avail (fn it (and (object/get @it "clearable") (if @entity.safeMode (object/get @it "batch") (= (object/get @it "id") @entity.clearId)))))) 0))
+      DISK_CHECK -> measuring when (or (not @entity.clearMode) @entity.deleteMode (> (array/len (array/filter @entity.avail (fn it (and (object/get @it "clearable") (if @entity.safeMode (object/get @it "batch") (= (object/get @it "id") @entity.clearId)))))) 0))
         (emit DISK_DF_RUN { stage: "df", argv: @entity.dfArgs })
       DiskDf_DONE -> ready when (let ((row (str/split (str/replace-pattern (str/trim (default (array/last (array/filter (str/split @payload.stdout "\n") (fn l (!= @l "")))) "")) "\\s+" " ") " "))) (or (= (str/to-number (default (if (>= @entity.dfOff 0) (array/nth @row @entity.dfOff) null) "")) null) (= (str/to-number (default (let ((nxi (+ @entity.dfOff 1))) (if (>= @nxi 0) (array/nth @row @nxi) null)) "")) null) (= (str/to-number (default (let ((nxi (+ @entity.dfOff 2))) (if (>= @nxi 0) (array/nth @row @nxi) null)) "")) null) (= (str/to-number (str/replace (default (let ((nxi (+ @entity.dfOff 3))) (if (>= @nxi 0) (array/nth @row @nxi) null)) "") "%" "")) null)))
         (emit DISK_ANSWERED { status: 500, body: "disk_df_unreadable: df answered a size that is not a number" })
@@ -223,6 +254,12 @@ orbital OrbDiskOrbital {
         (set @entity.usedBytes (* @entity.dfMul (default (str/to-number (default (let ((nxi (+ @entity.dfOff 1))) (if (>= @nxi 0) (array/nth @entity.dfRow @nxi) null)) "")) 0)))
         (set @entity.freeBytes (* @entity.dfMul (default (str/to-number (default (let ((nxi (+ @entity.dfOff 2))) (if (>= @nxi 0) (array/nth @entity.dfRow @nxi) null)) "")) 0)))
         (set @entity.usePct (default (str/to-number (str/replace (default (let ((nxi (+ @entity.dfOff 3))) (if (>= @nxi 0) (array/nth @entity.dfRow @nxi) null)) "") "%" "")) 0))
+        (emit DISK_DF_READ { })
+      DISK_DF_READ -> measuring when @entity.topMode
+        (emit DISK_DATE_RUN { stage: "topdate", argv: ["-u", "+%Y-%m-%dT%H:%M:%S.000Z"] })
+      DISK_DF_READ -> measuring when @entity.deleteMode
+        (emit DISK_DU_RUN { stage: "del", argv: ["-sk", "--", @entity.deletePath] })
+      DISK_DF_READ -> measuring when (and (not @entity.topMode) (not @entity.deleteMode))
         (emit DISK_FIND_RUN { stage: "root", argv: (array/flatten (array/map (array/range 0 (math/min 8 (+ (array/len (array/filter (str/split @entity.cwd "/") (fn s (!= @s "")))) 1))) (fn k [(str/concat (str/join (array/prepend (array/slice (array/filter (str/split @entity.cwd "/") (fn s (!= @s ""))) 0 (- (array/len (array/filter (str/split @entity.cwd "/") (fn s (!= @s "")))) @k)) "") "/") "/orbital-rust"), (str/concat (str/join (array/prepend (array/slice (array/filter (str/split @entity.cwd "/") (fn s (!= @s ""))) 0 (- (array/len (array/filter (str/split @entity.cwd "/") (fn s (!= @s "")))) @k)) "") "/") "/packages")]))) })
       DiskFind_DONE -> measuring when (= @payload.stage "root")
         (set @entity.root (let ((parts (array/filter (str/split @entity.cwd "/") (fn s (!= @s ""))))
@@ -235,7 +272,10 @@ orbital OrbDiskOrbital {
       DiskId_DONE -> measuring
         (set @entity.uid (str/trim @payload.stdout))
         (emit DISK_DATE_RUN { stage: "date", argv: ["-u", "+%Y-%m-%dT%H:%M:%S.000Z"] })
-      DiskDate_DONE -> measuring
+      DiskDate_DONE -> measuring when (= @payload.stage "topdate")
+        (set @entity.scannedAt (str/trim @payload.stdout))
+        (emit DISK_DU_RUN { stage: "top", argv: ["-xk", "-d", (str/concat @config.topDepth), "-t", @entity.topMin, "--", @entity.topRoot] })
+      DiskDate_DONE -> measuring when (!= @payload.stage "topdate")
         (set @entity.scannedAt (str/trim @payload.stdout))
         (emit DISK_FIND_RUN { stage: "walk", argv: [@entity.root, "(", "-type", "d", "-name", "node_modules", "-print", "-prune", ")", "-o", "(", "-name", ".git", "-prune", ")", "-o", "(", "-type", "d", "(", "-name", ".turbo", "-o", "-name", ".venv", ")", "-print", "-prune", ")", "-o", "(", "-type", "f", "-name", "Cargo.toml", "-print", ")"] })
       DiskFind_DONE -> measuring when (= @payload.stage "walk")
@@ -275,6 +315,40 @@ orbital OrbDiskOrbital {
         (set @entity.groupKb (array/append @entity.groupKb { id: (object/get (default (if (>= @entity.gcursor 0) (array/nth @entity.groups @entity.gcursor) null) { id: "", paths: [] }) "id"), kb: (array/sum (array/map (array/filter (str/split @payload.stdout "\n") (fn l (!= @l ""))) (fn l (default (str/to-number (default (array/first (str/split @l "\t")) "")) 0)))), paths: (array/map (array/filter (str/split @payload.stdout "\n") (fn l (!= @l ""))) (fn l (default (array/nth (str/split @l "\t") 1) ""))) }))
         (set @entity.gcursor (+ @entity.gcursor 1))
         (emit DISK_GROUP_NEXT { })
+      DiskDu_DONE -> ready when (and (= @payload.stage "top") (= (array/len (array/filter (str/split @payload.stdout "\n") (fn l (!= @l "")))) 0) (!= @payload.exitCode 0))
+        (emit DISK_ANSWERED { status: 500, body: (let ((m (str/concat "disk_top_failed: " (str/trim @payload.stderr)))) (if @entity.json (json/stringify { kind: "error", error: @m }) @m)) })
+      DiskDu_DONE -> ready when (and (= @payload.stage "top") (array/some (array/filter (str/split @payload.stdout "\n") (fn l (!= @l ""))) (fn l (= (str/to-number (default (array/first (str/split @l "\t")) "")) null))))
+        (emit DISK_ANSWERED { status: 500, body: "disk_du_unreadable: du answered a size that is not a number" })
+      DiskDu_DONE -> measuring when (and (= @payload.stage "top") (not (array/some (array/filter (str/split @payload.stdout "\n") (fn l (!= @l ""))) (fn l (= (str/to-number (default (array/first (str/split @l "\t")) "")) null)))) (or (> (array/len (array/filter (str/split @payload.stdout "\n") (fn l (!= @l "")))) 0) (= @payload.exitCode 0)))
+        (set @entity.unreadable (array/filter (str/split @payload.stderr "\n") (fn l (!= @l ""))))
+        (set @entity.topRows (let ((lines (array/filter (str/split @payload.stdout "\n") (fn l (!= @l ""))))
+                                   (rootSegs (array/len (array/filter (str/split @entity.topShown "/") (fn s (!= @s ""))))))
+          (let ((raw (array/map (array/range 0 (array/len @lines)) (fn i (let ((parts (str/split (default (array/nth @lines @i) "") "\t")))
+                  (let ((p (str/join (array/drop @parts 1) "\t")))
+                    (let ((row : DiskRawRow { path: (if (and (!= @entity.dataRoot "") (= @p @entity.dataRoot)) "/" (if (and (!= @entity.dataRoot "") (str/startsWith @p (str/concat @entity.dataRoot "/"))) (str/slice @p (str/len @entity.dataRoot) (str/len @p)) @p)), kb: (default (str/to-number (default (array/first @parts) "")) 0), idx: @i })) @row)))))))
+            (array/sort (array/map @raw (fn r (let ((segs (array/filter (str/split @r.path "/") (fn s (!= @s "")))))
+              (let ((row : DiskTopRow { path: @r.path, bytes: (* 1024 @r.kb), depth: (- (array/len @segs) @rootSegs), key: (str/join (array/map (array/range @rootSegs (+ (array/len @segs) 1)) (fn k (let ((hit (array/find @raw (fn x (= @x.path (str/concat "/" (str/join (array/take @segs @k) "/")))))))
+                (str/concat (str/padStart (str/concat (- 999999999999 (if (!= @hit null) (object/get @hit "kb") 0))) 12 "0") (str/padStart (str/concat (if (!= @hit null) (object/get @hit "idx") 0)) 6 "0"))))) "") })) @row)))) "key" "asc"))))
+        (emit DISK_TOP_BUILT { })
+      DISK_TOP_BUILT -> ready when @entity.json
+        (emit DISK_ANSWERED { status: 200, body: (json/stringify { kind: "top", root: @entity.topShown, min: @entity.topMin, depth: @config.topDepth, df: { totalBytes: @entity.totalBytes, usedBytes: @entity.usedBytes, freeBytes: @entity.freeBytes, usePct: @entity.usePct }, rows: (array/map @entity.topRows (fn r { path: @r.path, bytes: @r.bytes, depth: @r.depth })), unreadable: @entity.unreadable, scannedAt: @entity.scannedAt }) })
+      DISK_TOP_BUILT -> ready when (not @entity.json)
+        (emit DISK_ANSWERED { status: 200, body: (let ((t (array/map (array/concat [@entity.usedBytes, @entity.freeBytes, @entity.totalBytes] (array/map @entity.topRows (fn r @r.bytes))) (fn b (if (< @b 0) "—" (let ((i (array/len (array/filter [1024, 1048576, 1073741824, 1099511627776] (fn t (>= @b @t)))))) (let ((v (if (= @i 0) @b (if (= @i 1) (/ @b 1024) (if (= @i 2) (/ @b 1048576) (if (= @i 3) (/ @b 1073741824) (/ @b 1099511627776))))))) (let ((s (str/concat (if (or (= @i 0) (>= @v 10)) (math/round @v) (/ (math/round (* @v 10)) 10))))) (str/concat @s (if (and (> @i 0) (< @v 10) (not (str/includes @s "."))) ".0" "") (default (array/nth ["B", "K", "M", "G", "T"] @i) ""))))))))))
+          (str/concat "Disk: " (default (array/nth @t 0) "") " used, " (default (array/nth @t 1) "") " free of " (default (array/nth @t 2) "") " (" @entity.usePct "%)\n\n"
+            (if (= (array/len @entity.topRows) 0)
+              (str/concat "Nothing of at least " @entity.topMin " under " @entity.topShown ".")
+              (str/concat "Folders of at least " @entity.topMin " under " @entity.topShown ", " @config.topDepth " levels deep, largest first:\n\n"
+                (str/join (array/map (array/range 0 (array/len @entity.topRows)) (fn k (let ((r (default (array/nth @entity.topRows @k) { path: "", bytes: 0, depth: 0, key: "" })))
+                  (str/concat (str/padStart (default (array/nth @t (+ 3 @k)) "") 7 " ") "  " (str/repeat "  " @r.depth) (if (= @r.depth 0) @r.path (default (array/last (str/split @r.path "/")) "")))))) "\n")))
+            (if (= (array/len @entity.unreadable) 0) "" (str/concat "\n\n" (array/len @entity.unreadable) (if (= (array/len @entity.unreadable) 1) " folder" " folders") " could not be read without admin rights."))
+            "\n\nlook inside one:  " @config.command " --top <folder> [--min 100M]\ndelete one:       " @config.command " --delete <folder> [--yes]")) })
+      DiskDu_DONE -> ready when (and (= @payload.stage "del") (= (array/len (array/filter (str/split @payload.stdout "\n") (fn l (!= @l "")))) 0))
+        (emit DISK_ANSWERED { status: 500, body: (let ((m (str/concat "no such folder: " @entity.deletePath (if (= (str/trim @payload.stderr) "") "" (str/concat "\n" (str/trim @payload.stderr)))))) (if @entity.json (json/stringify { kind: "error", error: @m }) @m)) })
+      DiskDu_DONE -> measuring when (and (= @payload.stage "del") (> (array/len (array/filter (str/split @payload.stdout "\n") (fn l (!= @l "")))) 0))
+        (set @entity.items [{ id: @entity.deletePath, label: @entity.deletePath, category: "folder", note: "", batch: false, clearable: true, danger: false, sizeless: false, paths: [], walk: "", act: "rm", cmd: [], os: "", linuxPaths: [], abs: [@entity.deletePath], exist: [@entity.deletePath], bytes: (* 1024 (default (str/to-number (default (array/first (str/split (default (array/first (array/filter (str/split @payload.stdout "\n") (fn l (!= @l "")))) "") "\t")) "")) 0)) }])
+        (emit DISK_BUILT { })
+      DISK_REFUSED -> ready
+        (emit DISK_ANSWERED { status: 400, body: (let ((m (str/concat "refusing to remove " @entity.deletePath ": only a folder at least two levels inside the home folder, or inside /tmp, may be removed"))) (if @entity.json (json/stringify { kind: "error", error: @m }) @m)) })
       DISK_GROUP_NEXT -> measuring when (>= @entity.gcursor (array/len @entity.groups))
         (set @entity.items (array/map @entity.specs (fn it (let ((g (array/find @entity.groupKb (fn x (= (object/get @x "id") (object/get @it "walk")))))) (object/merge @it { exist: (if (!= (object/get @it "walk") "") (if (!= @g null) (object/get @g "paths") []) (array/filter (object/get @it "abs") (fn p (array/some @entity.sizes (fn s (= (object/get @s "path") @p)))))), bytes: (if (object/get @it "sizeless") -1 (if (!= (object/get @it "walk") "") (if (!= @g null) (* 1024 (object/get @g "kb")) 0) (* 1024 (array/sum (array/map (object/get @it "abs") (fn p (let ((hit (array/find @entity.sizes (fn s (= (object/get @s "path") @p))))) (if (!= @hit null) (object/get @hit "kb") 0)))))))) })))))
         (emit DISK_BUILT { })
@@ -284,7 +358,7 @@ orbital OrbDiskOrbital {
         (emit DISK_ANSWERED { status: 200, body: (let ((t (array/map (array/concat [@entity.usedBytes, @entity.freeBytes, @entity.totalBytes, (array/sum (array/map (array/filter (array/sort @entity.items "bytes" "desc") (fn r (= (if (not (object/get @r "clearable")) "keep" (if (object/get @r "batch") "safe" (if (object/get @r "danger") "danger" "cost"))) "safe"))) (fn r (if (< (object/get @r "bytes") 0) 0 (object/get @r "bytes")))))] (array/map (array/sort @entity.items "bytes" "desc") (fn r (object/get @r "bytes")))) (fn b (if (< @b 0) "—" (let ((i (array/len (array/filter [1024, 1048576, 1073741824, 1099511627776] (fn t (>= @b @t)))))) (let ((v (if (= @i 0) @b (if (= @i 1) (/ @b 1024) (if (= @i 2) (/ @b 1048576) (if (= @i 3) (/ @b 1073741824) (/ @b 1099511627776))))))) (let ((s (str/concat (if (or (= @i 0) (>= @v 10)) (math/round @v) (/ (math/round (* @v 10)) 10))))) (str/concat @s (if (and (> @i 0) (< @v 10) (not (str/includes @s "."))) ".0" "") (default (array/nth ["B", "K", "M", "G", "T"] @i) "")))))))))) (str/concat "Disk: " (default (array/nth @t 0) "") " used, " (default (array/nth @t 1) "") " free of " (default (array/nth @t 2) "") " (" @entity.usePct "%)\n\n" (str/join (array/map (array/range 0 (array/len (array/sort @entity.items "bytes" "desc"))) (fn k (let ((r (default (array/nth (array/sort @entity.items "bytes" "desc") @k) { id: "", label: "", category: "", note: "", batch: false, clearable: false, danger: false, sizeless: false, paths: [], walk: "", act: "", cmd: [], os: "", linuxPaths: [], abs: [], exist: [], bytes: 0 }))) (str/concat (str/padStart (default (array/nth @t (+ 4 @k)) "") 7 " ") "  " (str/padEnd (if (not (object/get @r "clearable")) "keep" (if (object/get @r "batch") "safe" (if (object/get @r "danger") "danger" "cost"))) 6 " ") "  " (str/padEnd (object/get @r "id") 28 " ") "  " (object/get @r "label"))))) "\n") "\n\nsafe batch: ~" (default (array/nth @t 3) "") "  →  " @config.command " --safe --yes\none item:   " @config.command " --clear <id> [--yes]")) })
       DISK_BUILT -> measuring when @entity.clearMode
         (set @entity.plan (array/map (array/filter @entity.items (fn it (and (object/get @it "clearable") (if @entity.safeMode (object/get @it "batch") (= (object/get @it "id") @entity.clearId))))) (fn it (let ((ex (object/get @it "exist"))) { id: (object/get @it "id"), act: (object/get @it "act"), note: (object/get @it "note"), cmd: (object/get @it "cmd"), bytes: (object/get @it "bytes"), dir: (if (> (array/len (object/get @it "abs")) 0) (array/first (object/get @it "abs")) ""), paths: @ex, safe: (array/filter @ex (fn p (and (not (str/includes @p "/../")) (not (str/includes @p "/./")) (or (and (str/startsWith @p (str/concat @entity.home "/")) (>= (array/len (array/filter (str/split (str/slice @p (+ (str/len @entity.home) 1) (str/len @p)) "/") (fn s (!= @s "")))) 2)) (and (str/startsWith @p (str/concat "/tmp" "/")) (>= (array/len (array/filter (str/split (str/slice @p (+ 4 1) (str/len @p)) "/") (fn s (!= @s "")))) 1)) (and (str/startsWith @p (str/concat "/private/tmp" "/")) (>= (array/len (array/filter (str/split (str/slice @p (+ 12 1) (str/len @p)) "/") (fn s (!= @s "")))) 1)))))), unsafe: (array/reject @ex (fn p (and (not (str/includes @p "/../")) (not (str/includes @p "/./")) (or (and (str/startsWith @p (str/concat @entity.home "/")) (>= (array/len (array/filter (str/split (str/slice @p (+ (str/len @entity.home) 1) (str/len @p)) "/") (fn s (!= @s "")))) 2)) (and (str/startsWith @p (str/concat "/tmp" "/")) (>= (array/len (array/filter (str/split (str/slice @p (+ 4 1) (str/len @p)) "/") (fn s (!= @s "")))) 1)) (and (str/startsWith @p (str/concat "/private/tmp" "/")) (>= (array/len (array/filter (str/split (str/slice @p (+ 12 1) (str/len @p)) "/") (fn s (!= @s "")))) 1)))))) }))))
-        (emit DISK_PLANNED { })
+        (if (and @entity.deleteMode (> (array/len (object/get (default (array/first @entity.plan) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "unsafe")) 0)) (emit DISK_REFUSED { }) (emit DISK_PLANNED { }))
       DISK_PLANNED -> measuring when (or (not @entity.json) (not @entity.yes))
         (set @entity.listing (let ((t (array/map (array/map @entity.plan (fn r (object/get @r "bytes"))) (fn b (if (< @b 0) "—" (let ((i (array/len (array/filter [1024, 1048576, 1073741824, 1099511627776] (fn t (>= @b @t)))))) (let ((v (if (= @i 0) @b (if (= @i 1) (/ @b 1024) (if (= @i 2) (/ @b 1048576) (if (= @i 3) (/ @b 1073741824) (/ @b 1099511627776))))))) (let ((s (str/concat (if (or (= @i 0) (>= @v 10)) (math/round @v) (/ (math/round (* @v 10)) 10))))) (str/concat @s (if (and (> @i 0) (< @v 10) (not (str/includes @s "."))) ".0" "") (default (array/nth ["B", "K", "M", "G", "T"] @i) "")))))))))) (array/flatten (array/map (array/range 0 (array/len @entity.plan)) (fn k (let ((r (default (array/nth @entity.plan @k) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }))) (array/concat [(str/concat (str/padStart (default (array/nth @t @k) "") 7 " ") "  " (object/get @r "id") (if (= (object/get @r "note") "") "" (str/concat "  — " (object/get @r "note"))))] (if (= (object/get @r "act") "rm") (array/map (object/get @r "paths") (fn p (str/concat "           " @p))) []))))))))
         (emit DISK_LISTED { })
@@ -481,6 +555,15 @@ orbital OrbDiskOrbital {
       DISK_FINISH { }
         @description "Internal: every target ran and df is read again."
         @tier "internal"
+      DISK_DF_READ { }
+        @description "Internal: the volume is read; go on to the registry, the top scan or the delete."
+        @tier "internal"
+      DISK_TOP_BUILT { }
+        @description "Internal: the top scan's folders are built into the tree."
+        @tier "internal"
+      DISK_REFUSED { }
+        @description "Internal: the safety rule does not allow the delete."
+        @tier "internal"
     }
 
     config {
@@ -499,6 +582,15 @@ orbital OrbDiskOrbital {
       command : string = "orb disk"
         @label "Command"
         @description "The command name the report footer tells the reader to run."
+      macDataRoot : string = "/System/Volumes/Data"
+        @label "macOS data volume"
+        @description "Where `--top` scans the whole disk on macOS: the Data volume, whose folders are shown from / because they are firmlinked there (a root of / scans it too)."
+      topDepth : number = 7
+        @label "Top depth"
+        @description "How many folder levels below the scanned folder `--top` lists."
+      topMin : string = "1G"
+        @label "Top min size"
+        @description "The smallest folder `--top` lists when `--min` is not given, in du's threshold form (a number with an optional K, M, G or T)."
       items : [DiskSpec] = [
         { id: "rust-target-debug", label: "Rust target/debug (build artifacts)", category: "build", note: "Regenerates on next cargo build/test — target/release is kept. A cargo test running right now rebuilds from scratch.", batch: true, clearable: true, danger: false, sizeless: false, paths: [], walk: "rust-debug", act: "rm", cmd: [], os: "", linuxPaths: [] },
         { id: "turbo-cache", label: "Turbo build caches (.turbo)", category: "build", note: "Regenerates on next turbo/pnpm build.", batch: true, clearable: true, danger: false, sizeless: false, paths: [], walk: "turbo", act: "rm", cmd: [], os: "", linuxPaths: [] },

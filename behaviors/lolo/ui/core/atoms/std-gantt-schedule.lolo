@@ -4,9 +4,7 @@ app std-gantt-schedule [
   description: "std-gantt-schedule — GENERIC view-only Gantt/timeline atom: fetches a task collection on INIT and renders it as bars on a day-scale axis via the gantt pattern, with group headers, dependency arrows, and a today marker. Fully rebindable: a host overrides the linked entity and points the field-mapping configs (labelField/startField/endField/durationField/statusField/groupField) at its own columns; clicking a bar emits the config-named onBarClick event with the row id. No drag-edit, no zoom — schedule viewing only."
 ]
 type GanttLinkSpec = { from : string!, to : string! }
-type GanttLabelSource = { target : "person" | "project", valueField : string!, labelField : string! }
-type GanttLabelRow = { id : string! }
-type GanttFilterLabel = { target : "person" | "project", value : string!, label : string! }
+type GanttFilterSelection = { field : string!, value : string! }
 orbital GanttScheduleOrbital {
   type BarColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
     type TaskLoaded = Event { data : [GanttItem] } "Fired when GanttItem finishes loading; payload.data holds the tasks"
@@ -22,11 +20,8 @@ orbital GanttScheduleOrbital {
     group : string @description "group/section the task renders under a header row for" @synonyms "team, swimlane, section, project" = ""
     ganttParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
     rows : [GanttItem] @intrinsic @description "The loaded rows, kept so a zoom change redraws without reading again." = []
+    filterSelections : [GanttFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; the chart reloads the rows matching all of them." = []
     zoom : "week" | "month" | "quarter" @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
-    statusFilter : string @intrinsic @description "The status the chart shows alone when filtering is on; empty shows every bar." = ""
-    personFilter : string @intrinsic @description "The person (personField value) the chart shows alone; empty shows every person's bars." = ""
-    filterLabels : [GanttFilterLabel] @intrinsic @description "The person and project button labels read from labelSources rows." = []
-    projectFilter : string @intrinsic @description "The project (projectField value) the chart shows alone; empty shows every project's bars." = ""
   }
 
   trait TaskGanttSchedule -> @rebindable GanttItem [optimistic] {
@@ -49,8 +44,6 @@ orbital GanttScheduleOrbital {
         })
       TaskLoaded -> chart
         (set @entity.rows ?data)
-        (when (> (array/len @config.labelSources) 0) (fetch @config.labelsEntity { limit: @config.maxRows, emit: { failure: TaskLoadFailed, success: GanttLabelsLoaded1 } }))
-        (when (> (array/len @config.labelSources) 1) (fetch @config.labelsEntity2 { limit: @config.maxRows, emit: { failure: TaskLoadFailed, success: GanttLabelsLoaded2 } }))
         (render-ui main {
           children: [{
             align: center
@@ -75,22 +68,9 @@ orbital GanttScheduleOrbital {
             gap: sm
             type: stack
           }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
             direction: horizontal
             gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
             type: stack
           }, {
             align: start
@@ -108,7 +88,7 @@ orbital GanttScheduleOrbital {
                 startField: @config.startField
                 statusField: @config.statusField
                 statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
+                tasks: @entity.rows
                 titleField: @config.labelField
                 type: gantt
               }]
@@ -210,22 +190,9 @@ orbital GanttScheduleOrbital {
             gap: sm
             type: stack
           }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
             direction: horizontal
             gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
             type: stack
           }, {
             align: start
@@ -243,7 +210,7 @@ orbital GanttScheduleOrbital {
                 startField: @config.startField
                 statusField: @config.statusField
                 statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
+                tasks: @entity.rows
                 titleField: @config.labelField
                 type: gantt
               }]
@@ -266,8 +233,16 @@ orbital GanttScheduleOrbital {
           gap: lg
           type: stack
         })
-      SET_STATUS_FILTER -> chart when @config.filterable
-        (set @entity.statusFilter (if (= @entity.statusFilter ?status) "" ?status))
+      APPLY_FILTERS -> chart
+        (set @entity.filterSelections ?selections)
+        (fetch GanttItem {
+          limit: @config.maxRows
+          emit: { failure: TaskLoadFailed, success: TaskLoaded }
+          include: @config.include
+          filter: (and (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))
+        })
+      TaskLoaded -> chart
+        (set @entity.rows ?data)
         (render-ui main {
           children: [{
             align: center
@@ -292,22 +267,9 @@ orbital GanttScheduleOrbital {
             gap: sm
             type: stack
           }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
             direction: horizontal
             gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
             type: stack
           }, {
             align: start
@@ -325,175 +287,7 @@ orbital GanttScheduleOrbital {
                 startField: @config.startField
                 statusField: @config.statusField
                 statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      GanttLabelsLoaded1 -> chart when (> ?totalCount (array/len ?data))
-        (emit TaskLoadFailed { error: (str/concat "Label rows number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "GANTT_LABEL_ROWS_OVER_CAP" })
-      GanttLabelsLoaded1 -> chart
-        (set @entity.filterLabels (let ((src (default (array/nth @config.labelSources 0) { target: "person", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterLabels (fn x (!= (object/get @x target) (object/get @src target)))) (array/map ?data (fn r (let ((v (default (object/get @r (object/get @src valueField)) ""))) { target: (default (object/get @src target) "person"), value: @v, label: (default (object/get @r (object/get @src labelField)) @v) }))))))
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: @config.durationField
-                endField: @config.endField
-                groupField: @config.groupField
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      GanttLabelsLoaded2 -> chart when (> ?totalCount (array/len ?data))
-        (emit TaskLoadFailed { error: (str/concat "Label rows number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "GANTT_LABEL_ROWS_OVER_CAP" })
-      GanttLabelsLoaded2 -> chart
-        (set @entity.filterLabels (let ((src (default (array/nth @config.labelSources 1) { target: "person", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterLabels (fn x (!= (object/get @x target) (object/get @src target)))) (array/map ?data (fn r (let ((v (default (object/get @r (object/get @src valueField)) ""))) { target: (default (object/get @src target) "person"), value: @v, label: (default (object/get @r (object/get @src labelField)) @v) }))))))
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: @config.durationField
-                endField: @config.endField
-                groupField: @config.groupField
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
+                tasks: @entity.rows
                 titleField: @config.labelField
                 type: gantt
               }]
@@ -545,170 +339,6 @@ orbital GanttScheduleOrbital {
           gap: md
           type: stack
         })
-      SET_PERSON_FILTER -> chart when (validate/required @config.personField)
-        (set @entity.personFilter (if (= @entity.personFilter ?person) "" ?person))
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: @config.durationField
-                endField: @config.endField
-                groupField: @config.groupField
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      SET_PROJECT_FILTER -> chart when (validate/required @config.projectField)
-        (set @entity.projectFilter (if (= @entity.projectFilter ?project) "" ?project))
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: (i18n/t "all"), size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.personField) (array/concat [{ type: button, action: SET_PERSON_FILTER, actionPayload: { person: "" }, label: (i18n/t "allPeople"), size: sm, variant: (if (= @entity.personFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.personField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PERSON_FILTER, actionPayload: { person: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "person") (= (object/get @l value) @v)))) { target: "person", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.personFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            children: (if (validate/required @config.projectField) (array/concat [{ type: button, action: SET_PROJECT_FILTER, actionPayload: { project: "" }, label: (i18n/t "allProjects"), size: sm, variant: (if (= @entity.projectFilter "") "primary" "ghost") }] (array/map (array/unique (array/filter (array/map @entity.rows (fn r (as (default (object/get @r @config.projectField) "") string))) (fn v (!= @v "")))) (fn v { type: button, action: SET_PROJECT_FILTER, actionPayload: { project: @v }, label: (object/get (default (array/find @entity.filterLabels (fn l (and (= (object/get @l target) "project") (= (object/get @l value) @v)))) { target: "project", value: @v, label: @v }) label), size: sm, variant: (if (= @entity.projectFilter @v) "primary" "ghost") }))) [])
-            direction: horizontal
-            gap: xs
-            wrap: true
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: @config.durationField
-                endField: @config.endField
-                groupField: @config.groupField
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                tasks: (array/filter @entity.rows (fn r (and (or (= @entity.statusFilter "") (= (object/get @r @config.statusField) @entity.statusFilter)) (or (= @entity.personFilter "") (= (object/get @r @config.personField) @entity.personFilter)) (or (= @entity.projectFilter "") (= (object/get @r @config.projectField) @entity.projectFilter)))))
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
     }
 
     state error {
@@ -742,18 +372,6 @@ orbital GanttScheduleOrbital {
     }
 
     emits {
-      GanttLabelsLoaded1 {
-        data : [GanttLabelRow]!
-        totalCount : number!
-      }
-        @description "The rows of the first labelSources entry loaded."
-        @tier "internal"
-      GanttLabelsLoaded2 {
-        data : [GanttLabelRow]!
-        totalCount : number!
-      }
-        @description "The rows of the second labelSources entry loaded."
-        @tier "internal"
       TaskLoaded
         @description "Indicates that schedule tasks have been successfully retrieved."
         @synonyms "loaded, fetched, retrieved, populated"
@@ -770,23 +388,11 @@ orbital GanttScheduleOrbital {
     }
 
     listens {
-      SET_STATUS_FILTER {
-        status : string
+      APPLY_FILTERS {
+        selections : [GanttFilterSelection]!
       }
-        @description "A legend status was picked: the chart shows only that status's bars; picking it again shows all."
-        @synonyms "filter by status, show only blocked, status filter"
-        @tier "presentation"
-      SET_PERSON_FILTER {
-        person : string
-      }
-        @description "A person button was pressed: the chart shows only that person's bars; picking them again shows all."
-        @synonyms "filter by person, filter by assignee, show only one person"
-        @tier "presentation"
-      SET_PROJECT_FILTER {
-        project : string
-      }
-        @description "A project button was pressed: the chart shows only that project's bars; picking it again shows all."
-        @synonyms "filter by project, show only one project"
+        @description "The composed std-filter's whole selection changed: the chart reloads the rows that match every facet from the store."
+        @synonyms "filters applied, filter by person, filter by project, filter by status"
         @tier "presentation"
       SET_ZOOM {
         zoom : "week" | "month" | "quarter"
@@ -893,33 +499,10 @@ orbital GanttScheduleOrbital {
         @description "On: a column of badges to the right of the chart (below it on narrow screens) names each status colour from statusColorMap (labels from statusLabels)."
         @synonyms "legend, colour key, status key"
         @tier "presentation"
-      filterable : boolean = false
-        @label "Filter the chart by status?"
-        @description "On: a row of buttons (All and one per statusColorMap status) shows only the picked status's bars; picking it again, or All, shows every bar."
-        @synonyms "filters, status filter, show only"
-        @tier "presentation"
-      personField : field @entity
-        @label "Which field holds the person?"
-        @description "Row column holding each task's person (e.g. assignee, assignee.name when the relation is hydrated through include). Set: a row of buttons (All and one per distinct value found in the loaded rows) shows only that person's bars. Unset (default) = no person filter."
-        @synonyms "assignee field, person column, owner field, filter by person"
-        @tier "presentation"
-      projectField : field @entity
-        @label "Which field holds the project?"
-        @description "Row column holding each task's project (e.g. group, project, project.name). Set: a row of buttons (All and one per distinct value found in the loaded rows) shows only that project's bars. Unset (default) = no project filter."
-        @synonyms "project column, filter by project"
-        @tier "presentation"
-      labelSources : [GanttLabelSource] = []
-        @label "Where do the person and project button names come from?"
-        @description "Up to two entries (the first two): each names the filter it labels (person or project), the valueField matched against the personField/projectField value, and the labelField shown on the button. Entry 1 reads labelsEntity, entry 2 labelsEntity2. Empty (default): buttons show the raw value."
-        @synonyms "filter labels, person names, project names"
-        @tier "presentation"
-      labelsEntity : entity = GanttItem
-        @label "Rows for the first labelSources entry"
-        @description "The entity whose rows name the first labelSources entry's buttons."
-        @tier "presentation"
-      labelsEntity2 : entity = GanttItem
-        @label "Rows for the second labelSources entry"
-        @description "The entity whose rows name the second labelSources entry's buttons."
+      filterTrait : trait
+        @label "Filter bar"
+        @description "Optional std-filter trait drawn between the header and the chart; route its FILTERS_APPLIED to APPLY_FILTERS. Unset draws no filter bar."
+        @synonyms "filters, filter bar, filter by person, filter by project, filter by status"
         @tier "presentation"
       statusLabels : Map string string = {}
         @label "Legend label per status"

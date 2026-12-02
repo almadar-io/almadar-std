@@ -1,14 +1,13 @@
 app std-board [
   version: "1.3.0",
   locales: [en, ar, sl],
-  description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and filter bar (config.filters, default []); no pagination control is rendered — a board's columns are not a paged list."
+  description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
 type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
-type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string }
 type BoardItemsRelatedRow = { id : string! }
-type BoardFilterOptionSource = { field : string!, valueField : string!, labelField : string! }
+type BoardFilterSelection = { field : string!, value : string! }
 type CardChildRow = { id : string, title : string, detail : string }
 type BoardCrossRefRow = { id : string!, leftId : string, rightId : string }
 type CardChildGroup = { label : string!, rows : [CardChildRow] }
@@ -49,7 +48,7 @@ orbital BoardOrbital {
     currentNotes : string @intrinsic = ""
     currentRow : BoardView @intrinsic
     errorMessage : string @intrinsic = ""
-    filterBarFilters : [FilterSpec] @intrinsic @description "The data-driven facets as fetched, by field (options and option labels); the bar draws config.filters with these filled in, so labels written in config stay render-time text." = []
+    filterSelections : [BoardFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; every reload asks the store for the cards matching all of them." = []
     childRows : [BoardView] @intrinsic @description "The rows whose childRowsField holds a card's id, for cardChildGroups to list under that card." = []
     linkRows : [BoardLinkRow] @intrinsic @description "The link rows read for linksEntity, each resolved to the title of the card it points at, for cardChildGroups to list under the card that owns the link (a task and the tasks it depends on)." = []
     boardParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
@@ -79,11 +78,8 @@ orbital BoardOrbital {
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
-        (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
+        (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), orderBy: @config.childRowsField, emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
         (when @config.showLinks (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } }))
-        (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded1 } }))
-        (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded2 } }))
-        (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded3 } }))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
@@ -124,6 +120,9 @@ orbital BoardOrbital {
     }
 
     state viewing_board {
+      INIT -> viewing_board when (> (array/len @entity.filterSelections) 0)
+        (set @entity.boardParentId (default ?id ""))
+        (emit BoardFiltersReapplied { selections: @entity.filterSelections })
       INIT -> loading
         (set @entity.boardParentId (default ?id ""))
         (fetch BoardView {
@@ -292,6 +291,22 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (or (= ?value "") (= (object/get @entity ?field) ?value)))))
         })
+      APPLY_FILTERS -> viewing_board
+        (set @entity.filterSelections ?selections)
+        (fetch BoardView {
+          emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
+          include: @config.include
+          limit: @config.maxRows
+          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))))
+        })
+      BoardFiltersReapplied -> viewing_board
+        (set @entity.filterSelections ?selections)
+        (fetch BoardView {
+          emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
+          include: @config.include
+          limit: @config.maxRows
+          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))))
+        })
       ;; A board's columns are not a paged list — paging the underlying fetch
       ;; would show only one page's worth of items spread across all columns,
       ;; which is wrong kanban UX. This arm exists so a consumer CAN wire
@@ -335,27 +350,6 @@ orbital BoardOrbital {
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
-      BoardFilterOptionsLoaded1 -> viewing_board when (> ?totalCount (array/len ?data))
-        (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
-      BoardFilterOptionsLoaded1 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
-      BoardFilterOptionsLoaded2 -> viewing_board when (> ?totalCount (array/len ?data))
-        (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
-      BoardFilterOptionsLoaded2 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
-      BoardFilterOptionsLoaded3 -> viewing_board when (> ?totalCount (array/len ?data))
-        (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
-      BoardFilterOptionsLoaded3 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
       BoardItemsPageLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
@@ -374,6 +368,9 @@ orbital BoardOrbital {
     }
 
     state viewing_card {
+      INIT -> viewing_board when (> (array/len @entity.filterSelections) 0)
+        (set @entity.boardParentId (default ?id ""))
+        (emit BoardFiltersReapplied { selections: @entity.filterSelections })
       INIT -> loading
         (set @entity.boardParentId (default ?id ""))
         (fetch BoardView {
@@ -440,6 +437,11 @@ orbital BoardOrbital {
     }
 
     emits {
+      BoardFiltersReapplied {
+        selections : [BoardFilterSelection]!
+      }
+        @description "A reload re-applies the held filter selection."
+        @tier "internal"
       BoardChildRowsLoaded {
         data : [@entity]!
         totalCount : number!
@@ -451,24 +453,6 @@ orbital BoardOrbital {
         totalCount : number!
       }
         @description "The link rows of linksEntity loaded."
-        @tier "internal"
-      BoardFilterOptionsLoaded1 {
-        data : [BoardItemsRelatedRow]!
-        totalCount : number!
-      }
-        @description "The rows of data-driven filter facet 1 loaded."
-        @tier "internal"
-      BoardFilterOptionsLoaded2 {
-        data : [BoardItemsRelatedRow]!
-        totalCount : number!
-      }
-        @description "The rows of data-driven filter facet 2 loaded."
-        @tier "internal"
-      BoardFilterOptionsLoaded3 {
-        data : [BoardItemsRelatedRow]!
-        totalCount : number!
-      }
-        @description "The rows of data-driven filter facet 3 loaded."
         @tier "internal"
       BoardItemsRelatedLoaded
         @description "Signals that the related rows matching the search query have loaded."
@@ -579,6 +563,11 @@ orbital BoardOrbital {
     }
 
     listens {
+      BoardFiltersReapplied {
+        selections : [BoardFilterSelection]!
+      }
+        @description "A reload re-applies the held filter selection."
+        @tier "internal"
       BoardChildRowsLoaded {
         data : [@entity]!
         totalCount : number!
@@ -590,24 +579,6 @@ orbital BoardOrbital {
         totalCount : number!
       }
         @description "The link rows of linksEntity loaded."
-        @tier "internal"
-      BoardFilterOptionsLoaded1 {
-        data : [BoardItemsRelatedRow]!
-        totalCount : number!
-      }
-        @description "The rows of data-driven filter facet 1 loaded."
-        @tier "internal"
-      BoardFilterOptionsLoaded2 {
-        data : [BoardItemsRelatedRow]!
-        totalCount : number!
-      }
-        @description "The rows of data-driven filter facet 2 loaded."
-        @tier "internal"
-      BoardFilterOptionsLoaded3 {
-        data : [BoardItemsRelatedRow]!
-        totalCount : number!
-      }
-        @description "The rows of data-driven filter facet 3 loaded."
         @tier "internal"
       INIT {
         id : string
@@ -684,6 +655,12 @@ orbital BoardOrbital {
         @description "Triggers a board refresh based on the current search query."
         @synonyms "refresh, reload, update, re-query"
         @tier "domain"
+      APPLY_FILTERS {
+        selections : [BoardFilterSelection]!
+      }
+        @description "The composed std-filter's whole selection changed: the board reloads the cards that match every facet from the store."
+        @synonyms "filters applied, filter by person, filter by project, filter by client"
+        @tier "presentation"
       REFETCH_FILTER {
         entity : string!
         field : string!
@@ -859,6 +836,11 @@ orbital BoardOrbital {
         @label "Card notes binding"
         @description "Per-card binding for the notes slot shown in the card detail view. Set to an empty string for hosts with no notes-equivalent field — declared as 'no notes capture', never inferred."
         @tier "presentation"
+      filterTrait : trait
+        @label "Filter bar"
+        @description "Optional std-filter trait drawn above the columns; route its FILTERS_APPLIED to APPLY_FILTERS. Unset draws no filter bar."
+        @synonyms "filters, filter bar, filter by person, filter by project, filter by client"
+        @tier "presentation"
       groupByField : field @entity string = stage
         @label "Group-by field"
         @description "Entity field whose value matches a column key — items are filtered into columns by it. Default 'stage'; set to 'status' (or any field) for entities that track state under a different name."
@@ -912,28 +894,6 @@ orbital BoardOrbital {
         @description "Hint text inside the board's embedded search box (e.g. 'Search cards…'). Only shown when bodySearch is true."
         @synonyms "search hint, placeholder, search box text, search label"
         @tier "presentation"
-      filters : [FilterSpec] = []
-        @label "Which filters should appear above the board?"
-        @description "Dropdown filter facets by field, rendered as an embedded filter bar above the columns; each selection fires REFETCH_FILTER on this trait. Empty (the default) = no filter bar, which is the right setting whenever the page already composes std-filter beside this board and routes its FILTER event to REFETCH_FILTER — that is the wired owner and remains the primary path. Use this knob only for a standalone board with no page-level filter affordance."
-        @synonyms "filter bar, faceted filters, field filters, column filters, dropdowns"
-        @tier "presentation"
-      optionSources : [BoardFilterOptionSource] = []
-        @label "Filters whose options come from data"
-        @description "Up to three filters (the first three entries) whose dropdown options are read from rows instead of written in `filters`: each entry names the `field` of a filters entry, the `valueField` read as the option's value and the `labelField` read as its label. Source n reads the entity named by optionsEntity, optionsEntity2, optionsEntity3 in order, once per board load. Empty (the default) leaves every filter as written."
-        @synonyms "dynamic filter options, options from data, client filter, project filter, person filter, lookup filter"
-        @tier "domain"
-      optionsEntity : entity = BoardView
-        @label "Options entity of the first data filter"
-        @description "The entity whose rows give the first optionSources entry its options."
-        @tier "domain"
-      optionsEntity2 : entity = BoardView
-        @label "Options entity of the second data filter"
-        @description "The entity whose rows give the second optionSources entry its options."
-        @tier "domain"
-      optionsEntity3 : entity = BoardView
-        @label "Options entity of the third data filter"
-        @description "The entity whose rows give the third optionSources entry its options."
-        @tier "domain"
       childRowsField : field @entity
         @label "Which field holds the card a child row belongs to?"
         @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set, and gives each card its own children in that card's childRows, so cardChildGroups lists them with `rows: (array/map @item.childRows (fn c { ... }))`. Left blank nothing extra is read, which is the default."
@@ -952,11 +912,6 @@ orbital BoardOrbital {
         @label "Expandable child lists on each card"
         @description "Each entry is a labelled list of child rows (subtasks, dependencies, line items) read from the card's own row, e.g. `{ label: Subtasks, rows: @item.subtasks }`. A card shows one expandable section per entry that has rows, headed by its label and count, so a card stands for the whole record instead of each child being its own card. Empty (the default) draws no section."
         @synonyms "subtasks on card, expandable rows, child list, nested items, dependencies on card, accordion on card"
-        @tier "presentation"
-      filterBarLook : "toolbar" | "chips" | "pills" | "popover-trigger" | "inline-column-header" = toolbar
-        @label "Filter bar look"
-        @description "Visual treatment for the embedded filter bar, mirroring std-filter's own enum. Only applies when `filters` is non-empty."
-        @synonyms "filter bar style, facet style, chips, pills"
         @tier "presentation"
       maxRows : number = 500
         @label "Board card cap"
@@ -1089,22 +1044,12 @@ orbital BoardOrbital {
           children: []
           gap: none
           type: stack
-        }), (if (> (array/len @config.filters) 0) {
-          children: [{
-            entity: BoardView
-            event: REFETCH_FILTER
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.filterBarFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
-            look: @config.filterBarLook
-            type: filter-group
-          }]
+        }), {
+          children: (if (= @config.filterTrait null) [] [@config.filterTrait])
           direction: horizontal
           gap: sm
           type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), {
+        }, {
           cols: @config.gridCols
           dndRoot: @config.draggable
           entity: @entity.boards
@@ -1330,23 +1275,13 @@ orbital BoardOrbital {
           children: []
           gap: none
           type: stack
-        }), (if (> (array/len @config.filters) 0) {
-          children: [{
-            entity: BoardView
-            event: REFETCH_FILTER
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.filterBarFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
-            look: @config.filterBarLook
-            type: filter-group
-          }]
+        }), {
+          children: (if (= @config.filterTrait null) [] [@config.filterTrait])
           className: px-card-md
           direction: horizontal
           gap: sm
           type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), {
+        }, {
           className: "w-full pb-2"
           dndRoot: @config.draggable
           entity: @entity.boards

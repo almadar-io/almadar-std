@@ -2,7 +2,7 @@ app std-orb-uses [
   version: "1.0.0",
   inbound: ["cli-uses"],
   fs: { cwd: "**": [read], "/**": [read] },
-  description: "std-orb-uses — the `orb uses <file.lolo>` command. It resolves the program at the file (a relative file is taken at the call's working directory) and answers, as one compact JSON line, the sorted absolute paths of every file the resolution read: the program's own file and each file it reaches through `uses`, at any depth, each once. The list is the kernel resolver's own (program/read { loaded: true } answers every file the resolution's loader read), so it is what `orb resolve` reads and nothing else. With --where it answers instead where each trait and transition of the resolved program is written, from the kernel's source map (program/read { inspect: true, anchors: true }): one { orbital, trait, from, event, path, line, endLine } per exact trait or transition anchor in source-map order, from and event empty for a trait, endLine the last line of its scope. A program that does not resolve answers the reason, status 500; a call without exactly one file answers the usage, status 400."
+  description: "std-orb-uses — the `orb uses <file.lolo>` command. It resolves the program at the file (a relative file is taken at the call's working directory) and answers, as one compact JSON line, the sorted absolute paths of every file the resolution read: the program's own file and each file it reaches through `uses`, at any depth, each once. The list is the kernel resolver's own (program/read { loaded: true } answers every file the resolution's loader read), so it is what `orb resolve` reads and nothing else. With --where it answers instead where each trait and transition of the resolved program is written, from the kernel's source map (program/read { inspect: true, anchors: true }): one { orbital, trait, from, event, path, line, endLine } per exact trait or transition anchor in source-map order, from and event empty for a trait, endLine the last line of its scope; a trait composed by a trait reference (`trait T = A.traits.X`, or an inline `@(…)`/JSX ref in a render) also names the line that composes it as composedAt { path, line, endLine } (the kernel's composition record), null otherwise. A program that does not resolve answers the reason, status 500; a call without exactly one file answers the usage, status 400."
 ]
 ;; @capabilities "files a program reaches through uses, the uses closure of a lolo file, which files an app is built from"
 uses Args from "std/behaviors/std-args"
@@ -13,10 +13,13 @@ type UsesTransition = { from : string!, event : string! }
 type UsesMachine = { transitions : [UsesTransition]! }
 type UsesTrait = { name : string!, stateMachine : UsesMachine? }
 type UsesOrbital = { name : string!, traits : [UsesTrait]! }
-type UsesAnchor = { path : string!, line : number!, endLine : number!, exact : boolean!, pointer : string!, scopeEndLine : number? }
-type UsesInspect = { program : { orbitals : [UsesOrbital]! }!, sourceMap : [UsesAnchor]! }
+type UsesAnchor = { path : string!, line : number!, endLine : number!, exact : boolean!, pointer : string!, scopeEndLine : number?, traitId : string? }
+type UsesSource = { path : string!, line : number!, endLine : number!, scopeEndLine : number? }
+type UsesComposed = { traitId : string!, kind : string!, source : UsesSource? }
+type UsesInspect = { program : { orbitals : [UsesOrbital]! }!, sourceMap : [UsesAnchor]!, composition : [UsesComposed]? }
+type UsesSite = { path : string!, line : number!, endLine : number! }
 type UsesMatch = { start : number!, end : number!, text : string! }
-type UsesPlace = { orbital : string!, trait : string!, from : string!, event : string!, path : string!, line : number!, endLine : number! }
+type UsesPlace = { orbital : string!, trait : string!, from : string!, event : string!, path : string!, line : number!, endLine : number!, composedAt : UsesSite? }
 
 orbital OrbUsesOrbital {
   entity UsesRun [runtime] {
@@ -147,8 +150,10 @@ orbital OrbUsesOrbital {
                   (if (= @t null) []
                     (let ((x (if (= (array/len @ix) 3) (if (= @t.stateMachine null) null (array/nth @t.stateMachine.transitions (default (array/nth @ix 2) 0))) { from: "", event: "" })))
                       (if (= @x null) []
-                        (let ((place : UsesPlace { orbital: @o.name, trait: @t.name, from: @x.from, event: @x.event, path: @a.path, line: @a.line, endLine: (default @a.scopeEndLine @a.endLine) }))
-                          [@place])))))))))))) })
+                        (let ((sites : [UsesSite] (array/map (array/filter (default ?result.composition []) (fn c (and (= (array/len @ix) 2) (= @c.kind "trait-reference") (!= @c.source null) (= @c.traitId (default @a.traitId "")))))
+                                (fn c (let ((at : UsesSource (default @c.source { path: "", line: 0, endLine: 0 }))) { path: @at.path, line: @at.line, endLine: (default @at.scopeEndLine @at.endLine) })))))
+                         (let ((place : UsesPlace { orbital: @o.name, trait: @t.name, from: @x.from, event: @x.event, path: @a.path, line: @a.line, endLine: (default @a.scopeEndLine @a.endLine), composedAt: (array/first @sites) }))
+                          [@place]))))))))))))) })
       USES_REFUSED -> idle
         (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
     }

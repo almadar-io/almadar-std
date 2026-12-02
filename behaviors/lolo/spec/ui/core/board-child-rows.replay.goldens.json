@@ -189,6 +189,22 @@
      }
     }
    ]
+  },
+  {
+   "id": "the child rows are read sorted by their parent field",
+   "note": "a store that runs a != on a field only when it sorts on that field first (Firestore) can run this read; each card still lists its children in id order, since a card's children share one parent value",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": { "boards": [], "childRows": [] },
+     "event": "BoardItemsLoaded",
+     "payload": { "data": [{ "id": "a", "title": "Card a", "stage": "todo", "position": 0, "parentTaskId": "" }], "totalCount": 1 },
+     "expect": {
+      "state": "viewing_board",
+      "effects": [{ "type": "when", "status": "executed", "nested": [{ "type": "fetch", "arg0": "Task", "arg1": { "limit": 500, "filter": ["!=", ["object/get", "@entity", "parentTaskId"], ""], "orderBy": "parentTaskId", "emit": { "failure": "BoardItemsLoadFailed", "success": "BoardChildRowsLoaded" } } }] }]
+     }
+    }
+   ]
   }
  ]
 }
