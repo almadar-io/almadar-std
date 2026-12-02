@@ -72,7 +72,7 @@ orbital HttpClientOrbital {
         @tier "infra"
       pool : string = ""
         @label "Connection pool"
-        @description "The kv store kept sockets go back to, shared by every row of the program: an answered socket the reply allows keeping is put there under its origin, and a call to the same origin on any row takes one (kv/scan for the first, kv/delete to take it, which only one call wins) instead of connecting; a call that finds none or loses the take connects fresh, and a taken socket that turns out stale retries on a fresh connection as an idle one does. Empty keeps an answered socket idle on the row instead. The program grants the store (kv: { <name>: [read, write] }); the host keeps kv in memory, so a socket id never outlives the process."
+        @description "The kv store kept sockets go back to, shared by every row of the program: an answered socket the reply allows keeping is put there under its origin, and a call to the same origin on any row takes one (kv/scan for the first, kv/delete to take it, which only one call wins) instead of connecting; a call that loses the take scans again (another call took a socket, so the pool shrank) and one that finds none connects fresh, so the pool never holds more sockets than calls once ran at the same time, and a taken socket that turns out stale retries on a fresh connection as an idle one does. Empty keeps an answered socket idle on the row instead. The program grants the store (kv: { <name>: [read, write] }); the host keeps kv in memory, so a socket id never outlives the process."
         @tier "infra"
       poolUses : number = 32
         @label "Calls per pooled socket"
@@ -780,22 +780,10 @@ orbital HttpClientOrbital {
         (set @entity.lease -1)
         (set @entity.reused true)
         (emit HC_BUILT { head: @entity.head, request: @entity.request })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.value.existed) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) (not @config.tls)))
+      HC_POOL_TAKEN -> connecting when (not @payload.value.existed)
         (set @entity.lease -1)
         (set @entity.uses 0)
-        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.value.existed) (and (and @config.dynamicHost (!= @entity.hostText "")) (not @config.tls)))
-        (set @entity.lease -1)
-        (set @entity.uses 0)
-        (os/tcp-connect @entity.hostText @config.port { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.value.existed) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) @config.tls))
-        (set @entity.lease -1)
-        (set @entity.uses 0)
-        (os/tcp-connect @config.host @config.port { serverName: (if (validate/string @config.host) @config.serverName @entity.hostText), alpn: @config.alpn } { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.value.existed) (and (and @config.dynamicHost (!= @entity.hostText "")) @config.tls))
-        (set @entity.lease -1)
-        (set @entity.uses 0)
-        (os/tcp-connect @entity.hostText @config.port { serverName: @entity.hostText, alpn: @config.alpn } { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
+        (kv/scan @config.pool (str/concat (if @config.tls "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @config.port "/") 1 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
       HC_POOL_FAILED -> ready
         (set @entity.lease -1)
         (emit HTTP_FAILED { key: @entity.key, error: (str/concat "the connection pool cannot be read: " (default @payload.error "")), kind: "io" })
