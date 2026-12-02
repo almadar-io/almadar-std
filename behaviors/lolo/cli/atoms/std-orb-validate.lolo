@@ -171,10 +171,15 @@ orbital OrbValidateOrbital {
         (set @entity.finalProgram @payload.finalProgram)
         (set @entity.options (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})))
         (emit LINT_RUN_WORKERS { file: @payload.file })
+        (program/validate null (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings prepare: true } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
+      VALIDATE_PREPARED -> idle
+      VALIDATE_PREPARE_REFUSED -> idle
     }
 
     state linting {
       INIT -> linting
+      VALIDATE_PREPARED -> linting
+      VALIDATE_PREPARE_REFUSED -> linting
       LINT_COLLECTED -> validating
         (set @entity.cascade (array/map (array/filter (array/flatten (array/map (array/filter @payload.found (fn r (= (object/get @r "rule") @config.cascadeRule))) (fn r (object/get @r "findings")))) (fn f (or (!= (object/get @f "entity" null) null) (!= (object/get @f "field" null) null)))) (fn f (object/merge (object/merge { orbital: (if (str/startsWith (object/get @f "path" "") (quote "orbitals[")) (default (str/to-int (default (array/first (str/split (default (array/first (str/split (str/slice (object/get @f "path" "") 9 (str/len (object/get @f "path" ""))) "]")) "") " ")) "")) -1) -1), code: (object/get @f "code"), path: (object/get @f "path"), message: (object/get @f "message") } (if (!= (object/get @f "entity" null) null) { entity: (object/get @f "entity") } {})) (if (!= (object/get @f "field" null) null) { field: (object/get @f "field") } {})))))
         (program/validate null (object/merge @entity.options { findings: (if @entity.finalProgram (array/concat @payload.findings @payload.final) @payload.findings) }) { key: "validate" emit: { success: VALIDATE_CHECKED, failure: VALIDATE_REFUSED } })
@@ -184,6 +189,8 @@ orbital OrbValidateOrbital {
 
     state validating {
       INIT -> validating
+      VALIDATE_PREPARED -> validating
+      VALIDATE_PREPARE_REFUSED -> validating
       VALIDATE_REFUSED -> idle
         (emit VALIDATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " @payload.error) })
       VALIDATE_CHECKED -> rendering
@@ -197,6 +204,8 @@ orbital OrbValidateOrbital {
 
     state rendering {
       INIT -> rendering
+      VALIDATE_PREPARED -> rendering
+      VALIDATE_PREPARE_REFUSED -> rendering
       VALIDATE_RENDER -> idle when @entity.json
         (emit VALIDATE_ANSWERED { status: 200, body: (json/stringify (object/merge (object/merge (object/merge { success: (object/get @entity.report "success" true), valid: @entity.valid } (if (> (array/len @entity.errors) 0) { errors: @entity.errors } {})) (if (> (array/len @entity.warnings) 0) { warnings: @entity.warnings } {})) (if (object/has @entity.report "stats") { stats: (object/get @entity.report "stats") } {})) { pretty: true }) })
       VALIDATE_RENDER -> idle when (and (not @entity.json) (> (array/len @entity.errors) 0) (= (object/get (array/first @entity.errors) "code" "") "FILE_READ_ERROR"))
@@ -237,6 +246,16 @@ orbital OrbValidateOrbital {
         @tier "internal"
       VALIDATE_RENDER { }
         @description "Internal: the report holds the core and lint findings, print it."
+        @tier "internal"
+      VALIDATE_PREPARED {
+        result : ValidationReport!
+      }
+        @description "program/validate with prepare: the report without lint findings, the work up to them held for the report LINT_COLLECTED completes."
+        @tier "internal"
+      VALIDATE_PREPARE_REFUSED {
+        error : string!
+      }
+        @description "The host could not prepare the report; the report LINT_COLLECTED asks for runs in full."
         @tier "internal"
     }
 

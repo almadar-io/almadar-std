@@ -147,7 +147,7 @@ orbital FirebaseDeployOrbital {
       HP_START -> checking
         (emit HP_FAILED { app: @payload.app, error: "busy: a client publish of this app is in flight" })
       HP_FB_DONE -> configuring when (and (= @payload.stage (str/concat @entity.app "|h-get")) (= @payload.exitCode 0))
-        (emit HP_SH_RUN { stage: (str/concat @entity.app "|h-config"), argv: ["-c", "printf '{\"hosting\":{\"site\":\"%s\",\"public\":\"%s\",\"ignore\":[\"firebase.json\",\"**/.*\"],\"headers\":%s,\"rewrites\":[{\"source\":\"**\",\"destination\":\"/index.html\"}]}}\\n' \"$1\" \"$(basename \"$2\")\" \"$3\" > \"$2/../firebase.hosting.json\"", "sh", @entity.site, @entity.dir, @config.hostingHeaders] })
+        (emit HP_SH_RUN { stage: (str/concat @entity.app "|h-config"), argv: ["-c", "printf '{\"hosting\":{\"site\":\"%s\",\"public\":\"%s\",\"ignore\":[\"firebase.json\",\"**/.*\"],\"headers\":%s,\"rewrites\":[{\"source\":\"/__/**\",\"destination\":\"/__/not-declared\"},{\"source\":\"**\",\"destination\":\"/index.html\"}]}}\\n' \"$1\" \"$(basename \"$2\")\" \"$3\" > \"$2/../firebase.hosting.json\"", "sh", @entity.site, @entity.dir, @config.hostingHeaders] })
       HP_FB_DONE -> creating when (and (= @payload.stage (str/concat @entity.app "|h-get")) (!= @payload.exitCode 0))
         (emit HP_FB_RUN { stage: (str/concat @entity.app "|h-create"), argv: ["hosting:sites:create", @entity.site, "--project", @entity.project, "--non-interactive"] })
       HP_FB_FAILED -> idle
@@ -163,7 +163,7 @@ orbital FirebaseDeployOrbital {
       HP_START -> creating
         (emit HP_FAILED { app: @payload.app, error: "busy: a client publish of this app is in flight" })
       HP_FB_DONE -> configuring when (= @payload.exitCode 0)
-        (emit HP_SH_RUN { stage: (str/concat @entity.app "|h-config"), argv: ["-c", "printf '{\"hosting\":{\"site\":\"%s\",\"public\":\"%s\",\"ignore\":[\"firebase.json\",\"**/.*\"],\"headers\":%s,\"rewrites\":[{\"source\":\"**\",\"destination\":\"/index.html\"}]}}\\n' \"$1\" \"$(basename \"$2\")\" \"$3\" > \"$2/../firebase.hosting.json\"", "sh", @entity.site, @entity.dir, @config.hostingHeaders] })
+        (emit HP_SH_RUN { stage: (str/concat @entity.app "|h-config"), argv: ["-c", "printf '{\"hosting\":{\"site\":\"%s\",\"public\":\"%s\",\"ignore\":[\"firebase.json\",\"**/.*\"],\"headers\":%s,\"rewrites\":[{\"source\":\"/__/**\",\"destination\":\"/__/not-declared\"},{\"source\":\"**\",\"destination\":\"/index.html\"}]}}\\n' \"$1\" \"$(basename \"$2\")\" \"$3\" > \"$2/../firebase.hosting.json\"", "sh", @entity.site, @entity.dir, @config.hostingHeaders] })
       HP_FB_DONE -> idle when (!= @payload.exitCode 0)
         (emit HP_FAILED { app: @entity.app, error: (str/concat "site: " @payload.stderr) })
         (set @entity.app "")

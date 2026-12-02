@@ -18142,6 +18142,58 @@
       ],
       "docsSource": "reference-docs"
     },
+    "object/diff": {
+      "category": "std-object",
+      "minArity": 2,
+      "maxArity": 2,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "field": "string",
+            "before": "string",
+            "after": "string"
+          }
+        }
+      },
+      "description": "One {field, before, after} entry per key whose value differs between two objects; before and after are JSON text, a missing key is the text null.",
+      "module": "object",
+      "visual": {
+        "form": "block"
+      },
+      "evaluation": "strict",
+      "pure": true,
+      "title": "Diff",
+      "params": [
+        {
+          "name": "a",
+          "type": {
+            "kind": "var",
+            "name": "R",
+            "bound": {
+              "kind": "record"
+            }
+          },
+          "description": "The object before"
+        },
+        {
+          "name": "b",
+          "type": {
+            "kind": "var",
+            "name": "S",
+            "bound": {
+              "kind": "record"
+            }
+          },
+          "description": "The object after"
+        }
+      ],
+      "examples": [
+        "(object/diff {\"status\":\"todo\"} {\"status\":\"done\"})"
+      ],
+      "docsSource": "reference-docs"
+    },
     "object/omit": {
       "category": "std-object",
       "minArity": 2,
@@ -31466,6 +31518,7 @@
               "path": "string",
               "denyWarnings": "boolean",
               "catalogs": "boolean",
+              "prepare": "boolean",
               "patterns": "string",
               "services": "string",
               "findings": {
@@ -31504,7 +31557,7 @@
             },
             "open": true
           },
-          "description": "An optional prior program (`prior`) and `final` flag; or `{ report: true, path, final?, denyWarnings?, patterns?, services?, findings? }`: the report `orb validate --json` prints for the file at the absolute `path` (the program argument is not read); each of `findings` (a std lint's) joins the errors or warnings by its severity, positioned through the same source map; `{ report: true, path, catalogs: true, denyWarnings? }` answers the program's `ORB_I18N_*` catalog findings alone, as the full report carries them (the check for a change to catalogs only; takes no `final`, `patterns`, `services` or `findings`)",
+          "description": "An optional prior program (`prior`) and `final` flag; or `{ report: true, path, final?, denyWarnings?, patterns?, services?, findings? }`: the report `orb validate --json` prints for the file at the absolute `path` (the program argument is not read); each of `findings` (a std lint's) joins the errors or warnings by its severity, positioned through the same source map; `{ report: true, path, catalogs: true, denyWarnings? }` answers the program's `ORB_I18N_*` catalog findings alone, as the full report carries them (the check for a change to catalogs only; takes no `final`, `patterns`, `services` or `findings`); `{ report: true, path, prepare: true, denyWarnings?, patterns?, services? }` answers the report without lint findings and holds the work up to them for the program's next report, which places the lint's `findings` in it while every file it read is unchanged (run it beside the lint; takes no `findings` or `catalogs`)",
           "optional": true
         },
         {

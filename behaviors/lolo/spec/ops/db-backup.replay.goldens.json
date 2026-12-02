@@ -1,0 +1,1871 @@
+{
+  "atom": "ops/atoms/std-db-backup.lolo",
+  "trait": "DbBackup",
+  "note": "Host ports are faked: each effect is asserted and the host's answer is played as the next step's event. The hourly background tick that starts BACKUP_RUN is not played; the controls show that nothing runs without BACKUP_RUN.",
+  "cases": [
+    {
+      "id": "a run starts when idle and the box is named",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "BACKUP_RUN",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "index": 0
+                }
+              }
+            ],
+            "entity": {
+              "day": "2026-11-26",
+              "lastDay": "2026-11-26"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a run while another is in flight starts nothing",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "BACKUP_RUN",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "dump",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [],
+            "entity": {
+              "phase": "dump",
+              "database": "app"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a run before the box is named starts nothing",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "BACKUP_RUN",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "the next database is dumped by pg_dump with PGPASSFILE and no PGPASSWORD in the spawn env",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_NEXT",
+          "payload": {
+            "index": 1
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "upload",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_DUMP_EXEC",
+                "payload": {
+                  "stage": "other",
+                  "argv": [
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "postgres",
+                    "--no-password",
+                    "--dbname=other"
+                  ],
+                  "env": {
+                    "PGPASSFILE": "/run/secrets/pgpass",
+                    "PGSSLMODE": "prefer"
+                  }
+                }
+              }
+            ],
+            "entity": {
+              "index": 1,
+              "database": "other"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: past the last database the run ends with nothing asked",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_NEXT",
+          "payload": {
+            "index": 2
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 1,
+            "database": "b",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a successful dump is gzipped and uploaded under box, database and day",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DUMPED",
+          "payload": {
+            "stage": "app",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "c2VsZWN0IDE7Cg==",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "dump",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORAGE_UPLOAD",
+                "payload": {
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "contentType": "application/gzip"
+                }
+              }
+            ],
+            "entity": {
+              "key": "db/remote/app/2026-11-26.sql.gz"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a failed pg_dump answers BACKUP_FAILED and the next database still runs",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DUMPED",
+          "payload": {
+            "stage": "app",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "pg_dump: error: connection failed\n"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "dump",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BACKUP_FAILED",
+                "payload": {
+                  "database": "app",
+                  "error": "pg_dump exited 1: pg_dump: error: connection failed"
+                }
+              },
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "index": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a pg_dump that cannot start answers BACKUP_FAILED and the next database still runs",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DUMP_REFUSED",
+          "payload": {
+            "stage": "app",
+            "error": "spawn failed",
+            "code": "cli_spawn_failed"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "dump",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BACKUP_FAILED",
+                "payload": {
+                  "database": "app",
+                  "error": "pg_dump could not run: spawn failed"
+                }
+              },
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "index": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a dump answer that arrives outside a dump changes nothing",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DUMPED",
+          "payload": {
+            "stage": "app",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "x"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": false,
+            "emits": []
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "an uploaded dump answers BACKUP_DONE and lists the database's backups",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_UPLOADED",
+          "payload": {
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "size": 20,
+            "etag": "e",
+            "url": "u"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "upload",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 20,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BACKUP_DONE",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "bytes": 20
+                }
+              },
+              {
+                "event": "DB_CLEAN",
+                "payload": {
+                  "token": ""
+                }
+              }
+            ],
+            "entity": {
+              "key": "db/remote/app/2026-11-26.sql.gz",
+              "bytes": 20
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: an upload answer outside an upload changes nothing",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_UPLOADED",
+          "payload": {
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "size": 20,
+            "etag": "e",
+            "url": "u"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": false,
+            "emits": []
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a refused upload answers BACKUP_FAILED and the next database still runs",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_STORE_FAILED",
+          "payload": {
+            "code": "403",
+            "message": "denied"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "upload",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BACKUP_FAILED",
+                "payload": {
+                  "database": "app",
+                  "error": "upload: denied"
+                }
+              },
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "index": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "the listing of the database's backups asks for its prefix",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_CLEAN",
+          "payload": {
+            "token": ""
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "prefix": "db/remote/app/",
+                  "maxKeys": 1000
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "retention keeps the days under keepDays and deletes the ones keepDays or more before today",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "db/remote/app/2026-10-20.sql.gz",
+                "size": 1,
+                "lastModified": 0
+              },
+              {
+                "key": "db/remote/app/2026-10-27.sql.gz",
+                "size": 1,
+                "lastModified": 0
+              },
+              {
+                "key": "db/remote/app/2026-10-28.sql.gz",
+                "size": 1,
+                "lastModified": 0
+              },
+              {
+                "key": "db/remote/app/2026-11-26.sql.gz",
+                "size": 1,
+                "lastModified": 0
+              }
+            ],
+            "truncated": false,
+            "nextToken": ""
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_DELETE",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "doomed": [
+                "db/remote/app/2026-10-20.sql.gz",
+                "db/remote/app/2026-10-27.sql.gz"
+              ],
+              "cursor": 0
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: nothing is deleted when every backup is within keepDays",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "db/remote/app/2026-10-28.sql.gz",
+                "size": 1,
+                "lastModified": 0
+              },
+              {
+                "key": "db/remote/app/2026-11-26.sql.gz",
+                "size": 1,
+                "lastModified": 0
+              }
+            ],
+            "truncated": false,
+            "nextToken": ""
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_DELETE",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "doomed": []
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a truncated listing asks for the next page",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_LISTED",
+          "payload": {
+            "keys": [],
+            "truncated": true,
+            "nextToken": "t2"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_CLEAN",
+                "payload": {
+                  "token": "t2"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "the next expired backup is deleted",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DELETE",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [
+              "db/remote/app/2026-10-20.sql.gz",
+              "db/remote/app/2026-10-27.sql.gz"
+            ],
+            "cursor": 1,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORAGE_DELETE",
+                "payload": {
+                  "key": "db/remote/app/2026-10-27.sql.gz"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "when every expired backup is deleted the next database runs",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DELETE",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [
+              "db/remote/app/2026-10-20.sql.gz"
+            ],
+            "cursor": 1,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "index": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a delete moves the cursor on",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DELETED",
+          "payload": {
+            "deleted": true
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [
+              "a",
+              "b"
+            ],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_DELETE",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "cursor": 1
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a failed retention delete answers BACKUP_FAILED with the retention prefix and the next database still runs",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_STORE_FAILED",
+          "payload": {
+            "code": "500",
+            "message": "boom"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BACKUP_FAILED",
+                "payload": {
+                  "database": "app",
+                  "error": "retention: boom"
+                }
+              },
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "index": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a store failure while idle answers nothing",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_STORE_FAILED",
+          "payload": {
+            "code": "500",
+            "message": "boom"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": false,
+            "emits": []
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a restore downloads the object",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "RESTORE",
+          "payload": {
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORAGE_DOWNLOAD",
+                "payload": {
+                  "key": "db/remote/app/2026-11-26.sql.gz"
+                }
+              }
+            ],
+            "entity": {
+              "database": "app",
+              "key": "db/remote/app/2026-11-26.sql.gz"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a restore while a backup runs is refused",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "RESTORE",
+          "payload": {
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "dump",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "another backup or restore is running"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "dump"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a database name that starts with a dash is refused",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "RESTORE",
+          "payload": {
+            "database": "-x",
+            "key": "db/remote/app/2026-11-26.sql.gz"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "-x",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "a database name may not start with a dash"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a refused download answers RESTORE_FAILED",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_STORE_FAILED",
+          "payload": {
+            "code": "404",
+            "message": "no such key"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-download",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "download: no such key"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a downloaded object that is not valid base64 answers RESTORE_FAILED",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_DOWNLOADED",
+          "payload": {
+            "content": "!!!",
+            "contentType": "application/gzip",
+            "size": 3
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-download",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "the downloaded object is not valid base64"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "an unpacked backup is piped into psql with PGPASSFILE and no PGPASSWORD in the spawn env",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_UNPACKED",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-download",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": {
+              "ok": true,
+              "data": "c2VsZWN0IDE7Cg==",
+              "crc": 1
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_PSQL_EXEC",
+                "payload": {
+                  "stage": "app",
+                  "argv": [
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "postgres",
+                    "--no-password",
+                    "-X",
+                    "-q",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "--dbname=app"
+                  ],
+                  "env": {
+                    "PGPASSFILE": "/run/secrets/pgpass",
+                    "PGSSLMODE": "prefer"
+                  },
+                  "stdin": "c2VsZWN0IDE7Cg=="
+                }
+              }
+            ],
+            "entity": {
+              "phase": "restore-run"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a backup that does not gunzip answers RESTORE_FAILED",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_UNPACKED",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-download",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": {
+              "ok": false,
+              "code": "magic"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "the backup could not be gunzipped: magic"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "psql exiting 0 answers RESTORE_DONE",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_RESTORED",
+          "payload": {
+            "stage": "app",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-run",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_DONE",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "psql exiting non-zero answers RESTORE_FAILED",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_RESTORED",
+          "payload": {
+            "stage": "app",
+            "exitCode": 3,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "ERROR: relation exists\n"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-run",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "psql exited 3: ERROR: relation exists"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "a psql that cannot start answers RESTORE_FAILED",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_RESTORE_REFUSED",
+          "payload": {
+            "stage": "app",
+            "error": "spawn failed",
+            "code": "cli_spawn_failed"
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-run",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESTORE_FAILED",
+                "payload": {
+                  "database": "app",
+                  "key": "db/remote/app/2026-11-26.sql.gz",
+                  "error": "psql could not run: spawn failed"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "idle"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "control: a psql answer outside a restore changes nothing",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_RESTORED",
+          "payload": {
+            "stage": "app",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "idle",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": false,
+            "emits": []
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "the next database is dumped by pg_dump as the role named after the database when userPerDatabase is set",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_NEXT",
+          "payload": {
+            "index": 1
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "upload",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_DUMP_EXEC",
+                "payload": {
+                  "stage": "other",
+                  "argv": [
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "other",
+                    "--no-password",
+                    "--dbname=other"
+                  ],
+                  "env": {
+                    "PGPASSFILE": "/run/secrets/pgpass",
+                    "PGSSLMODE": "prefer"
+                  }
+                }
+              }
+            ],
+            "entity": {
+              "index": 1,
+              "database": "other"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ],
+        "userPerDatabase": true
+      }
+    },
+    {
+      "id": "an unpacked backup is piped into psql as the role named after the database when userPerDatabase is set",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_UNPACKED",
+          "payload": {},
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "restore-download",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 0,
+            "database": "app",
+            "key": "db/remote/app/2026-11-26.sql.gz",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": {
+              "ok": true,
+              "data": "c2VsZWN0IDE7Cg==",
+              "crc": 1
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_PSQL_EXEC",
+                "payload": {
+                  "stage": "app",
+                  "argv": [
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "app",
+                    "--no-password",
+                    "-X",
+                    "-q",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "--dbname=app"
+                  ],
+                  "env": {
+                    "PGPASSFILE": "/run/secrets/pgpass",
+                    "PGSSLMODE": "prefer"
+                  },
+                  "stdin": "c2VsZWN0IDE7Cg=="
+                }
+              }
+            ],
+            "entity": {
+              "phase": "restore-run"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ],
+        "userPerDatabase": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,244 @@
+app std-store-copy [
+  version: "1.0.0",
+  inbound: ["cli-store-copy"],
+  env: ["FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME"],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  net: { "firestore.googleapis.com:443": [tcp], "postgres.example.test:5432": [tcp] },
+  egress: ["https://oauth2.googleapis.com", "https://firestore.googleapis.com"],
+  kv: { firestoreSockets: [read, write] },
+  description: "std-store-copy — the `orb store copy <program.lolo>` command (spec/store/store-copy.lolo): copy an app's rows from its Firestore database to a Postgres database, typed and re-runnable. The program is read and resolved by its path (program/read with resolve) and every persistent, non-browser entity of every orbital (name, declared collection, stored fields: every declared field but the @intrinsic and @derived ones, declared @index paths) becomes one table of the copy, once per entity name. For each table in program order: ROWS_ENSURE_INDEXES to the Postgres driver with the stored fields and the declared index paths (the typed table is created or widened, never narrowed), then Firestore ROWS_QUERY pages of config.pageSize rows ordered by id, each page written to Postgres as one atomic ROWS_WRITE of upsert ops (upsert by id, so a re-run brings Postgres level with Firestore and never duplicates a row). The rows travel as the drivers answer them, typed, never as text. A failed ensure, read or write is reported against the entity and counted; the copy goes on with the next page or entity. The answer lists per entity `<Entity>: read <n>, written <n>, failed <n>`, then the check: per entity the exact row count on each side (a ROWS_QUERY with total exact) and the first config.sampleSize ids by id compared field by field (the stored fields) between the two stores, `<Entity>: firestore <n>, postgres <n>, sample <m>/<k> equal`. Status 200 (exit 0) when nothing failed and every count and sample agree, else 500 (exit 1); a program with no persistent entity answers `store copy: no persistent entities` with 200; anything but one file argument is the usage (400, exit 2); an unreadable or unlowerable file is 500. The two drivers are composed here as the orbitals Fs (std-firestore) and Pg (std-row-store-postgres); this command asks them directly, in order and one ask at a time, which is the exemption the owner approved for this one program (the store-binding lint only checks a program that binds a driver to an entity, and this one binds none). Settings: Firestore projectId, databaseId, root, auth and serviceAccountCredential on the Fs orbital; Postgres host, port, url, sslmode and the password credential on the Pg orbital; the net grant above names the Postgres host and port and must match them."
+]
+uses Firestore from "std/behaviors/std-firestore"
+uses Postgres from "std/behaviors/std-row-store-postgres"
+uses Copy from "std/behaviors/std-store-copy-run"
+
+orbital Copier = Copy.orbitals.StoreCopyOrbital {
+  traits {
+    StoreCopy {
+        listens {
+          COPY_CALLED -> inbound "cli-store-copy" answers COPY_ANSWERED {
+            headers : Map string string
+            rawBody : string!
+          }
+            @description "Run `orb store copy`."
+            @synonyms "orb store copy, copy firestore to postgres, migrate rows to postgres, copy app rows between stores"
+          COPY_ARGS_DONE {
+            stage : string!
+            flags : Map string [string]!
+            positionals : [string]!
+            errors : [string]!
+            words : [string]!
+          }
+            @description "std-args's ARGS_PARSED."
+          COPY_RESOLVED { result : CopyResolved! }
+            @description "The program file read and resolved by its path in the kernel."
+          COPY_READ_FAILED { error : string }
+            @description "The program could not be read or lowered."
+          PG_ENSURED { key : string! }
+            @description "The Postgres driver's ROWS_INDEXES_ENSURED."
+          PG_WRITTEN { key : string!  outcomes : [CopyRow]! }
+            @description "The Postgres driver's ROWS_WRITTEN."
+          PG_PAGE { key : string!  rows : [CopyRow]!  total : number! }
+            @description "The Postgres driver's ROWS_PAGE."
+          PG_FAILED { key : string!  message : string! }
+            @description "The Postgres driver's STORE_FAILED or STORE_UNSUPPORTED."
+          FS_PAGE { key : string!  rows : [CopyRow]!  total : number! }
+            @description "The Firestore driver's ROWS_PAGE."
+          FS_FAILED { key : string!  message : string! }
+            @description "The Firestore driver's STORE_FAILED or STORE_UNSUPPORTED."
+          ArgsCli.ARGS_PARSED -> COPY_ARGS_DONE
+          Pg.RowStoreDriver.ROWS_INDEXES_ENSURED -> PG_ENSURED
+          Pg.RowStoreDriver.ROWS_WRITTEN -> PG_WRITTEN
+          Pg.RowStoreDriver.ROWS_PAGE -> PG_PAGE
+          Pg.RowStoreDriver.STORE_FAILED -> PG_FAILED
+          Pg.RowStoreDriver.STORE_UNSUPPORTED -> PG_FAILED with { key: ?key, message: ?reason }
+          Fs.RowStoreDriver.ROWS_PAGE -> FS_PAGE
+          Fs.RowStoreDriver.STORE_FAILED -> FS_FAILED
+          Fs.RowStoreDriver.STORE_UNSUPPORTED -> FS_FAILED with { key: ?key, message: ?reason }
+        }
+    }
+  }
+}
+
+orbital Fs = Firestore.orbitals.FirestoreOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        projectId: "demo-almadar"
+        databaseId: "(default)"
+        root: ""
+        auth: service-account
+        serviceAccountCredential: "FIREBASE_SERVICE_ACCOUNT"
+      }
+        listens {
+          Copier.StoreCopy.FS_QUERY -> ROWS_QUERY
+          FS_ENV_PROJECT {
+            value : string?
+          }
+            @tier "internal"
+          FS_ENV_DATABASE {
+            value : string?
+          }
+            @tier "internal"
+          FS_ENV_AUTH {
+            value : string?
+          }
+            @tier "internal"
+          FS_ENV_EMULATOR {
+            value : string?
+          }
+            @tier "internal"
+          FS_ENV_FAILED {
+            error : string!
+            kind : string
+          }
+            @tier "internal"
+          FS_REPLIED {
+            status : number!
+            headers : Map string string
+            body : string!
+            key : string
+          }
+          FS_SA_FAILED {
+            error : string!
+            kind : string!
+            key : string
+          }
+          FS_SA_DISPATCH {
+          }
+          FS_SA_CONNECTED {
+            connected : boolean!
+            label : string
+          }
+          FS_SA_CONNECT_FAILED {
+            error : string!
+            kind : string!
+          }
+          FirestoreHttp.HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
+          FirestoreHttp.HTTP_FAILED -> FS_SA_FAILED with { error: ?error, kind: ?kind, key: ?key }
+          FirestoreEmulatorHttp.FS_EMU_HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
+          FirestoreEmulatorHttp.FS_EMU_HTTP_FAILED -> FS_UNREACHABLE with { error: ?error, kind: ?kind, key: ?key }
+          FirestoreTokenHttp.FS_TOKEN_HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
+          FirestoreTokenHttp.FS_TOKEN_HTTP_FAILED -> FS_UNREACHABLE with { error: ?error, kind: ?kind, key: ?key }
+          FirestoreTimeout.TIMED_OUT -> FS_UNREACHABLE with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key }
+          ROW_READ -> input {
+            key : string!
+            entityType : string!
+            id : string!
+            collection : string?
+          }
+            @description "Read one row of an entity type by id."
+            @tier "internal"
+          ROW_LIST -> input {
+            key : string!
+            entityType : string!
+            collection : string?
+          }
+            @description "List every row of an entity type."
+            @tier "internal"
+          ROWS_QUERY -> input {
+            key : string!
+            entityType : string!
+            query : RowQuery!
+            project : "rows" | "ids"
+            collection : string?
+            indexes : [IndexPath]?
+          }
+            @description "A query ask; answered as a structured Firestore query when Firestore can run it, else STORE_UNSUPPORTED."
+            @tier "internal"
+          ROWS_ENSURE_INDEXES -> input {
+            key : string!
+            entityType : string!
+            collection : string?
+            indexes : [IndexPath]!
+          }
+            @description "Declare the index paths of an entity type. Firestore indexes are created by the deployment (orb firestore-indexes), never by the driver, and each query or write verb carries the paths it needs, so the driver only answers."
+            @tier "internal"
+          ROWS_WRITE -> input {
+            key : string!
+            batch : RowWriteBatch!
+            collections : (Map string string)?
+            indexes : (Map string [IndexPath])?
+          }
+            @description "Apply a batch of create, upsert, update and delete ops in one Firestore transaction."
+            @tier "internal"
+        }
+    }
+  }
+}
+
+orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        host: "postgres.example.test"
+        port: 5432
+        url: "postgres://app@postgres.example.test:5432/app"
+        password: "POSTGRES_PASSWORD"
+        sslmode: "disable"
+      }
+        listens {
+          Copier.StoreCopy.PG_ENSURE -> ROWS_ENSURE_INDEXES
+          Copier.StoreCopy.PG_WRITE -> ROWS_WRITE
+          Copier.StoreCopy.PG_QUERY -> ROWS_QUERY
+          ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
+          ROW_READ -> input {
+            key : string!
+            entityType : string!
+            id : string!
+            collection : string?
+          }
+            @description "Read one row of an entity type by id."
+            @tier "internal"
+          ROW_LIST -> input {
+            key : string!
+            entityType : string!
+            collection : string?
+          }
+            @description "List every row of an entity type."
+            @tier "internal"
+          ROWS_SQL -> input {
+            key : string!
+            sql : string!
+            params : [RowCell?]?
+          }
+            @description "Run one statement as given on the held session, binds $1, $2, ... sent as text: the answer is SQL_ROWS with the rows as maps of column name to value, the command's row count and the result columns with their type OIDs. The statement is not checked here: the caller owns the read-only guard."
+            @tier "internal"
+          ROWS_QUERY -> input {
+            key : string!
+            entityType : string!
+            query : RowQuery!
+            project : "rows" | "ids"
+            collection : string?
+            indexes : [IndexPath]?
+          }
+            @description "A query ask, pushed down as one parameterised SELECT."
+            @tier "internal"
+          ROWS_WRITE -> input {
+            key : string!
+            batch : RowWriteBatch!
+            collections : (Map string string)?
+            indexes : (Map string [IndexPath])?
+          }
+            @description "Apply a batch of create, upsert, update and delete ops, atomic in BEGIN and COMMIT or stop at the first op that is not applied."
+            @tier "internal"
+          ROWS_ENSURE_INDEXES -> input {
+            key : string!
+            entityType : string!
+            collection : string?
+            fields : [StoredColumn]?
+            indexes : [IndexPath]!
+          }
+            @description "Declare the stored fields and index paths of an entity type, after the column types are read: with fields, CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS for each absent field and ALTER COLUMN TYPE where Postgres casts without loss (never a drop); then one CREATE INDEX IF NOT EXISTS per path. The kernel sends it once before the first ask for the entity."
+            @tier "internal"
+          REPLY_TIMER_ELAPSED {
+            key : string
+            waitedMs : number!
+          }
+            @description "A reply read's deadline passed."
+          REPLY_SHUT {
+          }
+        }
+    }
+  }
+}

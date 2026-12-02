@@ -1,0 +1,108 @@
+app std-auth-import [
+  version: "1.0.0",
+  inbound: ["cli-auth-import"],
+  fs: { cwd: "**": [read] },
+  description: "std-auth-import — the `orb auth-import <export.json>` command that moves Firebase Auth accounts into std-auth-issuer's AuthAccount rows. It reads a Firebase `auth:export` JSON file (a path under the working directory), and for each user upserts an AuthAccount keyed by the Firebase localId so the person keeps the uid every app already stores. A Google provider entry gives googleSub from its rawId; an account with a password provider or a passwordHash is imported with no hash and passwordResetRequired true (the Firebase hash is never imported), and its next password sign-in mails a set-password link; an email-link-only account is imported plain. Emails are lower-cased. A second run overwrites the rows it names with the export's values, so run it once at cutover. Answers `imported N accounts` (status 200) or a usage or read error (status 400 or 500)."
+]
+;; @capabilities "firebase auth import, user migration, account import"
+
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type ExportProvider = { providerId : string!, rawId : string, email : string }
+type ExportUser = { localId : string!, email : string, emailVerified : boolean, displayName : string, photoUrl : string, passwordHash : string, providerUserInfo : [ExportProvider] }
+type AuthExport = { users : [ExportUser]! }
+
+orbital AuthImportOrbital {
+  entity AuthAccount [persistent: auth_accounts] {
+    @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
+    @create none "The import writes accounts as the program, server side."
+    @update none "The import writes accounts as the program, server side."
+    @delete none "No visitor deletes an account."
+    id : string! @description "The account id, the Firebase localId."
+    email : string @description "The person's email, lower-cased." = ""
+    emailVerified : boolean @description "Whether the email is proven." = false
+    name : string @description "The person's display name." = ""
+    picture : string @description "The person's picture URL." = ""
+    googleSub : string @description "The Google account's sub; empty when the account has no Google provider." = ""
+    passwordHash : string @description "Always empty on import; the Firebase hash is never imported." = ""
+    passwordSalt : string @description "Always empty on import; the issuer draws a fresh salt when the person sets a password." = ""
+    passwordResetRequired : boolean @description "True for an account that had a Firebase password." = false
+    createdAt : instant @description "When the account was imported."
+  }
+
+  entity ImportRun [runtime] {
+    id : string!
+    users : [ExportUser] = []
+    cursor : number = 0
+  }
+
+  trait AuthImport -> ImportRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      IMPORT_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (emit IMPORT_ANSWERED { status: 500, body: "", stderr: "Error: orb auth-import: the command arguments could not be read" })
+      IMPORT_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 0))
+        (emit IMPORT_ANSWERED { status: 400, body: "", stderr: "usage: orb auth-import <firebase-auth-export.json>" })
+      IMPORT_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (> (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 0))
+        (os/read-file { anchor: "cwd" path: (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) } { key: "export", emit: { success: IMPORT_READ, failure: IMPORT_READ_FAILED } })
+      IMPORT_READ_FAILED -> ready
+        (emit IMPORT_ANSWERED { status: 500, body: "", stderr: "Error: orb auth-import: the export file could not be read" })
+      IMPORT_READ -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") AuthExport) null)
+        (emit IMPORT_ANSWERED { status: 500, body: "", stderr: "Error: orb auth-import: the file is not a Firebase auth:export with a users list" })
+      IMPORT_READ -> ready when (!= (json/parse (default (bytes/to-string @payload.data) "") AuthExport) null)
+        (set @entity.users (object/get (json/parse (default (bytes/to-string @payload.data) "") AuthExport) "users"))
+        (set @entity.cursor 0)
+        (emit IMPORT_NEXT { })
+      IMPORT_NEXT -> ready when (>= @entity.cursor (array/len @entity.users))
+        (emit IMPORT_ANSWERED { status: 200, body: (str/concat "imported " (array/len @entity.users) " accounts"), stderr: "" })
+      IMPORT_NEXT -> ready when (< @entity.cursor (array/len @entity.users))
+        (let ((u (array/nth @entity.users @entity.cursor)))
+          (if (= @u null) (emit IMPORT_FAILED { error: "no user at the cursor" })
+          (let ((hasPassword (or (!= (default (object/get @u "passwordHash") "") "") (array/some (default (object/get @u "providerUserInfo") []) (fn p (= (object/get @p "providerId") "password"))))))
+            (let ((google (array/find (default (object/get @u "providerUserInfo") []) (fn p (= (object/get @p "providerId") "google.com")))))
+              (persist upsert AuthAccount { id: (object/get @u "localId"), email: (str/lower (default (object/get @u "email") "")), emailVerified: (default (object/get @u "emailVerified") false), name: (default (object/get @u "displayName") ""), picture: (default (object/get @u "photoUrl") ""), googleSub: (if (= @google null) "" (default (object/get @google "rawId") "")), passwordHash: "", passwordSalt: "", passwordResetRequired: @hasPassword, createdAt: @now } { emit: { success: IMPORT_SAVED, failure: IMPORT_FAILED } })))))
+      IMPORT_SAVED -> ready
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit IMPORT_NEXT { })
+      IMPORT_FAILED -> ready
+        (emit IMPORT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb auth-import: an account could not be saved, " @entity.cursor " imported before it") })
+    }
+
+    emits {
+      IMPORT_ANSWERED -> internal {
+        status : number!
+        body : string!
+        stderr : string
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      IMPORT_NEXT { }
+        @description "Internal: save the user at the cursor, or answer when all are saved."
+        @tier "internal"
+      IMPORT_READ { data : bytes! }
+        @description "The export file read."
+        @tier "internal"
+      IMPORT_READ_FAILED { error : string }
+        @description "The export file could not be read."
+        @tier "internal"
+      IMPORT_SAVED { }
+        @description "An account row saved."
+        @tier "internal"
+      IMPORT_FAILED { error : string, code : string }
+        @description "An account row could not be saved."
+        @tier "internal"
+    }
+
+    listens {
+      IMPORT_CALLED -> inbound "cli-auth-import" answers IMPORT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb auth-import`."
+        @synonyms "orb auth-import, import firebase users, migrate firebase auth accounts"
+    }
+  }
+
+  page boot as AuthImportStart -> AuthImport
+}

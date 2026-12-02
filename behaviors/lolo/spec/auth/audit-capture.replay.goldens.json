@@ -145,6 +145,299 @@
      }
     }
    ]
+  },
+  {
+   "id": "an update names each changed field",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "status": "todo",
+        "hours": 2
+       },
+       "after": {
+        "status": "done",
+        "hours": 3
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": "status: \"todo\" → \"done\"; hours: 2 → 3"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an unchanged record names no field",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "status": "todo",
+        "hours": 2
+       },
+       "after": {
+        "status": "todo",
+        "hours": 2
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a field on one side only shows null on the other",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "status": "todo"
+       },
+       "after": {
+        "status": "todo",
+        "owner": "ann"
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": "owner: null → \"ann\""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an excluded field is never named",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true,
+    "excludeFields": [
+     "secret"
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "status": "todo",
+        "secret": "a"
+       },
+       "after": {
+        "status": "done",
+        "secret": "b"
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": "status: \"todo\" → \"done\""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: capture off leaves the changes empty",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "status": "todo"
+       },
+       "after": {
+        "status": "done"
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an unchanged list and nested record are not named",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "tags": [
+         "a"
+        ],
+        "meta": {
+         "k": 1
+        },
+        "status": "todo"
+       },
+       "after": {
+        "tags": [
+         "a"
+        ],
+        "meta": {
+         "k": 1
+        },
+        "status": "done"
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": "status: \"todo\" → \"done\""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a changed list is named",
+   "now": 1794916800000,
+   "config": {
+    "enabled": true,
+    "captureEntity": "Task",
+    "captureEventTypes": [],
+    "captureBeforeAfter": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": ""
+     },
+     "event": "EntityMutated",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "kind": "update",
+       "before": {
+        "tags": [
+         "a"
+        ]
+       },
+       "after": {
+        "tags": [
+         "a",
+         "b"
+        ]
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "changes": "tags: [\"a\"] → [\"a\",\"b\"]"
+      }
+     }
+    }
+   ]
   }
  ]
 }

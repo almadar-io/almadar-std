@@ -1,0 +1,14 @@
+app store-copy-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb store copy <program.lolo>`: every persistent, non-browser entity of the program is copied from Firestore to Postgres, typed and re-runnable. Per entity the Postgres driver is asked for the typed table (ROWS_ENSURE_INDEXES with the stored fields and the declared index paths), then Firestore pages of rows ordered by id are upserted by id into Postgres in one atomic ROWS_WRITE per page, so a re-run levels Postgres with Firestore and duplicates nothing. A failed ensure, read or write is reported and counted. The check compares the exact row count of each side and the first sample ids field by field over the stored fields; any failure or mismatch answers status 500 (exit 1), else 200; a program with no persistent entity answers 200 with nothing copied; a wrong word count is the usage (400, exit 2); an unreadable or unlowerable file is 500."
+]
+
+orbital StoreCopySpec {
+  expects trait StoreCopy {
+    state ready
+    emits {
+      COPY_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> StoreCopy
+}

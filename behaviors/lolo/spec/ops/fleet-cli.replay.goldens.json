@@ -3285,6 +3285,114 @@
           }
         }
       ]
+    },
+    {
+      "id": "an app database, client origin and auth are carried to the deploy unchanged",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "blog_db",
+            "clientOrigin": "https://blog.example",
+            "auth": {
+              "issuer": "https://auth.example",
+              "googleClientId": "gid"
+            }
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {},
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_DEPLOY",
+                "payload": {
+                  "target": "local",
+                  "only": [],
+                  "apps": [
+                    {
+                      "name": "shop",
+                      "program": "p/shop.lolo",
+                      "site": "shop-site",
+                      "staticDir": "",
+                      "env": {
+                        "FIRESTORE_DATABASE_ID": "(default)",
+                        "X": "1",
+                        "FIRESTORE_AUTH": "emulator"
+                      },
+                      "firestoreDatabase": ""
+                    },
+                    {
+                      "name": "blog",
+                      "program": "p/blog.lolo",
+                      "site": "",
+                      "staticDir": "",
+                      "env": {
+                        "FIRESTORE_AUTH": "emulator",
+                        "FIRESTORE_DATABASE_ID": "(default)"
+                      },
+                      "firestoreDatabase": "",
+                      "database": "blog_db",
+                      "clientOrigin": "https://blog.example",
+                      "auth": {
+                        "issuer": "https://auth.example",
+                        "googleClientId": "gid"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "busy": true
+            }
+          }
+        }
+      ]
     }
   ]
 }

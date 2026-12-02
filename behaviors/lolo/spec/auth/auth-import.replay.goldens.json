@@ -1,0 +1,572 @@
+{
+ "atom": "auth/organisms/std-auth-import.lolo",
+ "trait": "AuthImport",
+ "note": "std-auth-import: each Firebase user becomes an AuthAccount keyed by its localId; a Google provider gives the sub, a password account is imported without its hash and must reset, an email-link-only account stays plain. The fixture file is invented.",
+ "cases": [
+  {
+   "id": "a-run-of-four-users-saves-each-and-answers-the-count",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_NEXT",
+     "payload": {},
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [
+       {
+        "localId": "fx-google-1",
+        "email": "Gina@Example.com",
+        "emailVerified": true,
+        "displayName": "Gina",
+        "photoUrl": "https://example.com/gina.png",
+        "providerUserInfo": [
+         {
+          "providerId": "google.com",
+          "rawId": "g-sub-111",
+          "email": "gina@example.com"
+         }
+        ]
+       },
+       {
+        "localId": "fx-pass-1",
+        "email": "pete@example.com",
+        "emailVerified": false,
+        "displayName": "Pete",
+        "passwordHash": "FAKEHASH",
+        "providerUserInfo": [
+         {
+          "providerId": "password",
+          "rawId": "pete@example.com",
+          "email": "pete@example.com"
+         }
+        ]
+       },
+       {
+        "localId": "fx-link-1",
+        "email": "lena@example.com",
+        "emailVerified": true,
+        "providerUserInfo": []
+       },
+       {
+        "localId": "fx-both-1",
+        "email": "bo@example.com",
+        "emailVerified": true,
+        "displayName": "Bo",
+        "providerUserInfo": [
+         {
+          "providerId": "google.com",
+          "rawId": "g-sub-222",
+          "email": "bo@example.com"
+         },
+         {
+          "providerId": "password",
+          "rawId": "bo@example.com",
+          "email": "bo@example.com"
+         }
+        ]
+       }
+      ],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "imported 4 accounts",
+         "stderr": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-google-account-keeps-its-uid-and-gets-the-google-sub",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_NEXT",
+     "payload": {},
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [
+       {
+        "localId": "fx-google-1",
+        "email": "Gina@Example.com",
+        "emailVerified": true,
+        "displayName": "Gina",
+        "photoUrl": "https://example.com/gina.png",
+        "providerUserInfo": [
+         {
+          "providerId": "google.com",
+          "rawId": "g-sub-111",
+          "email": "gina@example.com"
+         }
+        ]
+       }
+      ],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-google-1",
+         "email": "gina@example.com",
+         "emailVerified": true,
+         "name": "Gina",
+         "picture": "https://example.com/gina.png",
+         "googleSub": "g-sub-111",
+         "passwordHash": "",
+         "passwordResetRequired": false,
+         "passwordSalt": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-password-account-is-imported-without-its-hash-and-must-reset",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_NEXT",
+     "payload": {},
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [
+       {
+        "localId": "fx-pass-1",
+        "email": "pete@example.com",
+        "emailVerified": false,
+        "displayName": "Pete",
+        "passwordHash": "FAKEHASH",
+        "providerUserInfo": [
+         {
+          "providerId": "password",
+          "rawId": "pete@example.com",
+          "email": "pete@example.com"
+         }
+        ]
+       }
+      ],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-pass-1",
+         "email": "pete@example.com",
+         "googleSub": "",
+         "passwordHash": "",
+         "passwordResetRequired": true,
+         "passwordSalt": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-email-link-only-account-is-imported-plain",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_NEXT",
+     "payload": {},
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [
+       {
+        "localId": "fx-link-1",
+        "email": "lena@example.com",
+        "emailVerified": true,
+        "providerUserInfo": []
+       }
+      ],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-link-1",
+         "email": "lena@example.com",
+         "emailVerified": true,
+         "name": "",
+         "picture": "",
+         "googleSub": "",
+         "passwordHash": "",
+         "passwordResetRequired": false,
+         "passwordSalt": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-account-with-google-and-a-password-gets-both-the-sub-and-the-reset",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_NEXT",
+     "payload": {},
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [
+       {
+        "localId": "fx-both-1",
+        "email": "bo@example.com",
+        "emailVerified": true,
+        "displayName": "Bo",
+        "providerUserInfo": [
+         {
+          "providerId": "google.com",
+          "rawId": "g-sub-222",
+          "email": "bo@example.com"
+         },
+         {
+          "providerId": "password",
+          "rawId": "bo@example.com",
+          "email": "bo@example.com"
+         }
+        ]
+       }
+      ],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-both-1",
+         "googleSub": "g-sub-222",
+         "passwordHash": "",
+         "passwordResetRequired": true,
+         "passwordSalt": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-empty-export-answers-zero-and-saves-nothing",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_NEXT",
+     "payload": {},
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "imported 0 accounts",
+         "stderr": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-path-answers-usage",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_CALLED",
+     "payload": {
+      "headers": {},
+      "rawBody": "{\"argv\":[],\"cwd\":\"/w\"}"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "",
+         "stderr": "usage: orb auth-import <firebase-auth-export.json>"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-unreadable-arguments-answer-an-error",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_CALLED",
+     "payload": {
+      "headers": {},
+      "rawBody": "not json"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "",
+         "stderr": "Error: orb auth-import: the command arguments could not be read"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-file-that-is-not-an-export-is-refused",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_READ",
+     "payload": {
+      "data": "WzEsMl0="
+     },
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "",
+         "stderr": "Error: orb auth-import: the file is not a Firebase auth:export with a users list"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-unreadable-file-answers-an-error",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_READ_FAILED",
+     "payload": {
+      "error": "nope"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "",
+         "stderr": "Error: orb auth-import: the export file could not be read"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-save-stops-the-import",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_FAILED",
+     "payload": {
+      "error": "x"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [
+       {
+        "localId": "fx-google-1",
+        "email": "Gina@Example.com",
+        "emailVerified": true,
+        "displayName": "Gina",
+        "photoUrl": "https://example.com/gina.png",
+        "providerUserInfo": [
+         {
+          "providerId": "google.com",
+          "rawId": "g-sub-111",
+          "email": "gina@example.com"
+         }
+        ]
+       },
+       {
+        "localId": "fx-pass-1",
+        "email": "pete@example.com",
+        "emailVerified": false,
+        "displayName": "Pete",
+        "passwordHash": "FAKEHASH",
+        "providerUserInfo": [
+         {
+          "providerId": "password",
+          "rawId": "pete@example.com",
+          "email": "pete@example.com"
+         }
+        ]
+       },
+       {
+        "localId": "fx-link-1",
+        "email": "lena@example.com",
+        "emailVerified": true,
+        "providerUserInfo": []
+       },
+       {
+        "localId": "fx-both-1",
+        "email": "bo@example.com",
+        "emailVerified": true,
+        "displayName": "Bo",
+        "providerUserInfo": [
+         {
+          "providerId": "google.com",
+          "rawId": "g-sub-222",
+          "email": "bo@example.com"
+         },
+         {
+          "providerId": "password",
+          "rawId": "bo@example.com",
+          "email": "bo@example.com"
+         }
+        ]
+       }
+      ],
+      "cursor": 2
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "",
+         "stderr": "Error: orb auth-import: an account could not be saved, 2 imported before it"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-fixture-file-read-whole-imports-all-four-accounts",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "IMPORT_READ",
+     "payload": {
+      "data": "ewogInVzZXJzIjogWwogIHsgImxvY2FsSWQiOiAiZngtZ29vZ2xlLTEiLCAiZW1haWwiOiAiR2luYUBFeGFtcGxlLmNvbSIsICJlbWFpbFZlcmlmaWVkIjogdHJ1ZSwgImRpc3BsYXlOYW1lIjogIkdpbmEiLCAicGhvdG9VcmwiOiAiaHR0cHM6Ly9leGFtcGxlLmNvbS9naW5hLnBuZyIsICJwcm92aWRlclVzZXJJbmZvIjogWyB7ICJwcm92aWRlcklkIjogImdvb2dsZS5jb20iLCAicmF3SWQiOiAiZy1zdWItMTExIiwgImVtYWlsIjogImdpbmFAZXhhbXBsZS5jb20iIH0gXSB9LAogIHsgImxvY2FsSWQiOiAiZngtcGFzcy0xIiwgImVtYWlsIjogInBldGVAZXhhbXBsZS5jb20iLCAiZW1haWxWZXJpZmllZCI6IGZhbHNlLCAiZGlzcGxheU5hbWUiOiAiUGV0ZSIsICJwYXNzd29yZEhhc2giOiAiRkFLRUhBU0giLCAicHJvdmlkZXJVc2VySW5mbyI6IFsgeyAicHJvdmlkZXJJZCI6ICJwYXNzd29yZCIsICJyYXdJZCI6ICJwZXRlQGV4YW1wbGUuY29tIiwgImVtYWlsIjogInBldGVAZXhhbXBsZS5jb20iIH0gXSB9LAogIHsgImxvY2FsSWQiOiAiZngtbGluay0xIiwgImVtYWlsIjogImxlbmFAZXhhbXBsZS5jb20iLCAiZW1haWxWZXJpZmllZCI6IHRydWUsICJwcm92aWRlclVzZXJJbmZvIjogW10gfSwKICB7ICJsb2NhbElkIjogImZ4LWJvdGgtMSIsICJlbWFpbCI6ICJib0BleGFtcGxlLmNvbSIsICJlbWFpbFZlcmlmaWVkIjogdHJ1ZSwgImRpc3BsYXlOYW1lIjogIkJvIiwgInByb3ZpZGVyVXNlckluZm8iOiBbIHsgInByb3ZpZGVySWQiOiAiZ29vZ2xlLmNvbSIsICJyYXdJZCI6ICJnLXN1Yi0yMjIiLCAiZW1haWwiOiAiYm9AZXhhbXBsZS5jb20iIH0sIHsgInByb3ZpZGVySWQiOiAicGFzc3dvcmQiLCAicmF3SWQiOiAiYm9AZXhhbXBsZS5jb20iLCAiZW1haWwiOiAiYm9AZXhhbXBsZS5jb20iIH0gXSB9CiBdCn0K"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "run",
+      "users": [],
+      "cursor": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-google-1"
+        }
+       },
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-pass-1"
+        }
+       },
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-link-1"
+        }
+       },
+       {
+        "event": "IMPORT_SAVED",
+        "payload": {
+         "id": "fx-both-1"
+        }
+       },
+       {
+        "event": "IMPORT_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "imported 4 accounts",
+         "stderr": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
