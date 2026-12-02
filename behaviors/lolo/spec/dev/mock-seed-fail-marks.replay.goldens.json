@@ -1,0 +1,301 @@
+{
+  "atom": "spec/dev/mock-seed-access-fixture.lolo",
+  "trait": "MockSeed",
+  "cases": [
+    {
+      "id": "a-failed-seed-with-nothing-written-marks-nothing-so-the-next-mount-seeds-again",
+      "steps": [
+        {
+          "event": "DATASET_FAILED",
+          "from": "ready",
+          "entity": {
+            "dsToMark": [
+              "ServiceType",
+              "store:service_types"
+            ],
+            "dsPending": [],
+            "dsMode": "failed",
+            "dsActive": true
+          },
+          "payload": {
+            "error": "denied: ServiceType create"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "DS_FAIL_MARKED"
+            ],
+            "entity": {
+              "dsToMark": [],
+              "dsActive": false,
+              "dsError": "denied: ServiceType create"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-seed-marks-only-the-entities-it-wrote",
+      "steps": [
+        {
+          "event": "DATASET_FAILED",
+          "from": "ready",
+          "entity": {
+            "dsToMark": [
+              "Person",
+              "store:people",
+              "ServiceType",
+              "store:service_types"
+            ],
+            "dsWrittenLabels": [
+              "Person"
+            ],
+            "dsRegsAll": [
+              {
+                "label": "Person",
+                "store": "people",
+                "fields": [],
+                "stamps": [],
+                "identity": true,
+                "runtime": false,
+                "persistence": "",
+                "seeds": true,
+                "ownerCols": [],
+                "policyEntity": "Person",
+                "hasRead": false,
+                "hasCreate": false,
+                "policyRefs": [],
+                "instances": []
+              },
+              {
+                "label": "ServiceType",
+                "store": "service_types",
+                "fields": [],
+                "stamps": [],
+                "identity": false,
+                "runtime": false,
+                "persistence": "",
+                "seeds": true,
+                "ownerCols": [],
+                "policyEntity": "ServiceType",
+                "hasRead": false,
+                "hasCreate": true,
+                "policyRefs": [],
+                "instances": []
+              }
+            ],
+            "dsPending": [],
+            "dsMode": "failed",
+            "dsActive": true
+          },
+          "payload": {
+            "error": "denied: ServiceType create"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_FAIL_MARKED",
+                "payload": {
+                  "completedCount": 2
+                }
+              }
+            ],
+            "entity": {
+              "dsToMark": [],
+              "dsWrittenLabels": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "failed-seed-with-pending-pages-writes-no-marks-and-reseeds-them",
+      "steps": [
+        {
+          "event": "DATASET_FAILED",
+          "from": "ready",
+          "entity": {
+            "dsToMark": [
+              "ServiceType"
+            ],
+            "dsPending": [
+              "Project"
+            ],
+            "dsMode": "failed",
+            "dsActive": true
+          },
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "DS_FAIL_MARKED"
+            ],
+            "emits": [
+              {
+                "event": "SEED_PAGE",
+                "payload": {
+                  "entities": [
+                    "Project"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-written-seed-marks-its-entities",
+      "steps": [
+        {
+          "event": "DS_WRITTEN",
+          "from": "ready",
+          "entity": {
+            "dsToMark": [
+              "ServiceType"
+            ],
+            "dsPending": [],
+            "dsMode": "seed"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_MARKED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "DS_WRITE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-written-chunk-records-its-entities",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "ServiceType",
+                    {
+                      "id": "s1",
+                      "name": "Website"
+                    }
+                  ],
+                  [
+                    "create",
+                    "ServiceType",
+                    {
+                      "id": "s2",
+                      "name": "SEO"
+                    }
+                  ]
+                ]
+              },
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "Project",
+                    {
+                      "id": "p1"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "result": {
+              "emittedEvents": [
+                {
+                  "event": "DS_CHUNK_WRITTEN",
+                  "payload": {}
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsWrittenLabels": [
+                "ServiceType"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-chunk-records-nothing",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "ServiceType",
+                    {
+                      "id": "s1",
+                      "name": "Website"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "result": {
+              "emittedEvents": [
+                {
+                  "event": "DS_CHUNK_REFUSED",
+                  "payload": {
+                    "error": "denied"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_FAILED",
+                "payload": {
+                  "error": "denied"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DS_FAIL_MARKED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
