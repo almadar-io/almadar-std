@@ -1992,12 +1992,389 @@
         }
       ]
     },
-    {"id": "a scope set by the composer is held", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "SCOPE_SET", "from": "ready", "payload": {"paths": ["a/app.lolo", "b/x.lolo"]}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": []}, "expect": {"fired": true, "entity": {"scope": ["a/app.lolo", "b/x.lolo"]}}}]},
-    {"id": "an edit of a file in the scope reads it", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "EDIT_FILE", "from": "ready", "payload": {"path": "a/app.lolo", "oldText": "x", "newText": "y"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [{"type": "os/read-file", "optionsAt": 1, "routed": true}]}}]},
-    {"id": "control: an edit of a file outside the scope is refused before any file is touched", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "EDIT_FILE", "from": "ready", "payload": {"path": "c/other.lolo", "oldText": "x", "newText": "y"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [], "emits": [{"event": "TOOL_FAILED", "payload": {"callId": "c1", "error": "c/other.lolo is outside the files this change may touch"}}]}}]},
-    {"id": "control: a write outside the scope is refused before any file is touched", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "WRITE_FILE", "from": "ready", "payload": {"path": "c/other.lolo", "content": "x"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [], "emits": [{"event": "TOOL_FAILED", "payload": {"callId": "c1", "error": "c/other.lolo is outside the files this change may touch"}}]}}]},
-    {"id": "a path that normalizes into the scope may be written", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "WRITE_FILE", "from": "ready", "payload": {"path": "a/../a/app.lolo", "content": "x"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [{"type": "os/write-file", "optionsAt": 2, "routed": true}]}}]},
-    {"id": "control: with no scope every workspace file may be written", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "WRITE_FILE", "from": "ready", "payload": {"path": "c/other.lolo", "content": "x"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": []}, "expect": {"fired": true, "effects": [{"type": "os/write-file", "optionsAt": 2, "routed": true}]}}]},
-    {"id": "control: a read outside the scope still reads", "config": {"rootDir": "work/"}, "steps": [{"trait": "AgentFileTools", "event": "READ_FILE", "from": "ready", "payload": {"path": "c/other.lolo"}, "entity": {"id": "f", "callId": "c1", "dir": "", "entries": [], "sized": [], "scope": ["a/app.lolo"]}, "expect": {"fired": true, "effects": [{"type": "os/read-file", "optionsAt": 1, "routed": true}]}}]}
+    {
+      "id": "a scope set by the composer is held",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "SCOPE_SET",
+          "from": "ready",
+          "payload": {
+            "paths": [
+              "a/app.lolo",
+              "b/x.lolo"
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "scope": [
+                "a/app.lolo",
+                "b/x.lolo"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an edit of a file in the scope reads it",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "EDIT_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "a/app.lolo",
+            "oldText": "x",
+            "newText": "y"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "scope": [
+              "a/app.lolo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit of a file outside the scope is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "EDIT_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "c/other.lolo",
+            "oldText": "x",
+            "newText": "y"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "scope": [
+              "a/app.lolo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "c/other.lolo is outside the files this change may touch"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a write outside the scope is refused before any file is touched",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "c/other.lolo",
+            "content": "x"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "scope": [
+              "a/app.lolo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [],
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "c/other.lolo is outside the files this change may touch"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a path that normalizes into the scope may be written",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "a/../a/app.lolo",
+            "content": "x"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "scope": [
+              "a/app.lolo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/write-file",
+                "optionsAt": 2,
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no scope every workspace file may be written",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "c/other.lolo",
+            "content": "x"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": []
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/write-file",
+                "optionsAt": 2,
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a read outside the scope still reads",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "READ_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "c/other.lolo"
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "scope": [
+              "a/app.lolo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a file longer than maxReadChars is refused with directions to search and read lines",
+      "config": {
+        "rootDir": "work/",
+        "maxReadChars": 4
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "aGVsbG8="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "read",
+            "path": "big.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "big.lolo has 5 characters, more than read_file returns (4): find what you need with search_file, then read the lines around it with read_lines"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file of exactly maxReadChars is returned whole",
+      "config": {
+        "rootDir": "work/",
+        "maxReadChars": 5
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "aGVsbG8="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "read",
+            "path": "big.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "hello"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: maxReadChars 0 returns every file whole",
+      "config": {
+        "rootDir": "work/",
+        "maxReadChars": 0
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "event": "FILE_READ",
+          "from": "ready",
+          "payload": {
+            "data": "aGVsbG8="
+          },
+          "entity": {
+            "id": "f",
+            "callId": "c1",
+            "dir": "",
+            "entries": [],
+            "sized": [],
+            "op": "read",
+            "path": "big.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "hello"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    }
   ]
 }

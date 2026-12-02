@@ -5,7 +5,8 @@ app std-app-layout [
 ]
 ;; @capabilities "settings page shell, preferences page, account settings layout, profile settings, admin console shell"
 type NavItem = { label : string!, href : string!, icon : string, badge : string, children : [NavItem], roles : [string] }
-type ItemAction = { id : string, label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
+type ActionOption = { id : string!, label : string!, selected : boolean }
+type ItemAction = { id : string, label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr, options : [ActionOption] }
 type AppLanguage = { code : string!, label : string! }
 type NotificationSpec = { id : string, message : string, variant : string, createdAt : string, read : boolean }
 orbital AppLayoutOrbital {
@@ -55,7 +56,7 @@ orbital AppLayoutOrbital {
             showThemeToggle: @config.showThemeToggle
             sidebarContent: @config.sidebarTrait
             headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (array/map (array/filter @config.languages (fn lang (!= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))))) (fn lang { id: @lang.code, label: @lang.label, icon: globe, variant: ghost, event: LANGUAGE_PICKED })))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
@@ -98,7 +99,7 @@ orbital AppLayoutOrbital {
             showThemeToggle: @config.showThemeToggle
             sidebarContent: @config.sidebarTrait
             headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (array/map (array/filter @config.languages (fn lang (!= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))))) (fn lang { id: @lang.code, label: @lang.label, icon: globe, variant: ghost, event: LANGUAGE_PICKED })))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
@@ -134,7 +135,7 @@ orbital AppLayoutOrbital {
             showThemeToggle: @config.showThemeToggle
             sidebarContent: @config.sidebarTrait
             headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (array/map (array/filter @config.languages (fn lang (!= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))))) (fn lang { id: @lang.code, label: @lang.label, icon: globe, variant: ghost, event: LANGUAGE_PICKED })))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
@@ -175,7 +176,7 @@ orbital AppLayoutOrbital {
             showThemeToggle: @config.showThemeToggle
             sidebarContent: @config.sidebarTrait
             headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (array/map (array/filter @config.languages (fn lang (!= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))))) (fn lang { id: @lang.code, label: @lang.label, icon: globe, variant: ghost, event: LANGUAGE_PICKED })))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
@@ -211,7 +212,7 @@ orbital AppLayoutOrbital {
             showThemeToggle: @config.showThemeToggle
             sidebarContent: @config.sidebarTrait
             headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (array/map (array/filter @config.languages (fn lang (!= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))))) (fn lang { id: @lang.code, label: @lang.label, icon: globe, variant: ghost, event: LANGUAGE_PICKED })))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
@@ -235,6 +236,11 @@ orbital AppLayoutOrbital {
         (locale/set ?id { emit: { success: LOCALE_BOUND, failure: LOCALE_REFUSED } })
       LOCALE_BOUND -> composing
         (emit LANGUAGE_CHOSEN { code: ?locale })
+        (when (and @config.keepLanguage (validate/required @user.id))
+          (persist update @config.languageEntity (object/set { id: @user.id } @config.languageField ?locale) { emit: { success: LANGUAGE_SAVED, failure: LANGUAGE_UNSAVED } }))
+      LANGUAGE_SAVED -> composing
+      LANGUAGE_UNSAVED -> composing
+        (notify error (default ?error ""))
       LOCALE_RESTORED -> composing
       LOCALE_REFUSED -> composing
         (notify error (default ?error ""))
@@ -282,6 +288,12 @@ orbital AppLayoutOrbital {
         @tier "internal"
       LOCALE_BOUND { locale : string! }
         @description "The picked locale is bound to the session."
+        @tier "internal"
+      LANGUAGE_SAVED { id : string }
+        @description "The picked language was kept on the viewer's own row."
+        @tier "internal"
+      LANGUAGE_UNSAVED { error : string, code : string }
+        @description "Keeping the picked language on the viewer's row failed."
         @tier "internal"
       LOCALE_RESTORED { locale : string! }
         @description "The viewer's kept language is bound to the session again on a new visit."
@@ -389,8 +401,22 @@ orbital AppLayoutOrbital {
         @tier "presentation"
       languages : [AppLanguage] = []
         @label "Languages"
-        @description "The languages the app is in, the default first: each other language shows a globe button in the top bar that switches this viewer's session to it (locale/set); the address does not change."
-        @synonyms "language switch, locales, translations, change language"
+        @description "The languages the app is in, the default first: with two or more, a globe dropdown in the top bar lists them all with the current one ticked; picking one switches this viewer's session to it (locale/set) and, when languageEntity is set, keeps it on the viewer's own row. The address does not change."
+        @synonyms "language switch, locales, translations, change language, language dropdown"
+        @tier "presentation"
+      keepLanguage : boolean = false
+        @label "Keep a picked language on the viewer's row?"
+        @description "On: a pick from the top-bar dropdown updates only languageField on the viewer's own row of languageEntity (id = the signed-in viewer), the same field a profile form saves, so the next visit opens in it. Off: a pick changes this session only."
+        @synonyms "save language, remember language"
+        @tier "presentation"
+      languageEntity : entity = AppLayoutData
+        @label "Where is the viewer's language kept?"
+        @description "The entity whose row keeps the viewer's language, for example Person; used when keepLanguage is on."
+        @synonyms "language store, person language, save language"
+        @tier "presentation"
+      languageField : string = "language"
+        @label "Which field keeps the language?"
+        @description "The field on languageEntity's row that holds the viewer's locale code."
         @tier "presentation"
       viewerLanguage : string = ""
         @label "The viewer's kept language"

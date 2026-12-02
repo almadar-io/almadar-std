@@ -65,6 +65,10 @@ orbital AgentFileToolsOrbital {
         @label "Workspace root"
         @description "A directory under the working directory, ending with /, that every tool path is relative to; empty is the working directory itself. The composer sets it and grants the fs access it names."
         @tier "policy"
+      maxReadChars : number = 0
+        @label "Largest file read_file returns"
+        @description "A file with more characters than this is refused by read_file with directions to search_file and read_lines, so one read cannot fill the model's context; 0 returns every file whole."
+        @tier "policy"
     }
     initial: ready
 
@@ -81,11 +85,14 @@ orbital AgentFileToolsOrbital {
         (os/realpath { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: PDF_PATH, failure: FILE_FAILED } })
       READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (str/endsWith (str/lower @payload.path) ".pdf")))
         (set @entity.op read)
+        (set @entity.path @payload.path)
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
       FILE_READ -> ready when (== (bytes/to-string @payload.data) null)
         (emit TOOL_FAILED { callId: @entity.callId, error: "binary file" })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read"))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read") (or (= @config.maxReadChars 0) (<= (str/len (default (bytes/to-string @payload.data) "")) @config.maxReadChars)))
         (emit TOOL_RESULT { callId: @entity.callId, result: (default (bytes/to-string @payload.data) "") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read") (> @config.maxReadChars 0) (> (str/len (default (bytes/to-string @payload.data) "")) @config.maxReadChars))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @entity.path " has " (str/len (default (bytes/to-string @payload.data) "")) " characters, more than read_file returns (" @config.maxReadChars "): find what you need with search_file, then read the lines around it with read_lines") })
       FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "search"))
         (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n"))
               (hits (array/filter (array/range (array/len @lines)) (fn i (str/includes (default (array/nth @lines @i) "") @entity.needle)))))
