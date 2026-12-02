@@ -1,0 +1,157 @@
+{
+  "atom": "auth/atoms/std-jws-sign.lolo",
+  "trait": "JwsSigner",
+  "note": "ES256 compact JWS over the agent-identity test key; each expected token was checked independently with node:crypto verify (ieee-p1363) against the key's public half.",
+  "cases": [
+    {
+      "id": "a-claims-text-is-signed-as-a-compact-es256-token",
+      "credentials": {
+        "JWS_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----"
+      },
+      "steps": [
+        {
+          "event": "JWS_SIGN",
+          "payload": {
+            "tag": "t",
+            "claims": "{\"sub\":\"a\"}",
+            "echo": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JWS_SIGNED",
+                "payload": {
+                  "tag": "t",
+                  "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhIn0.M00DFHjbsVPpjI5khvAN-ayMrMCGL9YYo8xKqzCKIWrhz2aaaWnKgwz_1suEgl4YOHPHvqQ2DVBDZxNwtukr3A"
+                }
+              }
+            ],
+            "neverEmits": [
+              "JWS_SIGN_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-key-id-is-written-into-the-header",
+      "config": {
+        "keyId": "k1"
+      },
+      "credentials": {
+        "JWS_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----"
+      },
+      "steps": [
+        {
+          "event": "JWS_SIGN",
+          "payload": {
+            "tag": "t",
+            "claims": "{\"sub\":\"a\"}",
+            "echo": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JWS_SIGNED",
+                "payload": {
+                  "tag": "t",
+                  "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJhIn0.5ceh0VTojocP3lDuziPz2HLWuTsrRivXqkknMCNxtPvGkRsszTr9vmDbWyVIYl2g9-KD3B3rep_BRac7pPZLPg"
+                }
+              }
+            ],
+            "neverEmits": [
+              "JWS_SIGN_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "attack-a-signing-key-that-is-not-held-signs-nothing",
+      "steps": [
+        {
+          "event": "JWS_SIGN",
+          "payload": {
+            "tag": "t",
+            "claims": "{\"sub\":\"a\"}",
+            "echo": [
+              {
+                "name": "call",
+                "value": "c1"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JWS_SIGN_FAILED",
+                "payload": {
+                  "tag": "t",
+                  "message": "The signing key credential is not held",
+                  "echo": [
+                    {
+                      "name": "call",
+                      "value": "c1"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "JWS_SIGNED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-askers-echo-comes-back-unchanged",
+      "credentials": {
+        "JWS_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----"
+      },
+      "steps": [
+        {
+          "event": "JWS_SIGN",
+          "payload": {
+            "tag": "u",
+            "claims": "{\"sub\":\"a\"}",
+            "echo": [
+              {
+                "name": "call",
+                "value": "c2"
+              },
+              {
+                "name": "app",
+                "value": "kflow"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JWS_SIGNED",
+                "payload": {
+                  "tag": "u",
+                  "echo": [
+                    {
+                      "name": "call",
+                      "value": "c2"
+                    },
+                    {
+                      "name": "app",
+                      "value": "kflow"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

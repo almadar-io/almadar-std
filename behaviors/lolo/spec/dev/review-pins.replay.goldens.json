@@ -2775,7 +2775,7 @@
               {
                 "pin": "p2",
                 "status": "queued",
-                "label": "queued \u00b7 2nd",
+                "label": "queued · 2nd",
                 "detail": "",
                 "actions": []
               }
@@ -2793,7 +2793,7 @@
                 {
                   "pin": "p2",
                   "status": "queued",
-                  "label": "queued \u00b7 2nd",
+                  "label": "queued · 2nd",
                   "detail": "",
                   "actions": []
                 },
@@ -3006,6 +3006,7 @@
                   "status": "working",
                   "label": "working",
                   "detail": "agent",
+                  "more": "",
                   "actions": []
                 }
               ]
@@ -3063,6 +3064,132 @@
           "from": "ready",
           "expect": {
             "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pin's stored fuller account becomes its state's more",
+      "steps": [
+        {
+          "event": "PINS_READ",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": "",
+                "actionStatus": "working",
+                "actionLabel": "working",
+                "actionDetail": "agent",
+                "actionOffers": [],
+                "actionMore": "→ edit_file\\n✎ thinking"
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/1.2.0",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ]
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.2.0",
+            "viewRoute": "/my-week",
+            "rows": [],
+            "panelOpen": false,
+            "pendingAction": ""
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "states": [
+                {
+                  "pin": "p1",
+                  "status": "working",
+                  "label": "working",
+                  "detail": "agent",
+                  "more": "→ edit_file\\n✎ thinking",
+                  "actions": []
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the more toggle shows the fuller account",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "MORE_TOGGLE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "moreShown": false
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "moreShown": true
+            },
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: toggling again shows the detail",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "MORE_TOGGLE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "moreShown": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "moreShown": false
+            },
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
           }
         }
       ]

@@ -1,12 +1,13 @@
 app std-push [
   version: "2.0.0",
-  description: "std-push — Web Push delivery to a browser PushSubscription, done in .lolo over std-http-client: PUSH_SEND checks the subscription, draws a 16-byte salt, runs an ephemeral ECDH P-256 with the subscription key, derives the content key with HKDF-SHA256 and encrypts the notification as aes128gcm records of 4096 bytes (RFC 8291, RFC 8188), signs a VAPID ES256 token (RFC 8292) with the stored private key, and posts it to the subscription endpoint. A push service reply answers PUSH_SEND_RESULT {statusCode, ok, expired} (expired when the subscription is gone, 404 or 410); a 5xx reply, a transport failure, an invalid subscription or VAPID setting, an endpoint host outside pushHosts answers PUSH_SEND_FAILED with the message. The endpoint host must be one of the push services composed below and in the app egress list.",
+  description: "std-push — Web Push delivery to a browser PushSubscription, done in .lolo over std-http-client: PUSH_SEND checks the subscription, draws a 16-byte salt, runs an ephemeral ECDH P-256 with the subscription key, derives the content key with HKDF-SHA256 and encrypts the notification as aes128gcm records of 4096 bytes (RFC 8291, RFC 8188), signs a VAPID ES256 token (RFC 8292) through the composed std-jws-sign trait PushJws (the VAPID_PRIVATE_KEY credential by default; set PushJws.signingKey to name another), and posts it to the subscription endpoint. A push service reply answers PUSH_SEND_RESULT {statusCode, ok, expired} (expired when the subscription is gone, 404 or 410); a 5xx reply, a transport failure, an invalid subscription or VAPID setting, an endpoint host outside pushHosts answers PUSH_SEND_FAILED with the message. The endpoint host must be one of the push services composed below and in the app egress list.",
   env: ["VAPID_PUBLIC_KEY"],
   egress: ["https://oauth2.googleapis.com", "https://fcm.googleapis.com", "https://android.googleapis.com", "https://updates.push.services.mozilla.com", "https://web.push.apple.com"],
 ]
 uses Spec from "almadar-std/push"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
+uses Jws from "std/behaviors/std-jws-sign"
 
 type HttpHeader = { name : string!, value : string! }
 type PushKeys = { p256dh : string, auth : string }
@@ -29,6 +30,16 @@ orbital PushOrbital {
     heldBody : string = ""
     heldUrl : string = ""
     heldIcon : string = ""
+    sealed : bytes @description "The encrypted request body held while the VAPID token is signed." = ""
+  }
+
+  trait PushJws = Jws.traits.JwsSigner {
+    listens {
+      PushClient.PUSH_JWS_SIGN -> JWS_SIGN
+    }
+    config {
+      signingKey: "VAPID_PRIVATE_KEY"
+    }
   }
 
   trait PushFcmHttpFrame = Frame.traits.HttpFrame {
@@ -206,21 +217,34 @@ orbital PushOrbital {
                     (let ((n (math/max 1 (math/ceil (/ (bytes/length @pt) 4079)))))
                       (emit PUSH_SIGN { body: (bytes/concat [@payload.salt (default (bytes/write-uint 4096 4 "be") (bytes/from-string "")) (default (bytes/write-uint 65 1 "be") (bytes/from-string "")) @payload.asPublic (array/reduce (array/range 0 @n) (bytes/from-string "") (fn (acc i) (bytes/concat [@acc (aes-gcm/seal @cek (bytes/concat [(bytes/slice @nonce 0 8) (default (bytes/write-uint (default (bit/xor (default (bytes/read-uint @nonce 8 4 "be") 0) @i) 0) 4 "be") (bytes/from-string ""))]) (bytes/concat [(bytes/slice @pt (* @i 4079) (math/min (* (+ @i 1) 4079) (bytes/length @pt))) (default (bytes/write-uint (if (= (+ @i 1) @n) 2 1) 1 "be") (bytes/from-string ""))]) (bytes/from-string ""))])))]) }))))))))
 
-      PUSH_SIGN -> idle
+      PUSH_SIGN -> idle when (str/startsWith @entity.endpoint "https://android.googleapis.com/gcm/send")
+        (emit PUSH_HTTP_SEND {
+          key: "push",
+          host: (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) "")),
+          method: "POST",
+          target: (str/slice @entity.endpoint (str/len (str/concat (default (array/nth (str/split @entity.endpoint "/") 0) "") "//" (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) ""))))),
+          headers: [{ name: "ttl", value: (str/concat "" @config.ttlSeconds) }, { name: "urgency", value: @config.urgency }, { name: "content-encoding", value: "aes128gcm" }, { name: "content-type", value: "application/octet-stream" }],
+          body: @payload.body,
+          stream: "none"
+        })
+      PUSH_SIGN -> idle when (not (str/startsWith @entity.endpoint "https://android.googleapis.com/gcm/send"))
+        (set @entity.sealed @payload.body)
         (let ((exp (+ (time/diff (time/now) @config.epoch "second") @config.tokenLifetimeSeconds)))
-          (let ((signingInput (str/concat (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string "{\"typ\":\"JWT\",\"alg\":\"ES256\"}")) "+" "-") "/" "_") "=" "") "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (str/concat "{\"aud\":" (json/stringify (str/lower (str/concat (default (array/nth (str/split @entity.endpoint "/") 0) "") "//" (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) ""))))) ",\"exp\":" @exp ",\"sub\":" (json/stringify @config.vapidSubject) "}"))) "+" "-") "/" "_") "=" ""))))
-            (let ((signature (ecdsa/p256-sign @config.privateKeyCredential @signingInput)))
-              (if (and (= @signature null) (not (str/startsWith @entity.endpoint "https://android.googleapis.com/gcm/send")))
-                (emit PUSH_SEND_FAILED { message: "No key set in vapidDetails.privateKey" })
-                (emit PUSH_HTTP_SEND {
-                  key: "push",
-                  host: (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) "")),
-                  method: "POST",
-                  target: (str/slice @entity.endpoint (str/len (str/concat (default (array/nth (str/split @entity.endpoint "/") 0) "") "//" (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) ""))))),
-                  headers: (array/concat [{ name: "ttl", value: (str/concat "" @config.ttlSeconds) }, { name: "urgency", value: @config.urgency }, { name: "content-encoding", value: "aes128gcm" }, { name: "content-type", value: "application/octet-stream" }] (if (str/startsWith @entity.endpoint "https://android.googleapis.com/gcm/send") [] [{ name: "authorization", value: (str/concat "vapid t=" @signingInput "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @signature (bytes/from-string ""))) "+" "-") "/" "_") "=" "") ", k=" @entity.vapidKey) }])),
-                  body: @payload.body,
-                  stream: "none"
-                })))))
+          (emit PUSH_JWS_SIGN { tag: "vapid", echo: [], claims: (str/concat "{\"aud\":" (json/stringify (str/lower (str/concat (default (array/nth (str/split @entity.endpoint "/") 0) "") "//" (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) ""))))) ",\"exp\":" @exp ",\"sub\":" (json/stringify @config.vapidSubject) "}") }))
+      PUSH_VAPID_SIGNED -> idle
+        (emit PUSH_HTTP_SEND {
+          key: "push",
+          host: (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) "")),
+          method: "POST",
+          target: (str/slice @entity.endpoint (str/len (str/concat (default (array/nth (str/split @entity.endpoint "/") 0) "") "//" (str/lower (default (array/nth (str/split @entity.endpoint "/") 2) ""))))),
+          headers: [{ name: "ttl", value: (str/concat "" @config.ttlSeconds) }, { name: "urgency", value: @config.urgency }, { name: "content-encoding", value: "aes128gcm" }, { name: "content-type", value: "application/octet-stream" }, { name: "authorization", value: (str/concat "vapid t=" @payload.token ", k=" @entity.vapidKey) }],
+          body: @entity.sealed,
+          stream: "none"
+        })
+        (set @entity.sealed (bytes/from-string ""))
+      PUSH_VAPID_UNSIGNED -> idle
+        (set @entity.sealed (bytes/from-string ""))
+        (emit PUSH_SEND_FAILED { message: "No key set in vapidDetails.privateKey" })
 
       PUSH_SEND_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300))
         (emit PUSH_SEND_RESULT { statusCode: @payload.status, ok: true, expired: false })
@@ -264,6 +288,13 @@ orbital PushOrbital {
         body : bytes!
       }
         @description "Internal: the encrypted request body, ready for the VAPID token."
+        @tier "secondary"
+      PUSH_JWS_SIGN {
+        tag : string!
+        claims : string!
+        echo : [HttpHeader]!
+      }
+        @description "Internal: the VAPID claims (RFC 8292) handed to the composed std-jws-sign signer."
         @tier "secondary"
       PUSH_HTTP_SEND {
         key : string!
@@ -332,6 +363,14 @@ orbital PushOrbital {
       PUSH_SIGN {
         body : bytes!
       }
+      PushJws.JWS_SIGNED -> PUSH_VAPID_SIGNED with { token: ?token }
+      PushJws.JWS_SIGN_FAILED -> PUSH_VAPID_UNSIGNED with { message: ?message }
+      PUSH_VAPID_SIGNED {
+        token : string!
+      }
+      PUSH_VAPID_UNSIGNED {
+        message : string!
+      }
       PushFcmHttp.HTTP_REPLIED -> PUSH_SEND_REPLIED with { status: ?status, headers: ?headers, body: "" }
       PushFcmHttp.HTTP_FAILED -> PUSH_SEND_HTTP_FAILED with { error: ?error, kind: ?kind }
       PushAndroidHttp.HTTP_REPLIED -> PUSH_SEND_REPLIED with { status: ?status, headers: ?headers, body: "" }
@@ -358,11 +397,6 @@ orbital PushOrbital {
         @label "VAPID subject"
         @description "The https: or mailto: contact URI claimed in the VAPID token."
         @synonyms "vapid contact, mailto, sender contact"
-        @tier "infra"
-      privateKeyCredential : secret = "VAPID_PRIVATE_KEY"
-        @label "VAPID private key credential"
-        @description "Name of the credential holding the VAPID P-256 private key as a PKCS#8 PEM; the kernel signs with it and the program never sees it."
-        @synonyms "vapid private key, signing key"
         @tier "infra"
       epoch : instant = "1970-01-01T00:00:00Z"
         @label "Epoch"
@@ -537,5 +571,5 @@ orbital PushOrbital {
     }
   }
 
-  page boot as PushPage -> PushClient, FcmClient, FcmHttp, FcmHttpFrame, PushFcmHttp, PushFcmHttpFrame, PushAndroidHttp, PushAndroidHttpFrame, PushMozillaHttp, PushMozillaHttpFrame, PushAppleHttp, PushAppleHttpFrame, PushWnsHttp, PushWnsHttpFrame
+  page boot as PushPage -> PushClient, PushJws, FcmClient, FcmHttp, FcmHttpFrame, PushFcmHttp, PushFcmHttpFrame, PushAndroidHttp, PushAndroidHttpFrame, PushMozillaHttp, PushMozillaHttpFrame, PushAppleHttp, PushAppleHttpFrame, PushWnsHttp, PushWnsHttpFrame
 }

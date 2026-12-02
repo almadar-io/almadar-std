@@ -17,6 +17,8 @@ orbital CliOrbital {
     errDone : boolean @description "True once the child's stderr reached end of file." = false
     out : bytes @description "Everything the child wrote to stdout so far." = ""
     err : bytes @description "Everything the child wrote to stderr so far." = ""
+    outLine : bytes @description "With the lines knob: the child's stdout after its last complete line, held until the line ends." = ""
+    errLine : bytes @description "With the lines knob: the child's stderr after its last complete line, held until the line ends." = ""
     exitCode : number @description "Exit code of the child that just exited (-1 when a signal ended it), while its answer is made; reset with every other field when the run ends." = 0
     cancelRequested : boolean @description "A cancel arrived before the child started." = false
     hasStdin : boolean @description "The run in flight feeds the child bytes on stdin." = false
@@ -42,6 +44,8 @@ orbital CliOrbital {
         (set @entity.pid 0)
         (set @entity.out (bytes/from-string ""))
         (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
         (set @entity.outDone false)
         (set @entity.errDone false)
         (set @entity.cancelRequested false)
@@ -91,6 +95,8 @@ orbital CliOrbital {
         (set @entity.errDone false)
         (set @entity.out (bytes/from-string ""))
         (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
         (set @entity.exitCode 0)
         (set @entity.cancelRequested false)
         (set @entity.hasStdin false)
@@ -156,6 +162,8 @@ orbital CliOrbital {
         (set @entity.errDone false)
         (set @entity.out (bytes/from-string ""))
         (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
         (set @entity.exitCode 0)
         (set @entity.cancelRequested false)
         (set @entity.hasStdin false)
@@ -165,24 +173,52 @@ orbital CliOrbital {
         (set @entity.passed {})
         (set @entity.cmdCursor 0)
         (set @entity.envCursor 0)
-      CLI_OUT_CHUNK -> running when (not @payload.eof)
+      CLI_OUT_CHUNK -> running when (and (not @payload.eof) (not @config.lines))
         (set @entity.out (bytes/concat [@entity.out @payload.data]))
+        (os/read @entity.outFd 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
+      CLI_OUT_CHUNK -> running when (and (not @payload.eof) @config.lines)
+        (set @entity.out (bytes/concat [@entity.out @payload.data]))
+        (let ((text (bytes/to-string (bytes/concat [@entity.outLine @payload.data]))))
+          (if (== @text null)
+            (set @entity.outLine (bytes/concat [@entity.outLine @payload.data]))
+            (let ((parts (str/split @text "\n")))
+              (do
+                (set @entity.outLine (bytes/from-string (default (array/last @parts) "")))
+                (when (> (array/len @parts) 1) (emit CLI_LINES { stage: @entity.stage stream: "out" lines: (array/take @parts (- (array/len @parts) 1)) }))))))
         (os/read @entity.outFd 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
       CLI_OUT_CHUNK -> running when (and @payload.eof (not @entity.errDone))
         (set @entity.outDone true)
+        (when (and @config.lines (> (bytes/length @entity.outLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "out" lines: [(default (bytes/to-string @entity.outLine) "")] }))
+        (set @entity.outLine (bytes/from-string ""))
         (os/close @entity.outFd { key: "close-out" emit: { failure: CLI_HOST_FAILED } })
       CLI_OUT_CHUNK -> running when (and @payload.eof @entity.errDone)
         (set @entity.outDone true)
+        (when (and @config.lines (> (bytes/length @entity.outLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "out" lines: [(default (bytes/to-string @entity.outLine) "")] }))
+        (set @entity.outLine (bytes/from-string ""))
         (os/close @entity.outFd { key: "close-out" emit: { failure: CLI_HOST_FAILED } })
         (os/wait @entity.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
-      CLI_ERR_CHUNK -> running when (not @payload.eof)
+      CLI_ERR_CHUNK -> running when (and (not @payload.eof) (not @config.lines))
         (set @entity.err (bytes/concat [@entity.err @payload.data]))
+        (os/read @entity.errFd 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
+      CLI_ERR_CHUNK -> running when (and (not @payload.eof) @config.lines)
+        (set @entity.err (bytes/concat [@entity.err @payload.data]))
+        (let ((text (bytes/to-string (bytes/concat [@entity.errLine @payload.data]))))
+          (if (== @text null)
+            (set @entity.errLine (bytes/concat [@entity.errLine @payload.data]))
+            (let ((parts (str/split @text "\n")))
+              (do
+                (set @entity.errLine (bytes/from-string (default (array/last @parts) "")))
+                (when (> (array/len @parts) 1) (emit CLI_LINES { stage: @entity.stage stream: "err" lines: (array/take @parts (- (array/len @parts) 1)) }))))))
         (os/read @entity.errFd 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
       CLI_ERR_CHUNK -> running when (and @payload.eof (not @entity.outDone))
         (set @entity.errDone true)
+        (when (and @config.lines (> (bytes/length @entity.errLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "err" lines: [(default (bytes/to-string @entity.errLine) "")] }))
+        (set @entity.errLine (bytes/from-string ""))
         (os/close @entity.errFd { key: "close-err" emit: { failure: CLI_HOST_FAILED } })
       CLI_ERR_CHUNK -> running when (and @payload.eof @entity.outDone)
         (set @entity.errDone true)
+        (when (and @config.lines (> (bytes/length @entity.errLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "err" lines: [(default (bytes/to-string @entity.errLine) "")] }))
+        (set @entity.errLine (bytes/from-string ""))
         (os/close @entity.errFd { key: "close-err" emit: { failure: CLI_HOST_FAILED } })
         (os/wait @entity.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
       CLI_HOST_FAILED -> idle
@@ -196,6 +232,8 @@ orbital CliOrbital {
         (set @entity.errDone false)
         (set @entity.out (bytes/from-string ""))
         (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
         (set @entity.exitCode 0)
         (set @entity.cancelRequested false)
         (set @entity.hasStdin false)
@@ -220,6 +258,8 @@ orbital CliOrbital {
         (set @entity.errDone false)
         (set @entity.out (bytes/from-string ""))
         (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
         (set @entity.exitCode 0)
         (set @entity.cancelRequested false)
         (set @entity.hasStdin false)
@@ -244,6 +284,8 @@ orbital CliOrbital {
         (set @entity.errDone false)
         (set @entity.out (bytes/from-string ""))
         (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
         (set @entity.exitCode 0)
         (set @entity.cancelRequested false)
         (set @entity.hasStdin false)
@@ -256,6 +298,12 @@ orbital CliOrbital {
     }
 
     emits {
+      CLI_LINES -> external {
+        stage : string!
+        stream : "out" | "err"!
+        lines : [string]!
+      }
+        @description "With the lines knob: the complete lines the child just wrote on one stream, in order, without their LF, as they arrive (the last line of a stream comes at its end even with no LF). CLI_DONE still carries the whole output."
       CLI_DONE -> external {
         stage : string!
         exitCode : number!
@@ -347,6 +395,10 @@ orbital CliOrbital {
         @label "Standard streams"
         @description "pipe (the default) captures the child's stdout and stderr and answers them in CLI_DONE; inherit hands the child this process's terminal on stdin, stdout and stderr, so a prompt and live output reach the user, CLI_DONE carries the exit code with empty stdout and stderr, and a run's stdin bytes are not written. inherit needs the stdio grant (in, out, err) in the composing program; any other word is not a mode and no child starts."
         @synonyms "terminal, tty, inherit terminal, interactive"
+        @tier "domain"
+      lines : boolean = false
+        @label "Line events"
+        @description "Emit CLI_LINES for each batch of complete lines the child writes on stdout or stderr while it runs, so a composer can show its progress live; off emits only CLI_DONE at the end."
         @tier "domain"
       binaryOutput : boolean = false
         @label "Binary output"

@@ -6,7 +6,7 @@ app std-review-pins [
 ]
 ;; @capabilities "pin feedback on a live app, review comments on a prototype, client questions on a page, design review pins, annotate a running screen"
 
-type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
+type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, actionStatus : string, actionLabel : string, actionDetail : string, actionMore : string, actionOffers : [string] }
 type ReviewLink = { name : string!, version : string!, behavior : string!, label : string!, route : string!, path : string? }
 type ReviewProgram = { name : string, orbitals : [orbital] }
 type ReviewProgramRead = { program : ReviewProgram! }
@@ -16,7 +16,7 @@ type ReviewProgramTraits = { orbitals : [ReviewOrbitalTraits] }
 type ReviewLeaf = { package : string!, topic : string!, behavior : string!, kind : string!, value : behavior! }
 type ReviewMediaPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
 type ReviewPinAction = { id : string!, label : string!, icon : string, roles : [string]!, compose : boolean, selection : boolean }
-type ReviewPinState = { pin : string!, status : string!, label : string!, detail : string, actions : [string]! }
+type ReviewPinState = { pin : string!, status : string!, label : string!, detail : string, more : string, actions : [string]! }
 
 orbital ReviewPinsOrbital {
   entity ReviewPin [persistent: review_pins] {
@@ -40,6 +40,7 @@ orbital ReviewPinsOrbital {
     actionStatus : string @description "Where an action on the pin stands, as its composer last reported it (PIN_STATES); empty when none was asked." = ""
     actionLabel : string @description "The short label of that state, shown in the pin's chip." = ""
     actionDetail : string @description "More about that state, shown on the open pin." = ""
+    actionMore : string @description "A fuller account of that state, shown on the open pin in place of the detail when the viewer asks for it; empty offers no toggle." = ""
     actionOffers : [string] @description "The actions the pin offers in that state." = []
     rows : [ReviewPinRow] @intrinsic @description "The subject's pins and replies, as last read." = []
     viewSubject : string @intrinsic @description "The subject the board shows." = ""
@@ -47,6 +48,7 @@ orbital ReviewPinsOrbital {
     viewGuest : string @intrinsic @description "The guest that shows the reviewed view, as ROUTE_SEEN named it; a pin on another route asks it to go there." = ""
     placing : boolean @intrinsic @description "Waiting for one click on the view to drop a new pin; the click ends it." = false
     showResolved : boolean @intrinsic @description "Whether resolved pins are listed and drawn." = false
+    moreShown : boolean @intrinsic @description "Whether the open pin shows its state's fuller account (more) instead of its detail." = false
     panelOpen : boolean @intrinsic @description "Whether the comment drawer over the view is open; closed leaves only the feedback tab on the right edge." = false
     draftOpen : boolean @intrinsic @description "A dropped pin waits for its text." = false
     draftX : number @intrinsic = 0
@@ -106,13 +108,13 @@ orbital ReviewPinsOrbital {
         (emit PINS_PAINT {})
       PINS_READ -> ready when (or (= @entity.pendingAction "") (not (array/some ?data (fn r (= @r.id @entity.pendingPin)))))
         (set @entity.rows ?data)
-        (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), actions: (default @r.actionOffers []) })))
+        (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), more: (default @r.actionMore ""), actions: (default @r.actionOffers []) })))
         (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))) })
         (set @entity.problem "")
         (emit PINS_PAINT {})
       PINS_READ -> ready when (and (!= @entity.pendingAction "") (array/some ?data (fn r (= @r.id @entity.pendingPin))))
         (set @entity.rows ?data)
-        (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), actions: (default @r.actionOffers []) })))
+        (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), more: (default @r.actionMore ""), actions: (default @r.actionOffers []) })))
         (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))) })
         (set @entity.problem "")
         (emit PIN_ACTION { action: @entity.pendingAction, pins: (array/filter ?data (fn r (= @r.id @entity.pendingPin))), replies: (array/filter ?data (fn r (= @r.parentId @entity.pendingPin))), traits: @entity.viewTraits })
@@ -130,6 +132,9 @@ orbital ReviewPinsOrbital {
         (set @entity.panelOpen false)
         (set @entity.draftOpen false)
         (set @entity.activeId "")
+        (emit PINS_PAINT {})
+      MORE_TOGGLE -> ready
+        (set @entity.moreShown (not @entity.moreShown))
         (emit PINS_PAINT {})
       RESOLVED_TOGGLE -> ready
         (set @entity.showResolved (not @entity.showResolved))
@@ -289,7 +294,8 @@ orbital ReviewPinsOrbital {
                    { type: typography, variant: body1, content: @active.body }]
                   [{ type: stack, direction: vertical, gap: xs, className: (if (= @activeState null) hidden "rounded-md border p-2"), children: [
                      { type: typography, variant: caption, weight: medium, content: (if (= @activeState null) "" @activeState.label) },
-                     { type: typography, variant: caption, color: muted, content: (if (= @activeState null) "" (default @activeState.detail "")) },
+                     { type: typography, variant: caption, color: muted, className: "whitespace-pre-wrap break-words", content: (if (= @activeState null) "" (if (and @entity.moreShown (!= (default @activeState.more "") "")) (default @activeState.more "") (default @activeState.detail ""))) },
+                     { type: button, label: (if @entity.moreShown @config.lessLabel @config.moreLabel), variant: ghost, size: sm, className: (if (or (= @activeState null) (= (default (object/get @activeState "more" "") "") "")) hidden ""), action: MORE_TOGGLE },
                      { type: stack, direction: horizontal, gap: xs, children: (array/map (array/filter @mine (fn act (and (!= @activeState null) (array/includes (default @activeState.actions []) @act.id)))) (fn act { type: button, label: @act.label, icon: (default @act.icon "check"), variant: secondary, size: sm, action: PIN_ACTION_ASK, actionPayload: { action: @act.id, id: @active.id } })) }
                    ] }]
                   (array/map (array/filter @entity.rows (fn r (= @r.parentId @active.id))) (fn r { type: stack, direction: vertical, gap: none, className: "border-l-2 pl-2", children: [{ type: typography, variant: caption, color: muted, content: @r.authorName }, { type: typography, variant: body2, content: @r.body }] }))
@@ -469,6 +475,12 @@ orbital ReviewPinsOrbital {
         @tier "presentation"
       hideResolvedLabel : string = "Hide resolved"
         @tier "presentation"
+      moreLabel : string = "Show more"
+        @label "Show the fuller account"
+        @description "The open pin's toggle that shows its state's fuller account (more), when the composer gave one."
+        @tier "presentation"
+      lessLabel : string = "Show less"
+        @tier "presentation"
       newPinTitle : string = "New comment"
         @tier "presentation"
       liveStatuses : [string] = []
@@ -557,7 +569,7 @@ orbital ReviewPinsOrbital {
     state ready {
       INIT -> ready
       PIN_STATES -> ready when (> (array/len ?states) 0)
-        (persist batch (array/map ?states (fn st ["update" "ReviewPin" @st.pin { actionStatus: @st.status, actionLabel: @st.label, actionDetail: (default @st.detail ""), actionOffers: @st.actions }])) { emit: { success: STATES_STORED, failure: STATES_NOT_STORED } })
+        (persist batch (array/map ?states (fn st ["update" "ReviewPin" @st.pin { actionStatus: @st.status, actionLabel: @st.label, actionDetail: (default @st.detail ""), actionMore: (default @st.more ""), actionOffers: @st.actions }])) { emit: { success: STATES_STORED, failure: STATES_NOT_STORED } })
       STATES_STORED -> ready
       STATES_NOT_STORED -> ready
       PINS_BY_STATUS_ASKED -> ready when (> (array/len ?statuses) 0)

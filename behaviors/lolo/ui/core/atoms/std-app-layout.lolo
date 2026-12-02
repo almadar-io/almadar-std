@@ -234,10 +234,10 @@ orbital AppLayoutOrbital {
         (navigate (str/concat "/" (str/slice @config.notificationsPath 1)))
       LANGUAGE_PICKED -> composing
         (locale/set ?id { emit: { success: LOCALE_BOUND, failure: LOCALE_REFUSED } })
+        (when (and @config.keepLanguage (validate/required @user.id))
+          (persist update @config.languageEntity (object/set { id: @user.id } @config.languageField ?id) { emit: { success: LANGUAGE_SAVED, failure: LANGUAGE_UNSAVED } }))
       LOCALE_BOUND -> composing
         (emit LANGUAGE_CHOSEN { code: ?locale })
-        (when (and @config.keepLanguage (validate/required @user.id))
-          (persist update @config.languageEntity (object/set { id: @user.id } @config.languageField ?locale) { emit: { success: LANGUAGE_SAVED, failure: LANGUAGE_UNSAVED } }))
       LANGUAGE_SAVED -> composing
       LANGUAGE_UNSAVED -> composing
         (notify error (default ?error ""))
