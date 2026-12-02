@@ -80,12 +80,12 @@ orbital Http1Orbital {
         (os/tcp-listen @config.host { anchor: { env: "PORT" } } { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
       PORT_UNREAD -> booting
         (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
-      LISTENING -> serving when (and (validate/required @payload.value.port) (>= @payload.value.port 0))
+      LISTENING -> serving when (and (validate/required @payload.value.port) (validate/required @payload.value.address) (>= @payload.value.port 0))
         (set @entity.host @payload.value.address)
         (set @entity.port @payload.value.port)
         (emit HTTP1_LISTENING { host: @payload.value.address, port: @payload.value.port })
-      LISTENING -> booting when (not (and (validate/required @payload.value.port) (>= @payload.value.port 0)))
-        (emit HTTP1_LISTEN_FAILED { error: "listener reported a missing or negative port", kind: "invalid-port" })
+      LISTENING -> booting when (not (and (validate/required @payload.value.port) (validate/required @payload.value.address) (>= @payload.value.port 0)))
+        (emit HTTP1_LISTEN_FAILED { error: "listener reported a missing address or a missing or negative port", kind: "invalid-port" })
       LISTEN_FAILED -> booting
         (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
     }

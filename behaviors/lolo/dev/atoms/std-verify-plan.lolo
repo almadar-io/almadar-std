@@ -154,7 +154,7 @@ orbital VerifyPlanOrbital {
                                      (let ((noArr : [JsonValue] []) (pv
                                        (if (and (!= @seed "") (or (array/includes @keys (object/get @s "name")) (= (object/get @s "name") "id"))) (as @seed JsonValue)
                                        (if (object/has @s "values") (as (array/nth (object/get @s "values" []) 0) JsonValue)
-                                       (if (or (object/has @s "entity") (= (object/get @s "type") (quote "@entity")) (= (object/get @s "type") "[@entity]")) (if (str/startsWith (object/get @s "type") "[") (as [{ id: @seed }] JsonValue) (as { id: @seed } JsonValue))
+                                       (if (or (object/has @s "entity") (= (object/get @s "type") (quote "@entity")) (= (object/get @s "type") (quote "[@entity]"))) (if (str/startsWith (object/get @s "type") "[") (as [{ id: @seed }] JsonValue) (as { id: @seed } JsonValue))
                                        (if (array/includes @named (object/get @s "type")) null
                                        (if (array/includes ["number" "int" "integer" "float" "money"] (object/get @s "type")) (as 1 JsonValue)
                                        (if (= (object/get @s "type") "date") (as "2026-01-01" JsonValue)
@@ -258,7 +258,7 @@ orbital VerifyPlanOrbital {
  (if (= @r null) [] (if (= @st null) []
             (let ((seed (object/get @entity.seedIds (object/get @st "linkedEntity" "") (str/concat (object/get @st "linkedEntity" "") "-verify-seed-1"))))
               (array/concat (if (= (object/get @st "linkedEntity" "") "") [] [{ idx: @i, key: "", entity: (object/get @st "linkedEntity" ""), array: false, seed: @seed, row: true }]) (array/map (array/filter (object/get @r "payload")
-                  (fn sl (and (!= (object/get @st "linkedEntity" "") "") (not (object/has @sl "values")) (or (object/has @sl "entity") (= (object/get @sl "type") (quote "@entity")) (= (object/get @sl "type") "[@entity]"))
+                  (fn sl (and (!= (object/get @st "linkedEntity" "") "") (not (object/has @sl "values")) (or (object/has @sl "entity") (= (object/get @sl "type") (quote "@entity")) (= (object/get @sl "type") (quote "[@entity]")))
                     (or (= (object/get (object/get @st "payload") (object/get @sl "name")) { id: @seed }) (= (object/get (object/get @st "payload") (object/get @sl "name")) [{ id: @seed }])))))
                 (fn sl { idx: @i, key: (object/get @sl "name"), entity: (object/get @sl "entity" (object/get @st "linkedEntity" "")), array: (str/startsWith (object/get @sl "type") "["), seed: (let ((name (object/get @sl "entity" (object/get @st "linkedEntity" "")))) (if (array/includes (default (if (>= @i 0) (array/nth @entity.createdOnly @i) null) []) @name) (object/get @entity.newIds @name (str/concat @name "-verify-new-1")) (object/get @entity.seedIds @name (str/concat @name "-verify-seed-1")))), row: false })))))))))))
         (set @entity.steps (array/map (array/range (array/len @entity.steps)) (fn i (let ((st : VerifyPlanPlannedStep (array/nth @entity.steps @i)))
@@ -361,7 +361,7 @@ orbital VerifyPlanOrbital {
       PLAN_COMPUTED -> internal { count : number! }
         @description "Internal: the plan is computed; the baseline probe runs next when rows need it."
         @tier "internal"
-      PLAN_STEPPED -> internal { result : [PlanStepped]! }
+      PLAN_STEPPED -> internal { value : [PlanStepped]! }
         @description "Internal: the baseline probe played."
         @tier "internal"
       PLAN_FAILED -> internal { error : string }

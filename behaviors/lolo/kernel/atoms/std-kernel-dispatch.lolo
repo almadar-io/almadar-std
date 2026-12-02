@@ -52,7 +52,7 @@ type KNativeRow = { trait : string!, entityId : string!, state : string!, entity
 type KNativeState = { orbital : string!, traits : [KNativeRow]! }
 type KNativeReflect = { state : KNativeState! }
 type KCompare = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeStates : Map string string!, loloStates : Map string string!, nativeOutcomes : [KNativeOutcome]!, loloOutcomes : [KOutcome]!, nativeEmitted : [KNativeEmit]!, loloEmitted : [KEmit]!, nativeRows : [KNativeRow]!, loloRows : [KRowOut]!, nativeRefused : string!, loloRefused : string!, nativeRefusal : KRefusal?, loloRefusal : KRefusal?, nativeRendered : [KPaint]?, loloRendered : [KPaint]? }
-type KRefusal = { code : string!, trait : string!, event : string! }
+type KRefusal = { code : string!, status : number, trait : string!, event : string! }
 type KRepaint = { trait : string!, event : string!, from : string!, to : string!, fired : boolean! }
 type KStep = { fired : boolean!, to : string!, before : SExpr?, entity : SExpr?, emits : [KStepEmit]!, delivered : boolean!, key : string?, keyRequired : boolean?, rejected : string?, deliveryRejected : SExpr?, quiet : boolean?, rendered : [KPaint]?, navigations : [KNav]?, failure : string?, queue : [KDirective]?, effects : [SExpr]?, refusal : KRefusal?, repaints : [KRepaint]?, locale : string?, theme : string? }
 type KDirective = { event : string!, front : boolean! }
@@ -334,7 +334,7 @@ orbital KernelDispatchOrbital {
                   (if (= ?run.kind "tick") (array/map (default ?run.rows []) (fn row { trait: (default ?run.trait ""), event: (default ?run.tick ""), payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: ?run.session, asker: ?run.asker })) [])),
           pending: (if (= ?run.kind "mount") (array/map (default ?run.seeds []) (fn n @n.trait)) []) })
       KERNEL_DISPATCH -> ready when (and (default ?request false) (!= (default ?session "") "") (not (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (or (not (array/includes @entity.live (default ?session ""))) (array/includes @entity.ending (default ?session ""))))
-        (let ((refusal : KRefusal { code: "SESSION_ENDED", trait: ?trait, event: ?event }))
+        (let ((refusal : KRefusal { code: "SESSION_ENDED", status: 409, trait: ?trait, event: ?event }))
           (emit KERNEL_DISPATCHED { states: @entity.states, outcomes: [], emitted: [], collapsed: [], cut: false,
             refused: (str/concat "SESSION_ENDED: session " (default ?session "") (if (or (array/includes @entity.ending (default ?session "")) (array/includes @entity.ended (default ?session ""))) " ended: mount again with the frames the client holds" " was never mounted here: mount first")),
             refusal: @refusal, rendered: [], navigations: [] }))
@@ -843,12 +843,12 @@ orbital KernelDispatchOrbital {
         @description "Run waiting mail between runs: for each owner in owners, in order, that owner's first message (Erlang's receive order per owner); with no owners, every message in arrival order (the canonical schedule). With points, each entry names the owner and the message as the native kernel records it: deliver (trait, event) or completion (key) starts that owner's next runnable message, to its end or, with unit, for one unit, leaving its run open; unit advances the owner's open run one unit and rest runs it to its end. A message is runnable when its owner has no open run and it is the owner's first message that is not a completion whose asking run is still open (Erlang's selective receive); an entry that names anything else fails naming the entry and what was runnable, and the schedule stops. Each run answers KERNEL_DISPATCHED when it ends; KERNEL_SCHEDULED closes the schedule."
       KERNEL_READ { result : KReadAnswer! }
       KERNEL_GUEST { result : KOpenAnswer! }
-      KERNEL_OWNERS { result : KOwnersAnswer! }
+      KERNEL_OWNERS { value : KOwnersAnswer! }
       KERNEL_OPEN_FAILED { error : string }
       KERNEL_ROWS { rows : [KRow]! }
       KERNEL_FACTS { routes : [KRoute]!, mounts : [KMount]!, hosts : [KHost]! }
       KERNEL_MACHINE_UNREAD { }
-      KERNEL_SETTLED { result : SExpr }
+      KERNEL_SETTLED { value : SExpr }
       KERNEL_SETTLE_FAILED { error : string }
       KernelParity.KERNEL_ATTACH -> KERNEL_ATTACH
       KernelParity.KERNEL_MOUNT_SEEDS -> KERNEL_MOUNT_SEEDS
@@ -1198,14 +1198,14 @@ orbital KernelDispatchOrbital {
     listens {
       PARITY_RUN -> input { program : SExpr!, route : string?, script : [KScriptStep]!, stepBudget : number?, serve : boolean? }
         @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step. A step naming a session runs in that client session on both kernels (program/dispatch and program/tick { session }, KERNEL_DISPATCH { session }; a tick pass's ran rows carry the session each ran in), and the rows of every session the script names are read and compared after each step. A step with request true is that session's client request on both (program/dispatch { session, request, route?, mount? }, KERNEL_DISPATCH or, with mount, KERNEL_MOUNT_SEEDS { request }): admitted or refused SESSION_ENDED as a host admits it, with the payload a host's request runs with; a step with end true ends the session on both (program/dispatch { session, end }, KERNEL_SESSION_END). stepBudget opens both guests on that unit step budget (program/open { stepBudget }). serve true opens the native guest served (program/open { serve: true }, test-only): its owners run in this process and each script step runs through its owner's mailbox on the canonical schedule, while the .lolo kernel runs its one flat run; the step's states, outcomes, emits, paints and rows are compared as for an unserved guest."
-      PARITY_NATIVE_OPENED { result : KNativeOpen! }
-      PARITY_LOLO_OPENED { result : KLoloOpen! }
-      PARITY_NATIVE_DONE { result : KNative! }
+      PARITY_NATIVE_OPENED { value : KNativeOpen! }
+      PARITY_LOLO_OPENED { value : KLoloOpen! }
+      PARITY_NATIVE_DONE { value : KNative! }
       PARITY_FAILED_IN { error : string }
       PARITY_NATIVE_REFUSED { error : string, errors : [SExpr]? }
-      PARITY_NATIVE_TICKED { result : KNativeTick! }
-      PARITY_NATIVE_ROWS { result : SExpr }
-      PARITY_GUEST_ROWS { result : SExpr }
+      PARITY_NATIVE_TICKED { value : KNativeTick! }
+      PARITY_NATIVE_ROWS { value : SExpr }
+      PARITY_GUEST_ROWS { value : SExpr }
       PARITY_LOADED { initial : Map string string! }
       PARITY_KERNEL_DONE { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, refusal : KRefusal?, rendered : [KPaint]!, navigations : [KNav]! }
       PARITY_LOLO_ROWS { rows : [KRowOut]! }

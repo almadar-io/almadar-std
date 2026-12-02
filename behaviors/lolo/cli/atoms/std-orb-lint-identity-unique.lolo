@@ -41,7 +41,7 @@ orbital OrbLintIdentityUniqueOrbital {
                 (aux : [string] (array/flatten (array/map @orbitals (fn o (array/map (array/filter (object/get @o "auxiliaryEntities" []) (fn en (object/get @en "identity" false))) (fn en (object/get @en "name"))))))))
             (let ((names (array/unique (if (> (array/len @prim) 0) @prim @aux))))
               (if (> (array/len @names) 1)
-                [{ code: @config.codes.sIdentityNotUnique.code, path: "orbitals", message: (str/concat (array/len @names) " entities are tagged [identity]: " (str/join (array/sort @names) ", ") ". `@user` resolves to a single viewer, so more than one declaration makes every `@user.x` ambiguous."), suggestion: "Keep exactly one [identity] entity and reference it from the other orbitals (`ownerId : <IdentityEntity>`).", severity: "error" }]
+                [{ code: @config.codes.sIdentityNotUnique.code, path: "orbitals", message: (str/concat (array/len @names) " entities are tagged [identity]: " (str/join (array/sort @names) ", ") (quote ". `@user` resolves to a single viewer, so more than one declaration makes every `@user.x` ambiguous.")), suggestion: "Keep exactly one [identity] entity and reference it from the other orbitals (`ownerId : <IdentityEntity>`).", severity: "error" }]
                 []))))
           (let ((orbs : [IdentityOrbital] (object/get @payload.program "orbitals" [])))
             (let ((binders : [IdBinder] (array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi

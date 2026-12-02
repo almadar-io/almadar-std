@@ -962,22 +962,22 @@ orbital GuestSessionOrbital {
         (emit GUEST_NOTICE { message: ?error })
         (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
         (set @entity.guestClientHeld null)
-      GUEST_TICKED -> live when (= ?guest @entity.guestHandle)
-        (when (and (= @entity.guestKernel "lolo") (> (array/len (default ?runs [])) 0))
+      GUEST_TICKED -> live when (= ?value.guest @entity.guestHandle)
+        (when (and (= @entity.guestKernel "lolo") (> (array/len (default ?value.runs [])) 0))
           (do
-            (set @entity.guestKernelQueue (array/concat @entity.guestKernelQueue (array/map (array/filter (default ?runs []) (fn r (and (not (and (!= @entity.guestKernelThen "") (= @r.run @entity.guestKernelRun))) (not (array/some @entity.guestKernelQueue (fn w (= (default @w.run "") @r.run))))))) (fn r { kind: "run", then: "run", run: @r.run }))))
+            (set @entity.guestKernelQueue (array/concat @entity.guestKernelQueue (array/map (array/filter (default ?value.runs []) (fn r (and (not (and (!= @entity.guestKernelThen "") (= @r.run @entity.guestKernelRun))) (not (array/some @entity.guestKernelQueue (fn w (= (default @w.run "") @r.run))))))) (fn r { kind: "run", then: "run", run: @r.run }))))
             (emit GUEST_KERNEL_NEXT {})))
-        (emit GUEST_MOVED { guest: @entity.guestHandle, moves: (default ?outcomes []) })
-        (set @entity.guestPaints (array/reduce ?rendered (array/filter @entity.guestPaints (fn q (!= @q.slot "toast"))) (fn acc p (array/concat (array/filter @acc (fn q (or (!= @q.trait @p.trait) (!= @q.slot @p.slot)))) (array/filter [@p] (fn x (!= @x.content null)))))))
+        (emit GUEST_MOVED { guest: @entity.guestHandle, moves: (default ?value.outcomes []) })
+        (set @entity.guestPaints (array/reduce ?value.rendered (array/filter @entity.guestPaints (fn q (!= @q.slot "toast"))) (fn acc p (array/concat (array/filter @acc (fn q (or (!= @q.trait @p.trait) (!= @q.slot @p.slot)))) (array/filter [@p] (fn x (!= @x.content null)))))))
         (set @entity.guestPaintSeq (+ @entity.guestPaintSeq 1))
         (emit GUEST_PAINTS { guest: @entity.guestHandle, route: @entity.guestRoute, page: @entity.guestPage, paints: @entity.guestPaints, seq: @entity.guestPaintSeq })
-        (when (> (array/len (default ?hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?hostAsks []) }))
-        (when (and @config.split @entity.guestSigningIn) (emit GUEST_VIEWER_SETTLE { emitted: (default ?emitted []) }))
-        (let ((mine : [GuestHostDispatch] (array/filter (default ?dispatches []) (fn d (or (and (= @d.kind "dispatch") (= @d.clientId @entity.guestViewer)) (and (= @d.kind "push") (or (and (= @d.target "origin") (= @d.clientId @entity.guestViewer)) (and (= @d.target "peers") (!= @d.clientId @entity.guestViewer)))))))))
+        (when (> (array/len (default ?value.hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?value.hostAsks []) }))
+        (when (and @config.split @entity.guestSigningIn) (emit GUEST_VIEWER_SETTLE { emitted: (default ?value.emitted []) }))
+        (let ((mine : [GuestHostDispatch] (array/filter (default ?value.dispatches []) (fn d (or (and (= @d.kind "dispatch") (= @d.clientId @entity.guestViewer)) (and (= @d.kind "push") (or (and (= @d.target "origin") (= @d.clientId @entity.guestViewer)) (and (= @d.target "peers") (!= @d.clientId @entity.guestViewer)))))))))
           (when (and @config.split (> (array/len @mine) 0)) (emit GUEST_DISPATCHED { guest: @entity.guestHandle, dispatches: @mine })))
-        (when (and (not @config.split) @entity.guestSigningIn (array/some (default ?emitted []) (fn e (= @e.event "IDENTITY_BOUND")))) (do (set @entity.guestSigningIn false) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestReturnTo, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } })))
-        (when (and (not @config.split) @entity.guestSigningIn (not (array/some (default ?emitted []) (fn e (= @e.event "IDENTITY_BOUND")))) (array/some (default ?emitted []) (fn e (= @e.event "IDENTITY_REFUSED")))) (do (set @entity.guestSigningIn false) (emit GUEST_NOTICE { message: (str/concat @config.signInRefused " " @config.signInReason " " (default (object/get (default (array/find (default ?emitted []) (fn e (= @e.event "IDENTITY_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.reason") "")) })))
-      GUEST_TICKED -> live when (!= ?guest @entity.guestHandle)
+        (when (and (not @config.split) @entity.guestSigningIn (array/some (default ?value.emitted []) (fn e (= @e.event "IDENTITY_BOUND")))) (do (set @entity.guestSigningIn false) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestReturnTo, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } })))
+        (when (and (not @config.split) @entity.guestSigningIn (not (array/some (default ?value.emitted []) (fn e (= @e.event "IDENTITY_BOUND")))) (array/some (default ?value.emitted []) (fn e (= @e.event "IDENTITY_REFUSED")))) (do (set @entity.guestSigningIn false) (emit GUEST_NOTICE { message: (str/concat @config.signInRefused " " @config.signInReason " " (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "IDENTITY_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.reason") "")) })))
+      GUEST_TICKED -> live when (!= ?value.guest @entity.guestHandle)
       GUEST_TICKS_FAILED -> live
         (emit GUEST_NOTICE { message: ?error })
       GUEST_NAVIGATE -> live when (= ?guest @entity.guestHandle)
@@ -1082,14 +1082,14 @@ orbital GuestSessionOrbital {
       GUEST_KERNEL_FAILURE -> internal { error : string! }
       GUEST_KERNEL_BEGUN -> internal { value : GuestJson }
       GUEST_KERNEL_BOOTED -> internal { rendered : [GuestPaint]!, outcomes : [GuestMove]! }
-      GUEST_LEG_FINISHED -> internal { result : GuestJson? }
-      GUEST_STEPPED -> internal { result : GuestStepped! }
-      GUEST_PERSONAS_STEPPED -> internal { result : GuestAnswered! }
-      GUEST_IDENTITY_SEEDED -> internal { result : GuestAnswered! }
-      GUEST_PERSONA_ACTED -> internal { result : GuestAnswered! }
-      GUEST_VIEWER_CREDENTIAL_ANSWERED -> internal { result : GuestAnswered! }
-      GUEST_CREDENTIAL_ANSWERED -> internal { result : GuestAnswered! }
-      GUEST_VIEWER_SIGNED -> internal { result : GuestJson? }
+      GUEST_LEG_FINISHED -> internal { value : GuestJson? }
+      GUEST_STEPPED -> internal { value : GuestStepped! }
+      GUEST_PERSONAS_STEPPED -> internal { value : GuestAnswered! }
+      GUEST_IDENTITY_SEEDED -> internal { value : GuestAnswered! }
+      GUEST_PERSONA_ACTED -> internal { value : GuestAnswered! }
+      GUEST_VIEWER_CREDENTIAL_ANSWERED -> internal { value : GuestAnswered! }
+      GUEST_CREDENTIAL_ANSWERED -> internal { value : GuestAnswered! }
+      GUEST_VIEWER_SIGNED -> internal { value : GuestJson? }
       GUEST_STEP_FAILED -> internal { error : string! }
       GUEST_PERSONAS_FAILED -> internal { error : string! }
       GUEST_IDENTITY_SEED_FAILED -> internal { error : string! }
@@ -1249,13 +1249,7 @@ orbital GuestSessionOrbital {
         error : string!
       }
       GUEST_TICKED {
-        guest : string!
-        runs : [GuestHeldRun]
-        rendered : [GuestPaint]!
-        emitted : [GuestEmitted]
-        outcomes : [GuestMove]
-        hostAsks : [GuestHostAsk]
-        dispatches : [GuestHostDispatch]
+        value : { guest : string!, runs : [GuestHeldRun], rendered : [GuestPaint]!, emitted : [GuestEmitted], outcomes : [GuestMove], hostAsks : [GuestHostAsk], dispatches : [GuestHostDispatch] }!
         key : string
       }
         @description "One pass of the open guest's own tick clock that painted something (program/live { kind: guest }): its page traits' ticks, [client] ones included, since a guest has no browser."
@@ -1843,7 +1837,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestAsks (array/concat @entity.guestAsks ?asks))
       GUEST_HOST_ASKS -> idle when (or (!= ?guest @entity.guestHandle) (= (array/len ?asks) 0))
       GUEST_ASK_ANSWERED -> idle when (> (array/len @entity.guestAsks) 0)
-        (emit GUEST_ASK_RETURN { guest: @entity.guestHandle, ask: (default (object/get (array/first @entity.guestAsks) "ask") ""), answer: ?answer })
+        (emit GUEST_ASK_RETURN { guest: @entity.guestHandle, ask: (default (object/get (array/first @entity.guestAsks) "ask") ""), answer: ?value.answer })
         (when (> (array/len @entity.guestAsks) 1) (program/host-ask (default (object/get (array/nth @entity.guestAsks 1) "ask") "") { emit: { success: GUEST_ASK_ANSWERED, failure: GUEST_ASK_FAILED } }))
         (set @entity.guestAsks (array/drop @entity.guestAsks 1))
       GUEST_ASK_ANSWERED -> idle when (= (array/len @entity.guestAsks) 0)
@@ -2105,7 +2099,7 @@ orbital GuestSessionOrbital {
         asks : [GuestHostAsk]!
       }
         @description "The guest's client asks, for this viewer's host to answer, in order."
-      GUEST_ASK_ANSWERED { answer : string! }
+      GUEST_ASK_ANSWERED { value : { answer : string! }! }
         @description "Internal: this viewer's host answered the ask being relayed."
         @tier "internal"
       GUEST_ASK_FAILED { error : string! kind : string }
@@ -2265,44 +2259,44 @@ orbital GuestSessionOrbital {
 
     emits {
       GUEST_OPENED -> external {
-        result : GuestOpened!
+        value : GuestOpened!
       }
         @description "The guest opened in this browser; GuestSession runs it from here as it runs a server guest."
       GUEST_FAILED -> external {
         error : string!
       }
       GUEST_STEPPED -> external {
-        result : GuestStepped!
+        value : GuestStepped!
       }
       GUEST_STEP_FAILED -> external {
         error : string!
       }
       GUEST_PERSONAS_STEPPED -> external {
-        result : GuestAnswered!
+        value : GuestAnswered!
       }
       GUEST_PERSONAS_FAILED -> external {
         error : string!
       }
       GUEST_IDENTITY_SEEDED -> external {
-        result : GuestAnswered!
+        value : GuestAnswered!
       }
       GUEST_IDENTITY_SEED_FAILED -> external {
         error : string!
       }
       GUEST_PERSONA_ACTED -> external {
-        result : GuestAnswered!
+        value : GuestAnswered!
       }
       GUEST_NAVIGATED -> external {
-        result : GuestNavigated!
+        value : GuestNavigated!
       }
       GUEST_FOLLOWED -> external {
-        result : GuestNavigated!
+        value : GuestNavigated!
       }
       GUEST_NAVIGATE_FAILED -> external {
         error : string!
       }
       GUEST_CLOSED -> external {
-        result : GuestClosed!
+        value : GuestClosed!
       }
       GUEST_CLOSE_FAILED -> external {
         error : string!

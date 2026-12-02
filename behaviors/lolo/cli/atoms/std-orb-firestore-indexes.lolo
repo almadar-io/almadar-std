@@ -72,20 +72,20 @@ orbital OrbFirestoreIndexesOrbital {
       FIRESTORE_INDEXES_FAILED -> ready
         (emit FIRESTORE_INDEXES_ANSWERED { status: 500, body: (str/concat "Error: " (default @payload.error "")) })
       FIRESTORE_INDEXES_RESOLVED -> reading when (!= @payload.value.program null)
-        (emit FIRESTORE_INDEXES_PROGRAM { result: @payload.value.program })
+        (emit FIRESTORE_INDEXES_PROGRAM { value: @payload.value.program })
       FIRESTORE_INDEXES_RESOLVED -> ready when (= @payload.value.program null)
         (emit FIRESTORE_INDEXES_ANSWERED { status: 500, body: "Error: the resolved program is not valid JSON of the expected shape" })
-      FIRESTORE_INDEXES_PROGRAM -> ready when (= (as @payload.result IndexProgram) null)
+      FIRESTORE_INDEXES_PROGRAM -> ready when (= (as @payload.value IndexProgram) null)
         (emit FIRESTORE_INDEXES_ANSWERED { status: 500, body: "Error: the resolved program is not valid JSON of the expected shape" })
-      FIRESTORE_INDEXES_PROGRAM -> rendering when (!= (as @payload.result IndexProgram) null)
-        (set @entity.text (str/concat (json/stringify { indexes: (array/unique (array/flatten (array/map (array/flatten (array/map (object/get (as @payload.result IndexProgram) "orbitals" []) (fn o (array/prepend (object/get @o "auxiliaryEntities" []) (object/get @o "entity"))))) (fn e
+      FIRESTORE_INDEXES_PROGRAM -> rendering when (!= (as @payload.value IndexProgram) null)
+        (set @entity.text (str/concat (json/stringify { indexes: (array/unique (array/flatten (array/map (array/flatten (array/map (object/get (as @payload.value IndexProgram) "orbitals" []) (fn o (array/prepend (object/get @o "auxiliaryEntities" []) (object/get @o "entity"))))) (fn e
           (let ((ent (default (as @e IndexEntity) {})))
             (if (or (!= (object/get @ent "persistence" "") "persistent") (= (object/get @ent "collection" "") ""))
               []
               (array/map (array/filter (object/get @ent "indexes" []) (fn d (or (!= (object/get @d "nearest") null) (> (+ (array/len (object/get @d "fields")) (if (= (object/get @d "orderBy" "") "") 0 1)) 1)))) (fn d
                 (let ((ordered : [IndexField] (array/concat (array/map (object/get @d "fields") (fn f { fieldPath: @f, order: "ASCENDING" })) (if (= (object/get @d "orderBy" "") "") [] (if (= (default (array/nth (str/split (object/get @d "orderBy" "") ":") 1) "asc") "desc") [{ fieldPath: (default (array/first (str/split (object/get @d "orderBy" "") ":")) ""), order: "DESCENDING" }, { fieldPath: "__name__", order: "ASCENDING" }] [{ fieldPath: (default (array/first (str/split (object/get @d "orderBy" "") ":")) ""), order: "ASCENDING" }]))))
                       (vector : [IndexField] (let ((n (object/get @d "nearest"))) (if (= @n null) [] [{ fieldPath: (object/get @n "field"), vectorConfig: { dimension: (object/get @n "dimension"), flat: {} } }]))))
-                  { collectionGroup: (if (array/some (object/get (as @payload.result IndexProgram) "orbitals" []) (fn o (array/some (array/concat [(object/get @o "config" {})] (array/map (object/get @o "traits" []) (fn t (object/get @t "config" {})))) (fn c (and (object/has @c "queryCapabilities") (!= (object/get (object/get @c "root" {}) "default" "") "")))))) "rows" (object/get @ent "collection" "")), queryScope: @entity.scope, fields: (array/concat @ordered @vector) }))))))))), fieldOverrides: [] } { pretty: true }) "\n"))
+                  { collectionGroup: (if (array/some (object/get (as @payload.value IndexProgram) "orbitals" []) (fn o (array/some (array/concat [(object/get @o "config" {})] (array/map (object/get @o "traits" []) (fn t (object/get @t "config" {})))) (fn c (and (object/has @c "queryCapabilities") (!= (object/get (object/get @c "root" {}) "default" "") "")))))) "rows" (object/get @ent "collection" "")), queryScope: @entity.scope, fields: (array/concat @ordered @vector) }))))))))), fieldOverrides: [] } { pretty: true }) "\n"))
         (emit FIRESTORE_INDEXES_RENDERED {})
     }
 
@@ -124,13 +124,13 @@ orbital OrbFirestoreIndexesOrbital {
       FIRESTORE_INDEXES_READ_FILE {}
         @description "Internal: read the program file."
         @tier "internal"
-      FIRESTORE_INDEXES_RESOLVED { result : IndexResolved! }
+      FIRESTORE_INDEXES_RESOLVED { value : IndexResolved! }
         @description "The program file read and resolved by its path in the kernel ({ program, lazy }), so no program is held as text however large."
         @tier "internal"
       FIRESTORE_INDEXES_FAILED { error : string }
         @description "The program could not be read, lowered or the file written."
         @tier "internal"
-      FIRESTORE_INDEXES_PROGRAM { result : SExpr! }
+      FIRESTORE_INDEXES_PROGRAM { value : SExpr! }
         @description "The program lowered."
         @tier "internal"
       FIRESTORE_INDEXES_RENDERED {}

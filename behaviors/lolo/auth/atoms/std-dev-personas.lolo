@@ -7,7 +7,6 @@ app std-dev-personas [
 uses Spec from "almadar-std/dev-personas"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
-uses Binding from "std/behaviors/std-identity-binding"
 type HttpHeader = { name : string!, value : string! }
 type PersonaSignInBody = { id : string }
 type EmulatorError = { message : string }
@@ -48,18 +47,71 @@ orbital DevPersonasOrbital {
     }
   }
 
-  ;; renamed so a viewer's bare BEARER_PRESENT never reaches the persona binding
-  trait PersonaBinding = Binding.traits.IdentityBinder {
-    events {
-      BEARER_PRESENT: PERSONA_BEARER_PRESENT
+  ;; not a binder: a program's one identity binder answers every ask, so this trait only hands DevPersonas the answers to its own (requestId 0) asks
+  trait PersonaBinding -> @rebindable DevPersona [optimistic] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BINDER_BOUND -> ready when (= (default @payload.requestId 0) 0)
+        (emit IDENTITY_BOUND { requestId: 0, subject: (default @payload.subject "") })
+      BINDER_BOUND -> ready when (!= (default @payload.requestId 0) 0)
+      BINDER_REFUSED -> ready when (= (default @payload.requestId 0) 0)
+        (emit IDENTITY_REFUSED { requestId: 0, reason: @payload.reason })
+      BINDER_REFUSED -> ready when (!= (default @payload.requestId 0) 0)
+      BINDER_ANONYMOUS -> ready when (= (default @payload.requestId 0) 0)
+        (emit IDENTITY_ANONYMOUS { requestId: 0 })
+      BINDER_ANONYMOUS -> ready when (!= (default @payload.requestId 0) 0)
+      BINDER_VERIFY_ASKED -> ready
+        (emit BEARER_VERIFY { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization "") })
     }
-    config {
-      identityEntity: DevPersona
+
+    emits {
+      IDENTITY_BOUND -> external {
+        requestId : number
+        subject : string
+      }
+        @description "The program's identity binder signed the persona's ask in; DevPersonas answers PERSONA_SIGNED_IN."
+        @tier "internal"
+      IDENTITY_REFUSED -> external {
+        requestId : number
+        reason : string!
+      }
+        @description "The program's identity binder refused the persona's ask with this reason."
+        @tier "internal"
+      IDENTITY_ANONYMOUS -> external {
+        requestId : number
+      }
+        @description "The program's identity binder answered the persona's ask anonymous."
+        @tier "internal"
+      BEARER_VERIFY -> external {
+        requestId : number
+        authorization : string
+      }
+        @description "The binder's verify ask, forwarded to DevPersonas (BINDER_VERIFY_ASKED), for a program whose only verifier of persona tokens is DevPersonas; a program with a std-bearer-verify does not wire it."
+        @tier "internal"
     }
+
     listens {
-      DevPersonas.PERSONA_BEARER -> PERSONA_BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
-      DevPersonas.PERSONA_VERIFIED -> BEARER_VERIFIED per (str/concat "bind-" @payload.requestId)
-      DevPersonas.PERSONA_REFUSED -> REFUSED_SEEN per (str/concat "bind-" @payload.requestId)
+      BINDER_BOUND {
+        requestId : number
+        subject : string
+      }
+        @description "Internal: the program's identity binder's IDENTITY_BOUND; a composer names its binder as the source (<Binder>.IDENTITY_BOUND -> BINDER_BOUND)."
+      BINDER_REFUSED {
+        requestId : number
+        reason : string!
+      }
+        @description "Internal: the program's identity binder's IDENTITY_REFUSED."
+      BINDER_ANONYMOUS {
+        requestId : number
+      }
+        @description "Internal: the program's identity binder's IDENTITY_ANONYMOUS."
+      BINDER_VERIFY_ASKED {
+        requestId : number
+        authorization : string
+      }
+        @description "Internal: optional, wired as <Binder>.BEARER_VERIFY -> BINDER_VERIFY_ASKED only by a program whose verifier is DevPersonas (no std-bearer-verify of its own); forwards the ask to DevPersonas."
     }
   }
 

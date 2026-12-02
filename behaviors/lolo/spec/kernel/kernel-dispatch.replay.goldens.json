@@ -11986,7 +11986,7 @@
      "from": "ready",
      "event": "KERNEL_SETTLED",
      "payload": {
-      "result": {
+      "value": {
        "runs": [
         {
          "run": "run-7",
@@ -12113,7 +12113,7 @@
      "from": "ready",
      "event": "KERNEL_SETTLED",
      "payload": {
-      "result": {
+      "value": {
        "runs": []
       }
      },
@@ -18073,36 +18073,38 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "loading",
-       "delivered": true,
-       "emits": [],
-       "effects": [
-        {
-         "type": "call-service",
-         "service": "svc",
-         "method": "get",
-         "args": {},
-         "key": "load",
-         "emit": {
-          "success": "LOADED",
-          "failure": "FAILED"
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "loading",
+        "delivered": true,
+        "emits": [],
+        "effects": [
+         {
+          "type": "call-service",
+          "service": "svc",
+          "method": "get",
+          "args": {},
+          "key": "load",
+          "emit": {
+           "success": "LOADED",
+           "failure": "FAILED"
+          }
+         },
+         {
+          "type": "render-ui",
+          "slot": "main",
+          "content": null
+         },
+         {
+          "type": "cancel-call",
+          "key": [
+           "a",
+           "b"
+          ]
          }
-        },
-        {
-         "type": "render-ui",
-         "slot": "main",
-         "content": null
-        },
-        {
-         "type": "cancel-call",
-         "key": [
-          "a",
-          "b"
-         ]
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -18192,45 +18194,47 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "loading",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "LOADED",
-         "payload": {
-          "key": "load",
-          "ok": true
-         },
-         "completion": true
-        }
-       ],
-       "effects": [
-        {
-         "type": "call-service",
-         "service": "svc",
-         "method": "get",
-         "args": {},
-         "key": "load",
-         "emit": {
-          "success": "LOADED",
-          "failure": "FAILED"
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "loading",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "LOADED",
+          "payload": {
+           "key": "load",
+           "ok": true
+          },
+          "completion": true
          }
-        },
-        {
-         "type": "render-ui",
-         "slot": "main",
-         "content": null
-        },
-        {
-         "type": "cancel-call",
-         "key": [
-          "a",
-          "b"
-         ]
-        }
-       ]
+        ],
+        "effects": [
+         {
+          "type": "call-service",
+          "service": "svc",
+          "method": "get",
+          "args": {},
+          "key": "load",
+          "emit": {
+           "success": "LOADED",
+           "failure": "FAILED"
+          }
+         },
+         {
+          "type": "render-ui",
+          "slot": "main",
+          "content": null
+         },
+         {
+          "type": "cancel-call",
+          "key": [
+           "a",
+           "b"
+          ]
+         }
+        ]
+       }
       }
      },
      "entity": {
@@ -27616,23 +27620,25 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "loading",
-       "delivered": true,
-       "emits": [],
-       "effects": [
-        {
-         "type": "call-service",
-         "service": "svc",
-         "method": "get",
-         "args": {},
-         "key": "load",
-         "emit": {
-          "success": "LOADED"
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "loading",
+        "delivered": true,
+        "emits": [],
+        "effects": [
+         {
+          "type": "call-service",
+          "service": "svc",
+          "method": "get",
+          "args": {},
+          "key": "load",
+          "emit": {
+           "success": "LOADED"
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -30167,14 +30173,14 @@
   },
   {
    "id": "parity-a-deadline-tick-armed-in-one-session-fires-there-and-not-in-the-other",
-   "note": "EXEC-TICK-9 on both kernels: s2 stops its Ticker and s1 arms its own (dueAt now); a tick pass named for s2 fires the due ring row in s1, the session that armed it, and its ran row names s1; s1's Ticker reads n 10 and s2's stays stopped at 0 on both kernels.",
+   "note": "EXEC-TICK-9 on both kernels: s2 stops its Ticker and s1 arms its own (dueAt the instant ARM carries); a tick pass named for s2 fires the due ring row in s1, the session that armed it, and its ran row names s1; s1's Ticker reads n 10 and s2's stays stopped at 0 on both kernels.",
    "steps": [
     {
      "trait": "KernelParity",
      "event": "PARITY_RUN",
      "payload": {
       "program": {
-       "description": "Session deadline fixture: Ticker is mounted on a route page (one instance per session); ARM moves it to armed and sets dueAt to now, so its deadline tick ring (at @entity.dueAt, while armed) is due at once and adds 10 to n; Counter is a boot trait that counts each BEAT.",
+       "description": "Session deadline fixture: Ticker is mounted on a route page (one instance per session); ARM moves it to armed and sets dueAt to the instant ARM carries (a past one), so its deadline tick ring (at @entity.dueAt, while armed) is due at once and adds 10 to n; Counter is a boot trait that counts each BEAT.",
        "ledger": {
         "entries": {
          "ent_HDJEVT98Q9MBMJBPWVBV538YSM": {
@@ -30456,12 +30462,7 @@
                [
                 "set",
                 "@entity.dueAt",
-                [
-                 "time/add",
-                 "@now",
-                 0,
-                 "ms"
-                ]
+                "@payload.at"
                ]
               ],
               "event": "ARM",
@@ -30999,7 +31000,9 @@
        {
         "trait": "Ticker",
         "event": "ARM",
-        "payload": {},
+        "payload": {
+         "at": "2020-01-01T00:00:00.000Z"
+        },
         "session": "s1"
        },
        {
@@ -32661,7 +32664,7 @@
      "event": "PARITY_RUN",
      "payload": {
       "program": {
-       "description": "Session deadline fixture: Ticker is mounted on a route page (one instance per session); ARM moves it to armed and sets dueAt to now, so its deadline tick ring (at @entity.dueAt, while armed) is due at once and adds 10 to n; Counter is a boot trait that counts each BEAT.",
+       "description": "Session deadline fixture: Ticker is mounted on a route page (one instance per session); ARM moves it to armed and sets dueAt to the instant ARM carries (a past one), so its deadline tick ring (at @entity.dueAt, while armed) is due at once and adds 10 to n; Counter is a boot trait that counts each BEAT.",
        "ledger": {
         "entries": {
          "ent_HDJEVT98Q9MBMJBPWVBV538YSM": {
@@ -32943,12 +32946,7 @@
                [
                 "set",
                 "@entity.dueAt",
-                [
-                 "time/add",
-                 "@now",
-                 0,
-                 "ms"
-                ]
+                "@payload.at"
                ]
               ],
               "event": "ARM",
@@ -33513,7 +33511,9 @@
        {
         "trait": "Ticker",
         "event": "ARM",
-        "payload": {},
+        "payload": {
+         "at": "2020-01-01T00:00:00.000Z"
+        },
         "session": "s1"
        },
        {
@@ -40565,6 +40565,7 @@
          "refused": "SESSION_ENDED: session s1 was never mounted here: mount first",
          "refusal": {
           "code": "SESSION_ENDED",
+          "status": 409,
           "trait": "Ticker",
           "event": "STOP"
          }
@@ -41492,6 +41493,7 @@
          "refused": "SESSION_ENDED: session s1 ended: mount again with the frames the client holds",
          "refusal": {
           "code": "SESSION_ENDED",
+          "status": 409,
           "trait": "Ticker",
           "event": "STOP"
          }
@@ -42456,6 +42458,7 @@
          "refused": "SESSION_ENDED: session s1 ended: mount again with the frames the client holds",
          "refusal": {
           "code": "SESSION_ENDED",
+          "status": 409,
           "trait": "Ticker",
           "event": "STOP"
          }
@@ -56867,18 +56870,20 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -57050,18 +57055,20 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -57231,18 +57238,20 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -57450,18 +57459,20 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -57657,18 +57668,20 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {
@@ -57861,11 +57874,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -57970,11 +57985,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "busy",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "busy",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58193,11 +58210,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58321,11 +58340,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58470,11 +58491,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58616,11 +58639,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58724,11 +58749,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58832,11 +58859,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -58936,11 +58965,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -59044,11 +59075,13 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": false,
-       "to": "idle",
-       "delivered": true,
-       "emits": []
+      "value": {
+       "step": {
+        "fired": false,
+        "to": "idle",
+        "delivered": true,
+        "emits": []
+       }
       }
      },
      "entity": {
@@ -59163,19 +59196,21 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ],
-       "locale": "en"
+        ],
+        "locale": "en"
+       }
       }
      },
      "entity": {
@@ -59347,18 +59382,20 @@
      "from": "ready",
      "event": "KERNEL_STEPPED",
      "payload": {
-      "step": {
-       "fired": true,
-       "to": "idle",
-       "delivered": true,
-       "emits": [
-        {
-         "event": "WORK",
-         "payload": {
-          "n": 1
+      "value": {
+       "step": {
+        "fired": true,
+        "to": "idle",
+        "delivered": true,
+        "emits": [
+         {
+          "event": "WORK",
+          "payload": {
+           "n": 1
+          }
          }
-        }
-       ]
+        ]
+       }
       }
      },
      "entity": {

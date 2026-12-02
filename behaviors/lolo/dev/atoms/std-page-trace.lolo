@@ -64,7 +64,7 @@ orbital PageTraceOrbital {
     state live {
       INIT -> closed
       PAGE_TRACE_ITEM -> live
-        (emit PAGE_TRACED { key: @entity.key, dispatch: ?dispatch })
+        (emit PAGE_TRACED { key: @entity.key, dispatch: ?value.dispatch })
       PAGE_TRACE_STREAM_FAILED -> closed
         (if (> (array/len @entity.browser) 0) (cancel-call (str/concat @entity.key "-browser")) null)
         (if (> (array/len @entity.server) 0) (cancel-call (str/concat @entity.key "-server")) null)
@@ -99,7 +99,7 @@ orbital PageTraceOrbital {
         @description "The page could not be read or a subscription was refused; the trace is closed."
         @tier "domain"
       PAGE_MOUNTED -> internal {
-        result : PageMountedOrbital!
+        value : PageMountedOrbital!
       }
         @tier "internal"
       PAGE_MOUNT_FAILED -> internal {
@@ -126,7 +126,8 @@ orbital PageTraceOrbital {
       }
         @tier "internal"
       PAGE_TRACE_ITEM {
-        dispatch : PageTraceDispatch!
+        value : { dispatch : PageTraceDispatch! }!
+        key : string
       }
         @description "One dispatch the kernel traced."
         @tier "internal"

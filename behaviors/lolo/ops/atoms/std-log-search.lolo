@@ -108,7 +108,7 @@ orbital LogSearchOrbital {
               "app log-query [\n  version: \"1.0.0\"\n]\n"
               "type LogValue = string | number | boolean | [LogValue?] | Map string LogValue?\n"
               "type LogLine = { time : string!, level : string!, namespace : string!, message : string!, app : string!, release : string!, box : string!, data : Map string LogValue? }\n"
-              "orbital LogQuery {\n  entity LogQueryRun [runtime] {\n    id : string!\n  }\n  trait Match -> LogQueryRun {\n    initial: s\n    state s {\n      MATCH -> s\n        (emit MATCHED { hits: (array/filter @payload.lines (fn line "
+              (quote "orbital LogQuery {\n  entity LogQueryRun [runtime] {\n    id : string!\n  }\n  trait Match -> LogQueryRun {\n    initial: s\n    state s {\n      MATCH -> s\n        (emit MATCHED { hits: (array/filter @payload.lines (fn line ")
               @job.query
               ")) })\n    }\n    emits {\n      MATCHED -> external { hits : [LogLine]! }\n    }\n    listens {\n      MATCH -> input { lines : [LogLine]! }\n    }\n  }\n  page boot as LogQueryBoot -> Match\n}\n") { emit: { success: LS_QUERY_READ, failure: LS_QUERY_REFUSED } })))
       LS_NEXT_JOB -> ready when (not (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued")))))
@@ -266,11 +266,11 @@ orbital LogSearchOrbital {
       }
         @description "An operator starts a log search job or polls one at /api/hooks/log-search."
         @synonyms "log search, search logs, kibana, discover"
-      LS_QUERY_READ { result : LogQueryProgram! }
+      LS_QUERY_READ { value : LogQueryProgram! }
         @tier "internal"
       LS_QUERY_REFUSED { error : string }
         @tier "internal"
-      LS_QUERY_OPENED { result : LogOpened! }
+      LS_QUERY_OPENED { value : LogOpened! }
         @tier "internal"
       LS_FILES { value : { paths : [string]! }! }
         @tier "internal"
@@ -282,7 +282,7 @@ orbital LogSearchOrbital {
         @tier "internal"
       LS_CHUNK { value : { data : bytes!  eof : boolean! }! }
         @tier "internal"
-      LS_MATCHED { result : LogDispatched! }
+      LS_MATCHED { value : LogDispatched! }
         @tier "internal"
       LS_MATCH_FAILED { error : string! }
         @tier "internal"
