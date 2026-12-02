@@ -184,30 +184,6 @@
       ]
     },
     {
-      "id": "the panel toggle repaints",
-      "steps": [
-        {
-          "event": "PANEL_TOGGLE",
-          "payload": {},
-          "entity": {
-            "viewSubject": "project-friday/1.1.0",
-            "viewRoute": "/tasks",
-            "rows": [],
-            "panelOpen": true
-          },
-          "from": "ready",
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "PINS_PAINT"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
       "id": "dropping a pin opens a closed panel and repaints",
       "steps": [
         {
@@ -364,41 +340,13 @@
       ]
     },
     {
-      "id": "add comment closes the drawer and waits for one click",
+      "id": "control: pressing inspect again cancels placing",
       "steps": [
         {
-          "event": "PLACE_TOGGLE",
-          "payload": {},
-          "entity": {
-            "viewSubject": "project-friday/1.1.0",
-            "viewRoute": "/projects",
-            "viewGuest": "g1",
-            "rows": [],
-            "panelOpen": true,
-            "placing": false
+          "event": "BOARD_ACTION",
+          "payload": {
+            "id": "inspect"
           },
-          "from": "ready",
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "PINS_PAINT"
-              }
-            ],
-            "entity": {
-              "placing": true,
-              "panelOpen": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL cancel on the tab stops waiting",
-      "steps": [
-        {
-          "event": "PLACE_TOGGLE",
-          "payload": {},
           "entity": {
             "viewSubject": "project-friday/1.1.0",
             "viewRoute": "/projects",
@@ -419,7 +367,8 @@
             }
           }
         }
-      ]
+      ],
+      "config": {}
     },
     {
       "id": "the click that drops a pin ends the wait and opens the card at the pin, not the drawer",
@@ -3006,7 +2955,6 @@
                   "status": "working",
                   "label": "working",
                   "detail": "agent",
-                  "more": "",
                   "actions": []
                 }
               ]
@@ -3069,73 +3017,156 @@
       ]
     },
     {
-      "id": "a pin's stored fuller account becomes its state's more",
+      "id": "clicking a pin opens its popover",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
       "steps": [
         {
-          "event": "PINS_READ",
+          "trait": "ReviewPinsBoard",
+          "event": "PIN_POPOVER",
+          "from": "ready",
           "payload": {
-            "data": [
-              {
-                "id": "p1",
-                "subject": "project-friday/1.2.0",
-                "route": "/my-week",
-                "x": 10,
-                "y": 20,
-                "kind": "feedback",
-                "body": "bp1",
-                "authorId": "u2",
-                "authorName": "Maja",
-                "status": "open",
-                "parentId": "",
-                "createdAt": "t",
-                "targetTrait": "",
-                "targetPattern": "",
-                "targetText": "",
-                "actionStatus": "working",
-                "actionLabel": "working",
-                "actionDetail": "agent",
-                "actionOffers": [],
-                "actionMore": "→ edit_file\\n✎ thinking"
-              },
-              {
-                "id": "p2",
-                "subject": "project-friday/1.2.0",
-                "route": "/my-week",
-                "x": 10,
-                "y": 20,
-                "kind": "feedback",
-                "body": "bp2",
-                "authorId": "u2",
-                "authorName": "Maja",
-                "status": "open",
-                "parentId": "",
-                "createdAt": "t",
-                "targetTrait": "",
-                "targetPattern": "",
-                "targetText": ""
-              }
-            ]
+            "id": "p1"
           },
           "entity": {
-            "viewSubject": "project-friday/1.2.0",
-            "viewRoute": "/my-week",
-            "rows": [],
-            "panelOpen": false,
-            "pendingAction": ""
+            "popoverId": ""
           },
-          "from": "ready",
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
           "expect": {
             "fired": true,
             "entity": {
-              "states": [
-                {
-                  "pin": "p1",
-                  "status": "working",
-                  "label": "working",
-                  "detail": "agent",
-                  "more": "→ edit_file\\n✎ thinking",
-                  "actions": []
-                }
+              "popoverId": "p1"
+            },
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: clicking the same pin again closes it",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "PIN_POPOVER",
+          "from": "ready",
+          "payload": {
+            "id": "p1"
+          },
+          "entity": {
+            "popoverId": "p1"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "popoverId": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a comment checkbox joins the selection",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "PIN_PICK",
+          "from": "ready",
+          "payload": {
+            "id": "p1"
+          },
+          "entity": {
+            "selectedIds": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "selectedIds": [
+                "p1"
               ]
             }
           }
@@ -3143,25 +3174,293 @@
       ]
     },
     {
-      "id": "the more toggle shows the fuller account",
+      "id": "control: ticking it again leaves the selection",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
       "steps": [
         {
           "trait": "ReviewPinsBoard",
-          "event": "MORE_TOGGLE",
+          "event": "PIN_PICK",
           "from": "ready",
-          "payload": {},
+          "payload": {
+            "id": "p1"
+          },
           "entity": {
-            "moreShown": false
+            "selectedIds": [
+              "p1"
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
           },
           "expect": {
             "fired": true,
-            "state": "ready",
             "entity": {
-              "moreShown": true
-            },
+              "selectedIds": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the inspect action starts placing a comment",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "BOARD_ACTION",
+          "from": "ready",
+          "payload": {
+            "id": "inspect"
+          },
+          "entity": {
+            "placing": false
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "placing": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the comments action opens the list",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "BOARD_ACTION",
+          "from": "ready",
+          "payload": {
+            "id": "comments"
+          },
+          "entity": {
+            "panelOpen": false
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "panelOpen": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: an unknown action id does nothing",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "BOARD_ACTION",
+          "from": "ready",
+          "payload": {
+            "id": "other"
+          },
+          "entity": {},
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a start action on a pin with no state asks the composer",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "PIN_ACTION_ASK",
+          "from": "ready",
+          "payload": {
+            "action": "change",
+            "id": "p1"
+          },
+          "entity": {
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "s",
+                "route": "/r",
+                "x": 1,
+                "y": 1,
+                "kind": "feedback",
+                "body": "b",
+                "authorId": "u",
+                "authorName": "A",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "states": [],
+            "viewTraits": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
             "emits": [
               {
-                "event": "PINS_PAINT"
+                "event": "PIN_ACTION",
+                "payload": {
+                  "action": "change",
+                  "pins": [
+                    {
+                      "id": "p1",
+                      "subject": "s",
+                      "route": "/r",
+                      "x": 1,
+                      "y": 1,
+                      "kind": "feedback",
+                      "body": "b",
+                      "authorId": "u",
+                      "authorName": "A",
+                      "status": "open",
+                      "parentId": "",
+                      "createdAt": "t",
+                      "targetTrait": "",
+                      "targetPattern": "",
+                      "targetText": ""
+                    }
+                  ],
+                  "replies": [],
+                  "traits": []
+                }
               }
             ]
           }
@@ -3169,27 +3468,69 @@
       ]
     },
     {
-      "id": "control: toggling again shows the detail",
+      "id": "control: an action that is not a start action needs the pin state to offer it",
+      "config": {
+        "actions": [
+          {
+            "id": "change",
+            "label": "Change",
+            "icon": "wand-2",
+            "roles": [
+              "owner"
+            ],
+            "compose": true,
+            "selection": true
+          },
+          {
+            "id": "push",
+            "label": "Push",
+            "icon": "rocket",
+            "roles": [
+              "owner"
+            ],
+            "compose": false,
+            "selection": false
+          }
+        ]
+      },
       "steps": [
         {
           "trait": "ReviewPinsBoard",
-          "event": "MORE_TOGGLE",
+          "event": "PIN_ACTION_ASK",
           "from": "ready",
-          "payload": {},
+          "payload": {
+            "action": "push",
+            "id": "p1"
+          },
           "entity": {
-            "moreShown": true
+            "rows": [
+              {
+                "id": "p1",
+                "subject": "s",
+                "route": "/r",
+                "x": 1,
+                "y": 1,
+                "kind": "feedback",
+                "body": "b",
+                "authorId": "u",
+                "authorName": "A",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "",
+                "targetPattern": "",
+                "targetText": ""
+              }
+            ],
+            "states": [],
+            "viewTraits": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
           },
           "expect": {
-            "fired": true,
-            "state": "ready",
-            "entity": {
-              "moreShown": false
-            },
-            "emits": [
-              {
-                "event": "PINS_PAINT"
-              }
-            ]
+            "fired": false
           }
         }
       ]
