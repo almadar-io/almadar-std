@@ -1,0 +1,449 @@
+{
+  "atom": "../ui/core/atoms/std-board.lolo",
+  "trait": "BoardItemBoard",
+  "note": "linksOwnerField/linksTargetField read the rows of linksEntity that link one card to another (a task and the tasks it depends on) and give each card its own links in linkRows, each resolved to the title of the card it points at, for cardChildGroups to list.",
+  "cases": [
+    {
+      "id": "the first load reads the link rows of the declared entity",
+      "config": {
+        "showLinks": true
+      },
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "BoardItemsLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "viewing_board",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.boards"
+              },
+              {
+                "type": "when",
+                "status": "skipped"
+              },
+              {
+                "type": "when",
+                "status": "executed",
+                "nested": [
+                  {
+                    "type": "fetch",
+                    "arg0": "BoardView",
+                    "arg1": {
+                      "emit": {
+                        "failure": "BoardItemsLoadFailed",
+                        "success": "BoardLinkRowsLoaded"
+                      },
+                      "limit": 500
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "when",
+                "status": "skipped"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: no link field set reads no link rows",
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "BoardItemsLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "viewing_board",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.boards"
+              },
+              {
+                "type": "when",
+                "status": "skipped"
+              },
+              {
+                "type": "when",
+                "status": "skipped"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "each card carries its own links with the target card title",
+      "config": {
+        "showLinks": true
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "entity": {
+            "id": "b",
+            "childRows": [],
+            "linkRows": [],
+            "boards": [
+              {
+                "key": "todo",
+                "label": "To Do",
+                "count": 2,
+                "icon": "circle",
+                "variant": "default",
+                "items": [
+                  {
+                    "id": "a",
+                    "title": "Card a",
+                    "stage": "todo",
+                    "position": 0
+                  },
+                  {
+                    "id": "b",
+                    "title": "Card b",
+                    "stage": "todo",
+                    "position": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "event": "BoardLinkRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "l1",
+                "leftId": "a",
+                "rightId": "b"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "viewing_board",
+            "entity": {
+              "linkRows": [
+                {
+                  "id": "l1",
+                  "ownerId": "a",
+                  "targetId": "b",
+                  "title": "Card b"
+                }
+              ],
+              "boards": [
+                {
+                  "key": "todo",
+                  "label": "To Do",
+                  "count": 2,
+                  "icon": "circle",
+                  "variant": "default",
+                  "items": [
+                    {
+                      "id": "a",
+                      "title": "Card a",
+                      "stage": "todo",
+                      "position": 0,
+                      "linkRows": [
+                        {
+                          "id": "l1",
+                          "ownerId": "a",
+                          "targetId": "b",
+                          "title": "Card b"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "b",
+                      "title": "Card b",
+                      "stage": "todo",
+                      "position": 1,
+                      "linkRows": []
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a link owned by no card reaches no card",
+      "config": {
+        "showLinks": true
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "entity": {
+            "id": "b",
+            "childRows": [],
+            "linkRows": [],
+            "boards": [
+              {
+                "key": "todo",
+                "label": "To Do",
+                "count": 2,
+                "icon": "circle",
+                "variant": "default",
+                "items": [
+                  {
+                    "id": "a",
+                    "title": "Card a",
+                    "stage": "todo",
+                    "position": 0
+                  },
+                  {
+                    "id": "b",
+                    "title": "Card b",
+                    "stage": "todo",
+                    "position": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "event": "BoardLinkRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "l9",
+                "leftId": "zz",
+                "rightId": "b"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "viewing_board",
+            "entity": {
+              "boards": [
+                {
+                  "key": "todo",
+                  "label": "To Do",
+                  "count": 2,
+                  "icon": "circle",
+                  "variant": "default",
+                  "items": [
+                    {
+                      "id": "a",
+                      "title": "Card a",
+                      "stage": "todo",
+                      "position": 0,
+                      "linkRows": []
+                    },
+                    {
+                      "id": "b",
+                      "title": "Card b",
+                      "stage": "todo",
+                      "position": 1,
+                      "linkRows": []
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no link fields set the link rows stay empty",
+      "steps": [
+        {
+          "from": "viewing_board",
+          "entity": {
+            "id": "b",
+            "childRows": [],
+            "linkRows": [],
+            "boards": [
+              {
+                "key": "todo",
+                "label": "To Do",
+                "count": 1,
+                "icon": "circle",
+                "variant": "default",
+                "items": [
+                  {
+                    "id": "a",
+                    "title": "Card a",
+                    "stage": "todo",
+                    "position": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "event": "BoardLinkRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "l1",
+                "leftId": "a",
+                "rightId": "b"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "viewing_board",
+            "entity": {
+              "linkRows": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cards loaded after the links still get their links",
+      "config": {
+        "showLinks": true
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "entity": {
+            "id": "b",
+            "childRows": [],
+            "boards": [],
+            "linkRows": [
+              {
+                "id": "l1",
+                "ownerId": "a",
+                "targetId": "b",
+                "title": "Card b"
+              }
+            ]
+          },
+          "event": "BoardItemsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "a",
+                "title": "Card a",
+                "stage": "todo",
+                "position": 0
+              },
+              {
+                "id": "b",
+                "title": "Card b",
+                "stage": "todo",
+                "position": 1
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "viewing_board",
+            "entity": {
+              "boards": [
+                {
+                  "count": 2,
+                  "icon": "circle",
+                  "items": [
+                    {
+                      "id": "a",
+                      "title": "Card a",
+                      "stage": "todo",
+                      "position": 0,
+                      "childRows": [],
+                      "linkRows": [
+                        {
+                          "id": "l1",
+                          "ownerId": "a",
+                          "targetId": "b",
+                          "title": "Card b"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "b",
+                      "title": "Card b",
+                      "stage": "todo",
+                      "position": 1,
+                      "childRows": [],
+                      "linkRows": []
+                    }
+                  ],
+                  "key": "todo",
+                  "label": "To Do",
+                  "variant": "default"
+                },
+                {
+                  "count": 0,
+                  "icon": "circle-dot",
+                  "items": [],
+                  "key": "doing",
+                  "label": "In Progress",
+                  "variant": "primary"
+                },
+                {
+                  "count": 0,
+                  "icon": "check-circle",
+                  "items": [],
+                  "key": "done",
+                  "label": "Done",
+                  "variant": "success"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "link rows over the cap fail instead of showing part",
+      "config": {
+        "maxRows": 1,
+        "showLinks": true
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "entity": {
+            "id": "b"
+          },
+          "event": "BoardLinkRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "l1",
+                "leftId": "a",
+                "rightId": "b"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "viewing_board",
+            "emits": [
+              {
+                "event": "BoardItemsLoadFailed",
+                "payload": {
+                  "code": "BOARD_LINK_ROWS_OVER_CAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

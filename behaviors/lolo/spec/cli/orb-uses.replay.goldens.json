@@ -1,48 +1,450 @@
 {
   "atom": "cli/atoms/std-orb-uses.lolo",
   "trait": "UsesEngine",
-  "note": "orb uses answers the absolute paths of every file the program's resolution loaded through `uses`, at any depth, as the kernel's resolver reports them (program/read { inspect: true } imports); host answers are played as the next step's event.",
+  "note": "orb uses answers the absolute paths of every file the program's resolution loaded through `uses`, at any depth, as the kernel's resolver reports them (program/read { loaded: true } files: sorted, each once, the program's own included); host answers are played as the next step's event.",
   "cases": [
     {
       "id": "a relative file is read at the call's working directory",
       "steps": [
-        { "trait": "UsesEngine", "event": "USES_START", "from": "idle", "payload": { "file": "org/app.lolo", "cwd": "/w/repo" }, "entity": { "id": "u" },
-          "expect": { "fired": true, "state": "reading", "effects": [{ "type": "os/read-file" }] } }
+        {
+          "trait": "UsesEngine",
+          "event": "USES_START",
+          "from": "idle",
+          "payload": {
+            "file": "org/app.lolo",
+            "cwd": "/w/repo",
+            "located": false
+          },
+          "entity": {
+            "id": "u"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "effects": [
+              {
+                "type": "os/read-file"
+              }
+            ]
+          }
+        }
       ]
     },
     {
-      "id": "the read source is inspected at its absolute path",
+      "id": "the read source is listed at its absolute path",
       "steps": [
-        { "trait": "UsesEngine", "event": "USES_FILE", "from": "reading", "payload": { "data": "YXBw" }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
-          "expect": { "fired": true, "state": "inspecting", "effects": [{ "type": "program/read", "routed": true }] } }
+        {
+          "trait": "UsesEngine",
+          "event": "USES_FILE",
+          "from": "reading",
+          "payload": {
+            "data": "YXBw"
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "inspecting",
+            "effects": [
+              {
+                "type": "program/read",
+                "routed": true
+              }
+            ]
+          }
+        }
       ]
     },
     {
-      "id": "the program's own file and every file its resolution loaded answer as sorted absolute paths, each once",
+      "id": "the files the resolution loaded answer as the kernel lists them: the program's own and each import, sorted, each once",
       "steps": [
-        { "trait": "UsesEngine", "event": "USES_READ", "from": "inspecting", "payload": { "result": { "imports": [{ "path": "/w/repo/atoms/b.lolo", "specifier": "./b" }, { "path": "/w/std/a.lolo", "specifier": "std/a" }, { "path": "/w/repo/atoms/b.lolo", "specifier": "./b" }] } }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
-          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 200, "body": "[\"/w/repo/atoms/b.lolo\",\"/w/repo/org/app.lolo\",\"/w/std/a.lolo\"]" } }] } }
+        {
+          "trait": "UsesEngine",
+          "event": "USES_READ",
+          "from": "inspecting",
+          "payload": {
+            "result": {
+              "files": [
+                "/w/repo/atoms/b.lolo",
+                "/w/repo/org/app.lolo",
+                "/w/std/a.lolo"
+              ]
+            }
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "[\"/w/repo/atoms/b.lolo\",\"/w/repo/org/app.lolo\",\"/w/std/a.lolo\"]"
+                }
+              }
+            ]
+          }
+        }
       ]
     },
     {
       "id": "control: a program that uses nothing answers only its own file",
       "steps": [
-        { "trait": "UsesEngine", "event": "USES_READ", "from": "inspecting", "payload": { "result": { "imports": [] } }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
-          "expect": { "fired": true, "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 200, "body": "[\"/w/repo/org/app.lolo\"]" } }] } }
+        {
+          "trait": "UsesEngine",
+          "event": "USES_READ",
+          "from": "inspecting",
+          "payload": {
+            "result": {
+              "files": [
+                "/w/repo/org/app.lolo"
+              ]
+            }
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "[\"/w/repo/org/app.lolo\"]"
+                }
+              }
+            ]
+          }
+        }
       ]
     },
     {
       "id": "control: a program that does not resolve answers the reason, status 500",
       "steps": [
-        { "trait": "UsesEngine", "event": "USES_REFUSED", "from": "inspecting", "payload": { "error": "Failed to resolve" }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
-          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 500, "body": "", "stderr": "Error: orb uses: Failed to resolve" } }] } }
+        {
+          "trait": "UsesEngine",
+          "event": "USES_REFUSED",
+          "from": "inspecting",
+          "payload": {
+            "error": "Failed to resolve"
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb uses: Failed to resolve"
+                }
+              }
+            ]
+          }
+        }
       ]
     },
     {
       "id": "control: a file that cannot be read answers the reason, status 500",
       "steps": [
-        { "trait": "UsesEngine", "event": "USES_REFUSED", "from": "reading", "payload": { "error": "not found" }, "entity": { "id": "u", "path": "/w/repo/org/app.lolo" },
-          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "USES_ANSWERED", "payload": { "status": 500, "body": "", "stderr": "Error: orb uses: not found" } }] } }
+        {
+          "trait": "UsesEngine",
+          "event": "USES_REFUSED",
+          "from": "reading",
+          "payload": {
+            "error": "not found"
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb uses: not found"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--where reads the program's source map: the lighter inspect the kernel answers",
+      "steps": [
+        {
+          "trait": "UsesEngine",
+          "event": "USES_FILE",
+          "from": "reading",
+          "payload": {
+            "data": "YXBw"
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo",
+            "located": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "locating",
+            "effects": [
+              {
+                "type": "program/read",
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--where answers each exact trait and transition anchor where it is written, imports included, scope end as endLine",
+      "steps": [
+        {
+          "trait": "UsesEngine",
+          "event": "USES_INSPECTED",
+          "from": "locating",
+          "payload": {
+            "result": {
+              "program": {
+                "orbitals": [
+                  {
+                    "name": "Shop",
+                    "traits": [
+                      {
+                        "name": "Cart",
+                        "stateMachine": {
+                          "transitions": [
+                            {
+                              "from": "idle",
+                              "event": "ADD"
+                            },
+                            {
+                              "from": "open",
+                              "event": "PAY"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "Header"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "sourceMap": [
+                {
+                  "pointer": "orbitals[0]",
+                  "path": "/w/repo/org/app.lolo",
+                  "line": 4,
+                  "column": 3,
+                  "endLine": 4,
+                  "exact": true,
+                  "scopeEndLine": 30
+                },
+                {
+                  "pointer": "orbitals[0].traits[0]",
+                  "path": "/w/std/a.lolo",
+                  "line": 10,
+                  "column": 3,
+                  "endLine": 10,
+                  "exact": true,
+                  "scopeEndLine": 40
+                },
+                {
+                  "pointer": "orbitals[0].traits[0].stateMachine.transitions[0]",
+                  "path": "/w/std/a.lolo",
+                  "line": 14,
+                  "column": 3,
+                  "endLine": 15,
+                  "exact": true,
+                  "scopeEndLine": 17
+                },
+                {
+                  "pointer": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                  "path": "/w/std/a.lolo",
+                  "line": 16,
+                  "column": 3,
+                  "endLine": 16,
+                  "exact": true
+                },
+                {
+                  "pointer": "orbitals[0].traits[0].stateMachine.transitions[1]",
+                  "path": "/w/std/a.lolo",
+                  "line": 20,
+                  "column": 3,
+                  "endLine": 20,
+                  "exact": false
+                },
+                {
+                  "pointer": "orbitals[0].traits[1]",
+                  "path": "/w/repo/org/app.lolo",
+                  "line": 8,
+                  "column": 3,
+                  "endLine": 8,
+                  "exact": true,
+                  "scopeEndLine": 12
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo",
+            "located": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/std/a.lolo\",\"line\":10,\"endLine\":40},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/std/a.lolo\",\"line\":14,\"endLine\":17},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/repo/org/app.lolo\",\"line\":8,\"endLine\":12}]"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --where on a program whose anchors are all orbital, effect or inexact answers no places",
+      "steps": [
+        {
+          "trait": "UsesEngine",
+          "event": "USES_INSPECTED",
+          "from": "locating",
+          "payload": {
+            "result": {
+              "program": {
+                "orbitals": [
+                  {
+                    "name": "Shop",
+                    "traits": [
+                      {
+                        "name": "Cart",
+                        "stateMachine": {
+                          "transitions": [
+                            {
+                              "from": "idle",
+                              "event": "ADD"
+                            },
+                            {
+                              "from": "open",
+                              "event": "PAY"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "Header"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "sourceMap": [
+                {
+                  "pointer": "orbitals[0]",
+                  "path": "/w/repo/org/app.lolo",
+                  "line": 4,
+                  "column": 3,
+                  "endLine": 4,
+                  "exact": true,
+                  "scopeEndLine": 30
+                },
+                {
+                  "pointer": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                  "path": "/w/std/a.lolo",
+                  "line": 16,
+                  "column": 3,
+                  "endLine": 16,
+                  "exact": true
+                },
+                {
+                  "pointer": "orbitals[0].traits[0].stateMachine.transitions[1]",
+                  "path": "/w/std/a.lolo",
+                  "line": 20,
+                  "column": 3,
+                  "endLine": 20,
+                  "exact": false
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo",
+            "located": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "[]"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --where on a program that does not resolve answers the reason, status 500",
+      "steps": [
+        {
+          "trait": "UsesEngine",
+          "event": "USES_REFUSED",
+          "from": "locating",
+          "payload": {
+            "error": "Failed to resolve"
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo",
+            "located": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb uses: Failed to resolve"
+                }
+              }
+            ]
+          }
+        }
       ]
     }
   ]

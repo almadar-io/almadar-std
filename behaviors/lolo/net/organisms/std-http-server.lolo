@@ -127,6 +127,11 @@ orbital HttpServerOrbital {
       @description "The role written on the row createIdentity makes; empty writes none. A role named here is held by everyone who signs in for the first time."
       @synonyms "default role, first role"
       @tier "policy"
+    claimInvites : boolean = false
+      @label "Sign in by invitation"
+      @description "A verified subject with no row whose verified email is the email of exactly one identity row (an invitation) claims it: the row is copied under the subject with its role, the invitation row is deleted and the request signs in again. With createIdentity off this is invitation-only sign-in."
+      @synonyms "invite only, invitation sign-in, claim invite"
+      @tier "policy"
     createRoles : [ServerCreateRoleRule] = []
       @label "Roles of a first identity row by email domain"
       @description "When it lists any rule, a first sign-in on a listed domain (verified email) gets that rule's role; any other first sign-in gets createRole when it names one, else is refused identity-domain. Empty, createRole applies to every first sign-in."
@@ -308,6 +313,7 @@ orbital HttpServerOrbital {
       createIdentity: @config.createIdentity
       createRole: @config.createRole
       createRoles: @config.createRoles
+      claimInvites: @config.claimInvites
     }
     listens {
       ServerDispatch.IDENTITY_REQUIRED -> BEARER_PRESENT per (str/concat "bind-" @payload.requestId)

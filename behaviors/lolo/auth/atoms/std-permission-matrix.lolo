@@ -6,6 +6,7 @@ app std-permission-matrix [
 type HolderPermissions = { id : string!, permissions : [string]? }
 type GrantRow = { id : string!, role : string!, module : string, canView : boolean, canCreate : boolean, canEdit : boolean, canApprove : boolean, canReadFinance : boolean, canSeeOthersHours : boolean, canSeeMargins : boolean }
 type HolderRow = { id : string!, role : string }
+type ScopeField = { field : string!, prefix : string! }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital PermissionMatrixOrbital {
     uses Modal from "std/behaviors/std-modal"
@@ -674,7 +675,7 @@ orbital PermissionMatrixOrbital {
               (writes : [HolderPermissions] (array/map @holders (fn h
                 (let ((rows : [GrantRow] (array/filter @grants (fn g (= (object/get @g role) (default (object/get @h role) ""))))))
                   { id: (object/get @h id), permissions: (if (= (array/len @rows) 0) null
-                    (array/flatten (array/map @modules (fn m
+                    (array/concat (array/flatten (array/map @modules (fn m
                       (let ((g : GrantRow? (default (array/find @rows (fn r (= (default (object/get @r module) "") @m))) (array/find @rows (fn r (= (default (object/get @r module) "") ""))))))
                         (if (= @g null) []
                           (array/filter [(if (object/get @g canView false) (str/concat @m ":view") "")
@@ -684,7 +685,11 @@ orbital PermissionMatrixOrbital {
                                          (if (object/get @g canReadFinance false) (str/concat @m ":finance") "")
                                          (if (object/get @g canSeeOthersHours false) (str/concat @m ":others-hours") "")
                                          (if (object/get @g canSeeMargins false) (str/concat @m ":margins") "")]
-                            (fn c (!= @c ""))))))))) })))))
+                            (fn c (!= @c ""))))))))
+                    (array/filter (array/map @config.scopeFields (fn sf
+                      (let ((v (default (object/get @h (object/get @sf field)) "")))
+                        (if (= @v "") "" (str/concat (object/get @sf prefix) ":" @v)))))
+                      (fn c (!= @c ""))))) })))))
           @writes))
         (persist batch (array/map @entity.syncWrites (fn w ["update" "PermissionHolder" (object/get @w id) { permissions: (object/get @w permissions) }])) {
           emit: { failure: PermissionSyncFailed, success: PermissionsWritten }
@@ -767,6 +772,11 @@ orbital PermissionMatrixOrbital {
         @label "Modules"
         @description "The module keys a grant with a blank module applies to; modules named on grant rows are added."
         @synonyms "module keys, feature areas"
+        @tier "policy"
+      scopeFields : [ScopeField] = []
+        @label "Scope fields"
+        @description "Holder fields whose value is added to the holder's permissions as <prefix>:<value> (e.g. { field: clientId, prefix: client } adds client:<their client's id>), so an entity policy can admit the rows of that scope. Added only to a holder whose role has grant rows; an empty value adds nothing."
+        @synonyms "scope, tenant field, account scope"
         @tier "policy"
       maxGrants : number = 500
         @label "Grant rows per sync"

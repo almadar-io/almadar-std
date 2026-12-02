@@ -31,7 +31,9 @@ orbital OrbLintEntityEmptyEnumOrbital {
 
     state ready {
       INIT -> ready
-      LINT_INPUT -> ready
+      LINT_INPUT -> ready when (and (str/startsWith @payload.scope "#") (!= @payload.scope (str/concat "#" @config.lintScope)))
+        (emit LINT_FOUND { rule: "entity-empty-enum", scope: @payload.scope, findings: [] })
+      LINT_INPUT -> ready when (or (not (str/startsWith @payload.scope "#")) (= @payload.scope (str/concat "#" @config.lintScope)))
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
@@ -73,6 +75,9 @@ orbital OrbLintEntityEmptyEnumOrbital {
       OrbLintInput.LINT_INPUT -> LINT_INPUT
     }
     config {
+      lintScope : "orbital" | "program" = "orbital"
+        @label "Lint scope"
+        @description "What this rule's findings for an orbital depend on: orbital, that orbital and the program's own fields only (a diff check runs it on the changed orbitals, pass #local); program, the whole program (pass #program). A full run (any other scope) runs it whatever this says."
       codes : LintEntityEmptyEnumCodes = { eEmptyEnumValues: { code: "ORB_E_EMPTY_ENUM_VALUES", category: "entity", description: "An enum field declares no values" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."

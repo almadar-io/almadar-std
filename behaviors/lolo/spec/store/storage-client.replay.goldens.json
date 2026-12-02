@@ -1,13 +1,13 @@
 {
  "atom": "store/atoms/std-storage.lolo",
  "trait": "StorageClient",
- "note": "StorageClient: the stateless request builder (rebindable). Each entry validates its input and emits STORAGE_REQUEST to the gate; the gate is not a default trait here, so each entry stops there. Knob: bucket.",
+ "note": "StorageClient: the stateless request builder (rebindable). Each entry validates its input and emits STORAGE_REQUEST to the gate; the gate is not a default trait here, so each entry stops there. Knob: bucket. Inputs run only within the client policy (clientSignIn, clientOps, clientKeyPrefix; G-CROSS-959); the mechanics cases send the program's own STORAGE_DO_* events.",
  "cases": [
   {
    "id": "bad-percent-encoding-fails",
    "steps": [
     {
-     "event": "STORAGE_UPLOAD",
+     "event": "STORAGE_DO_UPLOAD",
      "payload": {
       "bucket": "my-bucket",
       "file": {
@@ -59,7 +59,7 @@
      "trait": "StorageGate"
     },
     {
-     "event": "STORAGE_UPLOAD",
+     "event": "STORAGE_DO_UPLOAD",
      "payload": {
       "bucket": "my-bucket",
       "file": {
@@ -130,7 +130,7 @@
    "config": {},
    "steps": [
     {
-     "event": "STORAGE_DOWNLOAD",
+     "event": "STORAGE_DO_DOWNLOAD",
      "payload": {
       "key": "k"
      },
@@ -156,7 +156,7 @@
    "config": {},
    "steps": [
     {
-     "event": "STORAGE_LIST",
+     "event": "STORAGE_DO_LIST",
      "payload": {},
      "expect": {
       "emits": [
@@ -180,7 +180,7 @@
    "config": {},
    "steps": [
     {
-     "event": "STORAGE_DELETE",
+     "event": "STORAGE_DO_DELETE",
      "payload": {
       "key": "k"
      },
@@ -206,7 +206,7 @@
    "config": {},
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k"
      },
@@ -252,7 +252,7 @@
      "trait": "StorageGate"
     },
     {
-     "event": "STORAGE_UPLOAD",
+     "event": "STORAGE_DO_UPLOAD",
      "payload": {
       "bucket": "my-bucket",
       "key": "k.txt",
@@ -419,7 +419,7 @@
      "trait": "StorageGate"
     },
     {
-     "event": "STORAGE_DOWNLOAD",
+     "event": "STORAGE_DO_DOWNLOAD",
      "payload": {
       "key": "a.txt",
       "bucket": "my-bucket"
@@ -486,7 +486,7 @@
      "trait": "StorageGate"
     },
     {
-     "event": "STORAGE_DELETE",
+     "event": "STORAGE_DO_DELETE",
      "payload": {
       "key": "o"
      },
@@ -554,7 +554,7 @@
      "trait": "StorageGate"
     },
     {
-     "event": "STORAGE_LIST",
+     "event": "STORAGE_DO_LIST",
      "payload": {
       "bucket": "my-bucket",
       "prefix": "a/b",
@@ -819,7 +819,7 @@
    "id": "a-signed-get-url-hands-a-signed-call-to-the-gate",
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k.txt",
       "bucket": "my-bucket",
@@ -871,7 +871,7 @@
    "id": "a-signed-put-url-hands-a-signed-call-to-the-gate",
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k.txt",
       "bucket": "my-bucket",
@@ -927,7 +927,7 @@
    "id": "a-signed-url-expiry-of-zero-seconds-fails",
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k.txt",
       "bucket": "my-bucket",
@@ -959,7 +959,7 @@
    "id": "a-signed-url-expiry-of-604801-seconds-fails",
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k.txt",
       "bucket": "my-bucket",
@@ -991,7 +991,7 @@
    "id": "a-signed-url-expiry-of-one-and-a-half-seconds-fails",
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k.txt",
       "bucket": "my-bucket",
@@ -1023,7 +1023,7 @@
    "id": "a-signed-url-expiry-of-negative-seconds-fails",
    "steps": [
     {
-     "event": "STORAGE_GET_SIGNED_URL",
+     "event": "STORAGE_DO_SIGNED_URL",
      "payload": {
       "key": "k.txt",
       "bucket": "my-bucket",
@@ -1075,7 +1075,7 @@
      "trait": "StorageGate"
     },
     {
-     "event": "STORAGE_UPLOAD_MANY",
+     "event": "STORAGE_DO_UPLOAD_MANY",
      "payload": {
       "files": [
        {
@@ -1214,7 +1214,7 @@
    "id": "an-empty-batch-fails",
    "steps": [
     {
-     "event": "STORAGE_UPLOAD_MANY",
+     "event": "STORAGE_DO_UPLOAD_MANY",
      "payload": {
       "files": []
      },
@@ -1298,6 +1298,394 @@
         "event": "STORAGE_PUT",
         "payload": {
          "key": "1970-01-01T00:00:01.000Z-a.png"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack-an-anonymous-client-upload-is-refused",
+   "config": {
+    "bucket": "my-bucket"
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_UPLOAD",
+     "payload": {
+      "bucket": "",
+      "key": "a.txt",
+      "content": "hello"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_FAILED",
+        "payload": {
+         "code": "STORAGE_REFUSED"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORAGE_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-signed-in-client-upload-runs",
+   "config": {
+    "bucket": "my-bucket"
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_UPLOAD",
+     "payload": {
+      "bucket": "",
+      "key": "a.txt",
+      "content": "hello"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_REQUEST",
+        "payload": {
+         "bucket": "my-bucket"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack-a-signed-in-client-delete-is-refused-unless-the-app-allows-it",
+   "config": {
+    "bucket": "my-bucket"
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_DELETE",
+     "payload": {
+      "key": "a.txt"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_FAILED",
+        "payload": {
+         "code": "STORAGE_REFUSED"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORAGE_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-delete-the-app-allows-runs",
+   "config": {
+    "bucket": "my-bucket",
+    "clientOps": [
+     "upload",
+     "delete"
+    ]
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_DELETE",
+     "payload": {
+      "key": "a.txt"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_REQUEST",
+        "payload": {
+         "bucket": "my-bucket"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack-a-client-naming-another-bucket-is-refused",
+   "config": {
+    "bucket": "my-bucket"
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_UPLOAD",
+     "payload": {
+      "bucket": "almadar-files",
+      "key": "a.txt",
+      "content": "hello"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_FAILED",
+        "payload": {
+         "code": "STORAGE_REFUSED"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORAGE_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack-a-key-outside-the-prefix-is-refused",
+   "config": {
+    "bucket": "my-bucket",
+    "clientKeyPrefix": "photos/"
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_UPLOAD",
+     "payload": {
+      "bucket": "",
+      "key": "logs/a.txt",
+      "content": "hello"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_FAILED",
+        "payload": {
+         "code": "STORAGE_REFUSED"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORAGE_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-key-inside-the-prefix-runs",
+   "config": {
+    "bucket": "my-bucket",
+    "clientKeyPrefix": "photos/"
+   },
+   "defaults": [],
+   "credentials": {
+    "STORAGE_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+   },
+   "steps": [
+    {
+     "event": "STORAGE_ENV_HOST",
+     "payload": {
+      "value": "s3.us-east-1.amazonaws.com"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_ENV_KEY_ID",
+     "payload": {
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     },
+     "expect": {
+      "emits": []
+     },
+     "trait": "StorageGate"
+    },
+    {
+     "event": "STORAGE_UPLOAD",
+     "payload": {
+      "bucket": "",
+      "key": "photos/a.txt",
+      "content": "hello"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STORAGE_REQUEST",
+        "payload": {
+         "bucket": "my-bucket"
         }
        }
       ]

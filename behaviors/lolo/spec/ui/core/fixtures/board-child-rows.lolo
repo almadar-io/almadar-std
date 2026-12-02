@@ -1,0 +1,26 @@
+app board-child-rows [
+  version: "1.0.0",
+  description: "std-board composed on a host entity whose rows can belong to another row (a task and its subtasks, as Project Friday's task board): childRowsField reads the child rows, and cardChildGroups lists only each card's own children under it."
+]
+
+uses Board from "std/behaviors/std-board"
+
+orbital Work {
+  entity Task [runtime] {
+    id : string!
+    title : string
+    stage : string
+    position : number
+    parentTaskId : string = ""
+  }
+
+  trait TaskBoard = Board.traits.BoardItemBoard -> Task {
+    config {
+      formFields: (title stage)
+      childRowsField: parentTaskId
+      cardChildGroups: [{ label: "Subtasks", rows: (array/map (default @item.childRows []) (fn c { id: @c.id, title: @c.title, detail: (default (object/get @c stage) "") })) }]
+    }
+  }
+
+  page "/tasks" as TasksPage -> TaskBoard
+}

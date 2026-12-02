@@ -8,6 +8,9 @@ app std-orb-lint-engine [
 uses Spec from "almadar-std/lint-engine"
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type RuleFound = { rule : string!, findings : [OrbFinding]! }
+type LintOrbitalDigest = { name : string!, digest : string! }
+type LintDigests = { program : string!, orbitals : [LintOrbitalDigest]!, lazy : [LintOrbitalDigest]! }
+type LintPassAsk = { scope : string!, child : number!, orbitals : [number]! }
 type FiredNode = string | number | boolean | [FiredNode?] | Map string FiredNode?
 type FiredField = { default : FiredNode? }
 type FiredTransition = { event : string, guard : FiredNode?, effects : [FiredNode?] }
@@ -261,7 +264,13 @@ orbital OrbLintEngineOrbital {
     found : [RuleFound] = []
     done : [RuleFound] = []
     orbitals : [string] = []
-    child : number = 0
+    scope : string @description "The pass being collected: empty for the whole program, #program or #local in a diff check, a lazy child's orbital otherwise." = ""
+    childPass : boolean = false
+    localMap : [number] @description "In a #local pass, the program index of each orbital the pass offered, in order." = []
+    queue : [LintPassAsk] = []
+    diff : boolean = false
+    baseline : LintDigests?
+    digests : LintDigests?
   }
 
   trait OrbLintEngine -> OrbLintEngineRun [optimistic] {
@@ -273,8 +282,14 @@ orbital OrbLintEngineOrbital {
         (set @entity.found [])
         (set @entity.done [])
         (set @entity.orbitals [])
-        (set @entity.child 0)
-        (emit LINT_REQUEST { file: @payload.file })
+        (set @entity.scope "")
+        (set @entity.childPass false)
+        (set @entity.localMap [])
+        (set @entity.queue [])
+        (set @entity.diff (!= @payload.baseline null))
+        (set @entity.baseline @payload.baseline)
+        (set @entity.digests null)
+        (emit LINT_REQUEST { file: @payload.file, digests: (= @payload.digests true), diff: (!= @payload.baseline null) })
         (emit LINT_CALL_SITES_REQUEST { file: @payload.file, stamp: true, references: true })
     }
 
@@ -282,23 +297,48 @@ orbital OrbLintEngineOrbital {
       INIT -> collecting
       LINT_LAZY_HEARD -> collecting
         (set @entity.orbitals @payload.orbitals)
+        (when (not @entity.diff) (set @entity.queue (array/map (array/range 0 (array/len @payload.orbitals)) (fn i { scope: (default (array/nth @payload.orbitals @i) ""), child: @i, orbitals: [] }))))
+      LINT_DIGESTS_HEARD -> collecting when (not @entity.diff)
+        (set @entity.digests @payload.digests)
+      LINT_DIGESTS_HEARD -> collecting when @entity.diff
+        (set @entity.digests @payload.digests)
+        (set @entity.queue (let ((d @payload.digests) (b (default @entity.baseline { program: "", orbitals: [], lazy: [] })) (names (array/map @d.orbitals (fn o @o.name)))
+            (changed (array/filter (array/range 0 (array/len @d.orbitals)) (fn k (let ((o (default (array/nth @d.orbitals @k) { name: "", digest: "" }))) (not (array/some @b.orbitals (fn x (and (= @x.name @o.name) (= @x.digest @o.digest)))))))))
+            (lazyAll (array/map (array/range 0 (array/len @d.lazy)) (fn i { scope: (object/get (default (array/nth @d.lazy @i) { name: "", digest: "" }) "name"), child: @i, orbitals: [] })))
+            (lazyChanged (array/filter (array/range 0 (array/len @d.lazy)) (fn i (let ((c (default (array/nth @d.lazy @i) { name: "", digest: "" }))) (not (array/some @b.lazy (fn x (and (= @x.name @c.name) (= @x.digest @c.digest))))))))))
+          (if (and (= @b.program @d.program) (= (array/len (array/unique @names)) (array/len @names)))
+            (array/concat (array/concat [{ scope: "#program", child: -1, orbitals: [] }] (if (> (array/len @changed) 0) [{ scope: "#local", child: -1, orbitals: @changed }] []))
+              (array/map @lazyChanged (fn i { scope: (object/get (default (array/nth @d.lazy @i) { name: "", digest: "" }) "name"), child: @i, orbitals: [] })))
+            (array/concat [{ scope: "", child: -1, orbitals: [] }] @lazyAll))))
+        (emit LINT_NEXT_PASS { })
       LINT_FOUND -> collecting
-        (set @entity.found (array/concat @entity.found (if (and (!= @payload.scope "") (array/includes @config.programOnlyRules @payload.rule)) [] [{ rule: @payload.rule, findings: (if (= @payload.scope "") @payload.findings (let ((prefix (str/concat "lazy[" @payload.scope "]."))) (array/map @payload.findings (fn f (object/merge @f { path: (str/concat @prefix (object/get @f "path")) }))))) }])))
+        (set @entity.found (array/concat @entity.found (if (and (not (array/includes ["", "#program", "#local"] @payload.scope)) (array/includes @config.programOnlyRules @payload.rule)) [] [{ rule: @payload.rule, findings: (if (array/includes ["", "#program"] @payload.scope) @payload.findings (if (= @payload.scope "#local")
+            (array/map @payload.findings (fn f (let ((p (object/get @f "path")))
+              (if (not (str/startsWith @p "orbitals[")) @f
+                (let ((rest (str/slice @p 9)) (head (default (array/first (str/split @rest "]")) "")) (j (str/to-number @head)) (k (if (= @j null) null (array/nth @entity.localMap @j))))
+                  (if (= @k null) @f (object/merge @f { path: (str/concat "orbitals[" @k "]" (str/slice @rest (str/len @head))) })))))))
+            (let ((prefix (str/concat "lazy[" @payload.scope "]."))) (array/map @payload.findings (fn f (object/merge @f { path: (str/concat @prefix (object/get @f "path")) })))))) }])))
         (emit LINT_SETTLE { })
       LINT_INPUT_UNREAD -> ready
-      LINT_SETTLE -> collecting when (not (array/every (if (= @entity.child 0) @config.rules (array/filter @config.rules (fn r (not (array/includes @config.programOnlyRules @r))))) (fn r (array/some @entity.found (fn f (= (object/get @f "rule") @r))))))
-      LINT_SETTLE -> collecting when (and (array/every (if (= @entity.child 0) @config.rules (array/filter @config.rules (fn r (not (array/includes @config.programOnlyRules @r))))) (fn r (array/some @entity.found (fn f (= (object/get @f "rule") @r))))) (< @entity.child (array/len @entity.orbitals)))
+      LINT_SETTLE -> collecting when (not (array/every (if @entity.childPass (array/filter @config.rules (fn r (not (array/includes @config.programOnlyRules @r)))) @config.rules) (fn r (array/some @entity.found (fn f (= (object/get @f "rule") @r))))))
+      LINT_SETTLE -> collecting when (array/every (if @entity.childPass (array/filter @config.rules (fn r (not (array/includes @config.programOnlyRules @r)))) @config.rules) (fn r (array/some @entity.found (fn f (= (object/get @f "rule") @r)))))
         (set @entity.done (array/concat @entity.done @entity.found))
         (set @entity.found [])
-        (set @entity.child (+ @entity.child 1))
-        (emit LINT_CHILD_REQUEST { index: (- @entity.child 1) })
-      LINT_SETTLE -> ready when (and (array/every (if (= @entity.child 0) @config.rules (array/filter @config.rules (fn r (not (array/includes @config.programOnlyRules @r))))) (fn r (array/some @entity.found (fn f (= (object/get @f "rule") @r))))) (>= @entity.child (array/len @entity.orbitals)))
-        (emit LINT_COLLECTED { findings: (array/flatten (array/map (array/filter (array/concat @entity.done @entity.found) (fn r (not (array/includes @config.finalRules (object/get @r "rule"))))) (fn r (object/get @r "findings")))), found: (array/filter (array/concat @entity.done @entity.found) (fn r (not (array/includes @config.finalRules (object/get @r "rule"))))), final: (array/flatten (array/map (array/filter (array/concat @entity.done @entity.found) (fn r (array/includes @config.finalRules (object/get @r "rule")))) (fn r (object/get @r "findings")))) })
+        (emit LINT_NEXT_PASS { })
+      LINT_NEXT_PASS -> collecting when (> (array/len @entity.queue) 0)
+        (let ((h (default (array/first @entity.queue) { scope: "", child: -1, orbitals: [] }))) (do
+          (set @entity.queue (array/slice @entity.queue 1))
+          (set @entity.scope @h.scope)
+          (set @entity.childPass (>= @h.child 0))
+          (set @entity.localMap @h.orbitals)
+          (if (>= @h.child 0) (emit LINT_CHILD_REQUEST { index: @h.child }) (emit LINT_PASS_REQUEST { scope: @h.scope, orbitals: @h.orbitals }))))
+      LINT_NEXT_PASS -> ready when (= (array/len @entity.queue) 0)
+        (emit LINT_COLLECTED { findings: (array/flatten (array/map (array/filter @entity.done (fn r (not (array/includes @config.finalRules (object/get @r "rule"))))) (fn r (object/get @r "findings")))), found: (array/filter @entity.done (fn r (not (array/includes @config.finalRules (object/get @r "rule"))))), final: (array/flatten (array/map (array/filter @entity.done (fn r (array/includes @config.finalRules (object/get @r "rule")))) (fn r (object/get @r "findings")))), digests: @entity.digests })
     }
 
     emits {
-      LINT_REQUEST -> external { file : string! }
-        @description "Ask the lint input to read and lower this file once for every rule."
+      LINT_REQUEST -> external { file : string!  digests : boolean  diff : boolean }
+        @description "Ask the lint input to read and lower this file once for every rule (`digests`: answer the program's digests; `diff`: offer no pass until one is asked)."
         @tier "internal"
       LINT_CALL_SITES_REQUEST -> external { file : string!  stamp : boolean!  references : boolean! }
         @description "Ask the call sites input to read the file once for the composition rules: the stamped program of a ledger-less .orb and the references with their declarations."
@@ -306,7 +346,13 @@ orbital OrbLintEngineOrbital {
       LINT_CHILD_REQUEST -> external { index : number! }
         @description "Ask the lint input to offer every rule the lazy child at this index."
         @tier "internal"
-      LINT_COLLECTED -> external { findings : [OrbFinding]!  found : [RuleFound]!  final : [OrbFinding]! }
+      LINT_PASS_REQUEST -> external { scope : string!  orbitals : [number]! }
+        @description "Ask the lint input to offer every rule a diff-check pass of the program: #program the whole program, #local only the orbitals at these indices."
+        @tier "internal"
+      LINT_NEXT_PASS { }
+        @description "Internal: ask for the next queued pass, or answer when none is left."
+        @tier "internal"
+      LINT_COLLECTED -> external { findings : [OrbFinding]!  found : [RuleFound]!  final : [OrbFinding]!  digests : LintDigests? }
         @description "Every rule's findings for the file and its lazy children, flattened, and the findings by rule (one entry per rule per program): the structured answer of a run, heard by the hook and by a program that composes the engine (std-orb-validate)."
         @tier "internal"
       LINT_SETTLE { }
@@ -327,8 +373,8 @@ orbital OrbLintEngineOrbital {
     }
 
     listens {
-      LINT_RUN { file : string! }
-        @description "Run every lint rule over this file; the cli hook and std-orb-validate emit it."
+      LINT_RUN { file : string!  digests : boolean  baseline : LintDigests? }
+        @description "Run every lint rule over this file; the cli hook and std-orb-validate emit it. `digests` answers the program's digests in LINT_COLLECTED; a `baseline` (the digests of a run with no finding) makes it a diff check: rules scoped `program` run on the whole program (pass #program), rules scoped `orbital` only on the orbitals whose digest changed (pass #local), and only the lazy children whose digest changed are linted. A baseline whose program digest differs, or a program with two orbitals of one name, is linted in full."
       LINT_INPUT_UNREAD { file : string!  error : string! }
         @description "The lint input could not read or lower the file."
       LINT_FOUND { rule : string!  scope : string!  findings : [OrbFinding]! }
@@ -337,7 +383,10 @@ orbital OrbLintEngineOrbital {
         @description "std-orb-lint-input's LINT_LAZY: the lazy children to lint after the program."
       OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
       CallSiteInput.LINT_CALL_SITES_UNREAD -> LINT_INPUT_UNREAD
+      LINT_DIGESTS_HEARD { digests : LintDigests! }
+        @description "std-orb-lint-input's LINT_DIGESTS: the program's digests, for the baseline and the diff check."
       OrbLintInput.LINT_LAZY -> LINT_LAZY_HEARD
+      OrbLintInput.LINT_DIGESTS -> LINT_DIGESTS_HEARD
       OrbLintCollectionPolicy.LINT_FOUND -> LINT_FOUND
       OrbLintCrossDuplicateEntity.LINT_FOUND -> LINT_FOUND
       OrbLintEmitConfigRef.LINT_FOUND -> LINT_FOUND
@@ -512,6 +561,7 @@ orbital OrbLintEngineOrbital {
     listens {
       OrbLintEngine.LINT_REQUEST -> LINT_REQUEST
       OrbLintEngine.LINT_CHILD_REQUEST -> LINT_CHILD_REQUEST
+      OrbLintEngine.LINT_PASS_REQUEST -> LINT_PASS_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
         @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
       LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }

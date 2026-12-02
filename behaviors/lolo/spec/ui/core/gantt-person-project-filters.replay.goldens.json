@@ -1,0 +1,402 @@
+{
+  "atom": "../ui/core/atoms/std-gantt-schedule.lolo",
+  "trait": "TaskGanttSchedule",
+  "note": "std-gantt-schedule: opt-in person and project filters (personField, projectField) whose options are the distinct values of the loaded rows; picking a value shows only its bars, picking it again shows all.",
+  "cases": [
+    {
+      "id": "person-filter-picks-a-person",
+      "config": {
+        "personField": "assignee"
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "SET_PERSON_FILTER",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": ""
+          },
+          "payload": {
+            "person": "Ana"
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "personFilter": "Ana"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "person-filter-picked-again-clears",
+      "config": {
+        "personField": "assignee"
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "SET_PERSON_FILTER",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": "Ana"
+          },
+          "payload": {
+            "person": "Ana"
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "personFilter": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-person-filter-is-ignored-without-a-person-field",
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "SET_PERSON_FILTER",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": ""
+          },
+          "payload": {
+            "person": "Ana"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "project-filter-picks-a-project",
+      "config": {
+        "projectField": "group"
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "SET_PROJECT_FILTER",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "projectFilter": ""
+          },
+          "payload": {
+            "project": "Aria"
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "projectFilter": "Aria"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "project-filter-picked-again-clears",
+      "config": {
+        "projectField": "group"
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "SET_PROJECT_FILTER",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "projectFilter": "Aria"
+          },
+          "payload": {
+            "project": "Aria"
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "projectFilter": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-project-filter-is-ignored-without-a-project-field",
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "SET_PROJECT_FILTER",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "projectFilter": ""
+          },
+          "payload": {
+            "project": "Aria"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "person-labels-name-the-person-buttons",
+      "config": {
+        "personField": "assignee",
+        "labelSources": [
+          {
+            "target": "person",
+            "valueField": "id",
+            "labelField": "name"
+          },
+          {
+            "target": "project",
+            "valueField": "id",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "GanttLabelsLoaded1",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": "",
+            "projectFilter": "",
+            "filterLabels": []
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "name": "Ana"
+              },
+              {
+                "id": "p2",
+                "name": "Luka"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterLabels": [
+                {
+                  "target": "person",
+                  "value": "p1",
+                  "label": "Ana"
+                },
+                {
+                  "target": "person",
+                  "value": "p2",
+                  "label": "Luka"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-project-labels-keep-the-person-labels",
+      "config": {
+        "personField": "assignee",
+        "projectField": "projectId",
+        "labelSources": [
+          {
+            "target": "person",
+            "valueField": "id",
+            "labelField": "name"
+          },
+          {
+            "target": "project",
+            "valueField": "id",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "GanttLabelsLoaded2",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": "",
+            "projectFilter": "",
+            "filterLabels": [
+              {
+                "target": "person",
+                "value": "p1",
+                "label": "Ana"
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "x1",
+                "name": "Website"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterLabels": [
+                {
+                  "target": "person",
+                  "value": "p1",
+                  "label": "Ana"
+                },
+                {
+                  "target": "project",
+                  "value": "x1",
+                  "label": "Website"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-row-with-no-name-is-labelled-by-its-value",
+      "config": {
+        "personField": "assignee",
+        "labelSources": [
+          {
+            "target": "person",
+            "valueField": "id",
+            "labelField": "name"
+          },
+          {
+            "target": "project",
+            "valueField": "id",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "GanttLabelsLoaded1",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": "",
+            "projectFilter": "",
+            "filterLabels": []
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "p3"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterLabels": [
+                {
+                  "target": "person",
+                  "value": "p3",
+                  "label": "p3"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-label-rows-over-the-cap-fail-instead-of-naming-part",
+      "config": {
+        "personField": "assignee",
+        "labelSources": [
+          {
+            "target": "person",
+            "valueField": "id",
+            "labelField": "name"
+          },
+          {
+            "target": "project",
+            "valueField": "id",
+            "labelField": "name"
+          }
+        ],
+        "maxRows": 1
+      },
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "GanttLabelsLoaded1",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "personFilter": "",
+            "projectFilter": "",
+            "filterLabels": []
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "name": "Ana"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterLabels": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,9 @@ type FilterSpec = { field : string!, label : string, options : [string], optionL
 type BoardItemsRelatedRow = { id : string! }
 type BoardFilterOptionSource = { field : string!, valueField : string!, labelField : string! }
 type CardChildRow = { id : string, title : string, detail : string }
+type BoardCrossRefRow = { id : string!, leftId : string, rightId : string }
 type CardChildGroup = { label : string!, rows : [CardChildRow] }
+type BoardLinkRow = { id : string!, ownerId : string, targetId : string, title : string }
 orbital BoardOrbital {
     type BoardItem = { id : string!, title : string, description : string, stage : string, notes : string, position : number }
 
@@ -49,6 +51,7 @@ orbital BoardOrbital {
     errorMessage : string @intrinsic = ""
     filterBarFilters : [FilterSpec] @intrinsic @description "The data-driven facets as fetched, by field (options and option labels); the bar draws config.filters with these filled in, so labels written in config stay render-time text." = []
     childRows : [BoardView] @intrinsic @description "The rows whose childRowsField holds a card's id, for cardChildGroups to list under that card." = []
+    linkRows : [BoardLinkRow] @intrinsic @description "The link rows read for linksEntity, each resolved to the title of the card it points at, for cardChildGroups to list under the card that owns the link (a task and the tasks it depends on)." = []
     boardParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
 
@@ -71,12 +74,13 @@ orbital BoardOrbital {
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
           icon: (object/get @col icon circle)
-          items: (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position)
+          items: (array/map (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
         (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
+        (when @config.showLinks (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } }))
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded2 } }))
         (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardFilterOptionsLoaded3 } }))
@@ -307,7 +311,7 @@ orbital BoardOrbital {
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
           icon: (object/get @col icon circle)
-          items: (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position)
+          items: (array/map (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -319,27 +323,36 @@ orbital BoardOrbital {
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " child rows, over the maxRows cap of " @config.maxRows), code: "BOARD_CHILD_ROWS_OVER_CAP" })
       BoardChildRowsLoaded -> viewing_board
         (set @entity.childRows ?data)
+        (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { childRows: (array/filter ?data (fn c (= (object/get @c @config.childRowsField) (object/get @card id)))) }))) }))))
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BoardLinkRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
+        (emit BoardItemsLoadFailed { error: (str/concat "Link rows number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "BOARD_LINK_ROWS_OVER_CAP" })
+      BoardLinkRowsLoaded -> viewing_board when @config.showLinks
+        (set @entity.linkRows (let ((cards (array/concat (array/flatten (array/map @entity.boards (fn col (object/get @col items [])))) @entity.childRows))) (array/map ?data (fn r { id: @r.id, ownerId: (default @r.leftId ""), targetId: (default @r.rightId ""), title: (default (object/get (default (array/find @cards (fn c (= (object/get @c id) (default @r.rightId "")))) {}) title) "") }))))
+        (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) }))) }))))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
       BoardFilterOptionsLoaded1 -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
       BoardFilterOptionsLoaded1 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))), optionLabels: (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) "")))) }])))
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
       BoardFilterOptionsLoaded2 -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
       BoardFilterOptionsLoaded2 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))), optionLabels: (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) "")))) }])))
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
       BoardFilterOptionsLoaded3 -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }) field) " filter options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "BOARD_FILTER_OPTIONS_OVER_CAP" })
       BoardFilterOptionsLoaded3 -> viewing_board
-        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))), optionLabels: (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) "")))) }])))
+        (set @entity.filterBarFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.filterBarFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
@@ -347,7 +360,7 @@ orbital BoardOrbital {
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
           icon: (object/get @col icon circle)
-          items: (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position)
+          items: (array/map (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -432,6 +445,12 @@ orbital BoardOrbital {
         totalCount : number!
       }
         @description "The child rows of the cards loaded."
+        @tier "internal"
+      BoardLinkRowsLoaded {
+        data : [BoardCrossRefRow]!
+        totalCount : number!
+      }
+        @description "The link rows of linksEntity loaded."
         @tier "internal"
       BoardFilterOptionsLoaded1 {
         data : [BoardItemsRelatedRow]!
@@ -565,6 +584,12 @@ orbital BoardOrbital {
         totalCount : number!
       }
         @description "The child rows of the cards loaded."
+        @tier "internal"
+      BoardLinkRowsLoaded {
+        data : [BoardCrossRefRow]!
+        totalCount : number!
+      }
+        @description "The link rows of linksEntity loaded."
         @tier "internal"
       BoardFilterOptionsLoaded1 {
         data : [BoardItemsRelatedRow]!
@@ -911,8 +936,17 @@ orbital BoardOrbital {
         @tier "domain"
       childRowsField : field @entity
         @label "Which field holds the card a child row belongs to?"
-        @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set into the childRows list once per load, so cardChildGroups can list a card's own children with `(array/filter @entity.childRows (fn c (= (object/get @c parentTaskId) @item.id)))`. Left blank nothing extra is read, which is the default."
+        @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set, and gives each card its own children in that card's childRows, so cardChildGroups lists them with `rows: (array/map @item.childRows (fn c { ... }))`. Left blank nothing extra is read, which is the default."
         @synonyms "child rows, subtasks field, parent field of children, nested rows"
+        @tier "domain"
+      linksEntity : entity = BoardView
+        @label "Entity of the link rows"
+        @description "The entity whose rows link one card to another (a task dependency link row holds the blocked task and the task blocking it). Read only when showLinks is on."
+        @tier "domain"
+      showLinks : boolean = false
+        @label "Show links between cards"
+        @description "Read every row of linksEntity, a cross-reference link (std-cross-reference's shape: leftId is the card the link belongs to, rightId the card it points at), resolve each to the title of the card it points at among the board's cards and subtask rows, and give each card its own links in its linkRows, so cardChildGroups lists them with `rows: (array/map @item.linkRows (fn l { id: @l.targetId, title: @l.title }))`. Off (the default) reads nothing."
+        @synonyms "dependency links, blocked-by links, related cards, card links"
         @tier "domain"
       cardChildGroups : [CardChildGroup] = []
         @label "Expandable child lists on each card"

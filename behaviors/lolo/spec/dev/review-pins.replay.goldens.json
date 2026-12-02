@@ -3534,6 +3534,213 @@
           }
         }
       ]
+    },
+    {
+      "id": "the pins action hides every pin on the view",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "BOARD_ACTION",
+          "from": "ready",
+          "payload": {
+            "id": "pins"
+          },
+          "entity": {
+            "pinsHidden": false,
+            "popoverId": "p1"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "pinsHidden": true,
+              "popoverId": ""
+            },
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: pressing it again shows them",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "BOARD_ACTION",
+          "from": "ready",
+          "payload": {
+            "id": "pins"
+          },
+          "entity": {
+            "pinsHidden": true
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "pinsHidden": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click away closes the open popover",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "POPOVER_CLOSE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "popoverId": "p1",
+            "draftOpen": false
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "popoverId": ""
+            },
+            "emits": [
+              {
+                "event": "PINS_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a click away leaves a comment draft being written",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "POPOVER_CLOSE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "popoverId": "",
+            "draftOpen": true
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: with nothing open a click away does nothing",
+      "steps": [
+        {
+          "trait": "ReviewPinsBoard",
+          "event": "POPOVER_CLOSE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "popoverId": "",
+            "draftOpen": false
+          },
+          "identity": {
+            "id": "u1",
+            "role": "owner"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pin dropped on a nested trait keeps where that trait rendered it",
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "payload": {
+            "x": 10,
+            "y": 20,
+            "time": 0,
+            "trait": "WelcomeCard",
+            "pattern": "typography",
+            "text": "Welcome Back",
+            "orbital": "Home",
+            "state": "shown",
+            "event": "OPEN",
+            "slot": "main",
+            "path": "root.children[0]"
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/home",
+            "rows": [],
+            "placing": true,
+            "panelOpen": false
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "draftTrait": "WelcomeCard",
+              "draftOrbital": "Home",
+              "draftState": "shown",
+              "draftEvent": "OPEN",
+              "draftSlot": "main",
+              "draftPath": "root.children[0]"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a pin dropped on no trait keeps no render address",
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "payload": {
+            "x": 10,
+            "y": 20,
+            "time": 0
+          },
+          "entity": {
+            "viewSubject": "project-friday/1.1.0",
+            "viewRoute": "/home",
+            "rows": [],
+            "placing": true,
+            "panelOpen": false,
+            "draftOrbital": "Old",
+            "draftEvent": "OLD"
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "draftTrait": "",
+              "draftOrbital": "",
+              "draftState": "",
+              "draftEvent": "",
+              "draftSlot": "",
+              "draftPath": ""
+            }
+          }
+        }
+      ]
     }
   ]
 }
