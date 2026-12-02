@@ -82,7 +82,7 @@ orbital ClientKernelOrbital {
       INIT -> reading
         (program/self { loaded: true, emit: { success: CLIENT_PROGRAM_READ, failure: CLIENT_PROGRAM_UNREAD } })
       CLIENT_PROGRAM_READ -> attached
-        (emit CLIENT_KERNEL_ATTACH { program: ?result, guest: "self", browser: [] })
+        (emit CLIENT_KERNEL_ATTACH { program: ?value, guest: "self", browser: [] })
       CLIENT_PROGRAM_UNREAD -> failed
         (set @entity.error (default ?error "the program could not be read"))
         (emit CLIENT_KERNEL_FAILED { error: @entity.error })
@@ -105,7 +105,7 @@ orbital ClientKernelOrbital {
 
     listens {
       CLIENT_PROGRAM_READ {
-        result : SExpr!
+        value : SExpr!
       }
       CLIENT_PROGRAM_UNREAD {
         error : string
@@ -721,12 +721,12 @@ orbital ClientPlanOrbital {
     state opening {
       INIT -> opening
       CLIENT_PARITY_NATIVE_OPENED -> opening
-        (set @entity.native ?result.guest)
+        (set @entity.native ?value.guest)
         (program/open @entity.program { role: "client", topology: @entity.topology, mount: false } { emit: { success: CLIENT_PARITY_LOLO_OPENED, failure: CLIENT_PARITY_FAILED_IN } })
       CLIENT_PARITY_LOLO_OPENED -> opening
-        (set @entity.framesProtocol ?result.framesProtocol)
+        (set @entity.framesProtocol ?value.framesProtocol)
         (emit CLIENT_PLAN_LOAD { program: (default @entity.program { orbitals: [] }) })
-        (emit KERNEL_ATTACH { program: (default @entity.program { orbitals: [] }), guest: ?result.guest, browser: [] })
+        (emit KERNEL_ATTACH { program: (default @entity.program { orbitals: [] }), guest: ?value.guest, browser: [] })
       CLIENT_PARITY_LOADED -> stepping
         (emit CLIENT_PARITY_NEXT { })
       CLIENT_PARITY_FAILED_IN -> idle
@@ -743,13 +743,13 @@ orbital ClientPlanOrbital {
       CLIENT_PARITY_NEXT -> mounting when (and (< @entity.at (array/len @entity.script)) (!= (object/get (default (array/nth @entity.script @entity.at) { trait: "", event: "" }) "mount" null) null))
         (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
           (program/dispatch "" (default @s.payload {}) { guest: @entity.native, mount: (default @s.mount []), emit: { success: CLIENT_PARITY_NATIVE_DONE, failure: CLIENT_PARITY_FAILED_IN } }))
-      CLIENT_PARITY_NATIVE_DONE -> idle when (= ?result.legs null)
+      CLIENT_PARITY_NATIVE_DONE -> idle when (= ?value.legs null)
         (emit CLIENT_PARITY_FAILED { error: "the native guest answered no legs: it was not opened as a client (program/open { role: client })" })
-      CLIENT_PARITY_NATIVE_DONE -> stepping when (!= ?result.legs null)
-        (set @entity.nativeLegs (default ?result.legs []))
-        (set @entity.nativeStates ?result.states)
-        (set @entity.awaitingInit (default ?result.awaitingInit []))
-        (set @entity.seedRow { value: (default ?result.seedRow null) })
+      CLIENT_PARITY_NATIVE_DONE -> stepping when (!= ?value.legs null)
+        (set @entity.nativeLegs (default ?value.legs []))
+        (set @entity.nativeStates ?value.states)
+        (set @entity.awaitingInit (default ?value.awaitingInit []))
+        (set @entity.seedRow { value: (default ?value.seedRow null) })
         (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
           (emit KERNEL_DISPATCH { trait: (default @s.trait ""), event: (default @s.event ""), payload: (default @s.payload {}) }))
       CLIENT_PARITY_KERNEL_DONE -> stepping
@@ -775,12 +775,12 @@ orbital ClientPlanOrbital {
 
     state mounting {
       INIT -> mounting
-      CLIENT_PARITY_NATIVE_DONE -> idle when (= ?result.legs null)
+      CLIENT_PARITY_NATIVE_DONE -> idle when (= ?value.legs null)
         (emit CLIENT_PARITY_FAILED { error: "the native guest answered no legs: it was not opened as a client (program/open { role: client })" })
-      CLIENT_PARITY_NATIVE_DONE -> mounting when (!= ?result.legs null)
-        (set @entity.nativeLegs (default ?result.legs []))
-        (set @entity.nativeStates ?result.states)
-        (set @entity.awaitingInit (default ?result.awaitingInit []))
+      CLIENT_PARITY_NATIVE_DONE -> mounting when (!= ?value.legs null)
+        (set @entity.nativeLegs (default ?value.legs []))
+        (set @entity.nativeStates ?value.states)
+        (set @entity.awaitingInit (default ?value.awaitingInit []))
         (let ((s : CScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "" })))
           (emit KERNEL_MOUNT_SEEDS { route: "", seeds: (default @s.mount []), payload: (default @s.payload {}) }))
       CLIENT_PARITY_KERNEL_DONE -> mounting

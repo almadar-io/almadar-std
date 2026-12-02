@@ -111,7 +111,7 @@ orbital OrbLintCrossRegistryOrbital {
       XR_COLLECTED -> ready when (not (array/some @entity.items (fn it (= (object/get @it "kind") "beh"))))
         (emit XR_FINAL { })
       XR_PACKAGES -> ready
-        (set @entity.pkgs (array/map @payload.result (fn p (object/get @p "prefix"))))
+        (set @entity.pkgs (array/map @payload.value (fn p (object/get @p "prefix"))))
         (set @entity.pkgCursor 0)
         (emit XR_NEXT { })
       XR_NEXT -> ready when (< @entity.pkgCursor (array/len @entity.pkgs))
@@ -119,7 +119,7 @@ orbital OrbLintCrossRegistryOrbital {
       XR_NEXT -> ready when (>= @entity.pkgCursor (array/len @entity.pkgs))
         (emit XR_FINAL { })
       XR_CATALOGED -> ready
-        (set @entity.known (array/concat @entity.known (let ((cur (array/nth @entity.pkgs @entity.pkgCursor))) (if (= @cur null) [] (let ((pre (str/concat @cur "/"))) (array/map (array/filter @payload.result (fn h (str/startsWith (object/get @h "behavior") @pre))) (fn h (str/slice (object/get @h "behavior") (str/len @pre) (str/len (object/get @h "behavior"))))))))))
+        (set @entity.known (array/concat @entity.known (let ((cur (array/nth @entity.pkgs @entity.pkgCursor))) (if (= @cur null) [] (let ((pre (str/concat @cur "/"))) (array/map (array/filter @payload.value (fn h (str/startsWith (object/get @h "behavior") @pre))) (fn h (str/slice (object/get @h "behavior") (str/len @pre) (str/len (object/get @h "behavior"))))))))))
         (set @entity.pkgCursor (+ @entity.pkgCursor 1))
         (emit XR_NEXT { })
       XR_PKG_FAILED -> ready

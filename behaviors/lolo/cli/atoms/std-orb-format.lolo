@@ -58,7 +58,7 @@ orbital OrbFormatOrbital {
       FORMAT_READ_FAILED -> ready
         (emit FORMAT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Could not read " @entity.file ": " (default @payload.error "")) })
       FORMAT_READ -> printing
-        (program/print null { source: (bytes/to-string @payload.data) } { emit: { success: FORMAT_PRINTED, failure: FORMAT_PRINT_FAILED } })
+        (program/print null { source: (bytes/to-string @payload.value.data) } { emit: { success: FORMAT_PRINTED, failure: FORMAT_PRINT_FAILED } })
     }
 
     state printing {
@@ -66,13 +66,13 @@ orbital OrbFormatOrbital {
       FORMAT_PRINT_FAILED -> ready
         (emit FORMAT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
       FORMAT_PRINTED -> ready when (not @entity.write)
-        (emit FORMAT_ANSWERED { status: 200, body: @payload.result })
+        (emit FORMAT_ANSWERED { status: 200, body: @payload.value })
       FORMAT_PRINTED -> writing when (and @entity.write (not (os/path-is-absolute @entity.path)))
-        (set @entity.text @payload.result)
-        (os/write-file { anchor: "cwd" path: @entity.path } (bytes/from-string @payload.result) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
+        (set @entity.text @payload.value)
+        (os/write-file { anchor: "cwd" path: @entity.path } (bytes/from-string @payload.value) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
       FORMAT_PRINTED -> writing when (and @entity.write (os/path-is-absolute @entity.path))
-        (set @entity.text @payload.result)
-        (os/write-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) (bytes/from-string @payload.result) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
+        (set @entity.text @payload.value)
+        (os/write-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) (bytes/from-string @payload.value) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
     }
 
     state writing {
@@ -98,7 +98,7 @@ orbital OrbFormatOrbital {
       }
         @description "Internal: parse the call's words."
         @tier "internal"
-      FORMAT_READ { data : bytes! }
+      FORMAT_READ { value : { data : bytes! }! }
         @description "The file read."
         @tier "internal"
       FORMAT_READ_FAILED { error : string }
@@ -110,7 +110,7 @@ orbital OrbFormatOrbital {
       FORMAT_PRINT_FAILED { error : string }
         @description "The text could not be formatted."
         @tier "internal"
-      FORMAT_WRITTEN { bytes : number }
+      FORMAT_WRITTEN { value : { bytes : number }! }
         @description "The file rewritten."
         @tier "internal"
       FORMAT_WRITE_FAILED { error : string }

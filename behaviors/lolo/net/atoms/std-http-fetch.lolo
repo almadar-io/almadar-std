@@ -94,7 +94,7 @@ orbital HttpFetchOrbital {
         (os/fetch @payload.method (str/concat @config.origin @payload.target) { headers: @payload.headers, body: @payload.body, timeoutMs: @config.timeoutMs, stream: true } { key: @payload.key, emit: { success: HF_HEAD, failure: HF_HEAD_FAILED } })
 
       HF_REPLIED -> ready
-        (emit HTTP_REPLIED { key: @payload.key, status: @payload.status, headers: (default (object/fromEntries (array/map @payload.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.body })
+        (emit HTTP_REPLIED { key: @payload.key, status: @payload.value.status, headers: (default (object/fromEntries (array/map @payload.value.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.value.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.value.body })
       HF_FAILED -> ready
         (emit HTTP_FAILED { key: @payload.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout"] @payload.kind) @payload.kind "io") })
       HF_CLOSED -> ready
@@ -105,17 +105,17 @@ orbital HttpFetchOrbital {
       HTTP_SEND -> opening
         (emit HTTP_FAILED { key: @payload.key, error: "a stream is in flight on this frame", kind: "refused" })
       HF_REPLIED -> opening
-        (emit HTTP_REPLIED { key: @payload.key, status: @payload.status, headers: (default (object/fromEntries (array/map @payload.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.body })
+        (emit HTTP_REPLIED { key: @payload.key, status: @payload.value.status, headers: (default (object/fromEntries (array/map @payload.value.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.value.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.value.body })
       HF_FAILED -> opening
         (emit HTTP_FAILED { key: @payload.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout"] @payload.kind) @payload.kind "io") })
       HF_CLOSED -> opening
-      HF_HEAD -> ready when (== @payload.handle null)
+      HF_HEAD -> ready when (== @payload.value.handle null)
         (emit HTTP_FAILED { key: @entity.key, error: "the host answered a streamed fetch with no handle", kind: "io" })
-      HF_HEAD -> streaming when (!= @payload.handle null)
-        (set @entity.handle (default @payload.handle -1))
-        (set @entity.status @payload.status)
-        (set @entity.headers (array/map @payload.headers (fn h { name: (str/lower @h.name), value: @h.value })))
-        (os/recv @payload.handle @config.recvBytes { key: "read" emit: { success: HF_READ, failure: HF_IO_FAILED } })
+      HF_HEAD -> streaming when (!= @payload.value.handle null)
+        (set @entity.handle (default @payload.value.handle -1))
+        (set @entity.status @payload.value.status)
+        (set @entity.headers (array/map @payload.value.headers (fn h { name: (str/lower @h.name), value: @h.value })))
+        (os/recv @payload.value.handle @config.recvBytes { key: "read" emit: { success: HF_READ, failure: HF_IO_FAILED } })
       HF_HEAD_FAILED -> ready
         (emit HTTP_FAILED { key: @entity.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout"] @payload.kind) @payload.kind "io") })
     }
@@ -125,7 +125,7 @@ orbital HttpFetchOrbital {
       HTTP_SEND -> streaming
         (emit HTTP_FAILED { key: @payload.key, error: "a stream is in flight on this frame", kind: "refused" })
       HF_REPLIED -> streaming
-        (emit HTTP_REPLIED { key: @payload.key, status: @payload.status, headers: (default (object/fromEntries (array/map @payload.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.body })
+        (emit HTTP_REPLIED { key: @payload.key, status: @payload.value.status, headers: (default (object/fromEntries (array/map @payload.value.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.value.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.value.body })
       HF_FAILED -> streaming
         (emit HTTP_FAILED { key: @payload.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout"] @payload.kind) @payload.kind "io") })
       HF_CLOSED -> streaming
@@ -135,9 +135,9 @@ orbital HttpFetchOrbital {
         (emit HTTP_FAILED { key: @entity.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout"] @payload.kind) @payload.kind "io") })
 
       HF_READ -> streaming
-        (set @entity.dec (bytes/concat [@entity.dec, @payload.data]))
-        (set @entity.total (+ @entity.total (bytes/length @payload.data)))
-        (set @entity.eof @payload.eof)
+        (set @entity.dec (bytes/concat [@entity.dec, @payload.value.data]))
+        (set @entity.total (+ @entity.total (bytes/length @payload.value.data)))
+        (set @entity.eof @payload.value.eof)
         (emit HF_FRAMED { n: (+ @entity.total (bytes/length @entity.dec)) })
 
       HF_FRAMED -> streaming when (> @entity.total @config.maxBody)
@@ -195,10 +195,7 @@ orbital HttpFetchOrbital {
         @tier "primary"
       HF_HEAD {
         key : string
-        status : number!
-        headers : [HttpHeader]!
-        body : bytes!
-        handle : number?
+        value : { status : number!  headers : [HttpHeader]!  body : bytes!  handle : number? }!
       }
         @description "Internal: the os/fetch answer of a streamed fetch, at the head."
         @tier "internal"
@@ -210,8 +207,7 @@ orbital HttpFetchOrbital {
         @description "Internal: the os/fetch failure of a streamed fetch."
         @tier "internal"
       HF_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/recv answer of a streamed response."
         @tier "internal"
@@ -245,9 +241,7 @@ orbital HttpFetchOrbital {
         @tier "internal"
       HF_REPLIED {
         key : string
-        status : number!
-        headers : [HttpHeader]!
-        body : bytes!
+        value : { status : number!  headers : [HttpHeader]!  body : bytes! }!
       }
         @description "Internal: the os/fetch answer."
         @tier "internal"
@@ -273,9 +267,7 @@ orbital HttpFetchOrbital {
         @synonyms "browser http client, fetch"
       HF_REPLIED {
         key : string
-        status : number!
-        headers : [HttpHeader]!
-        body : bytes!
+        value : { status : number!  headers : [HttpHeader]!  body : bytes! }!
       }
       HF_FAILED {
         key : string
@@ -284,10 +276,7 @@ orbital HttpFetchOrbital {
       }
       HF_HEAD {
         key : string
-        status : number!
-        headers : [HttpHeader]!
-        body : bytes!
-        handle : number?
+        value : { status : number!  headers : [HttpHeader]!  body : bytes!  handle : number? }!
       }
       HF_HEAD_FAILED {
         key : string
@@ -295,8 +284,7 @@ orbital HttpFetchOrbital {
         kind : string!
       }
       HF_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
       HF_IO_FAILED {
         error : string

@@ -29,15 +29,15 @@ orbital GateOrbital {
 
     state reading {
       INIT -> reading
-      GATE_KNOWN_READ -> ready when (= (bytes/to-string @payload.data) null)
+      GATE_KNOWN_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit GATE_ANSWERED { status: 500, body: (str/concat "gate: not a text file: " @entity.knownPath) })
-      GATE_KNOWN_READ -> reading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.knownText (default (bytes/to-string @payload.data) ""))
+      GATE_KNOWN_READ -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.knownText (default (bytes/to-string @payload.value.data) ""))
         (os/read-file { anchor: "cwd" path: @entity.observedPath } { key: "observed" emit: { success: GATE_OBSERVED_READ, failure: GATE_FAILED } })
-      GATE_OBSERVED_READ -> ready when (= (bytes/to-string @payload.data) null)
+      GATE_OBSERVED_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit GATE_ANSWERED { status: 500, body: (str/concat "gate: not a text file: " @entity.observedPath) })
-      GATE_OBSERVED_READ -> comparing when (!= (bytes/to-string @payload.data) null)
-        (set @entity.observedText (default (bytes/to-string @payload.data) ""))
+      GATE_OBSERVED_READ -> comparing when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.observedText (default (bytes/to-string @payload.value.data) ""))
         (emit GATE_COMPARE {})
       GATE_FAILED -> ready
         (emit GATE_ANSWERED { status: 500, body: (str/concat "gate: " (default @payload.error "")) })
@@ -69,10 +69,10 @@ orbital GateOrbital {
       GATE_ANSWERED -> internal { status : number!  body : string! }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      GATE_KNOWN_READ { data : bytes! }
+      GATE_KNOWN_READ { value : { data : bytes! }! }
         @description "The known-failures file read."
         @tier "internal"
-      GATE_OBSERVED_READ { data : bytes! }
+      GATE_OBSERVED_READ { value : { data : bytes! }! }
         @description "The observed-failures file read."
         @tier "internal"
       GATE_COMPARE {}

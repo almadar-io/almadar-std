@@ -189,7 +189,7 @@ orbital DependencyAuditOrbital {
       AUDIT -> auditing
         (emit AUDIT_FAILED { code: "audit_busy" message: "another audit is in flight" })
       AUD_STARTED -> auditing
-        (set @entity.startNanos @payload.nanos)
+        (set @entity.startNanos @payload.value.nanos)
         (emit AUD_NEXT { })
       AUD_CLOCK_FAILED -> auditing
         (emit AUD_NEXT { })
@@ -210,11 +210,11 @@ orbital DependencyAuditOrbital {
         (set @entity.requirements "")
         (set @entity.pyproject "")
         (os/exists (str/concat @config.root "/" (array/nth @entity.projects @entity.cursor)) { key: "project" emit: { success: AUD_PROJECT_CHECKED failure: AUD_PROJECT_MISSING } })
-      AUD_PROJECT_CHECKED -> auditing when (not @payload.ok)
+      AUD_PROJECT_CHECKED -> auditing when (not @payload.value.ok)
         (set @entity.log (array/append @entity.log (str/concat "\u{1b}[31m✗\u{1b}[0m " (str/concat "Path not found: " @config.root "/" @entity.rel))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit AUD_NEXT { })
-      AUD_PROJECT_CHECKED -> auditing when @payload.ok
+      AUD_PROJECT_CHECKED -> auditing when @payload.value.ok
         (emit AUD_CHECK { })
       AUD_PROJECT_MISSING -> auditing
         (set @entity.log (array/append @entity.log (str/concat "\u{1b}[31m✗\u{1b}[0m " (str/concat "Path not found: " @config.root "/" @entity.rel))))
@@ -225,11 +225,11 @@ orbital DependencyAuditOrbital {
         (os/exists (str/concat @config.root "/" @entity.rel "/" (array/nth @config.markers @entity.checkCursor)) { key: "marker" emit: { success: AUD_CHECKED failure: AUD_CHECK_FAILED } })
       AUD_CHECK -> auditing when (== (array/nth @config.markers @entity.checkCursor) null)
         (emit AUD_DETECT { })
-      AUD_CHECKED -> auditing when @payload.ok
+      AUD_CHECKED -> auditing when @payload.value.ok
         (set @entity.present (array/append @entity.present (array/nth @config.markers @entity.checkCursor)))
         (set @entity.checkCursor (+ @entity.checkCursor 1))
         (emit AUD_CHECK { })
-      AUD_CHECKED -> auditing when (not @payload.ok)
+      AUD_CHECKED -> auditing when (not @payload.value.ok)
         (set @entity.checkCursor (+ @entity.checkCursor 1))
         (emit AUD_CHECK { })
       AUD_CHECK_FAILED -> auditing
@@ -249,7 +249,7 @@ orbital DependencyAuditOrbital {
         (emit AUD_NEXT { })
 
       AUD_PACKAGE_READ -> auditing
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (== @text null)
             (emit AUD_PACKAGE_UNREAD { error: "package.json is not valid UTF-8" })
             (let ((p (json/parse @text PackageJson)))
@@ -269,7 +269,7 @@ orbital DependencyAuditOrbital {
       AUD_NODE_CONFIG -> auditing when (not (array/includes @entity.present ".npmrc"))
         (emit AUD_NODE_AUDIT { })
       AUD_NPMRC_READ -> auditing
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (== @text null)
             (emit AUD_NPMRC_UNREAD { error: ".npmrc is not valid UTF-8" })
             (do
@@ -342,7 +342,7 @@ orbital DependencyAuditOrbital {
         (set @entity.pkgVersion "0.0.0")
         (emit AUD_PY_REQUIREMENTS { })
       AUD_PYPROJECT_READ -> auditing
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (== @text null)
             (emit AUD_PY_META_UNREAD { error: "project metadata is not valid UTF-8" })
             (do
@@ -351,7 +351,7 @@ orbital DependencyAuditOrbital {
               (set @entity.pkgVersion (default (array/first (array/map (array/filter (array/drop (str/split (str/replace-pattern @text "version\\s*=\\s*[\"']" "\u{1}") "\u{1}") 1) (fn seg (and (!= (default (array/first (str/split (default (array/first (str/split @seg "\"")) "") "'")) "") "") (< (str/len (default (array/first (str/split (default (array/first (str/split @seg "\"")) "") "'")) "")) (str/len @seg))))) (fn seg (default (array/first (str/split (default (array/first (str/split @seg "\"")) "") "'")) "")))) "0.0.0"))
               (emit AUD_PY_REQUIREMENTS { }))))
       AUD_SETUP_READ -> auditing
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (== @text null)
             (emit AUD_PY_META_UNREAD { error: "project metadata is not valid UTF-8" })
             (do
@@ -368,7 +368,7 @@ orbital DependencyAuditOrbital {
       AUD_PY_REQUIREMENTS -> auditing when (not (array/includes @entity.present "requirements.txt"))
         (emit AUD_PY_SAFETY { })
       AUD_REQUIREMENTS_READ -> auditing
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (== @text null)
             (emit AUD_REQUIREMENTS_UNREAD { error: "requirements.txt is not valid UTF-8" })
             (do
@@ -443,7 +443,7 @@ orbital DependencyAuditOrbital {
         (emit AUD_NEXT { })
 
       AUD_ENDED -> idle
-        (emit AUD_REPORT { duration: (math/round (/ (- @payload.nanos @entity.startNanos) 1000000)) })
+        (emit AUD_REPORT { duration: (math/round (/ (- @payload.value.nanos @entity.startNanos) 1000000)) })
       AUD_END_CLOCK_FAILED -> idle
         (emit AUD_REPORT { duration: 0 })
     }
@@ -487,35 +487,35 @@ orbital DependencyAuditOrbital {
       AUD_PYTHON_RUN { stage : string!  argv : [string]!  env : Map string string }
         @description "One python3 command (its version)."
         @tier "internal"
-      AUD_STARTED -> internal { nanos : number! }
+      AUD_STARTED -> internal { value : { nanos : number! }! }
         @tier "internal"
       AUD_CLOCK_FAILED -> internal { error : string }
         @tier "internal"
-      AUD_ENDED -> internal { nanos : number! }
+      AUD_ENDED -> internal { value : { nanos : number! }! }
         @tier "internal"
       AUD_END_CLOCK_FAILED -> internal { error : string }
         @tier "internal"
       AUD_NEXT -> internal { }
         @tier "internal"
-      AUD_PROJECT_CHECKED -> internal { ok : boolean! }
+      AUD_PROJECT_CHECKED -> internal { value : { ok : boolean! }! }
         @tier "internal"
       AUD_PROJECT_MISSING -> internal { error : string }
         @tier "internal"
       AUD_CHECK -> internal { }
         @tier "internal"
-      AUD_CHECKED -> internal { ok : boolean! }
+      AUD_CHECKED -> internal { value : { ok : boolean! }! }
         @tier "internal"
       AUD_CHECK_FAILED -> internal { error : string }
         @tier "internal"
       AUD_DETECT -> internal { }
         @tier "internal"
-      AUD_PACKAGE_READ -> internal { data : bytes! }
+      AUD_PACKAGE_READ -> internal { value : { data : bytes! }! }
         @tier "internal"
       AUD_PACKAGE_UNREAD -> internal { error : string }
         @tier "internal"
       AUD_NODE_CONFIG -> internal { }
         @tier "internal"
-      AUD_NPMRC_READ -> internal { data : bytes! }
+      AUD_NPMRC_READ -> internal { value : { data : bytes! }! }
         @tier "internal"
       AUD_NPMRC_UNREAD -> internal { error : string }
         @tier "internal"
@@ -527,15 +527,15 @@ orbital DependencyAuditOrbital {
         @tier "internal"
       AUD_PY_START -> internal { }
         @tier "internal"
-      AUD_PYPROJECT_READ -> internal { data : bytes! }
+      AUD_PYPROJECT_READ -> internal { value : { data : bytes! }! }
         @tier "internal"
-      AUD_SETUP_READ -> internal { data : bytes! }
+      AUD_SETUP_READ -> internal { value : { data : bytes! }! }
         @tier "internal"
       AUD_PY_META_UNREAD -> internal { error : string }
         @tier "internal"
       AUD_PY_REQUIREMENTS -> internal { }
         @tier "internal"
-      AUD_REQUIREMENTS_READ -> internal { data : bytes! }
+      AUD_REQUIREMENTS_READ -> internal { value : { data : bytes! }! }
         @tier "internal"
       AUD_REQUIREMENTS_UNREAD -> internal { error : string }
         @tier "internal"

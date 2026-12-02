@@ -120,18 +120,18 @@ orbital ProgramHostOrbital {
     state reading {
       INIT -> reading
       HOST_PROGRAM_READ -> reading
-        (program/open (if (= (array/len (default @payload.result.lazy [])) 0) @payload.result.program (object/set @payload.result.program "lazyPrograms" (object/fromEntries (array/map (default @payload.result.lazy []) (fn l [(object/get (default (array/find (default @payload.result.program.lazyPages []) (fn p (= @p.orbital @l.orbital))) { orbital: "", orbRef: "" }) "orbRef") @l.program]))))) { grants: @entity.grants } { key: "guest" emit: { success: HOST_GUEST_OPENED, failure: HOST_LOAD_FAILED } })
+        (program/open (if (= (array/len (default @payload.value.lazy [])) 0) @payload.value.program (object/set @payload.value.program "lazyPrograms" (object/fromEntries (array/map (default @payload.value.lazy []) (fn l [(object/get (default (array/find (default @payload.value.program.lazyPages []) (fn p (= @p.orbital @l.orbital))) { orbital: "", orbRef: "" }) "orbRef") @l.program]))))) { grants: @entity.grants } { key: "guest" emit: { success: HOST_GUEST_OPENED, failure: HOST_LOAD_FAILED } })
       HOST_GUEST_OPENED -> hosting when (= @entity.route "")
-        (set @entity.guest @payload.result.guest)
+        (set @entity.guest @payload.value.guest)
         (set @entity.loaded true)
         (emit HOST_LOADED { path: @entity.path })
         (emit HOST_COMMAND_ANSWERED { status: 200, body: (str/concat "hosting " @entity.path) })
       HOST_GUEST_OPENED -> hosting when (!= @entity.route "")
-        (set @entity.guest @payload.result.guest)
+        (set @entity.guest @payload.value.guest)
         (set @entity.loaded true)
         (emit HOST_LOADED { path: @entity.path })
         (emit HOST_COMMAND_ANSWERED { status: 200, body: (str/concat "hosting " @entity.path) })
-        (program/navigate { guest: @payload.result.guest route: @entity.route key: @entity.route emit: { success: HOST_GUEST_ANSWERED, failure: HOST_GUEST_FAILED } })
+        (program/navigate { guest: @payload.value.guest route: @entity.route key: @entity.route emit: { success: HOST_GUEST_ANSWERED, failure: HOST_GUEST_FAILED } })
       HOST_LOAD_FAILED -> waiting
         (emit HOST_REFUSED { reason: @payload.error })
         (emit HOST_COMMAND_ANSWERED { status: 500, body: (str/concat "host: " (default @payload.error "")) })
@@ -144,7 +144,7 @@ orbital ProgramHostOrbital {
       HOST_NAVIGATE -> hosting
         (program/navigate { guest: @entity.guest route: @payload.route key: @payload.key emit: { success: HOST_GUEST_ANSWERED, failure: HOST_GUEST_FAILED } })
       HOST_GUEST_ANSWERED -> hosting
-        (emit HOST_ANSWERED { key: @payload.key, result: (json/stringify @payload.result) })
+        (emit HOST_ANSWERED { key: @payload.key, result: (json/stringify @payload.value) })
       HOST_GUEST_FAILED -> hosting
         (emit HOST_ANSWERED { key: (default @payload.key ""), result: (json/stringify { ok: false, error: @payload.error }) })
     }
@@ -234,7 +234,7 @@ orbital ProgramHostOrbital {
         (set @entity.app @payload.app)
         (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @payload.guest }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
       APP_ANSWERED_IN -> idle
-        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
+        (emit APP_ANSWERED { key: @payload.key, result: @payload.value })
       APP_FAILED_IN -> idle
         (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
           (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) }))
@@ -246,7 +246,7 @@ orbital ProgramHostOrbital {
         (set @entity.app @payload.app)
         (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @payload.guest }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
       APP_ANSWERED_IN -> idle
-        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
+        (emit APP_ANSWERED { key: @payload.key, result: @payload.value })
         (set @entity.app "")
       APP_FAILED_IN -> idle when (= (default @payload.kind "") "crashed")
         (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
@@ -348,14 +348,14 @@ orbital ProgramHostOrbital {
         (os/readlink (str/concat @config.appsDir "/" @payload.app "/current") { key: @payload.app emit: { success: APP_LINK_READ, failure: APP_LINK_UNREAD } })
 
       APP_LINK_READ -> serving
-        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name (default @payload.key "")) @x.loading) (object/set @x "release" @payload.target) @x))))
-        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
+        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name (default @payload.key "")) @x.loading) (object/set @x "release" @payload.value.target) @x))))
+        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.value.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
       APP_LINK_UNREAD -> serving when (= (default @payload.kind "") "invalid")
-        (emit APP_LINK_READ { target: "current", key: (default @payload.key "") })
+        (emit APP_LINK_READ { value: { target: "current" }, key: (default @payload.key "") })
       APP_LINK_UNREAD -> serving when (!= (default @payload.kind "") "invalid")
         (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: (str/concat "the app's current release could not be read: " (default @payload.error "")) })
       APP_ENV_READ -> serving
-        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n")))
+        (let ((lines (str/split (default (bytes/to-string @payload.value.data) "") "\n")))
           (let ((env (object/fromEntries (array/map (array/filter (array/map @lines (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "="))) [(str/trim (default (array/first @parts) "")) (str/join (array/drop @parts 1) "=")]))))))
             (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name (default @payload.key "")) @x.loading) (object/set @x "env" @env) @x))))))
         (program/open null { path: (str/concat @config.appsDir "/" (default @payload.key "") "/" (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") "/app.orb"), split: true, log: { app: (default @payload.key ""), release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") }, declared: true, program: "declared", withhold: ["listen", "self-signal"], env: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "env") {}) } { key: (default @payload.key "") emit: { success: APP_OPENED, failure: APP_LOAD_FAILED } })
@@ -364,11 +364,11 @@ orbital ProgramHostOrbital {
       APP_ENV_UNREAD -> serving when (!= (default @payload.kind "") "not-found")
         (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: (str/concat "app.env could not be read: " (default @payload.error "")) })
       APP_OPENED -> serving when (not (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading)))))
-        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name @payload.key) @x.loading) (object/merge @x { guest: @payload.result.guest lastUsedMs: (time/now) loading: false current: true }) @x))))
-        (emit APP_DRAIN { app: @payload.key, guest: @payload.result.guest })
+        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name @payload.key) @x.loading) (object/merge @x { guest: @payload.value.guest lastUsedMs: (time/now) loading: false current: true }) @x))))
+        (emit APP_DRAIN { app: @payload.key, guest: @payload.value.guest })
       APP_OPENED -> serving when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
         (emit APP_RELEASED { app: @payload.key, release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "") })
-        (set @entity.apps (array/map @entity.apps (fn x (if (= @x.name @payload.key) (if @x.loading (object/merge @x { guest: @payload.result.guest lastUsedMs: (time/now) loading: false current: true }) (if (default @x.current true) (object/merge @x { current: false retiredMs: (time/now) }) @x)) @x))))
+        (set @entity.apps (array/map @entity.apps (fn x (if (= @x.name @payload.key) (if @x.loading (object/merge @x { guest: @payload.value.guest lastUsedMs: (time/now) loading: false current: true }) (if (default @x.current true) (object/merge @x { current: false retiredMs: (time/now) }) @x)) @x))))
       APP_DRAIN -> serving when (not (array/some @entity.waiting (fn w (= @w.app @payload.app))))
       APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false))
         (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} })))
@@ -424,7 +424,7 @@ orbital ProgramHostOrbital {
       APP_PIN_CHECK -> serving when (and (< @payload.index (array/len @entity.apps)) (not (array/some (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") (default (array/nth (array/map @entity.apps (fn a @a.guest)) @payload.index) ""))))))
         (emit APP_PIN_CHECK { index: (+ @payload.index 1) })
       APP_PINS_ENDED -> serving
-        (let ((g (default (array/nth (array/map @entity.apps (fn a @a.guest)) @entity.pinIndex) "")) (gone (default ?result.ended [])))
+        (let ((g (default (array/nth (array/map @entity.apps (fn a @a.guest)) @entity.pinIndex) "")) (gone (default ?value.ended [])))
           (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (let ((p (object/get @entity.pins @k { clientId: "" app: "" guest: "" }))) (and (= @p.guest @g) (array/includes @gone @p.clientId))))))))
         (emit APP_PIN_CHECK { index: (+ @entity.pinIndex 1) })
       APP_PINS_UNREAD -> serving
@@ -440,14 +440,14 @@ orbital ProgramHostOrbital {
             (os/readlink (str/concat @config.appsDir "/" @d.app "/current") { key: @d.app emit: { success: APP_RELEASE_SEEN, failure: APP_RELEASE_UNSEEN } })
             (emit APP_RELEASE_CHECK { index: (+ @payload.index 1) })))
       APP_RELEASE_CHECK -> serving when (>= @payload.index (+ (array/len (array/filter @entity.apps (fn a (and (default @a.current true) (not @a.loading))))) (array/len @entity.downApps)))
-      APP_RELEASE_SEEN -> serving when (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading)))))
-        (set @entity.apps (array/append @entity.apps { name: (default @payload.key "") guest: "" lastUsedMs: (time/now) loading: true current: false release: @payload.target }))
-        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
-      APP_RELEASE_SEEN -> serving when (array/some @entity.downApps (fn d (and (= @d.app (default @payload.key "")) (!= @d.release @payload.target))))
+      APP_RELEASE_SEEN -> serving when (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.value.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading)))))
+        (set @entity.apps (array/append @entity.apps { name: (default @payload.key "") guest: "" lastUsedMs: (time/now) loading: true current: false release: @payload.value.target }))
+        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.value.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
+      APP_RELEASE_SEEN -> serving when (array/some @entity.downApps (fn d (and (= @d.app (default @payload.key "")) (!= @d.release @payload.value.target))))
         (emit APP_UNLOAD { app: (default @payload.key "") })
-      APP_RELEASE_SEEN -> serving when (not (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))))))
+      APP_RELEASE_SEEN -> serving when (not (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.value.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))))))
       APP_RELEASE_UNSEEN -> serving when (= (default @payload.kind "") "invalid")
-        (emit APP_RELEASE_SEEN { target: "current", key: (default @payload.key "") })
+        (emit APP_RELEASE_SEEN { value: { target: "current" }, key: (default @payload.key "") })
       APP_RELEASE_UNSEEN -> serving when (and (= (default @payload.kind "") "not-found") (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (not @a.loading)))))
         (emit APP_UNLOAD { app: (default @payload.key "") })
       APP_RELEASE_UNSEEN -> serving when (and (!= (default @payload.kind "") "invalid") (not (and (= (default @payload.kind "") "not-found") (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (not @a.loading)))))))
@@ -526,13 +526,13 @@ orbital ProgramHostOrbital {
         @description "A new release of a loaded app could not be read or opened; the earlier release keeps serving."
       APP_RELEASE_CLOSED -> external { app : string!  release : string! }
         @description "An earlier release of an app was closed: unused past idleMs, past drainMs since it stopped being current, or by APP_UNLOAD."
-      APP_LINK_READ { target : string!, key : string }
+      APP_LINK_READ { value : { target : string! }!, key : string }
         @description "The release a loading app's current links to (current itself when it is a folder)."
         @tier "internal"
       APP_LINK_UNREAD { error : string, kind : string, key : string }
         @description "A loading app's current could not be read as a link: invalid (a folder, not a link) loads the folder, anything else fails the load."
         @tier "internal"
-      APP_ENV_READ { data : bytes!, key : string }
+      APP_ENV_READ { value : { data : bytes! }!, key : string }
         @description "An app's app.env read: its NAME=value lines are the env it is opened with."
         @tier "internal"
       APP_ENV_UNREAD { error : string, kind : string, key : string }
@@ -561,7 +561,7 @@ orbital ProgramHostOrbital {
       APP_PIN_CHECK { index : number! }
         @description "Ask the next loaded app's guest which of its pinned viewers' sessions it has freed."
         @tier "internal"
-      APP_RELEASE_SEEN { target : string!, key : string }
+      APP_RELEASE_SEEN { value : { target : string! }!, key : string }
         @description "The release a loaded app's current links to now."
         @tier "internal"
       APP_RELEASE_UNSEEN { error : string, kind : string, key : string }

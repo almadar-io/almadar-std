@@ -40,11 +40,11 @@ orbital OrbStatsOrbital {
         (program/inputs { stats: true } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
         (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
       ORB_INPUTS -> ready
-        (emit ORB_KERNEL_READ { registeredSchemas: ?result.stats.registeredSchemas, registeredTraits: ?result.stats.registeredTraits, activeInstances: ?result.stats.activeInstances, cachedEntities: ?result.stats.cachedEntities, heldBytes: ?result.stats.heldBytes })
+        (emit ORB_KERNEL_READ { registeredSchemas: ?value.stats.registeredSchemas, registeredTraits: ?value.stats.registeredTraits, activeInstances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, heldBytes: ?value.stats.heldBytes })
       ORB_INPUTS_FAILED -> ready
         (emit ORB_STATS_FAILED { stat: "kernel", code: "inputs_refused", error: ?error })
       ORB_PID -> ready
-        (emit ORB_PROCESS_SAMPLE { key: "orb", pids: [?pid] })
+        (emit ORB_PROCESS_SAMPLE { key: "orb", pids: [?value.pid] })
       ORB_PID_FAILED -> ready
         (emit ORB_STATS_FAILED { stat: "process-uptime", code: ?kind, error: ?error })
       ORB_PROCESS_READ -> ready when (> (array/len ?processes) 0)
@@ -107,7 +107,7 @@ orbital OrbStatsOrbital {
         @description "The reading of the orb process, handed to std-process-sample."
         @tier "internal"
       ORB_INPUTS {
-        result : OrbInputsRead!
+        value : OrbInputsRead!
       }
         @description "Internal: program/inputs' success."
         @tier "internal"
@@ -157,7 +157,7 @@ orbital OrbStatsOrbital {
       }
         @description "std-process-sample's failure."
       ORB_PID {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "os/pid's success."
       ORB_PID_FAILED {
@@ -166,7 +166,7 @@ orbital OrbStatsOrbital {
       }
         @description "os/pid's failure."
       ORB_INPUTS {
-        result : OrbInputsRead!
+        value : OrbInputsRead!
       }
         @description "program/inputs' success."
       ORB_INPUTS_FAILED {

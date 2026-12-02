@@ -70,9 +70,9 @@ orbital DevPersonasOrbital {
       INIT -> ready when (= @config.autoSignIn "")
       INIT -> ready when (!= @config.autoSignIn "")
         (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: "auto" emit: { success: AUTO_HOST failure: AUTO_FAILED } })
-      AUTO_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+      AUTO_HOST -> ready when (= (default @payload.value.value "") @config.authEmulatorHost)
         (fetch DevPersona { limit: @config.maxRows emit: { success: AUTO_ROWS failure: AUTO_ROWS_FAILED } })
-      AUTO_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
+      AUTO_HOST -> ready when (!= (default @payload.value.value "") @config.authEmulatorHost)
       AUTO_FAILED -> ready
       AUTO_ROWS -> ready
         (emit AUTO_RESOLVED { id: (let ((byId (array/find @payload.data (fn r (= (default @r.id "") @config.autoSignIn)))) (byRole (array/find @payload.data (fn r (= (default @r.role "") @config.autoSignIn))))) (default (object/get (default @byId (default @byRole {})) "id") "")) })
@@ -97,12 +97,12 @@ orbital DevPersonasOrbital {
       ;; jws/verify allowUnsigned accepts an alg:none token, so the verify ask reads the emulator host first
       PERSONA_VERIFY -> ready
         (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: (default @payload.authorization "") emit: { success: VERIFY_HOST failure: VERIFY_HOST_FAILED } })
-      VERIFY_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+      VERIFY_HOST -> ready when (= (default @payload.value.value "") @config.authEmulatorHost)
         (let ((r (jws/verify (str/slice (default @payload.key "") 7 (str/len (default @payload.key ""))) [] { issuer: (if (!= @config.emulatorIssuer "") @config.emulatorIssuer (str/concat "https://securetoken.google.com/" @config.projectId)), audience: (if (!= @config.emulatorAudience "") @config.emulatorAudience @config.projectId), allowUnsigned: true })))
           (if (object/has @r "kind")
             (emit PERSONA_REFUSED { requestId: 0, reason: (object/get (default (as @r PersonaVerifyFailure) { error: "", kind: "" }) "kind") })
             (emit PERSONA_VERIFIED { requestId: 0, verified: @r })))
-      VERIFY_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
+      VERIFY_HOST -> ready when (!= (default @payload.value.value "") @config.authEmulatorHost)
         (emit PERSONA_REFUSED { requestId: 0, reason: "no-emulator" })
       VERIFY_HOST_FAILED -> ready
         (emit PERSONA_REFUSED { requestId: 0, reason: "no-emulator" })
@@ -116,9 +116,9 @@ orbital DevPersonasOrbital {
         (emit PERSONAS_CALLED { rawBody: "" })
       PERSONAS_CALLED -> ready
         (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: "list" emit: { success: PERSONAS_HOST failure: PERSONAS_FAILED } })
-      PERSONAS_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
+      PERSONAS_HOST -> ready when (!= (default @payload.value.value "") @config.authEmulatorHost)
         (emit PERSONAS_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: the Auth emulator is not configured" }) })
-      PERSONAS_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+      PERSONAS_HOST -> ready when (= (default @payload.value.value "") @config.authEmulatorHost)
         (fetch DevPersona { limit: @config.maxRows emit: { success: PERSONAS_ROWS failure: PERSONAS_FAILED } })
       PERSONAS_ROWS -> ready when (> @payload.totalCount (array/len @payload.data))
         (emit PERSONAS_FAILED { error: (str/concat "DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows) })
@@ -134,9 +134,9 @@ orbital DevPersonasOrbital {
         (emit PERSONA_SIGN_IN_ANSWERED { status: 400, body: (json/stringify { success: false, error: "expected { id }" }) })
       SIGN_IN_CALLED -> ready when (!= (default (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") "") "")
         (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") emit: { success: SIGN_IN_HOST failure: SIGN_IN_FAILED } })
-      SIGN_IN_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
+      SIGN_IN_HOST -> ready when (!= (default @payload.value.value "") @config.authEmulatorHost)
         (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: the Auth emulator is not configured" }) })
-      SIGN_IN_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+      SIGN_IN_HOST -> ready when (= (default @payload.value.value "") @config.authEmulatorHost)
         (fetch DevPersona { id: @payload.key emit: { success: SIGN_IN_ROW failure: SIGN_IN_ROW_MISSED } })
       SIGN_IN_ROW -> ready when (> (array/len (array/filter (object/keys @payload.data) (fn k (array/includes @config.reservedClaims @k)))) 0)
         (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (str/concat "persona " @payload.data.id " has fields named like reserved token claims: " (str/join (array/filter (object/keys @payload.data) (fn k (array/includes @config.reservedClaims @k))) ", ")) }) })
@@ -188,7 +188,7 @@ orbital DevPersonasOrbital {
         @description "The answer of the persona-sign-in hook, an HTTP-shaped answer (status, JSON text body) a composed client trait may read."
         @tier "essential"
       PERSONAS_HOST -> internal {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST on a list."
         @tier "internal"
@@ -204,7 +204,7 @@ orbital DevPersonasOrbital {
         @description "Internal: reading the environment or the rows failed."
         @tier "internal"
       SIGN_IN_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string!
       }
         @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST on a sign-in, keyed by the persona id."
@@ -250,7 +250,7 @@ orbital DevPersonasOrbital {
         @description "Internal: the persona row could not be read; code not-found when no row has that id."
         @tier "internal"
       AUTO_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string
       }
         @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST at a session's start (autoSignIn)."
@@ -324,7 +324,7 @@ orbital DevPersonasOrbital {
         @description "Internal: the emulator token was refused: no-emulator when FIREBASE_AUTH_EMULATOR_HOST does not name the Auth emulator, else the jws/verify failure kind."
         @tier "internal"
       VERIFY_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string
       }
         @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST on the binder's verify ask, keyed by the authorization header."

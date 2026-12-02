@@ -74,7 +74,7 @@ orbital RasmMachineOrbital {
       RASM_BOOT -> describing
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
       MACHINE_DESCRIBED -> measuring
-        (let ((ts (array/filter ?result.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
+        (let ((ts (array/filter ?value.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
           (let ((keys (array/unique (array/map @ts (fn t (str/concat @t.from " " @t.to))))))
             (set @entity.groups (array/map (array/range 0 (array/len @keys)) (fn i
               (let ((k (array/nth @keys @i)))
@@ -88,15 +88,15 @@ orbital RasmMachineOrbital {
                             { event: @ev, guarded: (array/some @arms (fn a (!= @a.guard null))),
                               heads: (array/map (default @arm.effects []) (fn fx (default (as (array/nth (json/nodes @fx) 1) string) ""))),
                               notes: (array/map (default @arm.effects []) (fn fx (str/trim (str/concat (default (as (array/nth (json/nodes @fx) 1) string) "") " " (default (as (array/nth (json/nodes @fx) 2) string) ""))))) })))) })))))))))
-        (set @entity.states ?result.machine.stateMachine.states)
-        (set @entity.trans ?result.machine.stateMachine.transitions)
-        (set @entity.srcLines (if (= ?result.source null) [] (str/split ?result.source.text "\n")))
-        (set @entity.srcRanges (if (= ?result.source null) [] ?result.source.transitions))
-        (set @entity.maxLines (if (= ?result.source null) 0 (array/reduce (array/filter ?result.source.transitions (fn rg (let ((t (array/nth ?result.machine.stateMachine.transitions @rg.index))) (and (!= @t null) (not (array/includes @config.omit @t.event)))))) 0 (fn acc rg (math/max @acc (+ 1 (- @rg.end @rg.start)))))))
+        (set @entity.states ?value.machine.stateMachine.states)
+        (set @entity.trans ?value.machine.stateMachine.transitions)
+        (set @entity.srcLines (if (= ?value.source null) [] (str/split ?value.source.text "\n")))
+        (set @entity.srcRanges (if (= ?value.source null) [] ?value.source.transitions))
+        (set @entity.maxLines (if (= ?value.source null) 0 (array/reduce (array/filter ?value.source.transitions (fn rg (let ((t (array/nth ?value.machine.stateMachine.transitions @rg.index))) (and (!= @t null) (not (array/includes @config.omit @t.event)))))) 0 (fn acc rg (math/max @acc (+ 1 (- @rg.end @rg.start)))))))
         (set @entity.firedLines [])
-        (set @entity.glyphs (default ?result.machine.glyphs {}))
-        (set @entity.active (let ((ini (array/find ?result.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) "" @ini.name)))
-        (set @entity.visited (let ((ini (array/find ?result.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) [] [@ini.name])))
+        (set @entity.glyphs (default ?value.machine.glyphs {}))
+        (set @entity.active (let ((ini (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) "" @ini.name)))
+        (set @entity.visited (let ((ini (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) [] [@ini.name])))
         (set @entity.widths {})
         (set @entity.error "")
         (set @entity.paints (+ @entity.paints 1))

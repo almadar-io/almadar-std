@@ -137,7 +137,7 @@ orbital OrbMaterializeOrbital {
     state globbing {
       INIT -> globbing
       MAT_SOURCES -> globbing_catalogs
-        (set @entity.sources (array/sort @payload.paths))
+        (set @entity.sources (array/sort @payload.value.paths))
         (os/glob { anchor: "cwd" path: "**/locales/**/*.json" } { key: "glob-catalogs", emit: { success: MAT_CATALOGS, failure: MAT_FAILED } })
       MAT_FAILED -> idle
         (emit MATERIALIZE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb materialize: " (default @payload.error "failed")) })
@@ -146,7 +146,7 @@ orbital OrbMaterializeOrbital {
     state globbing_catalogs {
       INIT -> globbing_catalogs
       MAT_CATALOGS -> loading
-        (set @entity.items (array/concat @entity.sources (array/sort @payload.paths)))
+        (set @entity.items (array/concat @entity.sources (array/sort @payload.value.paths)))
         (os/read-file { anchor: { env: "ALMADAR_DERIVED_CACHE" } path: (str/concat @entity.out "/.hashes.json") } { key: "hashes", emit: { success: MAT_PREV, failure: MAT_NO_PREV } })
       MAT_FAILED -> idle
         (emit MATERIALIZE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb materialize: " (default @payload.error "failed")) })
@@ -154,11 +154,11 @@ orbital OrbMaterializeOrbital {
 
     state loading {
       INIT -> loading
-      MAT_PREV -> idle when (= (json/parse (default (bytes/to-string @payload.data) "") HashStamps) null)
+      MAT_PREV -> idle when (= (json/parse (default (bytes/to-string @payload.value.data) "") HashStamps) null)
         (emit MATERIALIZE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb materialize: " @entity.out "/.hashes.json is not a map of source hashes") })
-      MAT_PREV -> scanning when (!= (json/parse (default (bytes/to-string @payload.data) "") HashStamps) null)
-        (set @entity.prevKeys (object/keys (default (json/parse (default (bytes/to-string @payload.data) "") HashStamps) {})))
-        (set @entity.prevValues (object/values (default (json/parse (default (bytes/to-string @payload.data) "") HashStamps) {})))
+      MAT_PREV -> scanning when (!= (json/parse (default (bytes/to-string @payload.value.data) "") HashStamps) null)
+        (set @entity.prevKeys (object/keys (default (json/parse (default (bytes/to-string @payload.value.data) "") HashStamps) {})))
+        (set @entity.prevValues (object/values (default (json/parse (default (bytes/to-string @payload.value.data) "") HashStamps) {})))
         (set @entity.cursor 0)
         (emit MAT_NEXT { })
       MAT_NO_PREV -> scanning
@@ -176,26 +176,26 @@ orbital OrbMaterializeOrbital {
         (set @entity.rel (default (if (>= @entity.cursor 0) (array/nth @entity.items @entity.cursor) null) ""))
         (os/read-file { anchor: "cwd" path: (default (if (>= @entity.cursor 0) (array/nth @entity.items @entity.cursor) null) "") } { key: (str/concat "read-" @entity.cursor), emit: { success: MAT_READ, failure: MAT_FAILED } })
       MAT_READ -> scanning
-        (set @entity.data @payload.data)
-        (set @entity.sha (hash/sha 256 @payload.data "hex" "bytes"))
+        (set @entity.data @payload.value.data)
+        (set @entity.sha (hash/sha 256 @payload.value.data "hex" "bytes"))
         (set @entity.dest (str/concat @entity.out "/" (str/replace @entity.rel ".lolo" ".orb")))
         (set @entity.known (if (>= (array/indexOf @entity.prevKeys @entity.rel) 0) (default (array/nth @entity.prevValues (array/indexOf @entity.prevKeys @entity.rel)) "") ""))
         (emit MAT_HASHED { })
       MAT_HASHED -> scanning
         (os/exists { anchor: { env: "ALMADAR_DERIVED_CACHE" } path: @entity.dest } { key: (str/concat "exists-" @entity.cursor), emit: { success: MAT_EXISTS, failure: MAT_FAILED } })
-      MAT_EXISTS -> scanning when (and @payload.ok (= @entity.known (default @entity.sha "")))
+      MAT_EXISTS -> scanning when (and @payload.value.ok (= @entity.known (default @entity.sha "")))
         (set @entity.curKeys (array/append @entity.curKeys @entity.rel))
         (set @entity.curEntries (array/append @entity.curEntries [@entity.rel (default @entity.sha "")]))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit MAT_NEXT { })
-      MAT_EXISTS -> scanning when (not (and @payload.ok (= @entity.known (default @entity.sha ""))))
+      MAT_EXISTS -> scanning when (not (and @payload.value.ok (= @entity.known (default @entity.sha ""))))
         (os/mkdir { anchor: { env: "ALMADAR_DERIVED_CACHE" } path: (os/path-dir @entity.dest) } true { key: (str/concat "dir-" @entity.cursor), emit: { success: MAT_DIR, failure: MAT_FAILED } })
       MAT_DIR -> scanning when (str/endsWith @entity.rel ".lolo")
         (program/read (default (bytes/to-string @entity.data) "") { key: (str/concat "lower-" @entity.cursor), emit: { success: MAT_LOWERED, failure: MAT_UNLOWERED } })
       MAT_DIR -> scanning when (not (str/endsWith @entity.rel ".lolo"))
         (os/write-file { anchor: { env: "ALMADAR_DERIVED_CACHE" } path: @entity.dest } @entity.data { key: (str/concat "write-" @entity.cursor), emit: { success: MAT_WRITTEN, failure: MAT_FAILED } })
       MAT_LOWERED -> scanning
-        (os/write-file { anchor: { env: "ALMADAR_DERIVED_CACHE" } path: @entity.dest } (bytes/from-string (json/stringify @payload.result)) { key: (str/concat "write-" @entity.cursor), emit: { success: MAT_WRITTEN, failure: MAT_FAILED } })
+        (os/write-file { anchor: { env: "ALMADAR_DERIVED_CACHE" } path: @entity.dest } (bytes/from-string (json/stringify @payload.value)) { key: (str/concat "write-" @entity.cursor), emit: { success: MAT_WRITTEN, failure: MAT_FAILED } })
       MAT_WRITTEN -> scanning
         (set @entity.curKeys (array/append @entity.curKeys @entity.rel))
         (set @entity.curEntries (array/append @entity.curEntries [@entity.rel (default @entity.sha "")]))
@@ -256,17 +256,17 @@ orbital OrbMaterializeOrbital {
         @description "os/mkdir: OUT exists."
         @tier "internal"
       MAT_SOURCES {
-        paths : [string]!
+        value : { paths : [string]! }!
       }
         @description "os/glob: the `.lolo` sources."
         @tier "internal"
       MAT_CATALOGS {
-        paths : [string]!
+        value : { paths : [string]! }!
       }
         @description "os/glob: the locale catalogs."
         @tier "internal"
       MAT_PREV {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the previous hashes."
         @tier "internal"
@@ -276,12 +276,12 @@ orbital OrbMaterializeOrbital {
         @description "OUT holds no hashes yet."
         @tier "internal"
       MAT_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the source."
         @tier "internal"
       MAT_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "os/exists: the output."
         @tier "internal"
@@ -290,7 +290,7 @@ orbital OrbMaterializeOrbital {
         @description "os/mkdir: the output's directory."
         @tier "internal"
       MAT_LOWERED {
-        result : ProgramJson!
+        value : ProgramJson!
       }
         @description "program/read: the lowered, stamped program."
         @tier "internal"

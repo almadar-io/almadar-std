@@ -352,12 +352,12 @@ orbital OrbLintInputOrbital {
     state reading {
       INIT -> reading
       LINT_CWD -> reading
-        (set @entity.cwd @payload.path)
-        (os/read-file (str/concat "/" (os/path-relative "/" (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @payload.path @entity.file)))) { key: "lint-input-file" emit: { success: LINT_FILE_READ, failure: LINT_FILE_UNREAD } })
-      LINT_FILE_READ -> ready when (= (bytes/to-string @payload.data) null)
+        (set @entity.cwd @payload.value.path)
+        (os/read-file (str/concat "/" (os/path-relative "/" (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @payload.value.path @entity.file)))) { key: "lint-input-file" emit: { success: LINT_FILE_READ, failure: LINT_FILE_UNREAD } })
+      LINT_FILE_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the file is not valid text" })
-      LINT_FILE_READ -> reading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.raw (bytes/to-string @payload.data))
+      LINT_FILE_READ -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.raw (bytes/to-string @payload.value.data))
         (emit LINT_PACKS_RUN { cwd: @entity.cwd })
       LANGUAGE_PACK_VOCAB_HEARD -> reading
         (set @entity.packs (array/append @entity.packs { name: @payload.name, text: @payload.text }))
@@ -377,14 +377,14 @@ orbital OrbLintInputOrbital {
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the language scan found no compatible @almadar/core" })
       LINT_CORE_READ -> reading when (!= @entity.coreRoot "")
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot "package.json"))) { key: "lint-input-core" emit: { success: LINT_CORE_MANIFEST, failure: LINT_FILE_UNREAD } })
-      LINT_CORE_MANIFEST -> ready when (let ((text (bytes/to-string @payload.data))) (if (= @text null) true (let ((m (json/parse @text CoreManifest))) (if (= @m null) true (= (object/get (object/get @m "orbLanguage" {}) "componentMapping" "") "")))))
-        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (let ((text (bytes/to-string @payload.data))) (if (= @text null) "the installed @almadar/core package.json is not valid text" (let ((m (json/parse @text CoreManifest))) (if (= @m null) "the installed @almadar/core package.json is not valid JSON" "the installed @almadar/core declares no orbLanguage.componentMapping")))) })
-      LINT_CORE_MANIFEST -> reading when (let ((text (bytes/to-string @payload.data))) (if (= @text null) false (let ((m (json/parse @text CoreManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "componentMapping" "") "")))))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core package.json is not valid text" }) (let ((m (json/parse @text CoreManifest))) (if (= @m null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core package.json is not valid JSON" }) (let ((blk (object/get @m "orbLanguage" {}))) (do (set @entity.patternsFile (object/get @blk "patterns" "")) (set @entity.typesFile (object/get @blk "programTypes" "")) (set @entity.rulesFile (object/get @blk "bindingRules" "")) (set @entity.vocabFile (object/get @blk "vocabulary" "")) (set @entity.uiVocabFile (object/get @blk "uiVocabulary" "")) (set @entity.servicesFile (object/get @blk "services" "")) (set @entity.themesDir (object/get @blk "themes" "")) (emit LINT_FACTS_READ { }) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot (object/get @blk "componentMapping" "")))) { key: "lint-input-components" emit: { success: LINT_MAPPING_READ, failure: LINT_FILE_UNREAD } })))))))
-      LINT_MAPPING_READ -> ready when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text ComponentMappingFile) null)))
-        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.data) null) "the installed @almadar/core component mapping is not valid text" "the installed @almadar/core component mapping is not a component mapping") })
-      LINT_MAPPING_READ -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text ComponentMappingFile) null)))
-        (let ((text (bytes/to-string @payload.data)))
+      LINT_CORE_MANIFEST -> ready when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) true (let ((m (json/parse @text CoreManifest))) (if (= @m null) true (= (object/get (object/get @m "orbLanguage" {}) "componentMapping" "") "")))))
+        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) "the installed @almadar/core package.json is not valid text" (let ((m (json/parse @text CoreManifest))) (if (= @m null) "the installed @almadar/core package.json is not valid JSON" "the installed @almadar/core declares no orbLanguage.componentMapping")))) })
+      LINT_CORE_MANIFEST -> reading when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) false (let ((m (json/parse @text CoreManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "componentMapping" "") "")))))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core package.json is not valid text" }) (let ((m (json/parse @text CoreManifest))) (if (= @m null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core package.json is not valid JSON" }) (let ((blk (object/get @m "orbLanguage" {}))) (do (set @entity.patternsFile (object/get @blk "patterns" "")) (set @entity.typesFile (object/get @blk "programTypes" "")) (set @entity.rulesFile (object/get @blk "bindingRules" "")) (set @entity.vocabFile (object/get @blk "vocabulary" "")) (set @entity.uiVocabFile (object/get @blk "uiVocabulary" "")) (set @entity.servicesFile (object/get @blk "services" "")) (set @entity.themesDir (object/get @blk "themes" "")) (emit LINT_FACTS_READ { }) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot (object/get @blk "componentMapping" "")))) { key: "lint-input-components" emit: { success: LINT_MAPPING_READ, failure: LINT_FILE_UNREAD } })))))))
+      LINT_MAPPING_READ -> ready when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text ComponentMappingFile) null)))
+        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.value.data) null) "the installed @almadar/core component mapping is not valid text" "the installed @almadar/core component mapping is not a component mapping") })
+      LINT_MAPPING_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text ComponentMappingFile) null)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core component mapping is not valid text" })
             (emit LINT_COMPONENTS { names: (array/sort (array/unique (array/map (object/values (object/get (json/parse @text ComponentMappingFile) "mappings")) (fn m (object/get @m "component"))))) })))
@@ -393,10 +393,10 @@ orbital OrbLintInputOrbital {
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core declares no orbLanguage.patterns" })
       LINT_PATTERNS_READ -> reading when (!= @entity.patternsFile "")
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.patternsFile))) { key: "lint-input-patterns" emit: { success: LINT_PATTERNS_FILE, failure: LINT_FILE_UNREAD } })
-      LINT_PATTERNS_FILE -> ready when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text PatternRegistry) null) (= (json/parse @text PatternRegFile) null)))
-        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.data) null) "the installed @almadar/core pattern registry is not valid text" "the installed @almadar/core pattern registry is not a pattern registry") })
-      LINT_PATTERNS_FILE -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text PatternRegistry) null) (!= (json/parse @text PatternRegFile) null)))
-        (let ((text (bytes/to-string @payload.data)))
+      LINT_PATTERNS_FILE -> ready when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text PatternRegistry) null) (= (json/parse @text PatternRegFile) null)))
+        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.value.data) null) "the installed @almadar/core pattern registry is not valid text" "the installed @almadar/core pattern registry is not a pattern registry") })
+      LINT_PATTERNS_FILE -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text PatternRegistry) null) (!= (json/parse @text PatternRegFile) null)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core pattern registry is not valid text" })
             (let ((pats (object/get (json/parse @text PatternRegistry) "patterns")))
@@ -414,7 +414,7 @@ orbital OrbLintInputOrbital {
                   byPattern: (array/flatten (array/map @rows (fn r (if (array/includes ["event", "event-ref", "callback"] (object/get @r "kind")) [{ pattern: (object/get @r "pattern"), prop: (object/get @r "prop"), field: "" }] (if (= (object/get @r "kind") "event-list") [{ pattern: (object/get @r "pattern"), prop: (object/get @r "prop"), field: (if (= (object/get @r "field") "") "event" (object/get @r "field")) }] []))))),
                   controls: (array/map (array/filter @rows (fn r (array/includes ["event", "event-ref", "callback", "event-list", "event-map"] (object/get @r "kind")))) (fn r { pattern: (object/get @r "pattern"), prop: (object/get @r "prop"), kind: (object/get @r "kind"), notification: (= (object/get @r "notification") true) })),
                   listens: @listenMap })))))))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core pattern registry is not valid text" })
             (let ((registry (json/parse @text PatternRegFile)))
@@ -443,7 +443,7 @@ orbital OrbLintInputOrbital {
                 (if (!= (object/get @e "category" "") "") { category: (object/get @e "category") } {})
                 (if (object/has @e "accessibleName") { accessibleName: (object/get @e "accessibleName") } {})
                 (if (= (object/get @e "layoutOnly" false) true) { layoutOnly: true } {})))) })))))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/core pattern registry is not valid text" })
             (let ((registry (json/parse @text PatternRegFile)))
@@ -455,22 +455,22 @@ orbital OrbLintInputOrbital {
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the language scan found no compatible @almadar/std" })
       LINT_STD_READ -> reading when (!= @entity.stdRoot "")
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.stdRoot "package.json"))) { key: "lint-input-std" emit: { success: LINT_STD_MANIFEST, failure: LINT_FILE_UNREAD } })
-      LINT_STD_MANIFEST -> ready when (let ((text (bytes/to-string @payload.data))) (if (= @text null) true (let ((m (json/parse @text StdManifest))) (if (= @m null) true (= (object/get (object/get @m "orbLanguage" {}) "operators" "") "")))))
-        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (let ((text (bytes/to-string @payload.data))) (if (= @text null) "the installed @almadar/std package.json is not valid text" (let ((m (json/parse @text StdManifest))) (if (= @m null) "the installed @almadar/std package.json is not valid JSON" "the installed @almadar/std declares no orbLanguage.operators")))) })
-      LINT_STD_MANIFEST -> reading when (let ((text (bytes/to-string @payload.data))) (if (= @text null) false (let ((m (json/parse @text StdManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "operators" "") "")))))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std package.json is not valid text" }) (let ((m (json/parse @text StdManifest))) (if (= @m null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std package.json is not valid JSON" }) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.stdRoot (object/get (object/get @m "orbLanguage" {}) "operators" "")))) { key: "lint-input-operators" emit: { success: LINT_TABLE_READ, failure: LINT_FILE_UNREAD } })))))
-      LINT_TABLE_READ -> ready when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text OperatorTable) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
-        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.data) null) "the installed @almadar/std operator table is not valid text" (if (= (json/parse (bytes/to-string @payload.data) OperatorTable) null) "the installed @almadar/std operator table is not an operator table" "the installed @almadar/std operator table declares no emit.busExcluded or program/dispatch.targetOptions")) })
-      LINT_TABLE_READ -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text OperatorTable) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
-        (let ((text (bytes/to-string @payload.data)))
+      LINT_STD_MANIFEST -> ready when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) true (let ((m (json/parse @text StdManifest))) (if (= @m null) true (= (object/get (object/get @m "orbLanguage" {}) "operators" "") "")))))
+        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) "the installed @almadar/std package.json is not valid text" (let ((m (json/parse @text StdManifest))) (if (= @m null) "the installed @almadar/std package.json is not valid JSON" "the installed @almadar/std declares no orbLanguage.operators")))) })
+      LINT_STD_MANIFEST -> reading when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) false (let ((m (json/parse @text StdManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "operators" "") "")))))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std package.json is not valid text" }) (let ((m (json/parse @text StdManifest))) (if (= @m null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std package.json is not valid JSON" }) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.stdRoot (object/get (object/get @m "orbLanguage" {}) "operators" "")))) { key: "lint-input-operators" emit: { success: LINT_TABLE_READ, failure: LINT_FILE_UNREAD } })))))
+      LINT_TABLE_READ -> ready when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text OperatorTable) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
+        (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.value.data) null) "the installed @almadar/std operator table is not valid text" (if (= (json/parse (bytes/to-string @payload.value.data) OperatorTable) null) "the installed @almadar/std operator table is not an operator table" "the installed @almadar/std operator table declares no emit.busExcluded or program/dispatch.targetOptions")) })
+      LINT_TABLE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text OperatorTable) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
             (emit LINT_OPERATORS { names: (array/sort (array/filter (object/keys (object/get (json/parse @text OperatorTable) "operators")) (fn n (not (str/includes @n "/"))))) })))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
             (let ((names : [string] (array/sort (object/keys (object/get (json/parse @text OperatorTable) "operators"))))) (do (set @entity.sitesHeads (array/filter @names (fn n (or (str/startsWith @n "behavior/") (str/startsWith @n "agent/") (str/startsWith @n "mem/"))))) (emit LINT_OPERATOR_NAMES { names: @names })))))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
             (let ((shapes (json/parse @text OperatorShapeFile)))
@@ -486,7 +486,7 @@ orbital OrbLintInputOrbital {
                 (if (object/has @o "runsOn") { runsOn: (object/get @o "runsOn") } {})
                 (if (object/has @o "host") { host: (object/get @o "host") } {})
                 (if (= (object/get @o "forwardedToClient" false) true) { forwardedToClient: true } {})))) })))))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
             (let ((ops (object/get (json/parse @text OperatorTable) "operators")))
@@ -497,14 +497,14 @@ orbital OrbLintInputOrbital {
                 targetOptions: @to,
                 functions: (array/sort (array/filter (object/keys @ops) (fn n (let ((rt (object/get (object/get @ops @n) "returnType" ""))) (and (validate/object @rt) (= (object/get @rt "kind" "") "fn")))))),
                 emitSlots: (array/sort (array/unique (array/flatten (array/map (object/keys @ops) (fn n (array/flatten (array/map (object/get (object/get @ops @n) "params" []) (fn p (let ((ty (object/get @p "type" null))) (if (validate/object @ty) (let ((em (object/get (object/get (default (as @ty OpShape) { kind: "", fields: {} }) "fields" {}) "emit" null))) (if (validate/object @em) (object/keys (object/get (default (as @em OpShape) { kind: "", fields: {} }) "fields" {})) [])) [])))))))))) }))))))))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
             (let ((ops (object/get (json/parse @text OperatorTable) "operators")))
               (emit LINT_OPERATOR_WALK {
                 slots: (default (object/fromEntries (array/map (array/filter (object/keys @ops) (fn n (object/has (object/get @ops @n) "valueSourceSlots"))) (fn n [@n, (object/get (object/get @ops @n) "valueSourceSlots")]))) {}),
                 projections: (default (object/fromEntries (array/map (array/filter (object/keys @ops) (fn n (object/has (object/get @ops @n) "fieldProjection"))) (fn n [@n, (object/get (object/get @ops @n) "fieldProjection")]))) {}) }))))
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
             (let ((doc (json/parse @text HostDoc)) (fields ["closedCall", "grant", "defaultPorts", "family", "emitKeys"]))
@@ -521,11 +521,11 @@ orbital OrbLintInputOrbital {
         (emit LINT_PROGRAM_START { })
       LINT_SERVICES_READ -> reading when (!= @entity.servicesFile "")
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.servicesFile))) { key: "lint-input-services" emit: { success: LINT_SERVICES_FILE, failure: LINT_SERVICES_FAILED } })
-      LINT_SERVICES_FILE -> reading when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text SrRawRegistry) null)))
+      LINT_SERVICES_FILE -> reading when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text SrRawRegistry) null)))
         (emit LINT_SERVICES_UNREAD { error: "the installed @almadar/core services registry is not a services registry" })
         (emit LINT_PROGRAM_START { })
-      LINT_SERVICES_FILE -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text SrRawRegistry) null)))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_SERVICES_UNREAD { error: "the installed @almadar/core services registry is not valid text" }) (let ((parsed (json/parse @text SrRawRegistry))) (if (= @parsed null) (emit LINT_SERVICES_UNREAD { error: "the installed @almadar/core services registry is not a services registry" }) (emit LINT_SERVICES { services: (let ((reg (object/get @parsed "services")))
+      LINT_SERVICES_FILE -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text SrRawRegistry) null)))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_SERVICES_UNREAD { error: "the installed @almadar/core services registry is not valid text" }) (let ((parsed (json/parse @text SrRawRegistry))) (if (= @parsed null) (emit LINT_SERVICES_UNREAD { error: "the installed @almadar/core services registry is not a services registry" }) (emit LINT_SERVICES { services: (let ((reg (object/get @parsed "services")))
           (object/mapValues @reg (fn s
             { actions: (default (object/fromEntries (array/map (object/get @s "actions" []) (fn a
                 [(object/get @a "name"), { hasKey: (object/has (object/get @a "responseShape" {}) "key"),
@@ -537,44 +537,44 @@ orbital OrbLintInputOrbital {
       LINT_PROGRAM_START -> reading
         (program/read "" { resolve: true text: false placements: true owners: true path: (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @entity.cwd @entity.file)) } { emit: { success: LINT_PROGRAM_READ, failure: LINT_FILE_UNREAD } })
       LINT_PROGRAM_READ -> reading when (not @entity.factsDone)
-        (set @entity.lazy (object/get @payload.result "lazy" []))
-        (set @entity.placements @payload.result.placements)
-        (set @entity.owners (default @payload.result.owners { traits: [], edges: [] }))
-        (set @entity.siteRoutes (let ((prog @payload.result.program)) (array/filter (array/unique (array/concat (array/flatten (array/map @prog.orbitals (fn o (array/map (default @o.pages []) (fn pg (default @pg.path "")))))) (array/map (default @prog.lazyPages []) (fn l @l.path)))) (fn r (!= @r "")))))
-        (set @entity.pendingProgram (object/get @payload.result "program"))
+        (set @entity.lazy (object/get @payload.value "lazy" []))
+        (set @entity.placements @payload.value.placements)
+        (set @entity.owners (default @payload.value.owners { traits: [], edges: [] }))
+        (set @entity.siteRoutes (let ((prog @payload.value.program)) (array/filter (array/unique (array/concat (array/flatten (array/map @prog.orbitals (fn o (array/map (default @o.pages []) (fn pg (default @pg.path "")))))) (array/map (default @prog.lazyPages []) (fn l @l.path)))) (fn r (!= @r "")))))
+        (set @entity.pendingProgram (object/get @payload.value "program"))
         (set @entity.factsWaiting true)
       LINT_PROGRAM_READ -> reading when @entity.factsDone
-        (set @entity.lazy (object/get @payload.result "lazy" []))
-        (set @entity.placements @payload.result.placements)
-        (set @entity.owners (default @payload.result.owners { traits: [], edges: [] }))
-        (set @entity.siteRoutes (let ((prog @payload.result.program)) (array/filter (array/unique (array/concat (array/flatten (array/map @prog.orbitals (fn o (array/map (default @o.pages []) (fn pg (default @pg.path "")))))) (array/map (default @prog.lazyPages []) (fn l @l.path)))) (fn r (!= @r "")))))
-        (emit LINT_THEMES_READ { program: (object/get @payload.result "program") })
+        (set @entity.lazy (object/get @payload.value "lazy" []))
+        (set @entity.placements @payload.value.placements)
+        (set @entity.owners (default @payload.value.owners { traits: [], edges: [] }))
+        (set @entity.siteRoutes (let ((prog @payload.value.program)) (array/filter (array/unique (array/concat (array/flatten (array/map @prog.orbitals (fn o (array/map (default @o.pages []) (fn pg (default @pg.path "")))))) (array/map (default @prog.lazyPages []) (fn l @l.path)))) (fn r (!= @r "")))))
+        (emit LINT_THEMES_READ { program: (object/get @payload.value "program") })
       LINT_FACTS_READ -> reading when (or (= @entity.typesFile "") (= @entity.rulesFile "") (= @entity.vocabFile ""))
         (emit LINT_FACTS_FAILED { error: "the installed @almadar/core declares no orbLanguage.programTypes, bindingRules or vocabulary" })
       LINT_FACTS_READ -> reading when (and (!= @entity.typesFile "") (!= @entity.rulesFile "") (!= @entity.vocabFile ""))
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.typesFile))) { key: "lint-input-program-types" emit: { success: LINT_FACTS_TYPES, failure: LINT_FACTS_FAILED } })
-      LINT_FACTS_TYPES -> reading when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text ProgTypeFile) null)))
+      LINT_FACTS_TYPES -> reading when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text ProgTypeFile) null)))
         (emit LINT_FACTS_FAILED { error: "the installed @almadar/core program types are not a program type table" })
-      LINT_FACTS_TYPES -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text ProgTypeFile) null)))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core program types are not valid text" }) (let ((tt (json/parse @text ProgTypeFile))) (if (= @tt null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core program types are not a valid table" }) (do (set @entity.progTypes @tt) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.rulesFile))) { key: "lint-input-binding-rules" emit: { success: LINT_FACTS_RULES, failure: LINT_FACTS_FAILED } }))))))
-      LINT_FACTS_RULES -> reading when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text BindingRulesFile) null)))
+      LINT_FACTS_TYPES -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text ProgTypeFile) null)))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core program types are not valid text" }) (let ((tt (json/parse @text ProgTypeFile))) (if (= @tt null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core program types are not a valid table" }) (do (set @entity.progTypes @tt) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.rulesFile))) { key: "lint-input-binding-rules" emit: { success: LINT_FACTS_RULES, failure: LINT_FACTS_FAILED } }))))))
+      LINT_FACTS_RULES -> reading when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text BindingRulesFile) null)))
         (emit LINT_FACTS_FAILED { error: "the installed @almadar/core binding rules are not a binding rule table" })
-      LINT_FACTS_RULES -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text BindingRulesFile) null)))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core binding rules are not valid text" }) (let ((br (json/parse @text BindingRulesFile))) (if (= @br null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core binding rules are not a valid table" }) (do (set @entity.guardSigils (object/get (object/get @br "guard") "allowed")) (set @entity.effectSigils (object/get (object/get @br "effect") "allowed")) (set @entity.tickSigils (object/get (object/get @br "tick") "allowed")) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.vocabFile))) { key: "lint-input-vocabulary" emit: { success: LINT_FACTS_VOCAB, failure: LINT_FACTS_FAILED } }))))))
-      LINT_FACTS_VOCAB -> reading when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text VocabularyFile) null)))
+      LINT_FACTS_RULES -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text BindingRulesFile) null)))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core binding rules are not valid text" }) (let ((br (json/parse @text BindingRulesFile))) (if (= @br null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core binding rules are not a valid table" }) (do (set @entity.guardSigils (object/get (object/get @br "guard") "allowed")) (set @entity.effectSigils (object/get (object/get @br "effect") "allowed")) (set @entity.tickSigils (object/get (object/get @br "tick") "allowed")) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.vocabFile))) { key: "lint-input-vocabulary" emit: { success: LINT_FACTS_VOCAB, failure: LINT_FACTS_FAILED } }))))))
+      LINT_FACTS_VOCAB -> reading when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text VocabularyFile) null)))
         (emit LINT_FACTS_FAILED { error: "the installed @almadar/core vocabulary is not a vocabulary" })
-      LINT_FACTS_VOCAB -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text VocabularyFile) null)))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core vocabulary are not valid text" }) (let ((vf (json/parse @text VocabularyFile))) (if (= @vf null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core vocabulary are not a valid table" }) (do (emit LINT_LANGUAGE_FACTS { programTypes: @entity.progTypes, guardSigils: @entity.guardSigils, effectSigils: @entity.effectSigils, tickSigils: @entity.tickSigils, fieldTypes: (object/get @vf "fieldTypes"), reservedCliWords: (object/get @vf "reservedCliWords") }) (emit LINT_UI_VOCAB_READ { }))))))
+      LINT_FACTS_VOCAB -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text VocabularyFile) null)))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core vocabulary are not valid text" }) (let ((vf (json/parse @text VocabularyFile))) (if (= @vf null) (emit LINT_FACTS_FAILED { error: "the installed @almadar/core vocabulary are not a valid table" }) (do (emit LINT_LANGUAGE_FACTS { programTypes: @entity.progTypes, guardSigils: @entity.guardSigils, effectSigils: @entity.effectSigils, tickSigils: @entity.tickSigils, fieldTypes: (object/get @vf "fieldTypes"), reservedCliWords: (object/get @vf "reservedCliWords") }) (emit LINT_UI_VOCAB_READ { }))))))
       LINT_UI_VOCAB_READ -> reading when (= @entity.uiVocabFile "")
         (emit LINT_UI_VOCAB_UNREAD { error: "the installed @almadar/core declares no orbLanguage.uiVocabulary" })
         (emit LINT_FACTS_DONE { })
       LINT_UI_VOCAB_READ -> reading when (!= @entity.uiVocabFile "")
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.uiVocabFile))) { key: "lint-input-ui-vocabulary" emit: { success: LINT_UI_VOCAB_FILE, failure: LINT_UI_VOCAB_FAILED } })
-      LINT_UI_VOCAB_FILE -> reading when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text UiVocabularyFile) null)))
+      LINT_UI_VOCAB_FILE -> reading when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text UiVocabularyFile) null)))
         (emit LINT_UI_VOCAB_UNREAD { error: "the installed @almadar/core UI vocabulary is not a UI vocabulary" })
         (emit LINT_FACTS_DONE { })
-      LINT_UI_VOCAB_FILE -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text UiVocabularyFile) null)))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit LINT_UI_VOCAB_FAILED { error: "the installed @almadar/core UI vocabulary is not valid text" }) (let ((uv (json/parse @text UiVocabularyFile))) (if (= @uv null) (emit LINT_UI_VOCAB_FAILED { error: "the installed @almadar/core UI vocabulary is not a UI vocabulary" }) (do (emit LINT_UI_VOCAB { slots: (object/get @uv "slots"), itemActionBaseProps: (object/get @uv "itemActionBaseProps"), lucideIcons: (object/get @uv "lucideIcons"), themeKeys: (object/get @uv "themeKeys"), deliveryRoots: (object/get @uv "deliveryRoots"), eventSourceKeys: (object/get @uv "eventSourceKeys") }) (emit LINT_FACTS_DONE { }))))))
+      LINT_UI_VOCAB_FILE -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text UiVocabularyFile) null)))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_UI_VOCAB_FAILED { error: "the installed @almadar/core UI vocabulary is not valid text" }) (let ((uv (json/parse @text UiVocabularyFile))) (if (= @uv null) (emit LINT_UI_VOCAB_FAILED { error: "the installed @almadar/core UI vocabulary is not a UI vocabulary" }) (do (emit LINT_UI_VOCAB { slots: (object/get @uv "slots"), itemActionBaseProps: (object/get @uv "itemActionBaseProps"), lucideIcons: (object/get @uv "lucideIcons"), themeKeys: (object/get @uv "themeKeys"), deliveryRoots: (object/get @uv "deliveryRoots"), eventSourceKeys: (object/get @uv "eventSourceKeys") }) (emit LINT_FACTS_DONE { }))))))
       LINT_UI_VOCAB_FAILED -> reading
         (emit LINT_UI_VOCAB_UNREAD { error: @payload.error })
         (emit LINT_FACTS_DONE { })
@@ -615,7 +615,7 @@ orbital OrbLintInputOrbital {
       LINT_THEME_NEXT -> reading when (= (array/len @entity.themeQueue) 0)
         (emit LINT_THEMES_DONE { })
       LINT_THEME_FILE -> reading
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null) (emit LINT_THEME_FAILED { error: "the theme file is not valid text" })
             (let ((tf (json/parse @text ThemeFile)))
               (if (= @tf null) (emit LINT_THEME_FAILED { error: "the theme file is not a theme" })
@@ -725,7 +725,7 @@ orbital OrbLintInputOrbital {
       LINT_SERVICES_READ { }
         @description "Internal: read the installed @almadar/core services registry."
         @tier "internal"
-      LINT_SERVICES_FILE { data : bytes! }
+      LINT_SERVICES_FILE { value : { data : bytes! }! }
         @description "The installed @almadar/core services registry read."
         @tier "internal"
       LINT_SERVICES_FAILED { error : string! }
@@ -737,7 +737,7 @@ orbital OrbLintInputOrbital {
       LINT_UI_VOCAB_READ { }
         @description "Internal: read the installed @almadar/core UI vocabulary."
         @tier "internal"
-      LINT_UI_VOCAB_FILE { data : bytes! }
+      LINT_UI_VOCAB_FILE { value : { data : bytes! }! }
         @description "The installed @almadar/core UI vocabulary read."
         @tier "internal"
       LINT_UI_VOCAB_FAILED { error : string! }
@@ -746,13 +746,13 @@ orbital OrbLintInputOrbital {
       LINT_FACTS_READ { }
         @description "Internal: read the installed @almadar/core program types, binding rules and vocabulary."
         @tier "internal"
-      LINT_FACTS_TYPES { data : bytes! }
+      LINT_FACTS_TYPES { value : { data : bytes! }! }
         @description "The installed @almadar/core program types read."
         @tier "internal"
-      LINT_FACTS_RULES { data : bytes! }
+      LINT_FACTS_RULES { value : { data : bytes! }! }
         @description "The installed @almadar/core binding rules read."
         @tier "internal"
-      LINT_FACTS_VOCAB { data : bytes! }
+      LINT_FACTS_VOCAB { value : { data : bytes! }! }
         @description "The installed @almadar/core vocabulary read."
         @tier "internal"
       LINT_FACTS_FAILED { error : string! }
@@ -764,25 +764,25 @@ orbital OrbLintInputOrbital {
       LINT_PATTERNS_READ { }
         @description "Internal: read the installed @almadar/core pattern registry."
         @tier "internal"
-      LINT_PATTERNS_FILE { data : bytes! }
+      LINT_PATTERNS_FILE { value : { data : bytes! }! }
         @description "The installed @almadar/core pattern registry read."
         @tier "internal"
       LINT_STD_READ { }
         @description "Internal: read the installed @almadar/std operator table."
         @tier "internal"
-      LINT_STD_MANIFEST { data : bytes! }
+      LINT_STD_MANIFEST { value : { data : bytes! }! }
         @description "The installed @almadar/std package.json read."
         @tier "internal"
-      LINT_TABLE_READ { data : bytes! }
+      LINT_TABLE_READ { value : { data : bytes! }! }
         @description "The installed @almadar/std operator table read."
         @tier "internal"
       LINT_CORE_READ { }
         @description "Internal: read the installed @almadar/core component mapping."
         @tier "internal"
-      LINT_CORE_MANIFEST { data : bytes! }
+      LINT_CORE_MANIFEST { value : { data : bytes! }! }
         @description "The installed @almadar/core package.json read."
         @tier "internal"
-      LINT_MAPPING_READ { data : bytes! }
+      LINT_MAPPING_READ { value : { data : bytes! }! }
         @description "The installed @almadar/core component mapping read."
         @tier "internal"
       LINT_THEME_PALETTES -> external { palettes : Map string ThemePalette!  sites : [ThemeSiteRef]!  unread : [string]! }
@@ -794,7 +794,7 @@ orbital OrbLintInputOrbital {
       LINT_THEME_NEXT { }
         @description "Internal: read the next queued theme file."
         @tier "internal"
-      LINT_THEME_FILE { data : bytes! }
+      LINT_THEME_FILE { value : { data : bytes! }! }
         @description "One installed @almadar/core theme file read."
         @tier "internal"
       LINT_THEME_FAILED { error : string! }
@@ -812,7 +812,7 @@ orbital OrbLintInputOrbital {
       LINT_LANGUAGE -> external { latin : boolean! }
         @description "The program's language was decided: true for an English program."
         @tier "internal"
-      LINT_FILE_READ { data : bytes! }
+      LINT_FILE_READ { value : { data : bytes! }! }
         @description "The file read."
         @tier "internal"
       LINT_FILE_UNREAD { error : string! }
@@ -824,7 +824,7 @@ orbital OrbLintInputOrbital {
       LINT_PACKS_RUN { cwd : string! }
         @description "Ask the language engine to scan the installed language packs."
         @tier "internal"
-      LINT_CWD { path : string! }
+      LINT_CWD { value : { path : string! }! }
         @description "The working directory read."
         @tier "internal"
     }

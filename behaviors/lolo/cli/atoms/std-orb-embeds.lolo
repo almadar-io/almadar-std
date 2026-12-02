@@ -117,18 +117,18 @@ orbital OrbEmbedsOrbital {
       EMBEDS_FAILED -> idle
         (emit EMBEDS_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
       EMBEDS_FILE -> listing
-        (program/read (bytes/to-string @payload.data) { embeds: true } { key: "embeds" emit: { success: EMBEDS_LISTED, failure: EMBEDS_REFUSED } })
-      EMBEDS_CHUNK -> reading when (not @payload.eof)
-        (set @entity.source (bytes/concat [@entity.source @payload.data]))
+        (program/read (bytes/to-string @payload.value.data) { embeds: true } { key: "embeds" emit: { success: EMBEDS_LISTED, failure: EMBEDS_REFUSED } })
+      EMBEDS_CHUNK -> reading when (not @payload.value.eof)
+        (set @entity.source (bytes/concat [@entity.source @payload.value.data]))
         (os/stdin-read 65536 { key: "stdin" emit: { success: EMBEDS_CHUNK, failure: EMBEDS_FAILED } })
-      EMBEDS_CHUNK -> listing when @payload.eof
-        (program/read (bytes/to-string (bytes/concat [@entity.source @payload.data])) { embeds: true } { key: "embeds" emit: { success: EMBEDS_LISTED, failure: EMBEDS_REFUSED } })
+      EMBEDS_CHUNK -> listing when @payload.value.eof
+        (program/read (bytes/to-string (bytes/concat [@entity.source @payload.value.data])) { embeds: true } { key: "embeds" emit: { success: EMBEDS_LISTED, failure: EMBEDS_REFUSED } })
     }
 
     state listing {
       INIT -> listing
       EMBEDS_LISTED -> idle
-        (emit EMBEDS_ANSWERED { status: 200, body: (json/stringify @payload.result) })
+        (emit EMBEDS_ANSWERED { status: 200, body: (json/stringify @payload.value) })
       EMBEDS_REFUSED -> idle
         (emit EMBEDS_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb embeds: " (default @payload.error "")) })
     }
@@ -152,18 +152,17 @@ orbital OrbEmbedsOrbital {
         @description "The source did not lower."
         @tier "internal"
       EMBEDS_FILE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the source file."
         @tier "internal"
       EMBEDS_CHUNK {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "os/stdin-read: one chunk of standard input."
         @tier "internal"
       EMBEDS_LISTED {
-        result : [InlineEmbed]!
+        value : [InlineEmbed]!
       }
         @description "program/read: the inline embeds of the source."
         @tier "internal"

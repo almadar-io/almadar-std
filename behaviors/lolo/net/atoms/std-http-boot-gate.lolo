@@ -46,39 +46,39 @@ orbital HttpBootGateOrbital {
         (os/getenv "NODE_ENV" { emit: { success: READ_NODE_ENV failure: ENV_UNREAD } })
 
       READ_NODE_ENV -> reading
-        (set @entity.read (array/append @entity.read { name: "NODE_ENV", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "NODE_ENV", value: (default @payload.value.value "") }))
         (os/getenv "AUTH_PROVIDER" { emit: { success: READ_AUTH_PROVIDER failure: ENV_UNREAD } })
 
       READ_AUTH_PROVIDER -> reading
-        (set @entity.read (array/append @entity.read { name: "AUTH_PROVIDER", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "AUTH_PROVIDER", value: (default @payload.value.value "") }))
         (os/getenv "OIDC_ISSUER_URL" { emit: { success: READ_OIDC_ISSUER_URL failure: ENV_UNREAD } })
 
       READ_OIDC_ISSUER_URL -> reading
-        (set @entity.read (array/append @entity.read { name: "OIDC_ISSUER_URL", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "OIDC_ISSUER_URL", value: (default @payload.value.value "") }))
         (os/getenv "OIDC_AUDIENCE" { emit: { success: READ_OIDC_AUDIENCE failure: ENV_UNREAD } })
 
       READ_OIDC_AUDIENCE -> reading
-        (set @entity.read (array/append @entity.read { name: "OIDC_AUDIENCE", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "OIDC_AUDIENCE", value: (default @payload.value.value "") }))
         (os/getenv "FIREBASE_PROJECT_ID" { emit: { success: READ_FIREBASE_PROJECT_ID failure: ENV_UNREAD } })
 
       READ_FIREBASE_PROJECT_ID -> reading
-        (set @entity.read (array/append @entity.read { name: "FIREBASE_PROJECT_ID", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "FIREBASE_PROJECT_ID", value: (default @payload.value.value "") }))
         (os/getenv "FIREBASE_SERVICE_ACCOUNT_PATH" { emit: { success: READ_FIREBASE_SERVICE_ACCOUNT_PATH failure: ENV_UNREAD } })
 
       READ_FIREBASE_SERVICE_ACCOUNT_PATH -> reading
-        (set @entity.read (array/append @entity.read { name: "FIREBASE_SERVICE_ACCOUNT_PATH", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "FIREBASE_SERVICE_ACCOUNT_PATH", value: (default @payload.value.value "") }))
         (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { emit: { success: READ_FIREBASE_AUTH_EMULATOR_HOST failure: ENV_UNREAD } })
 
       READ_FIREBASE_AUTH_EMULATOR_HOST -> reading
-        (set @entity.read (array/append @entity.read { name: "FIREBASE_AUTH_EMULATOR_HOST", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "FIREBASE_AUTH_EMULATOR_HOST", value: (default @payload.value.value "") }))
         (os/getenv "FIRESTORE_EMULATOR_HOST" { emit: { success: READ_FIRESTORE_EMULATOR_HOST failure: ENV_UNREAD } })
 
       READ_FIRESTORE_EMULATOR_HOST -> reading
-        (set @entity.read (array/append @entity.read { name: "FIRESTORE_EMULATOR_HOST", value: (default @payload.value "") }))
+        (set @entity.read (array/append @entity.read { name: "FIRESTORE_EMULATOR_HOST", value: (default @payload.value.value "") }))
         (os/getenv "ALMADAR_INTEGRATIONS_MODE" { emit: { success: READ_ALMADAR_INTEGRATIONS_MODE failure: ENV_UNREAD } })
 
       READ_ALMADAR_INTEGRATIONS_MODE -> reading
-        (emit ENV_COLLECTED { vars: (array/append @entity.read { name: "ALMADAR_INTEGRATIONS_MODE", value: (default @payload.value "") }), services: @config.calledServices })
+        (emit ENV_COLLECTED { vars: (array/append @entity.read { name: "ALMADAR_INTEGRATIONS_MODE", value: (default @payload.value.value "") }), services: @config.calledServices })
 
       ENV_COLLECTED -> reading when (or (= (array/len @payload.services) 0) (or @config.mock (= (object/get (default (array/find @payload.vars (fn v (= @v.name "ALMADAR_INTEGRATIONS_MODE"))) { name: "", value: "" }) "value") "mock")))
         (set @entity.read @payload.vars)
@@ -155,7 +155,7 @@ orbital HttpBootGateOrbital {
     state refused {
       INIT -> refused
       GATE_PID -> refused
-        (os/kill @payload.pid "TERM" { key: "boot-refused", emit: { success: GATE_ENDING, failure: GATE_END_FAILED } })
+        (os/kill @payload.value.pid "TERM" { key: "boot-refused", emit: { success: GATE_ENDING, failure: GATE_END_FAILED } })
       GATE_ENDING -> refused
       GATE_END_FAILED -> refused
         (os/stderr-write (bytes/from-string (str/concat "boot refused: the process was not ended: " (default @payload.error "") "\n")))
@@ -165,47 +165,47 @@ orbital HttpBootGateOrbital {
 
     emits {
       READ_NODE_ENV {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for NODE_ENV."
         @tier "internal"
       READ_AUTH_PROVIDER {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for AUTH_PROVIDER."
         @tier "internal"
       READ_OIDC_ISSUER_URL {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for OIDC_ISSUER_URL."
         @tier "internal"
       READ_OIDC_AUDIENCE {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for OIDC_AUDIENCE."
         @tier "internal"
       READ_FIREBASE_PROJECT_ID {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIREBASE_PROJECT_ID."
         @tier "internal"
       READ_FIREBASE_SERVICE_ACCOUNT_PATH {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIREBASE_SERVICE_ACCOUNT_PATH."
         @tier "internal"
       READ_FIREBASE_AUTH_EMULATOR_HOST {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST."
         @tier "internal"
       READ_FIRESTORE_EMULATOR_HOST {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIRESTORE_EMULATOR_HOST."
         @tier "internal"
       READ_ALMADAR_INTEGRATIONS_MODE {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for ALMADAR_INTEGRATIONS_MODE."
         @tier "internal"
@@ -242,7 +242,7 @@ orbital HttpBootGateOrbital {
         @description "Internal: an os/getenv failed."
         @tier "internal"
       GATE_PID {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "Internal: the os/pid answer for the process the refused boot ends."
         @tier "internal"
@@ -289,31 +289,31 @@ orbital HttpBootGateOrbital {
 
     listens {
       READ_NODE_ENV {
-        value : string
+        value : { value : string }!
       }
       READ_AUTH_PROVIDER {
-        value : string
+        value : { value : string }!
       }
       READ_OIDC_ISSUER_URL {
-        value : string
+        value : { value : string }!
       }
       READ_OIDC_AUDIENCE {
-        value : string
+        value : { value : string }!
       }
       READ_FIREBASE_PROJECT_ID {
-        value : string
+        value : { value : string }!
       }
       READ_FIREBASE_SERVICE_ACCOUNT_PATH {
-        value : string
+        value : { value : string }!
       }
       READ_FIREBASE_AUTH_EMULATOR_HOST {
-        value : string
+        value : { value : string }!
       }
       READ_FIRESTORE_EMULATOR_HOST {
-        value : string
+        value : { value : string }!
       }
       READ_ALMADAR_INTEGRATIONS_MODE {
-        value : string
+        value : { value : string }!
       }
       ENV_COLLECTED {
         vars : [GateVar]!
@@ -341,7 +341,7 @@ orbital HttpBootGateOrbital {
         kind : string
       }
       GATE_PID {
-        pid : number!
+        value : { pid : number! }!
       }
       GATE_ENDING {
       }

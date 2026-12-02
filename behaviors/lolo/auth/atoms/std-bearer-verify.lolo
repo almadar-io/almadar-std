@@ -337,7 +337,7 @@ orbital BearerVerifyOrbital {
         (when @config.issuerFromEnv (os/getenv "AUTH_PROVIDER" { emit: { success: PROVIDER_READ failure: ISSUER_UNREAD } }))
       SETTINGS_READ -> idle when @entity.reading
       KEY_SALT_READ -> idle
-        (set @entity.keysEnabled (!= (default @payload.value "") ""))
+        (set @entity.keysEnabled (!= (default @payload.value.value "") ""))
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
       KEY_SALT_UNREAD -> idle
@@ -345,7 +345,7 @@ orbital BearerVerifyOrbital {
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
       EMULATOR_READ -> idle
-        (set @entity.emulator (!= (default @payload.value "") ""))
+        (set @entity.emulator (!= (default @payload.value.value "") ""))
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
       EMULATOR_UNREAD -> idle
@@ -354,32 +354,32 @@ orbital BearerVerifyOrbital {
         (emit SETTINGS_CHECK {})
       INIT -> idle
         (emit SETTINGS_READ {})
-      PROVIDER_READ -> idle when (= (default @payload.value "") "firebase")
+      PROVIDER_READ -> idle when (= (default @payload.value.value "") "firebase")
         (os/getenv "FIREBASE_PROJECT_ID" { emit: { success: PROJECT_READ failure: ISSUER_UNREAD } })
-      PROVIDER_READ -> idle when (= (default @payload.value "") "oidc")
+      PROVIDER_READ -> idle when (= (default @payload.value.value "") "oidc")
         (os/getenv "OIDC_ISSUER_URL" { emit: { success: OIDC_ISSUER_READ failure: ISSUER_UNREAD } })
-      PROVIDER_READ -> idle when (and (!= (default @payload.value "") "firebase") (!= (default @payload.value "") "oidc"))
+      PROVIDER_READ -> idle when (and (!= (default @payload.value.value "") "firebase") (!= (default @payload.value.value "") "oidc"))
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
-      PROJECT_READ -> idle when (!= (default @payload.value "") "")
-        (set @entity.issuer (str/concat "https://securetoken.google.com/" (default @payload.value "")))
-        (set @entity.audience @payload.value)
+      PROJECT_READ -> idle when (!= (default @payload.value.value "") "")
+        (set @entity.issuer (str/concat "https://securetoken.google.com/" (default @payload.value.value "")))
+        (set @entity.audience @payload.value.value)
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
-      PROJECT_READ -> idle when (= (default @payload.value "") "")
+      PROJECT_READ -> idle when (= (default @payload.value.value "") "")
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
-      OIDC_ISSUER_READ -> idle when (!= (default @payload.value "") "")
-        (set @entity.issuer @payload.value)
+      OIDC_ISSUER_READ -> idle when (!= (default @payload.value.value "") "")
+        (set @entity.issuer @payload.value.value)
         (os/getenv "OIDC_AUDIENCE" { emit: { success: OIDC_AUDIENCE_READ failure: ISSUER_UNREAD } })
-      OIDC_ISSUER_READ -> idle when (= (default @payload.value "") "")
+      OIDC_ISSUER_READ -> idle when (= (default @payload.value.value "") "")
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
-      OIDC_AUDIENCE_READ -> idle when (!= (default @payload.value "") "")
-        (set @entity.audience @payload.value)
+      OIDC_AUDIENCE_READ -> idle when (!= (default @payload.value.value "") "")
+        (set @entity.audience @payload.value.value)
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
-      OIDC_AUDIENCE_READ -> idle when (= (default @payload.value "") "")
+      OIDC_AUDIENCE_READ -> idle when (= (default @payload.value.value "") "")
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
       ISSUER_UNREAD -> idle
@@ -549,27 +549,27 @@ orbital BearerVerifyOrbital {
         @description "Internal: ask std-x509 for the RSA key of one fetched certificate."
         @tier "internal"
       EMULATOR_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST."
         @tier "internal"
       PROVIDER_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for AUTH_PROVIDER."
         @tier "internal"
       PROJECT_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for FIREBASE_PROJECT_ID."
         @tier "internal"
       OIDC_ISSUER_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for OIDC_ISSUER_URL."
         @tier "internal"
       OIDC_AUDIENCE_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for OIDC_AUDIENCE."
         @tier "internal"
@@ -586,7 +586,7 @@ orbital BearerVerifyOrbital {
         @description "Internal: FIREBASE_AUTH_EMULATOR_HOST is not set."
         @tier "internal"
       KEY_SALT_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for ALMADAR_API_KEY_SALT."
         @tier "internal"

@@ -107,7 +107,7 @@ orbital OrbEmitOrbital {
     state emitting {
       INIT -> emitting
       EMIT_RENDERED -> idle
-        (emit EMIT_ANSWERED { status: 200, body: (if (str/endsWith (object/get @payload.result "text") "\n") (str/slice (object/get @payload.result "text") 0 (- (str/len (object/get @payload.result "text")) 1)) (object/get @payload.result "text")), stderr: (if (str/endsWith (object/get @payload.result "stderr") "\n") (str/slice (object/get @payload.result "stderr") 0 (- (str/len (object/get @payload.result "stderr")) 1)) (object/get @payload.result "stderr")) })
+        (emit EMIT_ANSWERED { status: 200, body: (if (str/endsWith (object/get @payload.value "text") "\n") (str/slice (object/get @payload.value "text") 0 (- (str/len (object/get @payload.value "text")) 1)) (object/get @payload.value "text")), stderr: (if (str/endsWith (object/get @payload.value "stderr") "\n") (str/slice (object/get @payload.value "stderr") 0 (- (str/len (object/get @payload.value "stderr")) 1)) (object/get @payload.value "stderr")) })
       EMIT_REFUSED -> idle
         (emit EMIT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
     }
@@ -126,7 +126,7 @@ orbital OrbEmitOrbital {
         @description "The program could not be read or rendered."
         @tier "internal"
       EMIT_RENDERED {
-        result : EmitAnswer!
+        value : EmitAnswer!
       }
         @description "program/print: the stdout and stderr text of the emit."
         @tier "internal"

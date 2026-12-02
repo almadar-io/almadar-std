@@ -111,7 +111,7 @@ orbital OrbUsesOrbital {
     state reading {
       INIT -> reading
       USES_FILE -> inspecting
-        (program/read (default (bytes/to-string @payload.data) "") { inspect: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
+        (program/read (default (bytes/to-string @payload.value.data) "") { inspect: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
       USES_REFUSED -> idle
         (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
     }
@@ -119,7 +119,7 @@ orbital OrbUsesOrbital {
     state inspecting {
       INIT -> inspecting
       USES_READ -> idle
-        (emit USES_ANSWERED { status: 200, body: (json/stringify (array/sort (array/unique (array/append (array/map @payload.result.imports (fn i @i.path)) @entity.path)))) })
+        (emit USES_ANSWERED { status: 200, body: (json/stringify (array/sort (array/unique (array/append (array/map @payload.value.imports (fn i @i.path)) @entity.path)))) })
       USES_REFUSED -> idle
         (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
     }
@@ -133,12 +133,12 @@ orbital OrbUsesOrbital {
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
       USES_FILE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the program's source."
         @tier "internal"
       USES_READ {
-        result : UsesRead!
+        value : UsesRead!
       }
         @description "program/read inspect: every file the resolution loaded."
         @tier "internal"

@@ -1256,7 +1256,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Store a credential value encrypted in the host's credential store; only a credential the named service or program group declares is accepted. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { saved }; the value is never echoed or logged.",
+      "Store a credential value encrypted in the host's credential store; only a credential the named service or program group declares is accepted. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { saved }; the value is never echoed or logged.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
@@ -1279,7 +1279,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Delete a stored credential row so resolution falls back to the environment; only a declared credential is accepted. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { removed }.",
+      "Delete a stored credential row so resolution falls back to the environment; only a declared credential is accepted. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { removed }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
@@ -1302,7 +1302,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Credential presence check: whether the store or the environment holds a non-empty value for the credential envVar names. Presence only, never a live probe. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { held }.",
+      "Credential presence check: whether the store or the environment holds a non-empty value for the credential envVar names. Presence only, never a live probe. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { held }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
@@ -1325,7 +1325,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      'Switch the host\'s integrations mode flag between "mock" and "real"; the host may refuse (mock under production). Requires the caller\'s @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { mode }.',
+      'Switch the host\'s integrations mode flag between "mock" and "real"; the host may refuse (mock under production). The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { mode }.',
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
@@ -1348,7 +1348,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 0,
     maxArity: 1,
     description:
-      "Re-encrypt every stored credential row under the current master key. It takes no request, only the optional options. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { rotated, alreadyCurrent, unreadable }.",
+      "Re-encrypt every stored credential row under the current master key. It takes no request, only the optional options. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { rotated, alreadyCurrent, unreadable }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: {},

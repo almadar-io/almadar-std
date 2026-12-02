@@ -106,9 +106,9 @@ orbital OrbCensusOrbital {
         (emit CENSUS_REPORT { })
       CENSUS_LISTED -> statting
         (set @entity.stack (array/concat
-          (array/map (array/filter @payload.entries (fn e (and (= (object/get @e "kind") "dir") (not (array/includes @config.skipDirs (object/get @e "name")))))) (fn e (if (= @entity.cur "") (object/get @e "name") (str/concat @entity.cur "/" (object/get @e "name")))))
+          (array/map (array/filter @payload.value.entries (fn e (and (= (object/get @e "kind") "dir") (not (array/includes @config.skipDirs (object/get @e "name")))))) (fn e (if (= @entity.cur "") (object/get @e "name") (str/concat @entity.cur "/" (object/get @e "name")))))
           @entity.stack))
-        (set @entity.files (array/map (array/filter @payload.entries (fn e (and (= (object/get @e "kind") "file")
+        (set @entity.files (array/map (array/filter @payload.value.entries (fn e (and (= (object/get @e "kind") "file")
             (if (= @entity.cur "") (= (object/get @e "name") "package.json")
               (and (validate/pattern (object/get @e "name") (if (> (array/len @entity.acc.dirs) 0) @config.referrerPattern (str/concat "(" @config.sourcePattern "|^package\\.json$)"))) (not (str/endsWith (object/get @e "name") ".d.ts")) (not (str/startsWith (object/get @e "name") "pnpm-lock")) (!= (object/get @e "name") "package-lock.json")))))) (fn e (if (= @entity.cur "") (object/get @e "name") (str/concat @entity.cur "/" (object/get @e "name"))))))
         (set @entity.cursor 0)
@@ -130,25 +130,25 @@ orbital OrbCensusOrbital {
       CENSUS_FILE_GONE -> statting
         (set @entity.cursor (+ @entity.cursor 1))
         (emit CENSUS_STAT { })
-      CENSUS_STATTED -> statting when (> @payload.size @entity.acc.maxBytes)
+      CENSUS_STATTED -> statting when (> @payload.value.size @entity.acc.maxBytes)
         (set @entity.unscanned (array/append @entity.unscanned (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit CENSUS_STAT { })
-      CENSUS_STATTED -> statting when (and (<= @payload.size @entity.acc.maxBytes) (or (> (array/len @entity.acc.dirs) 0) (validate/pattern (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") @config.sourcePattern) (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json")))
+      CENSUS_STATTED -> statting when (and (<= @payload.value.size @entity.acc.maxBytes) (or (> (array/len @entity.acc.dirs) 0) (validate/pattern (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") @config.sourcePattern) (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json")))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.acc.root "/" (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")) } { key: "file" emit: { success: CENSUS_FILE_READ, failure: CENSUS_FILE_GONE } })
-      CENSUS_STATTED -> statting when (and (<= @payload.size @entity.acc.maxBytes) (= (array/len @entity.acc.dirs) 0) (not (validate/pattern (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") @config.sourcePattern)) (not (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json")))
+      CENSUS_STATTED -> statting when (and (<= @payload.value.size @entity.acc.maxBytes) (= (array/len @entity.acc.dirs) 0) (not (validate/pattern (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") @config.sourcePattern)) (not (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json")))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit CENSUS_STAT { })
-      CENSUS_FILE_READ -> statting when (= (bytes/to-string @payload.data) null)
+      CENSUS_FILE_READ -> statting when (= (bytes/to-string @payload.value.data) null)
         (set @entity.unscanned (array/append @entity.unscanned (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit CENSUS_STAT { })
-      CENSUS_FILE_READ -> statting when (and (!= (bytes/to-string @payload.data) null) (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json") (json/valid (default (bytes/to-string @payload.data) "")) (= (json/parse (default (bytes/to-string @payload.data) "") Manifest) null))
+      CENSUS_FILE_READ -> statting when (and (!= (bytes/to-string @payload.value.data) null) (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json") (json/valid (default (bytes/to-string @payload.value.data) "")) (= (json/parse (default (bytes/to-string @payload.value.data) "") Manifest) null))
         (set @entity.unscanned (array/append @entity.unscanned (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit CENSUS_STAT { })
-      CENSUS_FILE_READ -> statting when (and (!= (bytes/to-string @payload.data) null) (not (and (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json") (json/valid (default (bytes/to-string @payload.data) "")) (= (json/parse (default (bytes/to-string @payload.data) "") Manifest) null))))
-        (let ((text (default (bytes/to-string @payload.data) ""))
+      CENSUS_FILE_READ -> statting when (and (!= (bytes/to-string @payload.value.data) null) (not (and (str/endsWith (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") "package.json") (json/valid (default (bytes/to-string @payload.value.data) "")) (= (json/parse (default (bytes/to-string @payload.value.data) "") Manifest) null))))
+        (let ((text (default (bytes/to-string @payload.value.data) ""))
               (file (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))
           (do
             (set @entity.ownDirs (array/concat @entity.ownDirs
@@ -188,19 +188,19 @@ orbital OrbCensusOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      CENSUS_LISTED { entries : [CensusEntry]! }
+      CENSUS_LISTED { value : { entries : [CensusEntry]! }! }
         @description "A directory listed."
         @tier "internal"
       CENSUS_LIST_FAILED { error : string }
         @description "A directory that could not be listed."
         @tier "internal"
-      CENSUS_STATTED { size : number! }
+      CENSUS_STATTED { value : { size : number! }! }
         @description "A candidate file's size."
         @tier "internal"
       CENSUS_FILE_GONE { error : string }
         @description "A candidate file that vanished or could not be read."
         @tier "internal"
-      CENSUS_FILE_READ { data : bytes! }
+      CENSUS_FILE_READ { value : { data : bytes! }! }
         @description "A candidate file read."
         @tier "internal"
       CENSUS_ARGS_PARSE {

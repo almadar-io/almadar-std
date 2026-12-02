@@ -70,8 +70,8 @@ orbital OrbLintSharedTypesOrbital {
       LINT_WALK -> walking when (and (> (array/len @entity.queue) 0) (= (object/get (array/first @entity.queue) "root") 1))
         (let ((q (array/first @entity.queue))) (if (= @q null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the walk queue is empty" }) (os/list-dir (str/concat "./packages/almadar-behaviors/behaviors/lolo/" (object/get @q "rel")) { key: "dir" emit: { success: LINT_LISTED, failure: LINT_LIST_FAILED } })))
       LINT_LISTED -> walking
-        (let ((q (array/first @entity.queue))) (if (= @q null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the walk queue is empty" }) (set @entity.paths (array/concat @entity.paths (array/map (array/filter @payload.entries (fn e (and (!= (object/get @e "kind") "dir") (str/endsWith (object/get @e "name") ".lolo")))) (fn e { root: (object/get @q "root"), rel: (str/concat (object/get @q "rel") (object/get @e "name")) }))))))
-        (let ((q (array/first @entity.queue))) (if (= @q null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the walk queue is empty" }) (set @entity.queue (array/concat (array/drop @entity.queue 1) (array/map (array/filter @payload.entries (fn e (= (object/get @e "kind") "dir"))) (fn e { root: (object/get @q "root"), rel: (str/concat (object/get @q "rel") (object/get @e "name") "/") }))))))
+        (let ((q (array/first @entity.queue))) (if (= @q null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the walk queue is empty" }) (set @entity.paths (array/concat @entity.paths (array/map (array/filter @payload.value.entries (fn e (and (!= (object/get @e "kind") "dir") (str/endsWith (object/get @e "name") ".lolo")))) (fn e { root: (object/get @q "root"), rel: (str/concat (object/get @q "rel") (object/get @e "name")) }))))))
+        (let ((q (array/first @entity.queue))) (if (= @q null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the walk queue is empty" }) (set @entity.queue (array/concat (array/drop @entity.queue 1) (array/map (array/filter @payload.value.entries (fn e (= (object/get @e "kind") "dir"))) (fn e { root: (object/get @q "root"), rel: (str/concat (object/get @q "rel") (object/get @e "name") "/") }))))))
         (emit LINT_WALK { })
       LINT_LIST_FAILED -> walking
         (let ((q (array/first @entity.queue))) (if (= @q null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the walk queue is empty" }) (set @entity.unread (array/append @entity.unread (str/concat (object/get @q "rel") " (not listed: " @payload.error ")")))))
@@ -89,16 +89,16 @@ orbital OrbLintSharedTypesOrbital {
         (set @entity.drift (array/filter (array/unique (array/map @entity.copies (fn c (object/get @c "name")))) (fn n (> (array/len (array/unique (array/map (array/filter @entity.copies (fn c (= (object/get @c "name") @n))) (fn c (object/get @c "dkey"))))) 1))))
         (emit LINT_FINISH { })
       LINT_OPENED -> reading
-        (os/read @payload.fd 4194304 { key: "chunk" emit: { success: LINT_FILE_READ, failure: LINT_FILE_UNREAD } })
-      LINT_FILE_READ -> reading when (= (bytes/to-string @payload.data) null)
+        (os/read @payload.value.fd 4194304 { key: "chunk" emit: { success: LINT_FILE_READ, failure: LINT_FILE_UNREAD } })
+      LINT_FILE_READ -> reading when (= (bytes/to-string @payload.value.data) null)
         (emit LINT_FILE_UNREAD { error: "the file is not valid text" })
-      LINT_FILE_READ -> reading when (and (!= (bytes/to-string @payload.data) null) (str/includes (str/concat "\n" (default (bytes/to-string @payload.data) "")) "\ntype "))
-        (program/read (bytes/to-string @payload.data) { emit: { success: LINT_PROGRAM_READ, failure: LINT_FILE_UNREAD } })
-      LINT_FILE_READ -> reading when (and (!= (bytes/to-string @payload.data) null) (not (str/includes (str/concat "\n" (default (bytes/to-string @payload.data) "")) "\ntype ")))
+      LINT_FILE_READ -> reading when (and (!= (bytes/to-string @payload.value.data) null) (str/includes (str/concat "\n" (default (bytes/to-string @payload.value.data) "")) "\ntype "))
+        (program/read (bytes/to-string @payload.value.data) { emit: { success: LINT_PROGRAM_READ, failure: LINT_FILE_UNREAD } })
+      LINT_FILE_READ -> reading when (and (!= (bytes/to-string @payload.value.data) null) (not (str/includes (str/concat "\n" (default (bytes/to-string @payload.value.data) "")) "\ntype ")))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit LINT_READ { })
       LINT_PROGRAM_READ -> reading
-        (let ((pf (array/nth @entity.paths @entity.cursor))) (if (= @pf null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the file index is out of range" }) (set @entity.copies (array/concat @entity.copies (array/flatten (array/map (object/get @payload.result "orbitals" []) (fn o (let ((ty (object/get @o "types" {}))) (array/map (object/keys @ty) (fn n { name: @n, file: (object/get @pf "rel"), definition: (json/stringify (object/get @ty @n)), dkey: (value/key (object/get @ty @n)), fields: (array/map (object/get @ty @n) (fn f (json/stringify @f))) }))))))))))
+        (let ((pf (array/nth @entity.paths @entity.cursor))) (if (= @pf null) (emit LINT_ANSWERED { status: 500, body: "shared-types: the file index is out of range" }) (set @entity.copies (array/concat @entity.copies (array/flatten (array/map (object/get @payload.value "orbitals" []) (fn o (let ((ty (object/get @o "types" {}))) (array/map (object/keys @ty) (fn n { name: @n, file: (object/get @pf "rel"), definition: (json/stringify (object/get @ty @n)), dkey: (value/key (object/get @ty @n)), fields: (array/map (object/get @ty @n) (fn f (json/stringify @f))) }))))))))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit LINT_READ { })
       LINT_FILE_UNREAD -> reading
@@ -114,16 +114,16 @@ orbital OrbLintSharedTypesOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      LINT_LISTED { entries : [LintEntry]! }
+      LINT_LISTED { value : { entries : [LintEntry]! }! }
         @description "A directory listed."
         @tier "internal"
       LINT_LIST_FAILED { error : string! }
         @description "A directory that could not be listed."
         @tier "internal"
-      LINT_OPENED { fd : number! }
+      LINT_OPENED { value : { fd : number! }! }
         @description "A file opened."
         @tier "internal"
-      LINT_FILE_READ { data : bytes!, eof : boolean }
+      LINT_FILE_READ { value : { data : bytes!  eof : boolean }! }
         @description "A file read."
         @tier "internal"
       LINT_FILE_UNREAD { error : string! }

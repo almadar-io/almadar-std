@@ -113,10 +113,10 @@ orbital ProcessWatchOrbital {
         (os/process-list { emit: { success: STOP_LISTED, failure: STOP_REFUSED } })
       PROCESS_STOP -> ready when (!= @entity.stopping "")
         (emit PROCESS_STOP_FAILED { key: ?key, code: "busy", error: "another stop is running" })
-      STOP_LISTED -> ready when (let ((rows : [ProcessRow] ?processes)) (array/some @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping))))
-        (set @entity.stopPid (let ((rows : [ProcessRow] ?processes)) (let ((found (array/find @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping))))) (if (== @found null) 0 @found.pid))))
+      STOP_LISTED -> ready when (let ((rows : [ProcessRow] ?value.processes)) (array/some @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping))))
+        (set @entity.stopPid (let ((rows : [ProcessRow] ?value.processes)) (let ((found (array/find @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping))))) (if (== @found null) 0 @found.pid))))
         (emit STOP_SIGNAL {})
-      STOP_LISTED -> ready when (not (let ((rows : [ProcessRow] ?processes)) (array/some @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping)))))
+      STOP_LISTED -> ready when (not (let ((rows : [ProcessRow] ?value.processes)) (array/some @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping)))))
         (emit PROCESS_STOP_FAILED { key: @entity.stopping, code: "gone", error: "the process is no longer running" })
         (set @entity.stopping "")
       STOP_SIGNAL -> ready
@@ -135,8 +135,8 @@ orbital ProcessWatchOrbital {
         (set @entity.dueAt (time/add @now @config.intervalMs "ms"))
         (emit PROCESS_WATCH_FAILED { code: (default ?kind "io"), error: ?error })
       PROCESSES_LISTED -> ready
-        (set @entity.count (array/len ?processes))
-        (set @entity.tracks (let ((at (time/diff @now (default (as "1970-01-01T00:00:00Z" WatchInstant) @now) "s")) (prior @entity.tracks) (rows : [ProcessRow] ?processes))
+        (set @entity.count (array/len ?value.processes))
+        (set @entity.tracks (let ((at (time/diff @now (default (as "1970-01-01T00:00:00Z" WatchInstant) @now) "s")) (prior @entity.tracks) (rows : [ProcessRow] ?value.processes))
           (array/flatten (array/map @rows (fn p
             (if (or (== @p.rssBytes null) (== @p.cpuSeconds null) (== @p.startedAt null)) []
               (let ((key (str/concat @p.pid ":" (default @p.startedAt 0))))
@@ -241,7 +241,7 @@ orbital ProcessWatchOrbital {
         @tier "primary"
       STOP_SIGNAL -> internal { }
       STOP_LISTED {
-        processes : [ProcessRow]!
+        value : { processes : [ProcessRow]! }!
       }
       STOP_SENT { }
       STOP_REFUSED {
@@ -270,7 +270,7 @@ orbital ProcessWatchOrbital {
         error : string!
       }
       PROCESSES_LISTED {
-        processes : [ProcessRow]!
+        value : { processes : [ProcessRow]! }!
       }
       PROCESSES_REFUSED {
         error : string!

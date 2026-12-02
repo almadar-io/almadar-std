@@ -23,10 +23,10 @@ orbital UpdateRecordOrbital {
       INIT -> ready
       UPDATE_RECORD_READ -> ready
         (os/read-file "~/.orb/.update-check.json" { key: "record" emit: { success: UPDATE_RECORD_BYTES, failure: UPDATE_RECORD_READ_FAILED } })
-      UPDATE_RECORD_BYTES -> ready when (not (and (!= (json/parse (default (bytes/to-string ?data) "") UpdateRecord) null) (>= (object/get (json/parse (default (bytes/to-string ?data) "") UpdateRecord) "checkedAt") 0)))
+      UPDATE_RECORD_BYTES -> ready when (not (and (!= (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) null) (>= (object/get (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) "checkedAt") 0)))
         (emit UPDATE_RECORD_UNREADABLE {})
-      UPDATE_RECORD_BYTES -> ready when (and (!= (json/parse (default (bytes/to-string ?data) "") UpdateRecord) null) (>= (object/get (json/parse (default (bytes/to-string ?data) "") UpdateRecord) "checkedAt") 0))
-        (emit UPDATE_RECORD_LOADED { checkedAt: (object/get (json/parse (default (bytes/to-string ?data) "") UpdateRecord) "checkedAt"), available: (object/get (json/parse (default (bytes/to-string ?data) "") UpdateRecord) "available"), urgent: (default (object/get (json/parse (default (bytes/to-string ?data) "") UpdateRecord) "urgent") []) })
+      UPDATE_RECORD_BYTES -> ready when (and (!= (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) null) (>= (object/get (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) "checkedAt") 0))
+        (emit UPDATE_RECORD_LOADED { checkedAt: (object/get (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) "checkedAt"), available: (object/get (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) "available"), urgent: (default (object/get (json/parse (default (bytes/to-string ?value.data) "") UpdateRecord) "urgent") []) })
       UPDATE_RECORD_READ_FAILED -> ready when (= ?kind "not-found")
         (emit UPDATE_RECORD_ABSENT {})
       UPDATE_RECORD_READ_FAILED -> ready when (!= ?kind "not-found")
@@ -88,7 +88,7 @@ orbital UpdateRecordOrbital {
       }
         @description "Write the update record."
       UPDATE_RECORD_BYTES {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file's success."
       UPDATE_RECORD_READ_FAILED {

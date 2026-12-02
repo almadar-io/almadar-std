@@ -46,11 +46,11 @@ orbital BehaviorLoaderOrbital {
         (behavior/resolve ?value { emit: { success: RESOLVED, failure: LOAD_FAILED } })
         (behavior/describe { behavior: ?behavior } { detail: "summary", emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
       RESOLVED -> loading
-        (set @entity.program ?result)
+        (set @entity.program ?value)
         (emit LOAD_STEP {})
       DESCRIBED -> loading
-        (set @entity.knobs (object/get ?result knobs []))
-        (set @entity.traits (array/flatten (array/map ?result.orbitals (fn o (array/map @o.traits (fn t @t.trait))))))
+        (set @entity.knobs (object/get ?value knobs []))
+        (set @entity.traits (array/flatten (array/map ?value.orbitals (fn o (array/map @o.traits (fn t @t.trait))))))
         (emit LOAD_STEP {})
       DESCRIBE_FAILED -> loading
         (emit LOAD_STEP {})
@@ -83,10 +83,10 @@ orbital BehaviorLoaderOrbital {
         @description "The behavior could not be read or resolved."
       LOAD_STEP
       RESOLVED {
-        result : LoaderProgram!
+        value : LoaderProgram!
       }
       DESCRIBED {
-        result : LoaderDescription!
+        value : LoaderDescription!
       }
       DESCRIBE_FAILED {
         error : string!

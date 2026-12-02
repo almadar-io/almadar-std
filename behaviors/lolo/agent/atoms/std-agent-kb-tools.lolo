@@ -78,10 +78,10 @@ orbital AgentKbToolsOrbital {
     state readingFile {
       INIT -> ready
       TOOL_PENDING -> readingFile
-      KB_FILE_READ -> ready when (== (hash/sha 256 @payload.data "hex" "bytes") null)
+      KB_FILE_READ -> ready when (== (hash/sha 256 @payload.value.data "hex" "bytes") null)
         (emit TOOL_FAILED { callId: @entity.callId, error: "the file could not be hashed" })
-      KB_FILE_READ -> kbDocument when (!= (hash/sha 256 @payload.data "hex" "bytes") null)
-        (set @entity.sha (default (hash/sha 256 @payload.data "hex" "bytes") ""))
+      KB_FILE_READ -> kbDocument when (!= (hash/sha 256 @payload.value.data "hex" "bytes") null)
+        (set @entity.sha (default (hash/sha 256 @payload.value.data "hex" "bytes") ""))
         (emit DOC_TEXT_READ { key: @entity.reqKey, path: (str/concat @config.rootDir @entity.kbPath) })
       KB_FILE_FAILED -> ready
         (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the file could not be read") })
@@ -160,7 +160,7 @@ orbital AgentKbToolsOrbital {
         @description "Ask the knowledge base a question to be answered with citations."
         @tier "secondary"
       KB_FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: the bytes of the file KB_ADD_FILE reads."
         @tier "internal"

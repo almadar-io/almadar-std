@@ -200,15 +200,15 @@ orbital OrbDiskOrbital {
     state measuring {
       INIT -> measuring
       DISK_HOME -> measuring
-        (set @entity.home @payload.value)
+        (set @entity.home @payload.value.value)
         (os/uname { key: "uname" emit: { success: DISK_UNAME, failure: DISK_HOST_FAILED } })
       DISK_UNAME -> measuring
-        (set @entity.linux (!= @payload.sysname "Darwin"))
-        (set @entity.osName (if (!= @payload.sysname "Darwin") "linux" "darwin"))
-        (set @entity.tmpRoot (if (!= @payload.sysname "Darwin") @config.linuxTmp @config.tmp))
-        (set @entity.dfArgs (if (!= @payload.sysname "Darwin") @config.linuxDf @config.macDf))
-        (set @entity.dfOff (if (!= @payload.sysname "Darwin") 0 1))
-        (set @entity.dfMul (if (!= @payload.sysname "Darwin") 1 1024))
+        (set @entity.linux (!= @payload.value.sysname "Darwin"))
+        (set @entity.osName (if (!= @payload.value.sysname "Darwin") "linux" "darwin"))
+        (set @entity.tmpRoot (if (!= @payload.value.sysname "Darwin") @config.linuxTmp @config.tmp))
+        (set @entity.dfArgs (if (!= @payload.value.sysname "Darwin") @config.linuxDf @config.macDf))
+        (set @entity.dfOff (if (!= @payload.value.sysname "Darwin") 0 1))
+        (set @entity.dfMul (if (!= @payload.value.sysname "Darwin") 1 1024))
         (set @entity.avail (array/filter @config.items (fn it (or (= (object/get @it "os") "") (= (object/get @it "os") @entity.osName)))))
         (emit DISK_CHECK { })
       DISK_CHECK -> ready when (and @entity.clearMode (= (array/len (array/filter @entity.avail (fn it (and (object/get @it "clearable") (if @entity.safeMode (object/get @it "batch") (= (object/get @it "id") @entity.clearId)))))) 0))
@@ -429,7 +429,7 @@ orbital OrbDiskOrbital {
       DISK_XCRUN_RUN { stage : string!  argv : [string]! }
         @description "Internal: run xcrun."
         @tier "internal"
-      DISK_UNAME { sysname : string! }
+      DISK_UNAME { value : { sysname : string! }! }
         @description "Internal: the os/uname answer, which picks the Linux or macOS registry."
         @tier "internal"
       DISK_CHECK { }
@@ -438,7 +438,7 @@ orbital OrbDiskOrbital {
       DISK_RM_NEXT { }
         @description "Internal: remove the next path of the rm target."
         @tier "internal"
-      DISK_HOME { value : string! }
+      DISK_HOME { value : { value : string! }! }
         @description "Internal: the os/getenv answer for HOME."
         @tier "internal"
       DISK_HOST_FAILED { error : string }

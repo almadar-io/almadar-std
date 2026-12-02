@@ -152,20 +152,20 @@ orbital OrbShellRenderersOrbital {
       INIT -> reading
       SHELL_READ -> reading
         (os/read-file { anchor: "cwd" path: @entity.tablePath } { key: "table", emit: { success: SHELL_TABLE_READ, failure: SHELL_TABLE_FAIL } })
-      SHELL_TABLE_READ -> reading when (= (bytes/to-string @payload.data) null)
+      SHELL_TABLE_READ -> reading when (= (bytes/to-string @payload.value.data) null)
         (emit SHELL_TABLE_FAIL { })
-      SHELL_TABLE_READ -> reading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.tableText (default (bytes/to-string @payload.data) ""))
+      SHELL_TABLE_READ -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.tableText (default (bytes/to-string @payload.value.data) ""))
         (os/read-file { anchor: "cwd" path: @entity.membersPath } { key: "members", emit: { success: SHELL_MEMBERS_READ, failure: SHELL_MEMBERS_FAIL } })
       SHELL_MEMBERS_FAIL -> ready
         (emit SHELL_RENDERERS_ANSWERED { status: 500, body: (str/concat "error: cannot read " @entity.membersPath) })
-      SHELL_MEMBERS_READ -> reading when (or (= (bytes/to-string @payload.data) null) (= (json/parse (default (bytes/to-string @payload.data) "") IconMembers) null))
+      SHELL_MEMBERS_READ -> reading when (or (= (bytes/to-string @payload.value.data) null) (= (json/parse (default (bytes/to-string @payload.value.data) "") IconMembers) null))
         (emit SHELL_MEMBERS_FAIL { })
-      SHELL_MEMBERS_READ -> reading when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse (default (bytes/to-string @payload.data) "") IconMembers) null) (= (json/parse @entity.tableText IconTable) null))
+      SHELL_MEMBERS_READ -> reading when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse (default (bytes/to-string @payload.value.data) "") IconMembers) null) (= (json/parse @entity.tableText IconTable) null))
         (emit SHELL_TABLE_FAIL { })
-      SHELL_MEMBERS_READ -> reading when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse (default (bytes/to-string @payload.data) "") IconMembers) null) (!= (json/parse @entity.tableText IconTable) null))
+      SHELL_MEMBERS_READ -> reading when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse (default (bytes/to-string @payload.value.data) "") IconMembers) null) (!= (json/parse @entity.tableText IconTable) null))
         (let ((tbl (json/parse @entity.tableText IconTable))
-              (known (default (json/parse (default (bytes/to-string @payload.data) "") IconMembers) (array/take [""] 0))))
+              (known (default (json/parse (default (bytes/to-string @payload.value.data) "") IconMembers) (array/take [""] 0))))
           (let ((bad (array/filter
                        (array/concat
                          (array/map (array/sort (array/map (object/entries (object/get @tbl "map")) (fn en { k: (array/nth @en 0), g: (array/nth @en 1) })) "k") (fn r (object/get (object/get @r "g") "materialSymbol")))
@@ -201,73 +201,73 @@ orbital OrbShellRenderersOrbital {
 
     state planning {
       INIT -> planning
-      NS_LISTS_READ -> planning when (or (= (bytes/to-string @payload.data) null) (let ((gl (json/parse (default (bytes/to-string @payload.data) "") GateLists))) (or (= @gl null) (and (= @entity.platform "android") (= (str/replace-pattern "" (object/get @gl "subcomposeRoots") "") null)))))
+      NS_LISTS_READ -> planning when (or (= (bytes/to-string @payload.value.data) null) (let ((gl (json/parse (default (bytes/to-string @payload.value.data) "") GateLists))) (or (= @gl null) (and (= @entity.platform "android") (= (str/replace-pattern "" (object/get @gl "subcomposeRoots") "") null)))))
         (emit NS_READ_FAIL { })
-      NS_LISTS_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (let ((gl (json/parse (default (bytes/to-string @payload.data) "") GateLists))) (and (!= @gl null) (or (!= @entity.platform "android") (!= (str/replace-pattern "" (object/get @gl "subcomposeRoots") "") null)))))
-        (set @entity.listsText (default (bytes/to-string @payload.data) ""))
+      NS_LISTS_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (let ((gl (json/parse (default (bytes/to-string @payload.value.data) "") GateLists))) (and (!= @gl null) (or (!= @entity.platform "android") (!= (str/replace-pattern "" (object/get @gl "subcomposeRoots") "") null)))))
+        (set @entity.listsText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath @entity.registryPath)
         (os/read-file { anchor: "cwd" path: @entity.registryPath } { key: "registry", emit: { success: NS_REG_READ, failure: NS_READ_FAIL } })
-      NS_REG_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_REG_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_REG_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.regText (default (bytes/to-string @payload.data) ""))
+      NS_REG_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.regText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath "orbital-rust/crates/orbital-shell-typescript/core/package.json")
         (os/read-file { anchor: "cwd" path: "orbital-rust/crates/orbital-shell-typescript/core/package.json" } { key: "corepkg", emit: { success: NS_VER_READ, failure: NS_READ_FAIL } })
-      NS_VER_READ -> planning when (or (= (bytes/to-string @payload.data) null) (= (json/parse (default (bytes/to-string @payload.data) "") CoreVersion) null))
+      NS_VER_READ -> planning when (or (= (bytes/to-string @payload.value.data) null) (= (json/parse (default (bytes/to-string @payload.value.data) "") CoreVersion) null))
         (emit NS_READ_FAIL { })
-      NS_VER_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse (default (bytes/to-string @payload.data) "") CoreVersion) null))
-        (set @entity.coreVer (object/get (json/parse (default (bytes/to-string @payload.data) "") CoreVersion) "version"))
+      NS_VER_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse (default (bytes/to-string @payload.value.data) "") CoreVersion) null))
+        (set @entity.coreVer (object/get (json/parse (default (bytes/to-string @payload.value.data) "") CoreVersion) "version"))
         (set @entity.curPath (str/concat @entity.pack "/stub.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/stub.tpl") } { key: "stub", emit: { success: NS_STUB_READ, failure: NS_READ_FAIL } })
-      NS_STUB_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_STUB_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_STUB_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.stubTpl (default (bytes/to-string @payload.data) ""))
+      NS_STUB_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.stubTpl (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/registry.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/registry.tpl") } { key: "regtpl", emit: { success: NS_TPL_READ, failure: NS_READ_FAIL } })
-      NS_TPL_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_TPL_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_TPL_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.regTpl (default (bytes/to-string @payload.data) ""))
+      NS_TPL_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.regTpl (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/package.json"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/package.json") } { key: "manifest", emit: { success: NS_MAN_READ, failure: NS_READ_FAIL } })
-      NS_MAN_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_MAN_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_MAN_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.manText (default (bytes/to-string @payload.data) ""))
+      NS_MAN_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.manText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath @entity.tokensPath)
         (os/read-file { anchor: "cwd" path: @entity.tokensPath } { key: "tokens", emit: { success: NS_TOK_READ, failure: NS_READ_FAIL } })
-      NS_TOK_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_TOK_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_TOK_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.tokText (default (bytes/to-string @payload.data) ""))
+      NS_TOK_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.tokText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath @entity.idsPath)
         (os/read-file { anchor: "cwd" path: @entity.idsPath } { key: "ids", emit: { success: NS_IDS_READ, failure: NS_READ_FAIL } })
-      NS_IDS_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_IDS_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_IDS_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.idsText (default (bytes/to-string @payload.data) ""))
+      NS_IDS_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.idsText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/breakpoints.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/breakpoints.tpl") } { key: "bptpl", emit: { success: NS_BP_READ, failure: NS_READ_FAIL } })
-      NS_BP_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_BP_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_BP_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.bpTpl (default (bytes/to-string @payload.data) ""))
+      NS_BP_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.bpTpl (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/sizes.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/sizes.tpl") } { key: "sztpl", emit: { success: NS_SZ_READ, failure: NS_READ_FAIL } })
-      NS_SZ_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_SZ_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_SZ_READ -> planning when (!= (bytes/to-string @payload.data) null)
-        (set @entity.szTpl (default (bytes/to-string @payload.data) ""))
+      NS_SZ_READ -> planning when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.szTpl (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/verification-ids.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/verification-ids.tpl") } { key: "vidtpl", emit: { success: NS_VID_READ, failure: NS_READ_FAIL } })
-      NS_VID_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_VID_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      NS_VID_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (or (= (json/parse @entity.regText PatReg) null) (= (json/parse @entity.listsText NativeLists) null)))
+      NS_VID_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (or (= (json/parse @entity.regText PatReg) null) (= (json/parse @entity.listsText NativeLists) null)))
         (set @entity.curPath (if (= (json/parse @entity.regText PatReg) null) @entity.registryPath @entity.listsPath))
         (emit NS_READ_FAIL { })
-      NS_VID_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse @entity.regText PatReg) null) (!= (json/parse @entity.listsText NativeLists) null))
-        (set @entity.vidTpl (default (bytes/to-string @payload.data) ""))
+      NS_VID_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse @entity.regText PatReg) null) (!= (json/parse @entity.listsText NativeLists) null))
+        (set @entity.vidTpl (default (bytes/to-string @payload.value.data) ""))
         (set @entity.pats (let ((reg (json/parse @entity.regText PatReg)) (nl (json/parse @entity.listsText NativeLists))) (array/map
           (array/filter
             (array/sort (array/map (object/entries (object/get @reg "patterns")) (fn e { sort: (str/collate-key (array/nth @e 0)), name: (array/nth @e 0), tier: (object/get (array/nth @e 1) "tier"), source: (default (object/get (array/nth @e 1) "sourceFile") ""), props: (object/get (array/nth @e 1) "propsSchema" {}) })) "sort")
@@ -283,7 +283,7 @@ orbital OrbShellRenderersOrbital {
         (os/list-dir { anchor: "cwd" path: (str/concat @entity.pack "/renderers/" (default (if (>= @entity.tcur 0) (array/nth (str/split "atoms|molecules|organisms|templates" "|") @entity.tcur) null) "")) } { key: "dir", emit: { success: NS_DIR, failure: NS_DIR_MISSING } })
       NS_DIR -> planning
         (set @entity.have (array/concat @entity.have
-          (array/map (array/filter @payload.entries (fn en (str/endsWith (object/get @en "name") (str/concat "." @entity.ext))))
+          (array/map (array/filter @payload.value.entries (fn en (str/endsWith (object/get @en "name") (str/concat "." @entity.ext))))
             (fn en (str/concat (default (if (>= @entity.tcur 0) (array/nth (str/split "atoms|molecules|organisms|templates" "|") @entity.tcur) null) "") "/" (object/get @en "name"))))))
         (set @entity.tcur (+ @entity.tcur 1))
         (emit NS_LIST { })
@@ -295,15 +295,15 @@ orbital OrbShellRenderersOrbital {
         (emit NS_FREAD { })
       NS_FREAD -> planning when (< @entity.hcur (array/len @entity.have))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/renderers/" (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) "")) } { key: "body", emit: { success: NS_FILE_READ, failure: NS_FILE_FAIL } })
-      NS_FILE_READ -> planning when (= (bytes/to-string @payload.data) null)
+      NS_FILE_READ -> planning when (= (bytes/to-string @payload.value.data) null)
         (emit NS_FILE_FAIL { })
-      NS_FILE_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (= (json/parse @entity.listsText GateLists) null))
+      NS_FILE_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (= (json/parse @entity.listsText GateLists) null))
         (set @entity.curPath @entity.listsPath)
         (emit NS_READ_FAIL { })
       ;; platform and ext are set only from the targets the arguments guard admits, so each table has their key
-      NS_FILE_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse @entity.listsText GateLists) null) (str/includes (default (bytes/to-string @payload.data) "") "🔧"))
+      NS_FILE_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse @entity.listsText GateLists) null) (str/includes (default (bytes/to-string @payload.value.data) "") "🔧"))
         (set @entity.stubbed (array/append @entity.stubbed (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) "")))
-        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))))
+        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.value.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))))
           (if (< @ix 0) (array/take @entity.violations 0)
             (let ((nm (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "name")) (tr (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "tier")) (gl (json/parse @entity.listsText GateLists)))
               (array/concat
@@ -320,7 +320,7 @@ orbital OrbShellRenderersOrbital {
                 (let ((pd (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "props")))
                   (array/map (array/filter (if (= @pd null) (array/take @entity.violations 0) (array/filter (object/keys @pd) (fn pk (or (= (object/get (object/get @pd @pk) "required") true) (array/includes (str/split "event-ref|event" "|") (default (object/get (object/get @pd @pk) "kind") "")))))) (fn pk (and (not (str/includes @tx (json/stringify @pk))) (not (and (= @pk "children") (str/includes @tx ".children()"))))))
                     (fn pk (str/concat "[props-contract] " @nm ": declared prop " (json/stringify @pk) " is not referenced by the body"))))))))))
-        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))) (qc (str/slice (json/stringify "x") 0 1)))
+        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.value.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))) (qc (str/slice (json/stringify "x") 0 1)))
           (if (< @ix 0) (array/take @entity.violations 0)
             (let ((nm (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "name")) (gl (json/parse @entity.listsText GateLists)))
               (array/concat
@@ -353,8 +353,8 @@ orbital OrbShellRenderersOrbital {
         (set @entity.hcur (+ @entity.hcur 1))
         (emit NS_FREAD { })
       ;; platform and ext are set only from the targets the arguments guard admits, so each table has their key
-      NS_FILE_READ -> planning when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse @entity.listsText GateLists) null) (not (str/includes (default (bytes/to-string @payload.data) "") "🔧")))
-        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))))
+      NS_FILE_READ -> planning when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse @entity.listsText GateLists) null) (not (str/includes (default (bytes/to-string @payload.value.data) "") "🔧")))
+        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.value.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))))
           (if (< @ix 0) (array/take @entity.violations 0)
             (let ((nm (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "name")) (tr (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "tier")) (gl (json/parse @entity.listsText GateLists)))
               (array/concat
@@ -371,7 +371,7 @@ orbital OrbShellRenderersOrbital {
                 (let ((pd (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "props")))
                   (array/map (array/filter (if (= @pd null) (array/take @entity.violations 0) (array/filter (object/keys @pd) (fn pk (or (= (object/get (object/get @pd @pk) "required") true) (array/includes (str/split "event-ref|event" "|") (default (object/get (object/get @pd @pk) "kind") "")))))) (fn pk (and (not (str/includes @tx (json/stringify @pk))) (not (and (= @pk "children") (str/includes @tx ".children()"))))))
                     (fn pk (str/concat "[props-contract] " @nm ": declared prop " (json/stringify @pk) " is not referenced by the body"))))))))))
-        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))) (qc (str/slice (json/stringify "x") 0 1)))
+        (set @entity.violations (array/concat @entity.violations (let ((tx (default (bytes/to-string @payload.value.data) "")) (ix (array/indexOf @entity.keys (default (if (>= @entity.hcur 0) (array/nth @entity.have @entity.hcur) null) ""))) (qc (str/slice (json/stringify "x") 0 1)))
           (if (< @ix 0) (array/take @entity.violations 0)
             (let ((nm (object/get (default (array/nth @entity.pats @ix) { name: "", tier: "" }) "name")) (gl (json/parse @entity.listsText GateLists)))
               (array/concat
@@ -453,35 +453,35 @@ orbital OrbShellRenderersOrbital {
       INIT -> rscan
       NS_READ_FAIL -> ready
         (emit SHELL_RENDERERS_ANSWERED { status: 500, body: (str/concat "error: cannot read " @entity.curPath) })
-      RS_LISTS_READ -> rscan when (= (bytes/to-string @payload.data) null)
+      RS_LISTS_READ -> rscan when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      RS_LISTS_READ -> rscan when (!= (bytes/to-string @payload.data) null)
-        (set @entity.listsText (default (bytes/to-string @payload.data) ""))
+      RS_LISTS_READ -> rscan when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.listsText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath @entity.registryPath)
         (os/read-file { anchor: "cwd" path: @entity.registryPath } { key: "registry", emit: { success: RS_REG_READ, failure: NS_READ_FAIL } })
-      RS_REG_READ -> rscan when (or (= (bytes/to-string @payload.data) null) (= (json/parse (default (bytes/to-string @payload.data) "") PatReg) null))
+      RS_REG_READ -> rscan when (or (= (bytes/to-string @payload.value.data) null) (= (json/parse (default (bytes/to-string @payload.value.data) "") PatReg) null))
         (emit NS_READ_FAIL { })
-      RS_REG_READ -> rscan when (and (!= (bytes/to-string @payload.data) null) (!= (json/parse (default (bytes/to-string @payload.data) "") PatReg) null))
-        (set @entity.liveNames (object/keys (object/get (json/parse (default (bytes/to-string @payload.data) "") PatReg) "patterns")))
-        (set @entity.regText (default (bytes/to-string @payload.data) ""))
+      RS_REG_READ -> rscan when (and (!= (bytes/to-string @payload.value.data) null) (!= (json/parse (default (bytes/to-string @payload.value.data) "") PatReg) null))
+        (set @entity.liveNames (object/keys (object/get (json/parse (default (bytes/to-string @payload.value.data) "") PatReg) "patterns")))
+        (set @entity.regText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath @entity.mappingPath)
         (os/read-file { anchor: "cwd" path: @entity.mappingPath } { key: "mapping", emit: { success: RS_MAP_READ, failure: NS_READ_FAIL } })
-      RS_MAP_READ -> rscan when (= (bytes/to-string @payload.data) null)
+      RS_MAP_READ -> rscan when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      RS_MAP_READ -> rscan when (!= (bytes/to-string @payload.data) null)
-        (set @entity.mapText (default (bytes/to-string @payload.data) ""))
+      RS_MAP_READ -> rscan when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.mapText (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/register.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/register.tpl") } { key: "regtpl", emit: { success: RS_TPL_READ, failure: NS_READ_FAIL } })
-      RS_TPL_READ -> rscan when (= (bytes/to-string @payload.data) null)
+      RS_TPL_READ -> rscan when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      RS_TPL_READ -> rscan when (!= (bytes/to-string @payload.data) null)
-        (set @entity.rsReg (default (bytes/to-string @payload.data) ""))
+      RS_TPL_READ -> rscan when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.rsReg (default (bytes/to-string @payload.value.data) ""))
         (set @entity.curPath (str/concat @entity.pack "/stub.tpl"))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/stub.tpl") } { key: "stub", emit: { success: RS_STUB_READ, failure: RS_STUB_NONE } })
-      RS_STUB_READ -> rscan when (= (bytes/to-string @payload.data) null)
+      RS_STUB_READ -> rscan when (= (bytes/to-string @payload.value.data) null)
         (emit NS_READ_FAIL { })
-      RS_STUB_READ -> rscan when (!= (bytes/to-string @payload.data) null)
-        (set @entity.rsStub (default (bytes/to-string @payload.data) ""))
+      RS_STUB_READ -> rscan when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.rsStub (default (bytes/to-string @payload.value.data) ""))
         (set @entity.dcur 0)
         (set @entity.outFiles (array/take @entity.outFiles 0))
         (set @entity.removals (array/take @entity.removals 0))
@@ -501,7 +501,7 @@ orbital OrbShellRenderersOrbital {
         (os/list-dir { anchor: "cwd" path: (str/concat @entity.pack "/src/components/" @entity.curDomain "/" (default (if (>= @entity.tcur 0) (array/nth (str/split "atoms|molecules|organisms|templates" "|") @entity.tcur) null) "")) } { key: "dir", emit: { success: RS_DIR, failure: RS_DIR_MISSING } })
       RS_DIR -> rscan
         (set @entity.rfiles (array/concat @entity.rfiles
-          (array/map (array/filter @payload.entries (fn en (and (str/endsWith (object/get @en "name") ".rs") (!= (object/get @en "name") "mod.rs") (!= (object/get @en "name") "register.rs"))))
+          (array/map (array/filter @payload.value.entries (fn en (and (str/endsWith (object/get @en "name") ".rs") (!= (object/get @en "name") "mod.rs") (!= (object/get @en "name") "register.rs"))))
             (fn en (str/concat (default (if (>= @entity.tcur 0) (array/nth (str/split "atoms|molecules|organisms|templates" "|") @entity.tcur) null) "") "/" (object/get @en "name"))))))
         (set @entity.tcur (+ @entity.tcur 1))
         (emit RS_LIST { })
@@ -513,11 +513,11 @@ orbital OrbShellRenderersOrbital {
         (emit RS_FREAD { })
       RS_FREAD -> rscan when (< @entity.hcur (array/len @entity.rfiles))
         (os/read-file { anchor: "cwd" path: (str/concat @entity.pack "/src/components/" @entity.curDomain "/" (default (if (>= @entity.hcur 0) (array/nth @entity.rfiles @entity.hcur) null) "")) } { key: "body", emit: { success: RS_FILE_READ, failure: RS_FILE_FAIL } })
-      RS_FILE_READ -> rscan when (= (bytes/to-string @payload.data) null)
+      RS_FILE_READ -> rscan when (= (bytes/to-string @payload.value.data) null)
         (emit RS_FILE_FAIL { })
-      RS_FILE_READ -> rscan when (!= (bytes/to-string @payload.data) null)
+      RS_FILE_READ -> rscan when (!= (bytes/to-string @payload.value.data) null)
         (set @entity.rrecs (array/append @entity.rrecs
-          (let ((tx (default (bytes/to-string @payload.data) "")) (fk (default (if (>= @entity.hcur 0) (array/nth @entity.rfiles @entity.hcur) null) "")))
+          (let ((tx (default (bytes/to-string @payload.value.data) "")) (fk (default (if (>= @entity.hcur 0) (array/nth @entity.rfiles @entity.hcur) null) "")))
             (let ((first (default (array/first (str/split @tx "\n")) "")))
               { tier: (array/first (str/split @fk "/")),
                 module: (str/replaceAll (default (array/last (str/split @fk "/")) "") ".rs" ""),
@@ -633,42 +633,42 @@ orbital OrbShellRenderersOrbital {
         @description "Internal: parse the words after the target against the --table and --out flags."
         @tier "internal"
       NS_LISTS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_REG_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_VER_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_STUB_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_TPL_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_MAN_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_FILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_DIR {
-        entries : [DirEntry]!
+        value : { entries : [DirEntry]! }!
       }
         @description "A tier directory listing."
         @tier "internal"
@@ -697,62 +697,62 @@ orbital OrbShellRenderersOrbital {
         @description "Internal: native renderer plan step."
         @tier "internal"
       NS_TOK_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_BP_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_SZ_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_VID_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       NS_IDS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the native renderer plan."
         @tier "internal"
       RS_LISTS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the Rust renderer plan."
         @tier "internal"
       RS_REG_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the Rust renderer plan."
         @tier "internal"
       RS_MAP_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the Rust renderer plan."
         @tier "internal"
       RS_TPL_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the Rust renderer plan."
         @tier "internal"
       RS_STUB_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the Rust renderer plan."
         @tier "internal"
       RS_FILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read for the Rust renderer plan."
         @tier "internal"
       RS_DIR {
-        entries : [DirEntry]!
+        value : { entries : [DirEntry]! }!
       }
         @description "A tier directory listing."
         @tier "internal"
@@ -787,7 +787,7 @@ orbital OrbShellRenderersOrbital {
         @description "Internal: the material members were checked."
         @tier "internal"
       SHELL_MEMBERS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "The known Icons.Filled members file's bytes."
         @tier "internal"
@@ -804,7 +804,7 @@ orbital OrbShellRenderersOrbital {
         @description "Internal: write the current generated file."
         @tier "internal"
       SHELL_TABLE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "The table file's bytes."
         @tier "internal"
@@ -815,7 +815,7 @@ orbital OrbShellRenderersOrbital {
         @description "A directory made."
         @tier "internal"
       SHELL_W_WROTE {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "A file written."
         @tier "internal"

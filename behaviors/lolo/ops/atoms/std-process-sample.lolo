@@ -26,7 +26,7 @@ orbital ProcessSampleOrbital {
         (set @entity.pending (object/set @entity.pending ?key ?pids))
         (os/process-list { key: ?key, emit: { success: PROCESS_LISTED, failure: PROCESS_LIST_FAILED } })
       PROCESS_LISTED -> ready
-        (let ((pids : [number] (default (object/get @entity.pending ?key) [])) (rows : [ProcessListed] ?processes))
+        (let ((pids : [number] (default (object/get @entity.pending ?key) [])) (rows : [ProcessListed] ?value.processes))
           (let ((found (array/map @pids (fn pid (array/find @rows (fn r (= @r.pid @pid)))))))
             (do
               (set @entity.pending (object/omit @entity.pending [?key]))
@@ -73,7 +73,7 @@ orbital ProcessSampleOrbital {
         @synonyms "process memory, process cpu, rss of a pid"
       PROCESS_LISTED {
         key : string!
-        processes : [ProcessListed]!
+        value : { processes : [ProcessListed]! }!
       }
         @description "Internal: os/process-list's success."
       PROCESS_LIST_FAILED {

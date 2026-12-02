@@ -88,10 +88,10 @@ orbital GoldensOrbital {
 
     state listing {
       INIT -> listing
-      GOLDENS_LISTED -> ready when (= (array/len @payload.paths) 0)
+      GOLDENS_LISTED -> ready when (= (array/len @payload.value.paths) 0)
         (emit GOLDENS_ANSWERED { status: 500, body: (str/concat "goldens: no *.replay.goldens.json file under " @entity.dir) })
-      GOLDENS_LISTED -> reading when (> (array/len @payload.paths) 0)
-        (set @entity.files (array/sort @payload.paths))
+      GOLDENS_LISTED -> reading when (> (array/len @payload.value.paths) 0)
+        (set @entity.files (array/sort @payload.value.paths))
         (set @entity.fileCursor 0)
         (emit GOLDENS_FILE_NEXT {})
       GOLDENS_FAILED -> ready
@@ -114,40 +114,40 @@ orbital GoldensOrbital {
         (set @entity.failed (array/len (array/filter @entity.lines (fn l (str/startsWith @l "fail")))))
         (set @entity.passed (array/len (array/filter @entity.lines (fn l (str/startsWith @l "pass")))))
         (emit GOLDENS_ANSWERED { status: (if (and (= @entity.failed 0) (> @entity.passed 0)) 200 500), body: (str/join (array/append @entity.lines (str/concat @entity.passed " passed, " @entity.failed " failed, " @entity.skipped " skipped in " (array/len @entity.files) " file(s)")) "\n") })
-      GOLDENS_FILE_READ -> ready when (= (bytes/to-string @payload.data) null)
+      GOLDENS_FILE_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit GOLDENS_ANSWERED { status: 500, body: (str/concat "goldens: goldens file is not valid text: " @entity.file) })
-      GOLDENS_FILE_READ -> ready when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (== (json/parse @text GoldenFile) null)))
+      GOLDENS_FILE_READ -> ready when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (== (json/parse @text GoldenFile) null)))
         (emit GOLDENS_ANSWERED { status: 500, body: (str/concat "goldens: goldens file does not match GoldenFile: " @entity.file) })
-      GOLDENS_FILE_READ -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text GoldenFile) null) (not (os/path-is-absolute @entity.file))))
-        (set @entity.golden (default (json/parse (default (bytes/to-string @payload.data) "") GoldenFile) @entity.golden))
+      GOLDENS_FILE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text GoldenFile) null) (not (os/path-is-absolute @entity.file))))
+        (set @entity.golden (default (json/parse (default (bytes/to-string @payload.value.data) "") GoldenFile) @entity.golden))
         (set @entity.atomPath (os/path-normalize (os/path-join @entity.file ".." ".." ".." (object/get @entity.golden "atom"))))
         (os/read-file { anchor: "cwd" path: (os/path-normalize (os/path-join @entity.file ".." ".." ".." (object/get @entity.golden "atom"))) } { key: "atom" emit: { success: GOLDENS_ATOM_READ, failure: GOLDENS_FAILED } })
-      GOLDENS_FILE_READ -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text GoldenFile) null) (os/path-is-absolute @entity.file)))
-        (set @entity.golden (default (json/parse (default (bytes/to-string @payload.data) "") GoldenFile) @entity.golden))
+      GOLDENS_FILE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text GoldenFile) null) (os/path-is-absolute @entity.file)))
+        (set @entity.golden (default (json/parse (default (bytes/to-string @payload.value.data) "") GoldenFile) @entity.golden))
         (set @entity.atomPath (str/concat "/" (str/slice (os/path-normalize (os/path-join @entity.file ".." ".." ".." (object/get @entity.golden "atom"))) 1 (str/len (os/path-normalize (os/path-join @entity.file ".." ".." ".." (object/get @entity.golden "atom")))))))
         (os/read-file (str/concat "/" (str/slice (os/path-normalize (os/path-join @entity.file ".." ".." ".." (object/get @entity.golden "atom"))) 1 (str/len (os/path-normalize (os/path-join @entity.file ".." ".." ".." (object/get @entity.golden "atom")))))) { key: "atom" emit: { success: GOLDENS_ATOM_READ, failure: GOLDENS_FAILED } })
-      GOLDENS_ATOM_READ -> ready when (= (bytes/to-string @payload.data) null)
+      GOLDENS_ATOM_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit GOLDENS_ANSWERED { status: 500, body: "goldens: the atom file is not valid text" })
-      GOLDENS_ATOM_READ -> reading when (!= (bytes/to-string @payload.data) null)
-        (program/read (bytes/to-string @payload.data) { key: "program" emit: { success: GOLDENS_PROGRAM, failure: GOLDENS_FAILED } })
+      GOLDENS_ATOM_READ -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (program/read (bytes/to-string @payload.value.data) { key: "program" emit: { success: GOLDENS_PROGRAM, failure: GOLDENS_FAILED } })
       GOLDENS_PROGRAM -> reading when @entity.parity
         (program/read "" { resolve: true text: false path: (if (os/path-is-absolute @entity.atomPath) @entity.atomPath (os/path-join @entity.cwd @entity.atomPath)) } { key: "resolved" emit: { success: GOLDENS_RESOLVED, failure: GOLDENS_UNRESOLVED } })
       GOLDENS_RESOLVED -> reading when (= @entity.kernel null)
-        (set @entity.resolved (as @payload.result.program GoldenFull))
+        (set @entity.resolved (as @payload.value.program GoldenFull))
         (behavior/resolve { behavior: "std/behaviors/std-kernel-dispatch" } {} { emit: { success: GOLDENS_KERNEL, failure: GOLDENS_FAILED } })
       GOLDENS_RESOLVED -> running when (!= @entity.kernel null)
-        (set @entity.resolved (as @payload.result.program GoldenFull))
+        (set @entity.resolved (as @payload.value.program GoldenFull))
         (emit GOLDENS_NEXT {})
       GOLDENS_UNRESOLVED -> reading
         (set @entity.lines (array/append @entity.lines (str/concat "fail  " @entity.file "\n  the atom did not resolve: " (default @payload.error ""))))
         (set @entity.fileCursor (+ @entity.fileCursor 1))
         (emit GOLDENS_FILE_NEXT {})
       GOLDENS_KERNEL -> running
-        (set @entity.kernel @payload.result)
+        (set @entity.kernel @payload.value)
         (emit GOLDENS_NEXT {})
       GOLDENS_PROGRAM -> running when (not @entity.parity)
-        (set @entity.program (let ((ir (as @payload.result GoldenIrGrants))) (let ((extra (object/get @entity.golden "grants" {}))) (if (= @ir null) null (as (object/set @ir "osGrants" (array/reduce (object/keys @extra) (object/get @ir "osGrants" {}) (fn (acc k) (object/set @acc @k (array/concat (default (as (object/get @acc @k []) GoldenGrantList) []) (object/get @extra @k []))))) ) GoldenFull)))))
-        (set @entity.programRef (as @payload.result GoldenProgramRef))
+        (set @entity.program (let ((ir (as @payload.value GoldenIrGrants))) (let ((extra (object/get @entity.golden "grants" {}))) (if (= @ir null) null (as (object/set @ir "osGrants" (array/reduce (object/keys @extra) (object/get @ir "osGrants" {}) (fn (acc k) (object/set @acc @k (array/concat (default (as (object/get @acc @k []) GoldenGrantList) []) (object/get @extra @k []))))) ) GoldenFull)))))
+        (set @entity.programRef (as @payload.value GoldenProgramRef))
         (emit GOLDENS_NEXT {})
       GOLDENS_FAILED -> ready
         (emit GOLDENS_ANSWERED { status: 500, body: (str/concat "goldens: " (default @payload.error "")) })
@@ -170,7 +170,7 @@ orbital GoldensOrbital {
           { key: "parity" emit: { success: GOLDENS_PARITY, failure: GOLDENS_PARITY_FAILED } })
       GOLDENS_PARITY -> running
         (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }))
-         (let ((rr (object/get (default (array/first @payload.result) @np) "result")))
+         (let ((rr (object/get (default (array/first @payload.value) @np) "result")))
           (let ((allEm : [GoldenEmitted] (if (== (object/get @rr "outcomes" null) null) (object/get @rr "emitted") (array/flatten (array/map (object/get @rr "outcomes" []) (fn oc (default (object/get @oc "emitted") [])))))))
            (let ((ans (array/find @allEm (fn em (= (object/get @em "type") "PARITY_ANSWERED"))))
                  (bad (array/find @allEm (fn em (= (object/get @em "type") "PARITY_FAILED")))))
@@ -238,15 +238,15 @@ orbital GoldensOrbital {
               (if (and (object/has @cc "config") (= (object/get @s "trait" (object/get @gf "trait")) (object/get @gf "trait"))) { config: (object/get @cc "config") } {})
               (if (object/has @cc "credentials") { credentials: (object/get @cc "credentials") } {}))))))
           { key: "steps" emit: { success: GOLDENS_STEPPED, failure: GOLDENS_CASE_FAILED } source: @entity.atomPath store: (object/get @entity.golden "store") render: (array/some (object/get @entity.curCase "steps") (fn s (= (object/get (default (as (object/get @s "options" {}) GoldenPayload) {}) "render") true))) renderProps: (array/some (object/get @entity.curCase "steps") (fn s (= (object/get (default (as (object/get @s "options" {}) GoldenPayload) {}) "renderProps") true))) live: (array/some (object/get @entity.curCase "steps") (fn s (= (object/get (default (as (object/get @s "options" {}) GoldenPayload) {}) "live") true))) })
-      GOLDENS_STEPPED -> running when (and (!= (array/nth (object/get @entity.golden "cases") @entity.cursor) null) (and (array/some (object/get @entity.curCase "steps") (fn s (object/has @s "keep"))) (< (+ @entity.upto 1) (array/len (object/get @entity.curCase "steps")))) (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ns : GoldenStep { event: "" }) (st (default (array/nth (object/get @entity.curCase "steps") @entity.upto) @ns)) (kf (default (object/get @st "keepField") ""))) (let ((hitp (array/find (array/reduce (object/get (object/get (default (array/nth @payload.result @entity.upto) @np) "result") "emitted") [] (fn l em (array/append @l (object/get @em "payload" {})))) (fn pl (object/has @pl @kf))))) (and (object/has @st "keep") (= @hitp null)))))
+      GOLDENS_STEPPED -> running when (and (!= (array/nth (object/get @entity.golden "cases") @entity.cursor) null) (and (array/some (object/get @entity.curCase "steps") (fn s (object/has @s "keep"))) (< (+ @entity.upto 1) (array/len (object/get @entity.curCase "steps")))) (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ns : GoldenStep { event: "" }) (st (default (array/nth (object/get @entity.curCase "steps") @entity.upto) @ns)) (kf (default (object/get @st "keepField") ""))) (let ((hitp (array/find (array/reduce (object/get (object/get (default (array/nth @payload.value @entity.upto) @np) "result") "emitted") [] (fn l em (array/append @l (object/get @em "payload" {})))) (fn pl (object/has @pl @kf))))) (and (object/has @st "keep") (= @hitp null)))))
         (set @entity.lines (array/append @entity.lines (str/concat "fail  " (object/get (array/nth (object/get @entity.golden "cases") @entity.cursor) "id") "\n  step " @entity.upto ": keep field " (default (object/get (default (array/nth (object/get @entity.curCase "steps") @entity.upto) { event: "" }) "keepField") "") " not emitted")))
         (set @entity.upto 0)
         (set @entity.vars {})
         (set @entity.cursor (+ @entity.cursor 1))
         (emit GOLDENS_NEXT {})
-      GOLDENS_STEPPED -> running when (and (and (array/some (object/get @entity.curCase "steps") (fn s (object/has @s "keep"))) (< (+ @entity.upto 1) (array/len (object/get @entity.curCase "steps")))) (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ns : GoldenStep { event: "" }) (st (default (array/nth (object/get @entity.curCase "steps") @entity.upto) @ns)) (kf (default (object/get @st "keepField") ""))) (let ((hitp (array/find (array/reduce (object/get (object/get (default (array/nth @payload.result @entity.upto) @np) "result") "emitted") [] (fn l em (array/append @l (object/get @em "payload" {})))) (fn pl (object/has @pl @kf))))) (or (not (object/has @st "keep")) (!= @hitp null)))))
+      GOLDENS_STEPPED -> running when (and (and (array/some (object/get @entity.curCase "steps") (fn s (object/has @s "keep"))) (< (+ @entity.upto 1) (array/len (object/get @entity.curCase "steps")))) (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ns : GoldenStep { event: "" }) (st (default (array/nth (object/get @entity.curCase "steps") @entity.upto) @ns)) (kf (default (object/get @st "keepField") ""))) (let ((hitp (array/find (array/reduce (object/get (object/get (default (array/nth @payload.value @entity.upto) @np) "result") "emitted") [] (fn l em (array/append @l (object/get @em "payload" {})))) (fn pl (object/has @pl @kf))))) (or (not (object/has @st "keep")) (!= @hitp null)))))
         (set @entity.vars (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ns : GoldenStep { event: "" }) (st (default (array/nth (object/get @entity.curCase "steps") @entity.upto) @ns)) (kf (default (object/get @st "keepField") "")) (kv (default (object/get @st "keep") "")))
-          (let ((hitp (array/find (array/reduce (object/get (object/get (default (array/nth @payload.result @entity.upto) @np) "result") "emitted") [] (fn l em (array/append @l (object/get @em "payload" {})))) (fn pl (object/has @pl @kf)))))
+          (let ((hitp (array/find (array/reduce (object/get (object/get (default (array/nth @payload.value @entity.upto) @np) "result") "emitted") [] (fn l em (array/append @l (object/get @em "payload" {})))) (fn pl (object/has @pl @kf)))))
             (if (and (object/has @st "keep") (!= @hitp null))
               (default (object/set @entity.vars @kv (default (object/get @hitp @kf) "")) @entity.vars)
               @entity.vars))))
@@ -257,7 +257,7 @@ orbital GoldensOrbital {
         (set @entity.vars {})
         (set @entity.fails (array/filter (array/flatten (array/reduce (object/get (array/nth (object/get @entity.golden "cases") @entity.cursor) "steps") [] (fn acc s
           (array/append @acc
-            (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ne : GoldenEmit { event: "" }) (nx : GoldenPayload {}) (pp (default (array/nth @payload.result (array/len @acc)) @np)) (ex (object/get @s "expect" {})))
+            (let ((np : GoldenPlayed { trait: "", event: "", result: { transitionFired: false, state: {}, emitted: [] } }) (ne : GoldenEmit { event: "" }) (nx : GoldenPayload {}) (pp (default (array/nth @payload.value (array/len @acc)) @np)) (ex (object/get @s "expect" {})))
             (let ((rr (object/get @pp "result")) (outs (object/get @rr "outcomes" null)))
             (let ((allEm (if (== @outs null) (object/get @rr "emitted") (array/flatten (array/map @outs (fn oc (default (object/get @oc "emitted") [])))))))
               (array/concat
@@ -322,7 +322,7 @@ orbital GoldensOrbital {
                 (array/map (array/filter (object/get @ex "neverEmits" []) (fn n (array/some @allEm (fn em (= (object/get @em "type") @n))))) (fn n (str/concat "step " (array/len @acc) ": emitted " @n " in " (str/join (array/map @allEm (fn a (str/concat (object/get @a "type") " " (json/stringify (object/get @a "payload" {}))))) "; ")))))))))))) (fn m (!= @m ""))))
         (set @entity.fails (if (= (array/len @entity.fails) 0) @entity.fails (array/concat @entity.fails (array/flatten (array/reduce (object/get @entity.curCase "steps") [] (fn acc s
           (array/append @acc
-            (let ((pp (array/nth @payload.result (array/len @acc)))) (let ((outs (if (== @pp null) null (object/get (object/get @pp "result") "outcomes" null)))
+            (let ((pp (array/nth @payload.value (array/len @acc)))) (let ((outs (if (== @pp null) null (object/get (object/get @pp "result") "outcomes" null)))
                   (own (object/get @s "trait" (object/get @entity.golden "trait")))
                   (declared (array/concat (array/map (array/take (object/get @entity.curCase "steps") (array/len @acc)) (fn p (object/get @p "trait" (object/get @entity.golden "trait")))) (object/get @entity.curCase "defaults" []))))
               (array/map (array/unique (array/map (array/filter (if (== @outs null) [] @outs) (fn oc (and (= (object/get @oc "fired") true) (!= (object/get @oc "trait") @own) (not (array/includes @declared (object/get @oc "trait")))))) (fn oc (object/get @oc "trait")))) (fn n (str/concat "step " (array/len @acc) ": trait " @n " ran on unseeded defaults: no earlier step of the case plays it and the case's defaults does not list it"))))))))))))
@@ -352,13 +352,13 @@ orbital GoldensOrbital {
       GOLDENS_FILE_NEXT {}
         @description "Open the next goldens file, or answer when all are replayed."
         @tier "internal"
-      GOLDENS_LISTED { paths : [string]! }
+      GOLDENS_LISTED { value : { paths : [string]! }! }
         @description "The replay goldens files under the directory, at any depth."
         @tier "internal"
-      GOLDENS_FILE_READ { data : bytes! }
+      GOLDENS_FILE_READ { value : { data : bytes! }! }
         @description "The goldens file read."
         @tier "internal"
-      GOLDENS_ATOM_READ { data : bytes! }
+      GOLDENS_ATOM_READ { value : { data : bytes! }! }
         @description "The atom file read."
         @tier "internal"
       GOLDENS_PROGRAM { result : SExpr! }

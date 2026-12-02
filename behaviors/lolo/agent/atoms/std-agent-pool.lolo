@@ -292,7 +292,7 @@ orbital AgentPoolOrbital {
     state sourcing {
       INIT -> ready
       SOURCED -> keeping
-        (program/print ?result {
+        (program/print ?value {
           emit: { failure: STEP_FAILED, success: PRINTED }
         })
       STEP_FAILED -> ready
@@ -303,7 +303,7 @@ orbital AgentPoolOrbital {
     state keeping {
       INIT -> ready
       PRINTED -> keeping
-        (emit STORAGE_UPLOAD { bucket: @config.bucketName, key: @entity.pending.key, content: ?result, contentType: "text/plain" })
+        (emit STORAGE_UPLOAD { bucket: @config.bucketName, key: @entity.pending.key, content: ?value, contentType: "text/plain" })
       UPLOADED -> indexing
         (emit LLM_EMBED { texts: (array/prepend [] @entity.pending.description) })
       STORAGE_REJECTED -> ready
@@ -370,11 +370,11 @@ orbital AgentPoolOrbital {
         @description "The behavior was not pooled (invalid program, unknown kind, storage or embedding failure); no entry was recorded."
         @tier "domain"
       SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @tier "internal"
       PRINTED {
-        result : string!
+        value : string!
       }
         @tier "internal"
       STORAGE_UPLOAD -> external {

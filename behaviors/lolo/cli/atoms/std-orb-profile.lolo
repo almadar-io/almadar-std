@@ -264,14 +264,14 @@ orbital OrbProfileOrbital {
     state starting {
       INIT -> starting
       PROFILE_PID -> starting when (and @entity.samply (= @entity.mode "launchpad"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (emit PROFILE_SAMPLY_START { key: (str/concat "profile-launchpad-" @entity.launchpadPid), pid: @entity.launchpadPid, rateHz: 100 })
       PROFILE_PID -> starting when (and @entity.samply (!= @entity.mode "launchpad"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (os/current-exe { emit: { success: PROFILE_EXE, failure: PROFILE_EXE_FAILED } })
       PROFILE_EXE -> recording
         (set @entity.samplyState "running")
-        (emit PROFILE_SAMPLY_RECORD { key: (str/concat "profile-" @entity.pid), rateHz: 100, argv: (array/concat [?path, "profile"] (array/filter @entity.argv (fn a (!= @a "--samply"))) ["--sampled"]) })
+        (emit PROFILE_SAMPLY_RECORD { key: (str/concat "profile-" @entity.pid), rateHz: 100, argv: (array/concat [?value.path, "profile"] (array/filter @entity.argv (fn a (!= @a "--samply"))) ["--sampled"]) })
       PROFILE_EXE_FAILED -> ready
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile: this binary's path could not be read: " ?error) })
       PROFILE_SAMPLY_STARTED -> browsing when (= @entity.mode "launchpad")
@@ -280,13 +280,13 @@ orbital OrbProfileOrbital {
       PROFILE_SAMPLY_FAILED -> ready
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile: samply could not start (" ?code "): " ?error) })
       PROFILE_PID -> browsing when (and (not @entity.samply) (= @entity.mode "launchpad"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (emit PROFILE_CHROME_START {})
       PROFILE_PID -> listing when (and (not @entity.samply) (= @entity.mode "catalog"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (behavior/catalog { paths: ["std", "almadar-behaviors"], exposure: [] } { traits: false, emit: { success: PROFILE_CATALOG, failure: PROFILE_FAILED } })
       PROFILE_PID -> walking when (and (not @entity.samply) (= @entity.mode "file"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (set @entity.queue [])
         (set @entity.current "program")
         (set @entity.startedAt @now)
@@ -315,7 +315,7 @@ orbital OrbProfileOrbital {
     state listing {
       INIT -> listing
       PROFILE_CATALOG -> walking
-        (let ((entries : [ProfileCatalogEntry] ?result))
+        (let ((entries : [ProfileCatalogEntry] ?value))
           (let ((names (array/map (array/filter @entries (fn e (!= @e.topic "spec"))) (fn e @e.behavior))))
             (do
               (set @entity.queue (let ((picked (if (> (array/len @entity.only) 0) (array/filter @names (fn n (array/includes @entity.only @n))) @names))) (if (> @entity.limit 0) (array/take @picked @entity.limit) @picked)))
@@ -337,7 +337,7 @@ orbital OrbProfileOrbital {
         (emit PROFILE_STATS_ASK {})
         (emit PROFILE_COST_ASK { key: "final" })
       PROFILE_LOCATED -> walking
-        (let ((located : ProfileLocated ?result))
+        (let ((located : ProfileLocated ?value))
           (emit PROFILE_WALK_START { file: (os/path-relative @entity.cwd @located.path), cwd: @entity.cwd, cost: true, validate: false }))
       PROFILE_LOCATE_FAILED -> walking
         (set @entity.results (array/append @entity.results { behavior: @entity.current, ms: (time/diff @now (default @entity.startedAt @now) "ms"), status: 0, summary: "", error: (str/concat "resolve: " ?error) }))
@@ -372,7 +372,7 @@ orbital OrbProfileOrbital {
       PROFILE_BROWSER_READY -> browsing
         (behavior/catalog { paths: ["std", "almadar-behaviors"], exposure: [] } { traits: false, emit: { success: PROFILE_PAGES_LISTED, failure: PROFILE_FAILED } })
       PROFILE_PAGES_LISTED -> browsing
-        (let ((entries : [ProfileCatalogEntry] ?result))
+        (let ((entries : [ProfileCatalogEntry] ?value))
           (let ((names (array/map (array/filter @entries (fn e (!= @e.topic "spec"))) (fn e @e.behavior))))
             (do
               (set @entity.queue (let ((picked (if (> (array/len @entity.only) 0) (array/filter @names (fn n (array/includes @entity.only @n))) @names))) (if (> @entity.limit 0) (array/take @picked @entity.limit) @picked)))
@@ -630,9 +630,9 @@ orbital OrbProfileOrbital {
         headers : Map string string
         rawBody : string
       }
-      PROFILE_PID { pid : number! }
+      PROFILE_PID { value : { pid : number! }! }
       PROFILE_PID_FAILED { error : string!, kind : string? }
-      PROFILE_EXE { path : string! }
+      PROFILE_EXE { value : { path : string! }! }
       PROFILE_EXE_FAILED { error : string!, kind : string? }
       PROFILE_CATALOG { result : [ProfileCatalogEntry]! }
       PROFILE_FAILED { error : string! }

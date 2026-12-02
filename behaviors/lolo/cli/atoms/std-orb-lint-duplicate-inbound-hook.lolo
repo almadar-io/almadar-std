@@ -65,7 +65,7 @@ orbital OrbLintDuplicateInboundHookOrbital {
       LINT_WALK -> walking when (let ((h (array/first @entity.queue))) (and (!= @h null) (= (object/get @h "root") 1)))
         (let ((h (array/first @entity.queue))) (if (= @h null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (os/list-dir (str/concat "./packages/almadar-behaviors/behaviors/lolo/" (object/get @h "rel")) { key: "dir" emit: { success: LINT_LISTED, failure: LINT_LIST_FAILED } })))
       LINT_LISTED -> walking
-        (let ((h (array/first @entity.queue))) (if (= @h null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (do (set @entity.paths (array/concat @entity.paths (array/map (array/filter @payload.entries (fn e (and (!= (object/get @e "kind") "dir") (str/endsWith (object/get @e "name") ".lolo")))) (fn e { root: (object/get @h "root"), rel: (str/concat (object/get @h "rel") (object/get @e "name")) })))) (set @entity.queue (array/concat (array/drop @entity.queue 1) (array/map (array/filter @payload.entries (fn e (= (object/get @e "kind") "dir"))) (fn e { root: (object/get @h "root"), rel: (str/concat (object/get @h "rel") (object/get @e "name") "/") })))) (emit LINT_WALK { }))))
+        (let ((h (array/first @entity.queue))) (if (= @h null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (do (set @entity.paths (array/concat @entity.paths (array/map (array/filter @payload.value.entries (fn e (and (!= (object/get @e "kind") "dir") (str/endsWith (object/get @e "name") ".lolo")))) (fn e { root: (object/get @h "root"), rel: (str/concat (object/get @h "rel") (object/get @e "name")) })))) (set @entity.queue (array/concat (array/drop @entity.queue 1) (array/map (array/filter @payload.value.entries (fn e (= (object/get @e "kind") "dir"))) (fn e { root: (object/get @h "root"), rel: (str/concat (object/get @h "rel") (object/get @e "name") "/") })))) (emit LINT_WALK { }))))
       LINT_LIST_FAILED -> walking
         (let ((h (array/first @entity.queue))) (if (= @h null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (do (set @entity.unread (array/append @entity.unread (str/concat (object/get @h "rel") " (not listed: " @payload.error ")"))) (set @entity.queue (array/drop @entity.queue 1)) (emit LINT_WALK { }))))
     }
@@ -80,16 +80,16 @@ orbital OrbLintDuplicateInboundHookOrbital {
         (set @entity.dups (array/sort (array/filter (array/unique (array/map @entity.hooks (fn h (object/get @h "name")))) (fn n (> (array/len (array/filter @entity.hooks (fn h (= (object/get @h "name") @n)))) 1)))))
         (emit LINT_FINISH { })
       LINT_OPENED -> reading
-        (os/read @payload.fd 4194304 { key: "chunk" emit: { success: LINT_FILE_READ, failure: LINT_FILE_UNREAD } })
-      LINT_FILE_READ -> reading when (= (bytes/to-string @payload.data) null)
+        (os/read @payload.value.fd 4194304 { key: "chunk" emit: { success: LINT_FILE_READ, failure: LINT_FILE_UNREAD } })
+      LINT_FILE_READ -> reading when (= (bytes/to-string @payload.value.data) null)
         (emit LINT_FILE_UNREAD { error: "the file is not valid text" })
-      LINT_FILE_READ -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (str/includes @text "inbound \"")))
-        (program/read (bytes/to-string @payload.data) { emit: { success: LINT_PROGRAM_READ, failure: LINT_FILE_UNREAD } })
-      LINT_FILE_READ -> reading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (not (str/includes @text "inbound \""))))
+      LINT_FILE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (str/includes @text "inbound \"")))
+        (program/read (bytes/to-string @payload.value.data) { emit: { success: LINT_PROGRAM_READ, failure: LINT_FILE_UNREAD } })
+      LINT_FILE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (not (str/includes @text "inbound \""))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit LINT_READ { })
       LINT_PROGRAM_READ -> reading
-        (let ((pf (array/nth @entity.paths @entity.cursor))) (if (= @pf null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (do (set @entity.hooks (array/concat @entity.hooks (array/map (array/unique (array/flatten (array/map (object/get @payload.result "orbitals" []) (fn o (array/flatten (array/map (object/get @o "traits" []) (fn t (array/flatten (array/map (object/get (object/get @t "stateMachine" {}) "events" []) (fn e (let ((ib (object/get @e "inbound" null))) (if (= @ib null) [] [(object/get @ib "name")])))))))))))) (fn n { name: @n, file: (object/get @pf "rel") })))) (set @entity.cursor (+ @entity.cursor 1)) (emit LINT_READ { }))))
+        (let ((pf (array/nth @entity.paths @entity.cursor))) (if (= @pf null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (do (set @entity.hooks (array/concat @entity.hooks (array/map (array/unique (array/flatten (array/map (object/get @payload.value "orbitals" []) (fn o (array/flatten (array/map (object/get @o "traits" []) (fn t (array/flatten (array/map (object/get (object/get @t "stateMachine" {}) "events" []) (fn e (let ((ib (object/get @e "inbound" null))) (if (= @ib null) [] [(object/get @ib "name")])))))))))))) (fn n { name: @n, file: (object/get @pf "rel") })))) (set @entity.cursor (+ @entity.cursor 1)) (emit LINT_READ { }))))
       LINT_FILE_UNREAD -> reading
         (let ((pf (array/nth @entity.paths @entity.cursor))) (if (= @pf null) (emit LINT_ANSWERED { status: 500, body: "Error: orb lint duplicate-inbound-hook: the walk position could not be read" }) (do (set @entity.unread (array/append @entity.unread (object/get @pf "rel"))) (set @entity.cursor (+ @entity.cursor 1)) (emit LINT_READ { }))))
     }
@@ -101,16 +101,16 @@ orbital OrbLintDuplicateInboundHookOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      LINT_LISTED { entries : [LintEntry]! }
+      LINT_LISTED { value : { entries : [LintEntry]! }! }
         @description "A directory listed."
         @tier "internal"
       LINT_LIST_FAILED { error : string! }
         @description "A directory that could not be listed."
         @tier "internal"
-      LINT_OPENED { fd : number! }
+      LINT_OPENED { value : { fd : number! }! }
         @description "A file opened."
         @tier "internal"
-      LINT_FILE_READ { data : bytes!, eof : boolean }
+      LINT_FILE_READ { value : { data : bytes!, eof : boolean }! }
         @description "A file read."
         @tier "internal"
       LINT_FILE_UNREAD { error : string }

@@ -2244,6 +2244,613 @@
           }
         }
       ]
+    },
+    {
+      "id": "two-bindings-over-one-identity-entity",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "U1",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true
+                  },
+                  "traits": [
+                    {
+                      "name": "ApiBinding",
+                      "linkedEntity": "Person",
+                      "config": {
+                        "identityEntity": {
+                          "type": "entity",
+                          "default": "Person"
+                        },
+                        "createIdentity": {
+                          "type": "boolean",
+                          "default": true
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "entity": {
+                    "name": "E",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "GoogleBinding",
+                      "linkedEntity": "Person",
+                      "config": {
+                        "identityEntity": {
+                          "type": "entity",
+                          "default": "Person"
+                        },
+                        "createIdentity": {
+                          "type": "boolean",
+                          "default": true
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/b",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "identity-unique",
+                  "findings": [
+                    {
+                      "code": "ORB_S_IDENTITY_BINDING_NOT_UNIQUE",
+                      "path": "orbitals",
+                      "message": "2 identity bindings bind the sign-in of one request over the [identity] entity Person: A.ApiBinding, B.GoogleBinding. Each answers the same request on its own, so the last answer wins and a first sign-in can be refused by one binding while the other creates the row.",
+                      "suggestion": "Keep one identity binding per [identity] entity and give it the program's create rules; retire the other binding.",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        }
+      ]
+    },
+    {
+      "id": "control-one-binding-over-the-identity-entity",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "U1",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true
+                  },
+                  "traits": [
+                    {
+                      "name": "ApiBinding",
+                      "linkedEntity": "Person",
+                      "config": {
+                        "identityEntity": {
+                          "type": "entity",
+                          "default": "Person"
+                        },
+                        "createIdentity": {
+                          "type": "boolean",
+                          "default": true
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "entity": {
+                    "name": "E",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "stack",
+                                  "children": []
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/b",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "identity-unique",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        }
+      ]
+    },
+    {
+      "id": "a-public-mail-domain-given-the-owner-role",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "U1",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true
+                  },
+                  "traits": [
+                    {
+                      "name": "Binding",
+                      "linkedEntity": "Person",
+                      "config": {
+                        "identityEntity": {
+                          "type": "entity",
+                          "default": "Person"
+                        },
+                        "createIdentity": {
+                          "type": "boolean",
+                          "default": true
+                        },
+                        "createRoles": {
+                          "type": "[CreateRoleRule]",
+                          "default": [
+                            {
+                              "domain": "almadar.io",
+                              "role": "owner"
+                            },
+                            {
+                              "domain": "Gmail.com",
+                              "role": "owner"
+                            },
+                            {
+                              "domain": "yahoo.com",
+                              "role": "member"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "entity": {
+                    "name": "E",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "stack",
+                                  "children": []
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/b",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "identity-unique",
+                  "findings": [
+                    {
+                      "code": "ORB_S_IDENTITY_PUBLIC_DOMAIN_ROLE",
+                      "path": "orbitals[0 (A)].traits[0 (Binding)].config.createRoles.default[1]",
+                      "message": "createRoles gives the role \"owner\" to the public mail domain Gmail.com, so any account at that domain becomes owner on its first sign-in.",
+                      "suggestion": "Give an admin role only to a domain the app's owner controls, or invite people by email instead of listing a public mail domain.",
+                      "severity": "warning"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        }
+      ]
+    },
+    {
+      "id": "control-an-owned-domain-owner-and-a-public-domain-member",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "U1",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true
+                  },
+                  "traits": [
+                    {
+                      "name": "Binding",
+                      "linkedEntity": "Person",
+                      "config": {
+                        "identityEntity": {
+                          "type": "entity",
+                          "default": "Person"
+                        },
+                        "createIdentity": {
+                          "type": "boolean",
+                          "default": true
+                        },
+                        "createRoles": {
+                          "type": "[CreateRoleRule]",
+                          "default": [
+                            {
+                              "domain": "almadar.io",
+                              "role": "owner"
+                            },
+                            {
+                              "domain": "gmail.com",
+                              "role": "member"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "entity": {
+                    "name": "E",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "stack",
+                                  "children": []
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/b",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "identity-unique",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintIdentityUnique"
+        }
+      ]
     }
   ]
 }

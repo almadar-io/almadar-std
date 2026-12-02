@@ -729,7 +729,7 @@ orbital ReviewPinsOrbital {
         (set @entity.programEnv {})
         (os/read-file (str/concat @config.appsDir "/" (str/replace (str/join (array/dropLast (str/split ?path "/") 1) "/") (str/concat @config.appsDir "/") "") "/app.env") { emit: { success: PROGRAM_ENV_READ, failure: PROGRAM_ENV_UNREAD } })
       PROGRAM_ENV_READ -> idle
-        (let ((lines (str/split (default (bytes/to-string ?data) "") "\n")))
+        (let ((lines (str/split (default (bytes/to-string ?value.data) "") "\n")))
           (set @entity.programEnv (object/fromEntries (array/map (array/filter (array/map @lines (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "="))) [(str/trim (default (array/first @parts) "")) (str/join (array/drop @parts 1) "=")]))))))
         (program/read "" { resolve: true, text: false, path: @entity.programPath } { emit: { success: PROGRAM_FILE_READ, failure: PROGRAM_FILE_FAILED } })
       PROGRAM_ENV_UNREAD -> idle when (= (default ?kind "") "not-found")
@@ -737,7 +737,7 @@ orbital ReviewPinsOrbital {
       PROGRAM_ENV_UNREAD -> idle when (!= (default ?kind "") "not-found")
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (str/concat "app.env could not be read: " (default ?error "")) })
       PROGRAM_FILE_READ -> idle
-        (emit REVIEW_PROGRAM { program: ?result.program, integrations: @config.integrations, env: @entity.programEnv })
+        (emit REVIEW_PROGRAM { program: ?value.program, integrations: @config.integrations, env: @entity.programEnv })
       PROGRAM_FILE_FAILED -> idle
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (default ?error "") })
     }
@@ -763,7 +763,7 @@ orbital ReviewPinsOrbital {
       }
         @description "Read this prebuilt program file."
       PROGRAM_ENV_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       PROGRAM_ENV_UNREAD {
@@ -772,7 +772,7 @@ orbital ReviewPinsOrbital {
       }
         @tier "internal"
       PROGRAM_FILE_READ {
-        result : ReviewProgramRead!
+        value : ReviewProgramRead!
       }
         @tier "internal"
       PROGRAM_FILE_FAILED {

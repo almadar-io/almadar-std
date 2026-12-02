@@ -86,15 +86,15 @@ orbital SupervisorOrbital {
       SPAWN_STEP -> idle when (and (!= @config.command "") (not (validate/required (array/nth @entity.children @entity.cursor))))
         (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
       CHILD_SPAWNED -> spawning when (and (< (+ @entity.cursor 1) @entity.spawnTo) (validate/required (array/nth @entity.children @entity.cursor)))
-        (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @entity.cursor) @payload.pid @p))))
-        (os/wait @payload.pid { key: (str/concat @payload.pid), emit: { success: CHILD_EXITED, failure: CHILD_WAIT_FAILED } })
-        (emit CHILD_STARTED { name: (object/get (array/nth @entity.children @entity.cursor) "name"), pid: @payload.pid })
+        (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @entity.cursor) @payload.value.pid @p))))
+        (os/wait @payload.value.pid { key: (str/concat @payload.value.pid), emit: { success: CHILD_EXITED, failure: CHILD_WAIT_FAILED } })
+        (emit CHILD_STARTED { name: (object/get (array/nth @entity.children @entity.cursor) "name"), pid: @payload.value.pid })
         (set @entity.cursor (+ @entity.cursor 1))
         (emit SPAWN_STEP { })
       CHILD_SPAWNED -> running when (and (>= (+ @entity.cursor 1) @entity.spawnTo) (validate/required (array/nth @entity.children @entity.cursor)))
-        (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @entity.cursor) @payload.pid @p))))
-        (os/wait @payload.pid { key: (str/concat @payload.pid), emit: { success: CHILD_EXITED, failure: CHILD_WAIT_FAILED } })
-        (emit CHILD_STARTED { name: (object/get (array/nth @entity.children @entity.cursor) "name"), pid: @payload.pid })
+        (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @entity.cursor) @payload.value.pid @p))))
+        (os/wait @payload.value.pid { key: (str/concat @payload.value.pid), emit: { success: CHILD_EXITED, failure: CHILD_WAIT_FAILED } })
+        (emit CHILD_STARTED { name: (object/get (array/nth @entity.children @entity.cursor) "name"), pid: @payload.value.pid })
         (emit SUPERVISOR_READY { children: (array/len @entity.children) })
       CHILD_SPAWNED -> idle when (not (validate/required (array/nth @entity.children @entity.cursor)))
         (emit SUPERVISOR_GAVE_UP { reason: "child-index", child: "", restarts: @entity.logged })
@@ -113,8 +113,8 @@ orbital SupervisorOrbital {
       CHILD_EXITED -> deciding
         (let ((idx (array/reduce (array/range (array/len @entity.pids)) -1 (fn acc i (if (== (array/nth @entity.pids @i) (str/to-number @payload.key)) @i @acc)))))
           (do (set @entity.exitIndex @idx)
-          (set @entity.exitFailed (or (!= (default @payload.code 0) 0) (validate/required @payload.signal)))
-          (set @entity.exitCode (if (== @payload.code null) -1 @payload.code))
+          (set @entity.exitFailed (or (!= (default @payload.value.code 0) 0) (validate/required @payload.value.signal)))
+          (set @entity.exitCode (if (== @payload.value.code null) -1 @payload.value.code))
           (set @entity.pids (array/map @entity.pids (fn p i (if (== @i @idx) 0 @p))))
           (emit DECIDE { })))
       CHILD_WAIT_FAILED -> deciding
@@ -249,7 +249,7 @@ orbital SupervisorOrbital {
 
     emits {
       CHILD_SPAWNED -> internal {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "Internal: the os/spawn answer for the child being started."
         @tier "secondary"
@@ -259,8 +259,7 @@ orbital SupervisorOrbital {
         @description "Internal: os/spawn could not start the child."
         @tier "secondary"
       CHILD_EXITED -> internal {
-        code : number
-        signal : number
+        value : { code : number  signal : number }!
       }
         @description "Internal: the os/wait answer, a watched child ended."
         @tier "secondary"
@@ -366,7 +365,7 @@ orbital SupervisorOrbital {
         @description "Restart the running child at this index: signal it, wait for its exit, then respawn it alone. Not counted toward maxRestarts and independent of its restart policy; ignored while the child is not running or another RESTART is pending."
         @synonyms "reload, bounce, restart child"
       CHILD_SPAWNED {
-        pid : number!
+        value : { pid : number! }!
         key : string!
       }
         @description "The os/spawn success: the child's process id."
@@ -377,8 +376,7 @@ orbital SupervisorOrbital {
       }
         @description "The os/spawn failure."
       CHILD_EXITED {
-        code : number
-        signal : number
+        value : { code : number  signal : number }!
         key : string!
       }
         @description "The os/wait completion for the pid in key."

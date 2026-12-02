@@ -125,7 +125,7 @@ orbital VectorWriteOrbital {
 
     state locking {
       LOCK_TAKEN -> locked
-        (os/close @payload.fd { emit: { success: FD_CLOSED, failure: FD_CLOSED } })
+        (os/close @payload.value.fd { emit: { success: FD_CLOSED, failure: FD_CLOSED } })
       LOCK_FAILED -> statting when (== @payload.kind "exists")
         (if @entity.viaEnv (os/stat { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_STATTED, failure: LOCK_BUSY } }) (os/stat (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_STATTED, failure: LOCK_BUSY } }))
       LOCK_FAILED -> idle when (!= @payload.kind "exists")
@@ -139,7 +139,7 @@ orbital VectorWriteOrbital {
 
     state pidding {
       PID_READ -> stamping
-        (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat @payload.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat @payload.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
+        (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat @payload.value.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat @payload.value.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
       PID_FAILED -> stamping
         (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat "0 " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat "0 " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
     }
@@ -150,19 +150,19 @@ orbital VectorWriteOrbital {
     }
 
     state statting {
-      LOCK_STATTED -> breaking when (>= (- (time/diff @now @config.epoch) @payload.mtime) 120000)
+      LOCK_STATTED -> breaking when (>= (- (time/diff @now @config.epoch) @payload.value.mtime) 120000)
         (emit LOCK_STALE { reason: "age" })
-      LOCK_STATTED -> checking when (< (- (time/diff @now @config.epoch) @payload.mtime) 120000)
+      LOCK_STATTED -> checking when (< (- (time/diff @now @config.epoch) @payload.value.mtime) 120000)
         (if @entity.viaEnv (os/read-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_PID_READ, failure: LOCK_BUSY } }) (os/read-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_PID_READ, failure: LOCK_BUSY } }))
       LOCK_BUSY -> backoff
         (emit LOCK_RETRY { })
     }
 
     state checking {
-      LOCK_PID_READ -> backoff when (let ((text (bytes/to-string @payload.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
+      LOCK_PID_READ -> backoff when (let ((text (bytes/to-string @payload.value.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
         (emit LOCK_RETRY { })
-      LOCK_PID_READ -> probing when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
-        (let ((text (bytes/to-string @payload.data)))
+      LOCK_PID_READ -> probing when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (let ((pid (str/to-int (str/join (array/take (str/split @text " ") 1) ""))))
               (do
                 (set @entity.lockPid @pid)
@@ -173,10 +173,10 @@ orbital VectorWriteOrbital {
 
     state probing {
       KILL_SPAWNED -> probing
-        (os/wait @payload.pid { emit: { success: KILL_EXITED, failure: KILL_SPAWN_FAILED } })
-      KILL_EXITED -> breaking when (> (default @payload.code 0) 0)
+        (os/wait @payload.value.pid { emit: { success: KILL_EXITED, failure: KILL_SPAWN_FAILED } })
+      KILL_EXITED -> breaking when (> (default @payload.value.code 0) 0)
         (emit LOCK_STALE { reason: "pid" })
-      KILL_EXITED -> backoff when (or (== @payload.code null) (<= @payload.code 0))
+      KILL_EXITED -> backoff when (or (== @payload.value.code null) (<= @payload.value.code 0))
         (emit LOCK_RETRY { })
       KILL_SPAWN_FAILED -> backoff
         (emit LOCK_RETRY { })
@@ -209,8 +209,8 @@ orbital VectorWriteOrbital {
 
     state reading {
       STORE_READ -> validating
-        (set @entity.existing @payload.data)
-        (emit VECTOR_LOOKUP_MANY { stores: [@payload.data], origins: [@entity.path], model: @entity.model, texts: [] })
+        (set @entity.existing @payload.value.data)
+        (emit VECTOR_LOOKUP_MANY { stores: [@payload.value.data], origins: [@entity.path], model: @entity.model, texts: [] })
       STORE_READ_FAILED -> validating when (== @payload.kind "not-found")
         (set @entity.existing (bytes/from-string ""))
         (emit VECTOR_LOOKUP_MANY { stores: [], origins: [], model: @entity.model, texts: [] })
@@ -305,10 +305,10 @@ orbital VectorWriteOrbital {
         error : string!
       }
       LOCK_TAKEN -> internal {
-        fd : number!
+        value : { fd : number! }!
       }
       PID_READ -> internal {
-        pid : number!
+        value : { pid : number! }!
       }
       PID_FAILED -> internal {
         error : string!
@@ -316,22 +316,22 @@ orbital VectorWriteOrbital {
       }
       LOCK_STAMPED -> internal { }
       LOCK_STATTED -> internal {
-        mtime : number!
+        value : { mtime : number! }!
       }
       LOCK_BUSY -> internal { }
       LOCK_PID_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       LOCK_RETRY -> internal { }
       LOCK_STALE -> internal {
         reason : string!
       }
       KILL_SPAWNED -> internal {
-        pid : number!
+        value : { pid : number! }!
       }
       KILL_SPAWN_FAILED -> internal { }
       KILL_EXITED -> internal {
-        code : number
+        value : { code : number }!
       }
       LOCK_ASIDE -> internal { }
       STALE_REMOVED -> internal { }
@@ -346,7 +346,7 @@ orbital VectorWriteOrbital {
       }
       FD_CLOSED -> internal { }
       STORE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       STORE_READ_FAILED -> internal {
         error : string!

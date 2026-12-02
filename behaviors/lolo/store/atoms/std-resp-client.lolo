@@ -150,19 +150,19 @@ orbital RespClientOrbital {
         (set @entity.flight (array/append @entity.flight @payload.key))
         (set @entity.outbox (bytes/concat [@entity.outbox, (bytes/from-string (str/concat "*" (array/len @payload.argv) "\r\n" (str/join (array/map @payload.argv (fn a (str/concat "$" (bytes/length (bytes/from-string @a)) "\r\n" @a "\r\n"))) "")))]))
       RESP_CONNECTED -> open when (and (> @entity.pending 0) @config.authenticated)
-        (set @entity.sock @payload.sock)
+        (set @entity.sock @payload.value.sock)
         (set @entity.stage "handshake")
-        (os/send @payload.sock [{ bytes: @entity.authHead, credential: @config.password }, { bytes: (bytes/concat [@entity.authTail, @entity.hello]), credential: "" }] { key: (str/concat "send" @payload.sock), emit: { success: RESP_SENT, failure: RESP_IO_FAILED } })
+        (os/send @payload.value.sock [{ bytes: @entity.authHead, credential: @config.password }, { bytes: (bytes/concat [@entity.authTail, @entity.hello]), credential: "" }] { key: (str/concat "send" @payload.value.sock), emit: { success: RESP_SENT, failure: RESP_IO_FAILED } })
         (emit RESP_WIRE_SENT { key: (default (array/first @entity.flight) ""), stage: "handshake", bytes: (bytes/concat [@entity.authHead, @entity.authTail, @entity.hello]) })
       RESP_CONNECTED -> open when (and (> @entity.pending 0) (not @config.authenticated))
-        (set @entity.sock @payload.sock)
+        (set @entity.sock @payload.value.sock)
         (set @entity.stage "handshake")
-        (os/send @payload.sock @entity.hello { key: (str/concat "send" @payload.sock), emit: { success: RESP_SENT, failure: RESP_IO_FAILED } })
+        (os/send @payload.value.sock @entity.hello { key: (str/concat "send" @payload.value.sock), emit: { success: RESP_SENT, failure: RESP_IO_FAILED } })
         (emit RESP_WIRE_SENT { key: (default (array/first @entity.flight) ""), stage: "handshake", bytes: @entity.hello })
       RESP_CONNECTED -> open when (= @entity.pending 0)
-        (set @entity.sock @payload.sock)
+        (set @entity.sock @payload.value.sock)
         (set @entity.stage "ready")
-        (os/send @payload.sock @entity.outbox { key: (str/concat "send" @payload.sock), emit: { success: RESP_SENT, failure: RESP_IO_FAILED } })
+        (os/send @payload.value.sock @entity.outbox { key: (str/concat "send" @payload.value.sock), emit: { success: RESP_SENT, failure: RESP_IO_FAILED } })
         (emit RESP_WIRE_SENT { key: (default (array/first @entity.flight) ""), stage: "command", bytes: @entity.outbox })
         (set @entity.outbox (bytes/from-string ""))
       RESP_IO_FAILED -> aborting when (= @payload.key "connect")
@@ -211,7 +211,7 @@ orbital RespClientOrbital {
       RESP_IO_FAILED -> open when (not (array/includes [(str/concat "send" @entity.sock), (str/concat "read" @entity.sock)] @payload.key))
 
       RESP_READ -> open when (not (= @payload.key (str/concat "read" @entity.sock)))
-      RESP_READ -> aborting when (and (= @payload.key (str/concat "read" @entity.sock)) @payload.eof (= (bytes/length @payload.data) 0) (= (bytes/length @entity.buf) 0))
+      RESP_READ -> aborting when (and (= @payload.key (str/concat "read" @entity.sock)) @payload.value.eof (= (bytes/length @payload.value.data) 0) (= (bytes/length @entity.buf) 0))
         (emit REPLY_WAIT_DONE { key: @payload.key })
         (os/close @entity.sock { key: "close" emit: { success: RESP_CLOSED, failure: RESP_CLOSED } })
         (set @entity.sock -1)
@@ -219,10 +219,10 @@ orbital RespClientOrbital {
         (set @entity.failCode "")
         (set @entity.failMessage "the server closed the connection before it replied")
         (emit RESP_ABORT { left: (array/len @entity.flight) })
-      RESP_READ -> open when (and (= @payload.key (str/concat "read" @entity.sock)) (not (and @payload.eof (= (bytes/length @payload.data) 0) (= (bytes/length @entity.buf) 0))))
+      RESP_READ -> open when (and (= @payload.key (str/concat "read" @entity.sock)) (not (and @payload.value.eof (= (bytes/length @payload.value.data) 0) (= (bytes/length @entity.buf) 0))))
         (emit REPLY_WAIT_DONE { key: @payload.key })
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
-        (emit RESP_STEP { eof: @payload.eof, n: (bytes/length @entity.buf) })
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
+        (emit RESP_STEP { eof: @payload.value.eof, n: (bytes/length @entity.buf) })
 
       RESP_WANT -> open when (not @payload.eof)
         (os/recv @entity.sock @config.recvBytes { key: (str/concat "read" @entity.sock), emit: { success: RESP_READ, failure: RESP_IO_FAILED } })
@@ -442,18 +442,17 @@ orbital RespClientOrbital {
         @description "Internal: one whole reply frame and the bytes it took."
         @tier "internal"
       RESP_CONNECTED {
-        sock : number!
+        value : { sock : number! }!
       }
         @description "Internal: the os/tcp-connect answer."
         @tier "internal"
       RESP_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: a send ended."
         @tier "internal"
       RESP_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
         key : string!
       }
         @description "Internal: one os/recv answer."
@@ -483,14 +482,13 @@ orbital RespClientOrbital {
         argv : [string]!
       }
       RESP_CONNECTED {
-        sock : number!
+        value : { sock : number! }!
       }
       RESP_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
       RESP_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
         key : string!
       }
       RESP_IO_FAILED {

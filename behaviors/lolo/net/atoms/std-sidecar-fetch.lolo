@@ -73,11 +73,11 @@ orbital SidecarFetchOrbital {
       INIT -> idle
       SIDECAR_RESOLVE -> probing
         (emit SIDECAR_REFUSED { requestId: @payload.requestId, code: "busy", error: (str/concat "the sidecar store is fetching " @entity.declared) })
-      SIDECAR_PROBED -> idle when @payload.ok
+      SIDECAR_PROBED -> idle when @payload.value.ok
         (emit SIDECAR_RESOLVED { requestId: @entity.requestId, path: (str/concat "~/.almadar/sidecars/" @entity.sha256) })
-      SIDECAR_PROBED -> fetching when (and (not @payload.ok) (str/startsWith @entity.url @config.origin))
+      SIDECAR_PROBED -> fetching when (and (not @payload.value.ok) (str/startsWith @entity.url @config.origin))
         (emit SC_GET { key: "sidecar", method: "GET", target: (str/slice @entity.url (str/len @config.origin) (str/len @entity.url)), headers: [], body: (bytes/from-string ""), stream: "none" })
-      SIDECAR_PROBED -> idle when (and (not @payload.ok) (not (str/startsWith @entity.url @config.origin)))
+      SIDECAR_PROBED -> idle when (and (not @payload.value.ok) (not (str/startsWith @entity.url @config.origin)))
         (emit SIDECAR_REFUSED { requestId: @entity.requestId, code: "source", error: (str/concat "ORB_SIDECAR_SOURCE: " @entity.name (quote "@") @entity.version " " @entity.declared " is pinned outside " @config.origin) })
       SIDECAR_PROBED_MISSING -> fetching when (str/startsWith @entity.url @config.origin)
         (emit SC_GET { key: "sidecar", method: "GET", target: (str/slice @entity.url (str/len @config.origin) (str/len @entity.url)), headers: [], body: (bytes/from-string ""), stream: "none" })
@@ -141,7 +141,7 @@ orbital SidecarFetchOrbital {
       SC_DIR { }
         @description "Internal: the cache directory exists."
         @tier "internal"
-      SC_WROTE { bytes : number }
+      SC_WROTE { value : { bytes : number }! }
         @description "Internal: the part file is written."
         @tier "internal"
       SC_STORED { }
@@ -150,7 +150,7 @@ orbital SidecarFetchOrbital {
       SC_STORE_FAILED { error : string  kind : string }
         @description "Internal: the file could not be stored."
         @tier "internal"
-      SIDECAR_PROBED { ok : boolean! }
+      SIDECAR_PROBED { value : { ok : boolean! }! }
         @description "Internal: the cache probe answered."
         @tier "internal"
       SIDECAR_PROBED_MISSING { error : string  kind : string }

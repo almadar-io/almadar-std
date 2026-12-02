@@ -1335,7 +1335,10 @@
                     "delivery": {},
                     "dispatchLog": {},
                     "entityByTrait": {},
-                    "framesSince": 3
+                    "framesSince": 3,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null
                   }
                 }
               }
@@ -1399,7 +1402,10 @@
                     "delivery": {},
                     "dispatchLog": {},
                     "entityByTrait": {},
-                    "framesSince": null
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null
                   }
                 }
               }
@@ -1458,8 +1464,185 @@
                     "delivery": {},
                     "dispatchLog": {},
                     "entityByTrait": {},
-                    "framesSince": null
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null
                   }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routes-register",
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 7,
+            "responseHeaders": [
+              {
+                "name": "access-control-allow-origin",
+                "value": "https://app.example"
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/register",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "e30=",
+              "peer": "127.0.0.1:5000"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROUTE_DISPATCH",
+                "payload": {
+                  "requestId": 7,
+                  "kind": "register"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "register-answers-the-declared-topology",
+      "note": "The server holds the circuit state; config topology declares it and the route answers it, as application/json.",
+      "entity": {
+        "id": "req-7",
+        "requestId": 7,
+        "kind": "register",
+        "orbital": "",
+        "traitName": "",
+        "entityId": "",
+        "stream": false,
+        "authorization": "",
+        "body": "e30=",
+        "hookName": "",
+        "hookKey": "",
+        "hookHeaders": {},
+        "responseHeaders": [
+          {
+            "name": "access-control-allow-origin",
+            "value": "https://app.example"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ROUTE_DISPATCH",
+          "payload": {
+            "requestId": 7,
+            "kind": "register"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 200,
+                  "headers": [
+                    {
+                      "name": "access-control-allow-origin",
+                      "value": "https://app.example"
+                    },
+                    {
+                      "name": "content-type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "eyJ0b3BvbG9neSI6InN0YXRlZnVsIn0="
+                }
+              },
+              {
+                "event": "DISPATCH_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-get-register-is-not-a-route",
+      "note": "control: only POST answers the topology",
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 7,
+            "responseHeaders": [
+              {
+                "name": "access-control-allow-origin",
+                "value": "https://app.example"
+              }
+            ],
+            "request": {
+              "method": "GET",
+              "path": "/api/orbitals/register",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "e30=",
+              "peer": "127.0.0.1:5000"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROUTE_DISPATCH",
+                "payload": {
+                  "requestId": 7,
+                  "kind": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-register-with-a-further-segment-is-not-a-route",
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 7,
+            "responseHeaders": [
+              {
+                "name": "access-control-allow-origin",
+                "value": "https://app.example"
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/register/x",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "e30=",
+              "peer": "127.0.0.1:5000"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROUTE_DISPATCH",
+                "payload": {
+                  "requestId": 7,
+                  "kind": "none"
                 }
               }
             ]

@@ -199,7 +199,7 @@ orbital WsClientOrbital {
       WS_CLOSE -> connecting
         (emit WS_FAILED { error: "the connection is not open", kind: "refused" })
       WC_CONNECTED -> handshaking
-        (set @entity.sock @payload.sock)
+        (set @entity.sock @payload.value.sock)
         (random-bytes 16 { key: "key" emit: { success: WC_KEYED, failure: WC_RANDOM_FAILED } })
       WC_IO_FAILED -> closed
         (emit WS_FAILED { error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
@@ -229,8 +229,8 @@ orbital WsClientOrbital {
         (set @entity.sock -1)
         (emit WS_FAILED { error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
       WC_READ -> handshaking
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
-        (set @entity.eof @payload.eof)
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
+        (set @entity.eof @payload.value.eof)
         (emit WC_ADVANCE {})
       WC_WANT -> handshaking when (not @entity.eof)
         (os/recv @entity.sock @config.recvBytes { key: "read" emit: { success: WC_READ, failure: WC_IO_FAILED } })
@@ -332,8 +332,8 @@ orbital WsClientOrbital {
         (emit WS_FAILED { error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
 
       WC_READ -> open
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
-        (set @entity.eof @payload.eof)
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
+        (set @entity.eof @payload.value.eof)
         (emit WC_ADVANCE {})
       WC_WANT -> open when (not @entity.eof)
         (os/recv @entity.sock @config.recvBytes { key: "read" emit: { success: WC_READ, failure: WC_IO_FAILED } })
@@ -477,19 +477,17 @@ orbital WsClientOrbital {
         @description "Internal: the four mask bytes of the frame at the head of the queue, base64url."
         @tier "internal"
       WC_CONNECTED {
-        sock : number!
-        alpn : string
+        value : { sock : number!  alpn : string }!
       }
         @description "Internal: the os/tcp-connect answer."
         @tier "internal"
       WC_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: one os/send answer."
         @tier "internal"
       WC_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/recv answer."
         @tier "internal"
@@ -568,15 +566,13 @@ orbital WsClientOrbital {
         value : string!
       }
       WC_CONNECTED {
-        sock : number!
-        alpn : string
+        value : { sock : number!  alpn : string }!
       }
       WC_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
       WC_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
       WC_IO_FAILED {
         error : string

@@ -286,8 +286,8 @@ orbital CatalogVectorsOrbital {
     state listing {
       INIT -> listing
       CV_LISTED -> texting
-        (set @entity.rows @payload.result)
-        (emit CV_ENTRY_TEXTS { rows: @payload.result })
+        (set @entity.rows @payload.value)
+        (emit CV_ENTRY_TEXTS { rows: @payload.value })
       CV_FAILED -> idle
         (emit CATALOG_VECTORS_REFUSED { code: "ORB_CATALOG_UNREAD", detail: @payload.error })
     }
@@ -304,7 +304,7 @@ orbital CatalogVectorsOrbital {
     state packaging {
       INIT -> packaging
       CV_PACKAGES -> sourcing
-        (emit CV_SOURCES { paths: (array/map (array/filter @payload.result (fn p (and (array/some @entity.rows (fn r (= (array/first (str/split @r.behavior "/")) @p.prefix))) (!= (default @p.vectors "") "")))) (fn p { path: (default @p.vectors ""), in: (default @p.vectorsIn ""), rel: (default @p.vectorsRel "") })) })
+        (emit CV_SOURCES { paths: (array/map (array/filter @payload.value (fn p (and (array/some @entity.rows (fn r (= (array/first (str/split @r.behavior "/")) @p.prefix))) (!= (default @p.vectors "") "")))) (fn p { path: (default @p.vectors ""), in: (default @p.vectorsIn ""), rel: (default @p.vectorsRel "") })) })
       CV_FAILED -> idle
         (emit CATALOG_VECTORS_REFUSED { code: "ORB_CATALOG_UNREAD", detail: @payload.error })
     }
@@ -380,10 +380,10 @@ orbital CatalogVectorsOrbital {
         @description "List the behaviors under these registry folders (narrowed by exposure) with their vectors."
         @synonyms "catalog with vectors, search index rows"
       CV_LISTED {
-        result : [CatalogFactsRow]!
+        value : [CatalogFactsRow]!
       }
       CV_PACKAGES {
-        result : [CatalogPackage]!
+        value : [CatalogPackage]!
       }
       CV_FAILED {
         error : string!

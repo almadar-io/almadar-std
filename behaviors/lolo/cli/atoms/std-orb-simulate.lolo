@@ -39,11 +39,11 @@ orbital OrbSimulateOrbital {
     state reading {
       INIT -> reading
       SIMULATE_FILE_READ -> reading
-        (program/read (bytes/to-string @payload.data) { emit: { success: SIMULATE_PROGRAM_READ, failure: SIMULATE_UNREAD } })
+        (program/read (bytes/to-string @payload.value.data) { emit: { success: SIMULATE_PROGRAM_READ, failure: SIMULATE_UNREAD } })
       SIMULATE_PROGRAM_READ -> ready
         (set @entity.report (array/concat
           ["", "🔍 Render Simulation", "============================================================"]
-          (array/flatten (array/map (object/get @payload.result "orbitals" []) (fn orb
+          (array/flatten (array/map (object/get @payload.value "orbitals" []) (fn orb
             (let ((trList (object/get @orb "traits" [])))
               (array/flatten (array/map (object/get @orb "pages" []) (fn pg
                 (if (!= (object/get @pg "path" null) null)
@@ -100,7 +100,7 @@ orbital OrbSimulateOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      SIMULATE_FILE_READ { data : bytes! }
+      SIMULATE_FILE_READ { value : { data : bytes! }! }
         @description "The file read."
         @tier "internal"
       SIMULATE_UNREAD { error : string }
