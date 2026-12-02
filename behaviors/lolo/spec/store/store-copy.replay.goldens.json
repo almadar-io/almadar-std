@@ -22,7 +22,7 @@
         "event": "COPY_ANSWERED",
         "payload": {
          "status": 400,
-         "body": "usage: orb store copy <program.lolo>"
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
         }
        }
       ]
@@ -85,7 +85,7 @@
         "event": "COPY_ANSWERED",
         "payload": {
          "status": 400,
-         "body": "usage: orb store copy <program.lolo>"
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
         }
        }
       ]
@@ -94,7 +94,7 @@
    ]
   },
   {
-   "id": "two-files-is-usage",
+   "id": "three-files-is-usage",
    "steps": [
     {
      "event": "COPY_ARGS_DONE",
@@ -103,11 +103,13 @@
       "stage": "store-copy",
       "words": [
        "a",
-       "b"
+       "b",
+       "c"
       ],
       "positionals": [
        "a",
-       "b"
+       "b",
+       "c"
       ],
       "flags": {},
       "errors": []
@@ -123,7 +125,7 @@
         "event": "COPY_ANSWERED",
         "payload": {
          "status": 400,
-         "body": "usage: orb store copy <program.lolo>"
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
         }
        }
       ]
@@ -132,7 +134,7 @@
    ]
   },
   {
-   "id": "control-one-file-reads-the-program",
+   "id": "one-file-is-usage",
    "steps": [
     {
      "event": "COPY_ARGS_DONE",
@@ -154,16 +156,16 @@
      },
      "expect": {
       "fired": true,
-      "state": "reading",
-      "emits": [
+      "state": "ready",
+      "exactEmits": [
        {
-        "event": "COPY_READ_FILE",
-        "payload": {}
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
+        }
        }
-      ],
-      "entity": {
-       "file": "app.lolo"
-      }
+      ]
      }
     }
    ]
@@ -305,14 +307,42 @@
          },
          {
           "entity": "Ref"
+         },
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {}
+           },
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "url": {
+              "default": "postgres://t@postgres.example.test:5432/t"
+             },
+             "host": {
+              "default": "postgres.example.test"
+             },
+             "port": {
+              "default": 5432
+             }
+            }
+           }
+          ]
          }
-        ]
+        ],
+        "store": "Rows"
        },
        "lazy": []
       }
      },
      "entity": {
-      "id": "r"
+      "id": "r",
+      "sourceTables": {
+       "Ticket": "src_tickets"
+      }
      },
      "expect": {
       "fired": true,
@@ -359,7 +389,8 @@
            "type": "relation",
            "many": false
           }
-         ]
+         ],
+         "source": "src_tickets"
         },
         {
          "name": "Person",
@@ -371,9 +402,11 @@
            "type": "string",
            "many": false
           }
-         ]
+         ],
+         "source": null
         }
-       ]
+       ],
+       "url": "postgres://t@postgres.example.test:5432/t"
       }
      }
     }
@@ -413,8 +446,33 @@
             }
            ]
           }
+         },
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {}
+           },
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "url": {
+              "default": "postgres://t@postgres.example.test:5432/t"
+             },
+             "host": {
+              "default": "postgres.example.test"
+             },
+             "port": {
+              "default": 5432
+             }
+            }
+           }
+          ]
          }
-        ]
+        ],
+        "store": "Rows"
        },
        "lazy": []
       }
@@ -443,7 +501,13 @@
      "entity": {
       "id": "r",
       "tables": [],
-      "cursor": 0
+      "cursor": 0,
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -494,7 +558,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -506,7 +571,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -530,7 +596,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 1,
       "offset": 0,
@@ -542,7 +609,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -564,7 +637,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        },
        "offset": 0,
        "pageRows": 0,
@@ -604,7 +678,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -616,7 +691,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -640,7 +716,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -652,7 +729,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -682,7 +765,8 @@
             "title"
            ]
           }
-         ]
+         ],
+         "url": "postgres://t@postgres.example.test:5432/t"
         }
        }
       ]
@@ -725,7 +809,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -737,7 +822,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -761,7 +847,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -773,7 +860,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -794,7 +887,10 @@
           "offset": 0,
           "limit": 200,
           "total": "exact"
-         }
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
         }
        }
       ]
@@ -838,7 +934,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -862,7 +959,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -874,7 +972,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -942,7 +1046,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -954,7 +1059,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -978,7 +1084,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -990,7 +1097,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1023,7 +1136,8 @@
          },
          "collections": {
           "Ticket": "tickets"
-         }
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
         }
        }
       ],
@@ -1076,7 +1190,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -1088,7 +1203,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -1101,7 +1217,8 @@
          "many": false
         }
        ],
-       "indexes": []
+       "indexes": [],
+       "source": ""
       },
       "cursor": 1,
       "offset": 0,
@@ -1113,7 +1230,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1137,7 +1260,8 @@
          },
          "collections": {
           "Person": ""
-         }
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
         }
        }
       ]
@@ -1191,7 +1315,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -1203,7 +1328,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -1227,7 +1353,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1239,7 +1366,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1275,7 +1408,8 @@
          },
          "collections": {
           "Ticket": "tickets"
-         }
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
         }
        }
       ],
@@ -1332,7 +1466,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -1356,7 +1491,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1368,7 +1504,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1440,7 +1582,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -1464,7 +1607,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1476,7 +1620,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1535,7 +1685,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -1547,7 +1698,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -1571,7 +1723,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1583,7 +1736,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1604,7 +1763,10 @@
           "offset": 200,
           "limit": 200,
           "total": "exact"
-         }
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
         }
        }
       ],
@@ -1665,7 +1827,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -1689,7 +1852,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1701,7 +1865,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1752,7 +1922,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -1776,7 +1947,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1788,7 +1960,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1840,7 +2018,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -1852,7 +2031,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -1876,7 +2056,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1888,7 +2069,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -1909,7 +2096,10 @@
           "offset": 200,
           "limit": 200,
           "total": "exact"
-         }
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
         }
        }
       ],
@@ -1961,7 +2151,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -1985,7 +2176,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -1997,7 +2189,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2053,7 +2251,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2077,7 +2276,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2089,7 +2289,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2144,7 +2350,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -2156,7 +2363,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -2180,7 +2388,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 2,
       "offset": 0,
@@ -2192,7 +2401,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2221,7 +2436,10 @@
           "offset": 0,
           "limit": 5,
           "total": "exact"
-         }
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
         }
        }
       ],
@@ -2278,7 +2496,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2302,7 +2521,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2314,7 +2534,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2335,7 +2561,8 @@
           "offset": 0,
           "limit": 1,
           "total": "exact"
-         }
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
         }
        }
       ],
@@ -2383,7 +2610,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2407,7 +2635,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2428,7 +2657,13 @@
         "id": "b",
         "title": "B"
        }
-      ]
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2454,7 +2689,8 @@
            "field": "id",
            "direction": "asc"
           }
-         }
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
         }
        }
       ],
@@ -2506,7 +2742,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2530,7 +2767,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2551,7 +2789,13 @@
         "id": "b",
         "title": "B"
        }
-      ]
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2632,7 +2876,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2656,7 +2901,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2677,7 +2923,13 @@
         "id": "b",
         "title": "B"
        }
-      ]
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2746,7 +2998,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2770,7 +3023,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2791,7 +3045,13 @@
         "id": "b",
         "title": "B"
        }
-      ]
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2856,7 +3116,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2880,7 +3141,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -2901,7 +3163,13 @@
         "id": "b",
         "title": "B"
        }
-      ]
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -2972,7 +3240,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -2996,7 +3265,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -3017,7 +3287,13 @@
         "id": "b",
         "title": "B"
        }
-      ]
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -3079,7 +3355,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -3103,7 +3380,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -3115,7 +3393,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -3179,7 +3463,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -3203,7 +3488,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -3215,7 +3501,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -3269,7 +3561,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        }
       ],
       "table": {
@@ -3293,7 +3586,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 0,
       "offset": 0,
@@ -3305,7 +3599,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -3356,7 +3656,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -3368,7 +3669,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -3392,7 +3694,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 2,
       "offset": 0,
@@ -3407,7 +3710,13 @@
       "bad": false,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -3458,7 +3767,8 @@
            "title"
           ]
          }
-        ]
+        ],
+        "source": "tickets"
        },
        {
         "name": "Person",
@@ -3470,7 +3780,8 @@
           "many": false
          }
         ],
-        "indexes": []
+        "indexes": [],
+        "source": ""
        }
       ],
       "table": {
@@ -3494,7 +3805,8 @@
           "title"
          ]
         }
-       ]
+       ],
+       "source": "tickets"
       },
       "cursor": 2,
       "offset": 0,
@@ -3509,7 +3821,13 @@
       "bad": true,
       "fsTotal": 0,
       "pgTotal": 0,
-      "sample": []
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
      },
      "expect": {
       "fired": true,
@@ -3520,6 +3838,462 @@
         "payload": {
          "status": 500,
          "body": "Ticket: read 2, written 1, failed 1\nTicket: firestore 2, postgres 1, sample 1/2 equal\nstore copy: FAILED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-two-files-read-the-source-program",
+   "steps": [
+    {
+     "event": "COPY_ARGS_DONE",
+     "from": "parsing",
+     "payload": {
+      "stage": "store-copy",
+      "words": [
+       "from.lolo",
+       "to.lolo"
+      ],
+      "positionals": [
+       "from.lolo",
+       "to.lolo"
+      ],
+      "flags": {},
+      "errors": []
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading",
+      "emits": [
+       {
+        "event": "COPY_READ_FILE",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "file": "from.lolo",
+       "toFile": "to.lolo"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-source-on-a-fromenv-firestore-driver-gives-its-location-and-collections",
+   "steps": [
+    {
+     "event": "COPY_FROM_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "entity": {
+           "name": "Ticket",
+           "persistence": "persistent",
+           "collection": "tickets",
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            }
+           ]
+          }
+         },
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": true
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading",
+      "emits": [
+       {
+        "event": "COPY_READ_FAILED",
+        "payload": {
+         "key": "to"
+        }
+       }
+      ],
+      "entity": {
+       "source": {
+        "projectId": "p",
+        "databaseId": "d",
+        "root": "hosted/app"
+       },
+       "sourceTables": {
+        "Ticket": "tickets"
+       }
+      }
+     }
+    }
+   ],
+   "note": "The goldens host has no program host, so the destination read (key to) fails; the case pins the source location and collections and that the destination read follows."
+  },
+  {
+   "id": "a-source-whose-driver-does-not-read-the-environment-answers-500",
+   "steps": [
+    {
+     "event": "COPY_FROM_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": false
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: from.lolo binds its store to no Firestore driver that reads its settings from the environment (projectId, databaseId, root and fromEnv true)"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-source-with-no-store-binding-answers-500",
+   "steps": [
+    {
+     "event": "COPY_FROM_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": true
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: from.lolo binds its store to no Firestore driver that reads its settings from the environment (projectId, databaseId, root and fromEnv true)"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-destination-on-another-postgres-server-answers-500",
+   "steps": [
+    {
+     "event": "COPY_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {}
+           },
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "url": {
+              "default": "postgres://t@postgres.example.test:5432/t"
+             },
+             "host": {
+              "default": "db.elsewhere.test"
+             },
+             "port": {
+              "default": 5432
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: to.lolo binds its store to no Postgres driver with a url on postgres.example.test:5432, the server this command connects to"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-destination-bound-to-firestore-answers-500",
+   "steps": [
+    {
+     "event": "COPY_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": true
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: to.lolo binds its store to no Postgres driver with a url on postgres.example.test:5432, the server this command connects to"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-entity-the-source-does-not-declare-is-reported-and-counted",
+   "steps": [
+    {
+     "event": "COPY_TABLE_BEGIN",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "cursor": 0,
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [],
+        "indexes": []
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [],
+       "indexes": []
+      },
+      "lines": [],
+      "fails": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "neverEmits": [
+       "PG_ENSURE",
+       "FS_QUERY"
+      ],
+      "entity": {
+       "fails": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-entity-the-source-declares-is-ensured",
+   "steps": [
+    {
+     "event": "COPY_TABLE_BEGIN",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "url": "postgres://t@postgres.example.test:5432/t",
+      "cursor": 0,
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "source": "tickets",
+        "fields": [],
+        "indexes": []
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "source": "tickets",
+       "fields": [],
+       "indexes": []
+      },
+      "lines": [],
+      "fails": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "ensuring",
+      "exactEmits": [
+       {
+        "event": "PG_ENSURE",
+        "payload": {
+         "key": "ensure",
+         "url": "postgres://t@postgres.example.test:5432/t",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "fields": [],
+         "indexes": []
         }
        }
       ]

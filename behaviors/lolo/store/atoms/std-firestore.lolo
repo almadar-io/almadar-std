@@ -94,7 +94,7 @@ orbital FirestoreOrbital {
   type IndexPath = { fields : [string]!, orderBy : string?, nearest : IndexNearest? }
   type FsReadAsk = { key : string!, entityType : string!, id : string!, collection : string? }
   type FsListAsk = { key : string!, entityType : string!, collection : string? }
-  type FsQueryAsk = { key : string!, entityType : string!, query : RowQuery!, project : "rows" | "ids", collection : string?, indexes : [IndexPath]? }
+  type FsQueryAsk = { key : string!, entityType : string!, query : RowQuery!, project : "rows" | "ids", collection : string?, indexes : [IndexPath]?, projectId : string?, databaseId : string?, root : string? }
   type FsWriteAsk = { key : string!, batch : RowWriteBatch!, collections : (Map string string)?, indexes : (Map string [IndexPath])? }
 
   entity FirestoreFlight [runtime] {
@@ -143,6 +143,8 @@ orbital FirestoreOrbital {
     askList : FsListAsk? @description "The list ask held while its settings are read"
     askQuery : FsQueryAsk? @description "The query ask held while its settings are read"
     askWrite : FsWriteAsk? @description "The write ask held while its settings are read"
+    askProject : string @description "The project the query ask in flight names in place of the projectId knob; empty when it names none" = ""
+    askDatabase : string @description "The database the query ask in flight names in place of the databaseId knob; empty when it names none" = ""
     projectId : string @description "The project this ask uses: the knob, or FIRESTORE_PROJECT_ID under fromEnv" = ""
     databaseId : string @description "The database this ask uses: the knob, or FIRESTORE_DATABASE_ID under fromEnv" = ""
     authMode : FirestoreAuth @description "The auth mode this ask uses: the knob, or FIRESTORE_AUTH under fromEnv" = "emulator"
@@ -337,21 +339,29 @@ orbital FirestoreOrbital {
       ROW_READ -> busy
         (set @entity.key @payload.key)
         (set @entity.verb "read")
+        (set @entity.askProject "")
+        (set @entity.askDatabase "")
         (set @entity.askRead @payload)
         (emit FS_ENV { })
       ROW_LIST -> busy
         (set @entity.key @payload.key)
         (set @entity.verb "list")
+        (set @entity.askProject "")
+        (set @entity.askDatabase "")
         (set @entity.askList @payload)
         (emit FS_ENV { })
       ROWS_QUERY -> busy
         (set @entity.key @payload.key)
         (set @entity.verb "query")
+        (set @entity.askProject (default @payload.projectId ""))
+        (set @entity.askDatabase (default @payload.databaseId ""))
         (set @entity.askQuery @payload)
         (emit FS_ENV { })
       ROWS_WRITE -> busy
         (set @entity.key @payload.key)
         (set @entity.verb "write")
+        (set @entity.askProject "")
+        (set @entity.askDatabase "")
         (set @entity.askWrite @payload)
         (emit FS_ENV { })
 
@@ -361,18 +371,18 @@ orbital FirestoreOrbital {
       INIT -> ready
 
       FS_ENV -> busy when (not @config.fromEnv)
-        (set @entity.projectId @config.projectId)
-        (set @entity.databaseId @config.databaseId)
+        (set @entity.projectId (if (= @entity.askProject "") @config.projectId @entity.askProject))
+        (set @entity.databaseId (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase))
         (set @entity.authMode @config.auth)
         (set @entity.emuHost "127.0.0.1")
         (emit FS_GO { })
       FS_ENV -> busy when @config.fromEnv
         (os/getenv "FIRESTORE_PROJECT_ID" { emit: { success: FS_ENV_PROJECT, failure: FS_ENV_FAILED } })
       FS_ENV_PROJECT -> busy
-        (set @entity.projectId (if (= (str/trim (default @payload.value "")) "") @config.projectId (str/trim (default @payload.value ""))))
+        (set @entity.projectId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askProject "") @config.projectId @entity.askProject) (str/trim (default @payload.value ""))))
         (os/getenv "FIRESTORE_DATABASE_ID" { emit: { success: FS_ENV_DATABASE, failure: FS_ENV_FAILED } })
       FS_ENV_DATABASE -> busy
-        (set @entity.databaseId (if (= (str/trim (default @payload.value "")) "") @config.databaseId (str/trim (default @payload.value ""))))
+        (set @entity.databaseId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) (str/trim (default @payload.value ""))))
         (os/getenv "FIRESTORE_AUTH" { emit: { success: FS_ENV_AUTH, failure: FS_ENV_FAILED } })
       FS_ENV_AUTH -> busy when (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value "")))
         (set @entity.authMode (if (= (str/trim (default @payload.value "")) "") @config.auth (as (str/trim (default @payload.value "")) FirestoreAuth)))
@@ -425,10 +435,10 @@ orbital FirestoreOrbital {
         (set @entity.body { structuredQuery: { from: [{ collectionId: @entity.collection }] } })
         (emit FS_SEND { })
 
-      FS_ROWS_QUERY -> ready when (!= (math/mod (array/len (array/filter (str/split @config.root "/") (fn s (!= @s "")))) 2) 0)
-        (emit STORE_FAILED { key: @payload.key, message: (str/concat "FirestoreRows root \"" @config.root "\" is not a document path (it needs an even number of segments)") })
+      FS_ROWS_QUERY -> ready when (!= (math/mod (array/len (array/filter (str/split (default @payload.root @config.root) "/") (fn s (!= @s "")))) 2) 0)
+        (emit STORE_FAILED { key: @payload.key, message: (str/concat "FirestoreRows root \"" (default @payload.root @config.root) "\" is not a document path (it needs an even number of segments)") })
       ;; an absent fold child declines the plan; the not-branch child is one record, so its defaults never fire
-      FS_ROWS_QUERY -> busy when (not (!= (math/mod (array/len (array/filter (str/split @config.root "/") (fn s (!= @s "")))) 2) 0))
+      FS_ROWS_QUERY -> busy when (not (!= (math/mod (array/len (array/filter (str/split (default @payload.root @config.root) "/") (fn s (!= @s "")))) 2) 0))
         (set @entity.key @payload.key)
         (set @entity.entityType @payload.entityType)
         (set @entity.declared (default @payload.collection ""))
@@ -437,7 +447,7 @@ orbital FirestoreOrbital {
         (set @entity.query @payload.query)
         (set @entity.orderable (object/set {} @payload.entityType (array/unique (array/filter (array/map (default @payload.indexes []) (fn p (default (array/nth (str/split (object/get @p "orderBy" "") ":") 0) ""))) (fn f (!= @f ""))))))
         (set @entity.vectors (object/set {} @payload.entityType (array/unique (array/map (array/filter (default @payload.indexes []) (fn p (!= (object/get @p "nearest") null))) (fn p (object/get (default (object/get @p "nearest") { field: "", dimension: 0 }) "field"))))))
-        (set @entity.rowsPath (let ((ck (if (!= @entity.declared "") @entity.declared @entity.entityType))) (if (= @config.root "") @ck (str/concat @config.root "/entities/" @ck "/rows"))))
+        (set @entity.rowsPath (let ((ck (if (!= @entity.declared "") @entity.declared @entity.entityType))) (if (= (default @payload.root @config.root) "") @ck (str/concat (default @payload.root @config.root) "/entities/" @ck "/rows"))))
         (set @entity.collection (default (array/last (str/split @entity.rowsPath "/")) ""))
         (set @entity.parentSuffix (str/join (array/map (array/take (str/split @entity.rowsPath "/") (- (array/len (str/split @entity.rowsPath "/")) 1)) (fn s (str/encode-uri-component @s))) "/"))
         (set @entity.carried (array/concat ["id"] @config.orderableFields (object/get @entity.orderable @payload.entityType [])))
@@ -704,6 +714,9 @@ orbital FirestoreOrbital {
         project : "rows" | "ids"
         collection : string?
         indexes : [IndexPath]?
+        projectId : string?
+        databaseId : string?
+        root : string?
       }
         @tier "internal"
       FS_ROWS_WRITE -> internal {
@@ -851,8 +864,11 @@ orbital FirestoreOrbital {
         project : "rows" | "ids"
         collection : string?
         indexes : [IndexPath]?
+        projectId : string?
+        databaseId : string?
+        root : string?
       }
-        @description "A query ask; answered as a structured Firestore query when Firestore can run it, else STORE_UNSUPPORTED."
+        @description "A query ask; answered as a structured Firestore query when Firestore can run it, else STORE_UNSUPPORTED. projectId, databaseId and root, when given, stand in for the knobs of the same name for this ask (fromEnv still reads the environment over them), so std-store-copy reads each app where its own binding declares."
         @tier "internal"
       ROWS_ENSURE_INDEXES -> input {
         key : string!

@@ -10765,6 +10765,127 @@
         }
       ],
       "note": "Firestore keeps an unended read-write transaction's locks until it expires, so later writes to the row abort on the lock."
+    },
+    {
+      "id": "good-a-query-naming-root-project-and-database-reads-there",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              },
+              "limit": 2
+            },
+            "project": "rows",
+            "root": "hosted/app",
+            "projectId": "p1",
+            "databaseId": "d1"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": "/hosted/app/entities/Task:runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "rows"
+                        }
+                      ],
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ],
+                      "limit": 2
+                    }
+                  }
+                }
+              },
+              {
+                "event": "FS_EMU_SEND",
+                "payload": {
+                  "target": "/v1/projects/p1/databases/d1/documents/hosted/app/entities/Task:runQuery?$alt=json%3Benum-encoding=int"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "P-062 store copy: the root, projectId and databaseId a query names stand in for the knobs for that ask"
+    },
+    {
+      "id": "control-a-query-naming-no-location-reads-the-knobs",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              },
+              "limit": 2
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_EMU_SEND",
+                "payload": {
+                  "target": "/v1/projects/demo-almadar/databases/(default)/documents:runQuery?$alt=json%3Benum-encoding=int"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad-a-query-naming-a-root-that-is-not-a-document-path-fails",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {},
+            "project": "rows",
+            "root": "hosted"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "message": "FirestoreRows root \"hosted\" is not a document path (it needs an even number of segments)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ]
     }
   ],
   "note": " The service-account mode runs over the composed std-http-client with a jwt-bearer credential-connect; emulator, token and metadata modes are unchanged."

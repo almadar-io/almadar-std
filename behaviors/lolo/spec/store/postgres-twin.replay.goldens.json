@@ -10705,6 +10705,170 @@
     }
    ],
    "note": "an integer column has no lossless cast to boolean, so the ensure fails naming the column and both types, and no DDL is sent"
+  },
+  {
+   "id": "good-an-ask-naming-a-url-starts-up-as-its-user-and-database",
+   "steps": [
+    {
+     "event": "ROWS_QUERY",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "project": "rows",
+      "query": {},
+      "url": "postgres://kflow@postgres.example.test:5432/kflow"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f"
+     },
+     "expect": {
+      "state": "connecting",
+      "neverEmits": [
+       "STORE_FAILED",
+       "ROWS_PAGE"
+      ]
+     }
+    },
+    {
+     "event": "PG_CONNECTED",
+     "payload": {
+      "sock": 3
+     },
+     "expect": {
+      "state": "negotiating"
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "Tg==",
+      "eof": false
+     },
+     "expect": {
+      "state": "startup",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "startup",
+         "sql": "",
+         "params": [],
+         "frame": "AAAAWwADAAB1c2VyAGtmbG93AGRhdGFiYXNlAGtmbG93AGNsaWVudF9lbmNvZGluZwBVVEY4AG9wdGlvbnMALWMgc3RhdGVtZW50X3RpbWVvdXQ9MTAwMDAAAA=="
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    }
+   ],
+   "note": "P-062 store copy: the url an ask names replaces the url knob for the session it opens (user and database kflow)"
+  },
+  {
+   "id": "bad-a-session-held-on-the-knob-refuses-an-ask-naming-another-url",
+   "steps": [
+    {
+     "event": "ROWS_WRITE",
+     "payload": {
+      "key": "k",
+      "batch": {
+       "ops": [
+        {
+         "kind": "upsert",
+         "entityType": "Ticket",
+         "data": {
+          "id": "t1"
+         }
+        }
+       ],
+       "onFailure": "atomic"
+      },
+      "url": "postgres://kflow@postgres.example.test:5432/kflow"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "STORE_FAILED",
+        "payload": {
+         "key": "k",
+         "message": "the held session is on postgres://app@postgres.example.test:5432/app, not postgres://kflow@postgres.example.test:5432/kflow"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "bad-a-session-held-on-a-named-url-refuses-a-knob-ask",
+   "steps": [
+    {
+     "event": "ROW_READ",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "id": "t1"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3,
+      "connUrl": "postgres://kflow@postgres.example.test:5432/kflow"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "STORE_FAILED",
+        "payload": {
+         "key": "k",
+         "message": "the held session is on postgres://kflow@postgres.example.test:5432/kflow, not postgres://app@postgres.example.test:5432/app"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-session-held-on-a-named-url-takes-an-ask-naming-it",
+   "steps": [
+    {
+     "event": "ROWS_ENSURE_INDEXES",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "indexes": [
+       {
+        "fields": [
+         "status"
+        ]
+       }
+      ],
+      "url": "postgres://kflow@postgres.example.test:5432/kflow"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3,
+      "connUrl": "postgres://kflow@postgres.example.test:5432/kflow"
+     },
+     "expect": {
+      "state": "running",
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

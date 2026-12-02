@@ -171,7 +171,7 @@ orbital BearerVerifyOrbital {
             (set @entity.unsigned false)
                 (set @entity.requestId (default (default (object/get (array/first @entity.queue) "requestId") 0) 0))
             (set @entity.attempt (default (object/get (array/first @entity.queue) "attempt") 1))
-            (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @token ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (if (= @hd null) (emit BEARER_REFUSED { requestId: (default (default (object/get (array/first @entity.queue) "requestId") 0) 0), reason: "malformed" }) (do (set @entity.kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" "")) (emit BV_GET { key: "jwks", method: "GET", target: @config.jwksPath, headers: [{ name: "Accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" }))))))
+            (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @token ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (if (= @hd null) (emit BEARER_REFUSED { requestId: (default (default (object/get (array/first @entity.queue) "requestId") 0) 0), reason: "malformed" }) (do (set @entity.kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" "")) (emit BV_GET { key: "jwks", method: @config.jwksMethod, target: @config.jwksPath, headers: [{ name: "Accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" }))))))
         (set @entity.queue (array/slice @entity.queue 1))
       BEARER_NEXT -> idle
         (emit BEARER_PUMP {})
@@ -315,12 +315,15 @@ orbital BearerVerifyOrbital {
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "unconfigured" })
         (emit BEARER_PUMP {})
       BEARER_CHECK -> idle when (not (or (= (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer) "") (= (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience) "")))
-        (let ((r (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience), allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) })))
+        (let ((first (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience), allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) })))
+        (let ((r (if (and (object/has @first "kind") (= (object/get (default (as @first BearerFailure) { error: "", kind: "" }) "kind") "audience") (> (array/len @config.audiences) 0))
+                   (default (array/find (array/map @config.audiences (fn aud (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: @aud, allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) }))) (fn v (not (object/has @v "kind")))) @first)
+                   @first)))
           (if (object/has @r "kind")
             (do
               (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (object/get (default (as @r BearerFailure) { error: "", kind: "" }) "kind") })
               (emit BEARER_PUMP {}))
-            (emit TOKEN_VERIFIED { requestId: @entity.requestId, verified: @r })))
+            (emit TOKEN_VERIFIED { requestId: @entity.requestId, verified: @r }))))
     }
 
     emits {
@@ -509,6 +512,11 @@ orbital BearerVerifyOrbital {
         @description "The path of the key set on the host the composed HTTP client trait is configured with (OIDC jwks_uri path)."
         @synonyms "key set path"
         @tier "infra"
+      jwksMethod : "GET" | "POST" = "GET"
+        @label "JWKS method"
+        @description "The method of the key set request: GET for an OIDC jwks_uri; POST for a key set served as an inbound hook (std-auth-issuer's jwks)."
+        @synonyms "key set method"
+        @tier "infra"
       issuerFromEnv : boolean = false
         @label "Issuer from environment"
         @description "At INIT, read AUTH_PROVIDER: firebase sets the issuer to https://securetoken.google.com/<FIREBASE_PROJECT_ID> and the audience to that project id; oidc sets them to OIDC_ISSUER_URL and OIDC_AUDIENCE; anything else, or a blank variable, leaves the issuer and audience knobs."
@@ -523,6 +531,11 @@ orbital BearerVerifyOrbital {
         @label "Audience"
         @description "The aud every token must carry, as the string or a list entry."
         @synonyms "token audience, client id"
+        @tier "domain"
+      audiences : [string] = []
+        @label "Further audiences"
+        @description "Other aud values a token may carry instead of the audience (another OAuth client of the same issuer, such as a native app's): a token refused audience is accepted when it names one of these."
+        @synonyms "extra audiences, other client ids"
         @tier "domain"
       emulatorIssuer : string = ""
         @label "Emulator issuer"

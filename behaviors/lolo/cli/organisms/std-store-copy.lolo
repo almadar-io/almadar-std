@@ -3,10 +3,10 @@ app std-store-copy [
   inbound: ["cli-store-copy"],
   env: ["FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME"],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  net: { "firestore.googleapis.com:443": [tcp], "postgres.example.test:5432": [tcp] },
+  net: { "firestore.googleapis.com:443": [tcp], "127.0.0.1:8080": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp], "10.250.62.2:5432": [tcp] },
   egress: ["https://oauth2.googleapis.com", "https://firestore.googleapis.com"],
   kv: { firestoreSockets: [read, write] },
-  description: "std-store-copy — the `orb store copy <program.lolo>` command (spec/store/store-copy.lolo): copy an app's rows from its Firestore database to a Postgres database, typed and re-runnable. The program is read and resolved by its path (program/read with resolve) and every persistent, non-browser entity of every orbital (name, declared collection, stored fields: every declared field but the @intrinsic and @derived ones, declared @index paths) becomes one table of the copy, once per entity name. For each table in program order: ROWS_ENSURE_INDEXES to the Postgres driver with the stored fields and the declared index paths (the typed table is created or widened, never narrowed), then Firestore ROWS_QUERY pages of config.pageSize rows ordered by id, each page written to Postgres as one atomic ROWS_WRITE of upsert ops (upsert by id, so a re-run brings Postgres level with Firestore and never duplicates a row). The rows travel as the drivers answer them, typed, never as text. A failed ensure, read or write is reported against the entity and counted; the copy goes on with the next page or entity. The answer lists per entity `<Entity>: read <n>, written <n>, failed <n>`, then the check: per entity the exact row count on each side (a ROWS_QUERY with total exact) and the first config.sampleSize ids by id compared field by field (the stored fields) between the two stores, `<Entity>: firestore <n>, postgres <n>, sample <m>/<k> equal`. Status 200 (exit 0) when nothing failed and every count and sample agree, else 500 (exit 1); a program with no persistent entity answers `store copy: no persistent entities` with 200; anything but one file argument is the usage (400, exit 2); an unreadable or unlowerable file is 500. The two drivers are composed here as the orbitals Fs (std-firestore) and Pg (std-row-store-postgres); this command asks them directly, in order and one ask at a time, which is the exemption the owner approved for this one program (the store-binding lint only checks a program that binds a driver to an entity, and this one binds none). Settings: Firestore projectId, databaseId, root, auth and serviceAccountCredential on the Fs orbital; Postgres host, port, url, sslmode and the password credential on the Pg orbital; the net grant above names the Postgres host and port and must match them."
+  description: "std-store-copy — the `orb store copy <from.lolo> <to.lolo>` command (spec/store/store-copy.lolo): copy an app's rows from the Firestore database its source program binds to the Postgres database its destination program binds, typed and re-runnable. Both programs are read and resolved by their paths (program/read with resolve). Each side's location is the one its own program declares on its store driver (the orbital the header `store` names, the trait declaring queryCapabilities): the source's Firestore projectId, databaseId and root ride every Firestore ask, and since the source binding must read its settings from the environment (fromEnv true) the environment of the run (the app's own deployment env) overrides project, database and auth exactly as it does for the app; the destination's Postgres url rides every Postgres ask, so each app lands in its own database on the one server this command connects to (the destination's host and port must equal the Pg orbital's, restated as the Copier's pgHost and pgPort). Every persistent, non-browser entity of the destination (name, declared collection, stored fields: every declared field but the @intrinsic and @derived ones, declared @index paths) becomes one table, read from the collection the source declares for the same entity name; collections no program declares are never read. For each table in program order: ROWS_ENSURE_INDEXES with the stored fields and the declared index paths (the typed table is created or widened, never narrowed), then Firestore ROWS_QUERY pages of config.pageSize rows ordered by id, each page written as one atomic ROWS_WRITE of upsert ops (upsert by id, so a re-run brings Postgres level with Firestore and never duplicates a row). The rows travel as the drivers answer them, typed, never as text. A failed ensure, read or write, or an entity the source does not declare, is reported against the entity and counted; the copy goes on. The answer lists per entity `<Entity>: read <n>, written <n>, failed <n>`, then the check: per entity the exact row count on each side and the first config.sampleSize ids compared field by field, `<Entity>: firestore <n>, postgres <n>, sample <m>/<k> equal`. Status 200 (exit 0) when nothing failed and every count and sample agree, else 500 (exit 1); a destination with no persistent entity answers `store copy: no persistent entities` with 200; anything but two file arguments is the usage (400, exit 2); an unreadable or unlowerable file, a source not bound to a fromEnv Firestore driver, or a destination not bound to a Postgres driver on this server is 500. The two drivers are composed here as the orbitals Fs (std-firestore) and Pg (std-row-store-postgres); this command asks them directly, in order and one ask at a time, which is the exemption the owner approved for this one program (the store-binding lint only checks a program that binds a driver to an entity, and this one binds none). The Pg host and port are the Compose store network's fixed address (P-062), the same on every target; the net grant above names them."
 ]
 uses Firestore from "std/behaviors/std-firestore"
 uses Postgres from "std/behaviors/std-row-store-postgres"
@@ -15,6 +15,10 @@ uses Copy from "std/behaviors/std-store-copy-run"
 orbital Copier = Copy.orbitals.StoreCopyOrbital {
   traits {
     StoreCopy {
+      config {
+        pgHost: "10.250.62.2"
+        pgPort: 5432
+      }
         listens {
           COPY_CALLED -> inbound "cli-store-copy" answers COPY_ANSWERED {
             headers : Map string string
@@ -30,8 +34,10 @@ orbital Copier = Copy.orbitals.StoreCopyOrbital {
             words : [string]!
           }
             @description "std-args's ARGS_PARSED."
+          COPY_FROM_RESOLVED { result : CopyResolved! }
+            @description "The source program read and resolved by its path in the kernel."
           COPY_RESOLVED { result : CopyResolved! }
-            @description "The program file read and resolved by its path in the kernel."
+            @description "The destination program read and resolved by its path in the kernel."
           COPY_READ_FAILED { error : string }
             @description "The program could not be read or lowered."
           PG_ENSURED { key : string! }
@@ -69,6 +75,7 @@ orbital Fs = Firestore.orbitals.FirestoreOrbital {
         root: ""
         auth: service-account
         serviceAccountCredential: "FIREBASE_SERVICE_ACCOUNT"
+        fromEnv: true
       }
         listens {
           Copier.StoreCopy.FS_QUERY -> ROWS_QUERY
@@ -143,6 +150,9 @@ orbital Fs = Firestore.orbitals.FirestoreOrbital {
             project : "rows" | "ids"
             collection : string?
             indexes : [IndexPath]?
+            projectId : string?
+            databaseId : string?
+            root : string?
           }
             @description "A query ask; answered as a structured Firestore query when Firestore can run it, else STORE_UNSUPPORTED."
             @tier "internal"
@@ -171,9 +181,9 @@ orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
   traits {
     RowStoreDriver {
       config {
-        host: "postgres.example.test"
+        host: "10.250.62.2"
         port: 5432
-        url: "postgres://app@postgres.example.test:5432/app"
+        url: "postgres://postgres@10.250.62.2:5432/postgres"
         password: "POSTGRES_PASSWORD"
         sslmode: "disable"
       }
@@ -211,6 +221,7 @@ orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
             project : "rows" | "ids"
             collection : string?
             indexes : [IndexPath]?
+            url : string?
           }
             @description "A query ask, pushed down as one parameterised SELECT."
             @tier "internal"
@@ -219,6 +230,7 @@ orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
             batch : RowWriteBatch!
             collections : (Map string string)?
             indexes : (Map string [IndexPath])?
+            url : string?
           }
             @description "Apply a batch of create, upsert, update and delete ops, atomic in BEGIN and COMMIT or stop at the first op that is not applied."
             @tier "internal"
@@ -228,6 +240,7 @@ orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
             collection : string?
             fields : [StoredColumn]?
             indexes : [IndexPath]!
+            url : string?
           }
             @description "Declare the stored fields and index paths of an entity type, after the column types are read: with fields, CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS for each absent field and ALTER COLUMN TYPE where Postgres casts without loss (never a drop); then one CREATE INDEX IF NOT EXISTS per path. The kernel sends it once before the first ask for the entity."
             @tier "internal"

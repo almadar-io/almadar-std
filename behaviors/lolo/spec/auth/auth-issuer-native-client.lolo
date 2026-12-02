@@ -1,0 +1,26 @@
+app auth-issuer-native-client-fixture [
+  version: "1.0.0",
+  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks"],
+  net: { "www.googleapis.com:443": [tcp], "api.resend.com:443": [tcp] },
+  egress: ["https://www.googleapis.com", "https://api.resend.com"],
+  description: "Fixture for the goldens of std-auth-issuer's googleNativeClientIds knob: the issuer composed with a web client id and one declared native client id, so its composed Google verifier is read with both audiences."
+]
+uses Issuer from "std/behaviors/std-auth-issuer"
+
+orbital Auth {
+  entity NativeClientFixture [runtime] {
+    id : string!
+  }
+
+  trait GoogleBearer = Issuer.traits.GoogleBearer { }
+  trait GoogleHttp = Issuer.traits.GoogleHttp { }
+  trait GoogleHttpFrame = Issuer.traits.GoogleHttpFrame { }
+  trait GoogleX509 = Issuer.traits.GoogleX509 { }
+
+  config {
+    googleClientId : string = "cid"
+    googleNativeClientIds : [string] = ["ios-cid"]
+  }
+
+  page boot as AuthNativeClientStart -> GoogleBearer, GoogleHttp, GoogleHttpFrame, GoogleX509
+}

@@ -762,6 +762,92 @@
    ]
   },
   {
+   "id": "control-google-a-native-client-not-declared-is-refused-audience",
+   "now": 1700000000000,
+   "config": {
+    "apps": [
+     {
+      "id": "kflow",
+      "origins": [
+       "http://kflow.localhost:8088",
+       "https://kflow.next.almadar.io"
+      ]
+     },
+     {
+      "id": "tukaj-lej",
+      "origins": [
+       "https://tukaj-lej.next.almadar.io"
+      ]
+     }
+    ],
+    "issuer": "https://auth.almadar.io",
+    "keyId": "k1",
+    "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+    "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+    "googleNativeClientIds": []
+   },
+   "credentials": {
+    "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
+    "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
+   },
+   "defaults": [
+    "GoogleBearer",
+    "GoogleHttp",
+    "GoogleHttpFrame",
+    "GoogleX509",
+    "CodeMint",
+    "CodeTake",
+    "RefreshMint",
+    "RefreshTake",
+    "Mailer",
+    "MailerSendgridHttp",
+    "MailerResendHttp",
+    "MailerTimeout"
+   ],
+   "steps": [
+    {
+     "trait": "GoogleBearer",
+     "event": "BEARER_CHECK",
+     "payload": {},
+     "from": "verifying",
+     "entity": {
+      "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhdWQiOiJpb3MtY2lkIiwic3ViIjoiZ3N1YiIsImVtYWlsIjoiYUBiLmNvbSIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0.5YEqNV1-cOO0bi46ZKfrUIvHRMqRm5vs7IZVGNO8qf_vw4WbUAJqrLIrd61p3BK6a-AZ5szpgylL5GL795G6IA",
+      "issuer": "https://accounts.google.com",
+      "audience": "cid",
+      "keys": [
+       {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+        "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+        "kid": "k1",
+        "alg": "ES256",
+        "use": "sig"
+       }
+      ],
+      "queue": [],
+      "requestId": 0,
+      "unsigned": false
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "BEARER_REFUSED",
+        "payload": {
+         "requestId": 0,
+         "reason": "audience"
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOKEN_VERIFIED"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "google-the-verifier-takes-its-issuer-from-the-composition",
    "now": 1700000000000,
    "config": {
@@ -3625,7 +3711,99 @@
         "payload": {
          "to": "ann@example.com",
          "subject": "Set a new password for kflow",
-         "body": "We moved kflow to a new sign-in. Use this link to set a new password:\n\nhttp://kflow.localhost:8088/?authCode=TOK123&email=ann%40example.com&mode=set-password\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email."
+         "body": "We moved kflow to a new sign-in. Use this link to set a new password:\n\nhttp://kflow.localhost:8088/login?authCode=TOK123&email=ann%40example.com&set=1\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email."
+        }
+       },
+       {
+        "event": "ISSUER_ANSWERED",
+        "payload": {
+         "status": 403,
+         "body": "{\"error\":\"password-reset-required\"}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sign-in-the-set-password-link-opens-the-declared-sign-in-path",
+   "now": 1700000000000,
+   "config": {
+    "apps": [
+     {
+      "id": "kflow",
+      "origins": [
+       "http://kflow.localhost:8088",
+       "https://kflow.next.almadar.io"
+      ]
+     },
+     {
+      "id": "tukaj-lej",
+      "origins": [
+       "https://tukaj-lej.next.almadar.io"
+      ]
+     }
+    ],
+    "issuer": "https://auth.almadar.io",
+    "keyId": "k1",
+    "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+    "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+    "signInPath": "/account/sign-in"
+   },
+   "credentials": {
+    "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
+    "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
+   },
+   "defaults": [
+    "GoogleBearer",
+    "GoogleHttp",
+    "GoogleHttpFrame",
+    "GoogleX509",
+    "CodeMint",
+    "CodeTake",
+    "RefreshMint",
+    "RefreshTake",
+    "Mailer",
+    "MailerSendgridHttp",
+    "MailerResendHttp",
+    "MailerTimeout"
+   ],
+   "steps": [
+    {
+     "event": "CODE_MINTED",
+     "payload": {
+      "key": "r1",
+      "token": "TOK123",
+      "id": "h"
+     },
+     "from": "busy",
+     "entity": {
+      "id": "r1",
+      "seq": 0,
+      "password": "",
+      "requestId": 0,
+      "flow": "sign-in",
+      "app": "kflow",
+      "uid": "fb-1",
+      "email": "ann@example.com",
+      "emailVerified": false,
+      "name": "",
+      "picture": "",
+      "googleSub": "",
+      "attempt": "",
+      "continueUrl": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MAIL_REQUESTED",
+        "payload": {
+         "to": "ann@example.com",
+         "subject": "Set a new password for kflow",
+         "body": "We moved kflow to a new sign-in. Use this link to set a new password:\n\nhttp://kflow.localhost:8088/account/sign-in?authCode=TOK123&email=ann%40example.com&set=1\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email."
         }
        },
        {

@@ -954,6 +954,160 @@
      }
     }
    ]
+  },
+  {
+   "id": "a token whose aud is one of the audiences knob is verified",
+   "note": "",
+   "config": {
+    "audiences": [
+     "ios-client"
+    ]
+   },
+   "entity": {
+    "emulator": true,
+    "requestId": 7,
+    "unsigned": true,
+    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaW9zLWNsaWVudCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+    "keys": [],
+    "queue": [],
+    "issuer": "firebase-auth-emulator@example.com",
+    "audience": "demo"
+   },
+   "steps": [
+    {
+     "from": "verifying",
+     "event": "BEARER_CHECK",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "TOKEN_VERIFIED"
+       }
+      ],
+      "neverEmits": [
+       "BEARER_REFUSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL a token whose aud is in neither audience nor audiences is refused audience",
+   "note": "",
+   "config": {
+    "audiences": [
+     "ios-client"
+    ]
+   },
+   "entity": {
+    "emulator": true,
+    "requestId": 7,
+    "unsigned": true,
+    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoic3RyYW5nZXIiLCJzdWIiOiJ1MSIsImV4cCI6NDEwMjQ0NDgwMH0.",
+    "keys": [],
+    "queue": [],
+    "issuer": "firebase-auth-emulator@example.com",
+    "audience": "demo"
+   },
+   "steps": [
+    {
+     "from": "verifying",
+     "event": "BEARER_CHECK",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "BEARER_REFUSED",
+        "payload": {
+         "requestId": 7,
+         "reason": "audience"
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOKEN_VERIFIED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL the primary audience still verifies when audiences is set",
+   "note": "",
+   "config": {
+    "audiences": [
+     "ios-client"
+    ]
+   },
+   "entity": {
+    "emulator": true,
+    "requestId": 7,
+    "unsigned": true,
+    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+    "keys": [],
+    "queue": [],
+    "issuer": "firebase-auth-emulator@example.com",
+    "audience": "demo"
+   },
+   "steps": [
+    {
+     "from": "verifying",
+     "event": "BEARER_CHECK",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "TOKEN_VERIFIED"
+       }
+      ],
+      "neverEmits": [
+       "BEARER_REFUSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a verifier whose key set is an inbound hook asks for it with POST",
+   "note": "control: the GET case above, with jwksMethod at its default",
+   "config": {
+    "jwksMethod": "POST",
+    "jwksPath": "/apps/almadar-auth/api/hooks/jwks"
+   },
+   "entity": {
+    "queue": [
+     {
+      "requestId": 9,
+      "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "BEARER_PUMP",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "BV_GET",
+        "payload": {
+         "key": "jwks",
+         "method": "POST",
+         "target": "/apps/almadar-auth/api/hooks/jwks",
+         "headers": [
+          {
+           "name": "Accept",
+           "value": "application/json"
+          }
+         ],
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }
