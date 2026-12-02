@@ -1,17 +1,20 @@
 app std-filter [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-filter — single primitive: filter-group. Owns a FilterTarget runtime entity; every FILTER transition persists field/value so cross-trait listeners can route the latest selection into data atoms."
 ]
-type FilterBarSpec = { field : string!, label : string!, filterType : "text" | "select" | "toggle" | "checkbox" | "date" | "daterange" | "date-range" | "numberrange" | "number-range", options : [string], min : number, max : number, step : number, optionLabels : Map string string }
+type FilterBarSpec = { field : string!, label : string!, filterType : "text" | "select" | "toggle" | "checkbox" | "date" | "daterange" | "date-range" | "numberrange" | "number-range", options : [string], min : number, max : number, step : number, optionLabels : Map string string, primary : boolean }
 type FilterOptionSource = { field : string!, valueField : string!, labelField : string! }
 type FilterOptionRow = { id : string! }
+type FilterSelection = { field : string!, value : string! }
 type FilterOptionsLoaded = Event { data : [FilterOptionRow]!, totalCount : number! } "The rows one data-driven facet reads its options from loaded"
 orbital FilterTargetOrbital {
   entity FilterTarget [runtime] {
     id : string!
     field : string @description "The name of the data field being filtered." @synonyms "attribute, property, key"
     value : string @description "The data associated with the filter criterion." @synonyms "data, criterion, content"
-    resolvedFilters : [FilterBarSpec] @intrinsic @description "The filter controls as drawn: config.filters with every data-driven facet's options and labels filled from its fetched rows." = []
+    resolvedFilters : [FilterBarSpec] @intrinsic @description "The data-driven facets as fetched, by field (options and option labels); the bar draws config.filters with these filled in, so labels written in config stay render-time text." = []
+    selections : [FilterSelection] @intrinsic @description "Every facet's current value, one entry per field; an empty value removes the field." = []
   }
 
   trait FilterTargetFilter -> @rebindable FilterTarget [optimistic] {
@@ -20,76 +23,102 @@ orbital FilterTargetOrbital {
     state idle {
       INIT -> idle
         (fetch FilterTarget { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed } })
-        (set @entity.resolvedFilters @config.filters)
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded2 } }))
         (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded3 } }))
         (render-ui main {
-          entity: @config.filteredEntity
-          event: @config.event
-          filters: @entity.resolvedFilters
-          look: @config.filterBarLook
-          type: filter-group
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          gap: none
+          type: stack
         })
       FilterOptionsLoaded1 -> idle when (> ?totalCount (array/len ?data))
         (emit FilterTargetLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }) field) " options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "FILTER_OPTIONS_OVER_CAP" })
       FilterOptionsLoaded1 -> idle
-        (set @entity.resolvedFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/map @entity.resolvedFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (set @entity.resolvedFilters (let ((src (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.resolvedFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
         (render-ui main {
-          entity: @config.filteredEntity
-          event: @config.event
-          filters: @entity.resolvedFilters
-          look: @config.filterBarLook
-          type: filter-group
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          gap: none
+          type: stack
         })
       FilterOptionsLoaded2 -> idle when (> ?totalCount (array/len ?data))
         (emit FilterTargetLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }) field) " options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "FILTER_OPTIONS_OVER_CAP" })
       FilterOptionsLoaded2 -> idle
-        (set @entity.resolvedFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/map @entity.resolvedFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (set @entity.resolvedFilters (let ((src (default (array/nth @config.optionSources 1) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.resolvedFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
         (render-ui main {
-          entity: @config.filteredEntity
-          event: @config.event
-          filters: @entity.resolvedFilters
-          look: @config.filterBarLook
-          type: filter-group
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          gap: none
+          type: stack
         })
       FilterOptionsLoaded3 -> idle when (> ?totalCount (array/len ?data))
         (emit FilterTargetLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }) field) " options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "FILTER_OPTIONS_OVER_CAP" })
       FilterOptionsLoaded3 -> idle
-        (set @entity.resolvedFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/map @entity.resolvedFilters (fn f (if (= (object/get @f field) (object/get @src field)) (object/set (object/set @f options (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) "")))) optionLabels (array/reduce ?data {} (fn (acc r) (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) @f)))))
+        (set @entity.resolvedFilters (let ((src (default (array/nth @config.optionSources 2) { field: "", valueField: "", labelField: "" }))) (array/concat (array/filter @entity.resolvedFilters (fn x (!= (object/get @x field) (object/get @src field)))) [{ field: (object/get @src field), label: "", options: (array/unique (array/filter (array/map ?data (fn r (default (object/get @r (object/get @src valueField)) ""))) (fn v (!= @v "")))), optionLabels: (array/reduce ?data {} (fn (acc r) (if (= (default (object/get @r (object/get @src valueField)) "") "") @acc (object/set @acc (default (object/get @r (object/get @src valueField)) "") (default (object/get @r (object/get @src labelField)) ""))))) }])))
         (render-ui main {
-          entity: @config.filteredEntity
-          event: @config.event
-          filters: @entity.resolvedFilters
-          look: @config.filterBarLook
-          type: filter-group
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          gap: none
+          type: stack
         })
       FilterTargetLoadFailed -> idle
-        (notify error (str/concat "Couldn't load the filter — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntLoadTheFilter") " " (default ?error "")))
       FILTER -> idle
         (set @entity.field ?field)
         (set @entity.value ?value)
+        (set @entity.selections (array/concat (array/filter @entity.selections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
+        (emit FILTERS_APPLIED { entity: @config.filteredEntity, selections: @entity.selections })
         (render-ui main {
-          entity: @config.filteredEntity
-          event: @config.event
-          filters: @entity.resolvedFilters
-          look: @config.filterBarLook
-          type: filter-group
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          gap: none
+          type: stack
         })
       CLEAR_FILTERS -> idle
         (set @entity.field "")
         (set @entity.value "")
+        (set @entity.selections [])
         (emit FILTER {
           entity: @config.filteredEntity
           field: ""
           value: ""
         })
         (render-ui main {
-          entity: @config.filteredEntity
-          event: @config.event
-          filters: @entity.resolvedFilters
-          look: @config.filterBarLook
-          type: filter-group
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          gap: none
+          type: stack
         })
     }
 
@@ -127,6 +156,13 @@ orbital FilterTargetOrbital {
       }
         @description "Signals a filter has been applied or changed."
         @synonyms "apply, update, change, refine"
+        @tier "domain"
+      FILTERS_APPLIED -> external {
+        entity : string!
+        selections : [FilterSelection]!
+      }
+        @description "Every facet's current value after a change; a data trait narrows by all of them at once."
+        @synonyms "filters changed, selection changed, narrow by all filters"
         @tier "domain"
     }
 

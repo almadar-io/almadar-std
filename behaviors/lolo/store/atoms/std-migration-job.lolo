@@ -1,5 +1,6 @@
 app std-migration-job [
   version: "2.0.0",
+  locales: [en, ar, sl],
   description: "std-migration-job — one import run of external data into the app, modeled as a persistent MigrationJob row with a lifecycle state machine: idle → fetching → mapping → reviewing → committing → done | failed. The source is a stored MigrationSourceProfile row, looked up by the picked source id: its http endpoints are read from the sourceOrigin knob with bearer auth named by the connectionRef secret knob (the secret itself never enters the run), each record the endpoints return becomes a document through the profile's shaping, and the profile's adapter parses the documents into target-neutral units — an adapter atom (std-migration-adapter-asana, -clockify, -slack, -markdown, -paste) answers MIGRATION_EXTRACT with MIGRATION_EXTRACTED. The profile's unitTargets and fieldMappings then map every unit onto a target entity deterministically: a slot with no mapping is ledgered in skipped, never dropped, and the staged rows are checked against the profile's captured target entities. Reviewing renders an ImportPreviewTree of the staged rows; once the user approves (MIGRATION_APPROVED) the job emits MIGRATION_COMMIT_REQUESTED with the typed staged units, and the importing app persists them with one explicit arm per target entity and answers MIGRATION_COMMIT_DONE. A host that stages itself may send MIGRATION_STAGED. Terminal runs persist the job row for provenance. A database source is a named seam awaiting the postgres effect. Rebind the entity to a host-owned job entity via linkedEntity; target, supportedAdapters, sourceOrigin, connectionRef and reviewSlot are config knobs.",
   net: { "api.example.com:443": [tcp], "*.example.com:443": [tcp] }
 ]
@@ -136,7 +137,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error "Couldn't list the source documents: database sources are not wired yet.")
+        (notify error (i18n/t "dbSourcesNotWired"))
       MIGRATION_PROFILE_LOADED -> failed when (and (and (validate/string (object/get ?data "id")) (= (object/get ?data "id") (object/get @entity.source "id"))) (= ?data.accessKind "http") (not (array/includes @config.supportedAdapters (object/get ?data "adapter"))))
         (set @entity.error (str/concat "profile '" ?data.id "' names adapter '" ?data.adapter "', which this app has not composed"))
         (set @entity.status failed)
@@ -149,7 +150,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error "Couldn't list the source documents: the profile names an adapter this app has not composed.")
+        (notify error (i18n/t "adapterNotComposed"))
       MIGRATION_PROFILE_LOADED -> failed when (not (and (validate/string (object/get ?data "id")) (= (object/get ?data "id") (object/get @entity.source "id"))))
         (set @entity.error (str/concat "no migration profile stored for source '" @entity.source.id "'"))
         (set @entity.status failed)
@@ -162,7 +163,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error "Couldn't list the source documents: no migration profile is stored for this source.")
+        (notify error (i18n/t "noProfileStored"))
       MIGRATION_SOURCE_NEXT -> fetching when (and (< ?index (array/len (object/get @entity.profile "endpoints" []))) (= (object/get (default (if (>= ?index 0) (array/nth (object/get @entity.profile "endpoints" []) ?index) null) { name: "", method: "GET", path: "", params: {}, headers: {}, recordsPath: "" }) "method") "GET") (or (str/startsWith @config.sourceOrigin "https://") (str/startsWith @config.sourceOrigin "http://")))
         ;; an endpoint without params sends no query string
         (let ((ep (default (if (>= ?index 0) (array/nth (object/get @entity.profile "endpoints" []) ?index) null) { name: "", method: "GET", path: "", params: {}, headers: {}, recordsPath: "" })))
@@ -247,7 +248,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (str/concat "Couldn't read the source — " @entity.error))
+        (notify error (str/concat (i18n/t "couldntReadSource") " — " @entity.error))
       MIGRATION_SOURCE_REPLIED -> failed when (or (< ?status 200) (>= ?status 300) (not (json/valid ?body)))
         (set @entity.error (if (and (>= ?status 200) (< ?status 300)) "the source answered with a body that is not valid JSON" (str/concat "the source answered with HTTP status " ?status)))
         (set @entity.status failed)
@@ -260,7 +261,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (str/concat "Couldn't read the source — " @entity.error))
+        (notify error (str/concat (i18n/t "couldntReadSource") " — " @entity.error))
       MIGRATION_SOURCE_NEXT -> mapping when (>= ?index (array/len (object/get @entity.profile "endpoints" [])))
         (set @entity.status mapping)
         (emit MIGRATION_FETCHED { documents: @entity.documents })
@@ -284,7 +285,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't list the source documents — " ?error) "Couldn't list the source documents"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntListDocuments") " — " ?error) (i18n/t "couldntListDocuments")))
       MIGRATION_CALL_FAILED -> failed
         (set @entity.error ?error)
         (set @entity.status failed)
@@ -297,7 +298,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't list the source documents — " ?error) "Couldn't list the source documents"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntListDocuments") " — " ?error) (i18n/t "couldntListDocuments")))
     }
 
     state mapping {
@@ -315,7 +316,7 @@ orbital MigrationJobOrbital {
       FETCH_DOCUMENT -> mapping
         (let ((found (array/find @entity.documents (fn d (= (object/get @d id) ?documentId)))))
           (if (== @found null)
-            (notify error (str/concat "No fetched document has the id '" ?documentId "'"))
+            (notify error (str/concat (i18n/t "noFetchedDocumentWithId") " '" ?documentId "'"))
             (do
               (set @entity.document @found)
               (emit MIGRATION_DOCUMENT { document: @entity.document }))))
@@ -736,8 +737,8 @@ orbital MigrationJobOrbital {
         (set @entity.stats { committed: 0, failed: [] })
         (set @entity.status reviewing)
         (render-ui @config.reviewSlot {
-          cancelLabel: Discard
-          confirmLabel: "Approve import"
+          cancelLabel: (i18n/t "discard")
+          confirmLabel: (i18n/t "approveImport")
           entityDisplay: {}
           onCancel: MIGRATION_DISCARDED
           onConfirm: MIGRATION_APPROVED
@@ -754,8 +755,8 @@ orbital MigrationJobOrbital {
         (set @entity.validationErrors (default ?validationErrors []))
         (set @entity.status reviewing)
         (render-ui @config.reviewSlot {
-          cancelLabel: Discard
-          confirmLabel: "Approve import"
+          cancelLabel: (i18n/t "discard")
+          confirmLabel: (i18n/t "approveImport")
           entityDisplay: {}
           onCancel: MIGRATION_DISCARDED
           onConfirm: MIGRATION_APPROVED
@@ -785,7 +786,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't stage the documents — " ?error) "Couldn't stage the documents"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntStageDocuments") " — " ?error) (i18n/t "couldntStageDocuments")))
       MIGRATION_SOURCE_UNREADABLE -> failed
         (set @entity.error ?error)
         (set @entity.status failed)
@@ -798,7 +799,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't read the source documents — " ?error) "Couldn't read the source documents"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntReadDocuments") " — " ?error) (i18n/t "couldntReadDocuments")))
       MIGRATION_CALL_FAILED -> failed
         (set @entity.error ?error)
         (set @entity.status failed)
@@ -811,7 +812,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't stage the documents — " ?error) "Couldn't stage the documents"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntStageDocuments") " — " ?error) (i18n/t "couldntStageDocuments")))
     }
 
     state reviewing {
@@ -897,7 +898,7 @@ orbital MigrationJobOrbital {
           target: @entity.target
         } { emit: { failure: MIGRATION_WRITE_FAILED } })
         (emit MIGRATION_FAILED { error: @entity.error })
-        (notify error (if (validate/required ?error) (str/concat "Couldn't commit the import — " ?error) "Couldn't commit the import"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntCommitImport") " — " ?error) (i18n/t "couldntCommitImport")))
     }
 
     state done {
@@ -927,7 +928,7 @@ orbital MigrationJobOrbital {
       ;; externally-consumed completion event.
       MIGRATION_COMPLETED -> done
       MIGRATION_WRITE_FAILED -> done
-        (notify error (str/concat "Couldn't save the import job — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntSaveImportJob") " — " (default ?error "")))
     }
 
     state failed {
@@ -961,7 +962,7 @@ orbital MigrationJobOrbital {
       ;; downstream consumers and listened to here for the validator.
       MIGRATION_FAILED -> failed
       MIGRATION_WRITE_FAILED -> failed
-        (notify error (str/concat "Couldn't save the import job — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntSaveImportJob") " — " (default ?error "")))
     }
 
     emits {

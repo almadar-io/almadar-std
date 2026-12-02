@@ -1,10 +1,12 @@
 app std-permission-matrix [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-permission-matrix — role × module permission grant table / capability matrix admin surface. Use when a user voices that permissions must be managed per role and module (permission matrix, role permissions, capability matrix, permission grants, access matrix, who can see finance, hide margins, module-level permissions, admin permission screen, grant management, finance visibility by role, restrict modules by role). Persists PermissionGrant rows (workspaceId + role + module + capability flags canReadFinance / canSeeOthersHours / canSeeMargins) with full CRUD on an admin page mounted at /admin/permissions — create/edit forms are the std-modal ModalRecordModal substrate (the corpus's two-trait CRUD shape, mirroring std-list), persists live in a sibling coordinator trait, and adminRoles is ENFORCED at the persist boundary (a viewer whose role is not listed cannot fire a write, from the button or from the bus). Ships a query trait other traits consult event-wise: CHECK_GRANT { role, module } fetches the matching grant(s) and re-emits GRANT_RESOLVED { role, module, canReadFinance, canSeeOthersHours, canSeeMargins, found }. Grant SURFACE only — entity-layer @read/@update gate integration is a recorded core gap (gates are pure @entity/@user S-expressions and cannot consult another entity's rows), so enforcement stays with the consumer until that core lands."
 ]
 type HolderPermissions = { id : string!, permissions : [string]? }
 type GrantRow = { id : string!, role : string!, module : string, canView : boolean, canCreate : boolean, canEdit : boolean, canApprove : boolean, canReadFinance : boolean, canSeeOthersHours : boolean, canSeeMargins : boolean }
 type HolderRow = { id : string!, role : string }
+type ScopeField = { field : string!, prefix : string! }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital PermissionMatrixOrbital {
     uses Modal from "std/behaviors/std-modal"
@@ -80,7 +82,7 @@ orbital PermissionMatrixOrbital {
   trait LoadingText = Typography.traits.TypographyRender -> PermissionGrant {
     config {
       color: muted
-      content: "Loading permission grants…"
+      content: (i18n/t "loadingGrants")
       variant: caption
     }
   }
@@ -93,7 +95,7 @@ orbital PermissionMatrixOrbital {
 
   trait PermissionMatrixTitle = Typography.traits.TypographyRender -> PermissionGrant {
     config {
-      content: "Permission matrix"
+      content: (i18n/t "permissionMatrix")
       variant: h3
     }
   }
@@ -159,52 +161,52 @@ orbital PermissionMatrixOrbital {
             cols: 1
             entity: ?data
             fields: [{
-              label: Role
+              label: (i18n/t "role")
               labels: @config.roleLabels
               name: role
               variant: h4
             }, {
-              label: Module
+              label: (i18n/t "module")
               labels: @config.moduleLabels
               name: module
               variant: badge
             }, {
-              label: Workspace
+              label: (i18n/t "workspace")
               name: workspaceId
               variant: caption
             }, {
               format: boolean
-              label: "Read finance"
+              label: (i18n/t "readFinance")
               name: canReadFinance
               variant: caption
             }, {
               format: boolean
-              label: "Others' hours"
+              label: (i18n/t "othersHours")
               name: canSeeOthersHours
               variant: caption
             }, {
               format: boolean
-              label: Margins
+              label: (i18n/t "margins")
               name: canSeeMargins
               variant: caption
             }, {
               format: boolean
-              label: View
+              label: (i18n/t "view")
               name: canView
               variant: caption
             }, {
               format: boolean
-              label: Create
+              label: (i18n/t "create")
               name: canCreate
               variant: caption
             }, {
               format: boolean
-              label: Edit
+              label: (i18n/t "edit")
               name: canEdit
               variant: caption
             }, {
               format: boolean
-              label: Approve
+              label: (i18n/t "approve")
               name: canApprove
               variant: caption
             }]
@@ -322,7 +324,7 @@ orbital PermissionMatrixOrbital {
     config {}
 
     config {
-      newLabel : string = "New grant"
+      newLabel : string = (i18n/t "newGrant")
         @label "Create button label"
         @description "The label on the button that opens the create form."
         @synonyms "new grant label, add button text, new role label"
@@ -339,12 +341,12 @@ orbital PermissionMatrixOrbital {
       itemActions : [ItemAction] = [{
         event: EDIT
         icon: pencil
-        label: Edit
+        label: (i18n/t "edit")
         variant: ghost
       }, {
         event: DELETE
         icon: trash
-        label: Delete
+        label: (i18n/t "delete")
         variant: danger
       }]
         @label "Row actions"
@@ -378,7 +380,7 @@ orbital PermissionMatrixOrbital {
 
     config {
       icon: plus-circle
-      title: "Create grant"
+      title: (i18n/t "createGrant")
       fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
       mode: create
     }
@@ -415,7 +417,7 @@ orbital PermissionMatrixOrbital {
 
     config {
       icon: pencil
-      title: "Edit grant"
+      title: (i18n/t "editGrant")
       fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
       mode: edit
     }
@@ -471,9 +473,9 @@ orbital PermissionMatrixOrbital {
           emit: { failure: PermissionGrantDeleteFailed, success: PermissionGrantDeleted }
         })
       PermissionGrantSaveFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't save the permission grant — " ?error) "Couldn't save the permission grant"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSaveGrantDash") " " ?error) (i18n/t "couldntSaveGrant")))
       PermissionGrantDeleteFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't delete the permission grant — " ?error) "Couldn't delete the permission grant"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntDeleteGrantDash") " " ?error) (i18n/t "couldntDeleteGrant")))
     }
 
     emits {
@@ -571,7 +573,7 @@ orbital PermissionMatrixOrbital {
             found: (!= @grant null)
           }))
       GrantCheckFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't resolve the permission grant — " ?error) "Couldn't resolve the permission grant"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntResolveGrantDash") " " ?error) (i18n/t "couldntResolveGrant")))
     }
 
     emits {
@@ -673,7 +675,7 @@ orbital PermissionMatrixOrbital {
               (writes : [HolderPermissions] (array/map @holders (fn h
                 (let ((rows : [GrantRow] (array/filter @grants (fn g (= (object/get @g role) (default (object/get @h role) ""))))))
                   { id: (object/get @h id), permissions: (if (= (array/len @rows) 0) null
-                    (array/flatten (array/map @modules (fn m
+                    (array/concat (array/flatten (array/map @modules (fn m
                       (let ((g : GrantRow? (default (array/find @rows (fn r (= (default (object/get @r module) "") @m))) (array/find @rows (fn r (= (default (object/get @r module) "") ""))))))
                         (if (= @g null) []
                           (array/filter [(if (object/get @g canView false) (str/concat @m ":view") "")
@@ -683,7 +685,11 @@ orbital PermissionMatrixOrbital {
                                          (if (object/get @g canReadFinance false) (str/concat @m ":finance") "")
                                          (if (object/get @g canSeeOthersHours false) (str/concat @m ":others-hours") "")
                                          (if (object/get @g canSeeMargins false) (str/concat @m ":margins") "")]
-                            (fn c (!= @c ""))))))))) })))))
+                            (fn c (!= @c ""))))))))
+                    (array/filter (array/map @config.scopeFields (fn sf
+                      (let ((v (default (object/get @h (object/get @sf field)) "")))
+                        (if (= @v "") "" (str/concat (object/get @sf prefix) ":" @v)))))
+                      (fn c (!= @c ""))))) })))))
           @writes))
         (persist batch (array/map @entity.syncWrites (fn w ["update" "PermissionHolder" (object/get @w id) { permissions: (object/get @w permissions) }])) {
           emit: { failure: PermissionSyncFailed, success: PermissionsWritten }
@@ -691,7 +697,7 @@ orbital PermissionMatrixOrbital {
       PermissionsWritten -> idle
         (emit PERMISSIONS_SYNCED { count: ?completedCount })
       PermissionSyncFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't update people's permissions — " ?error) "Couldn't update people's permissions"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntUpdatePermissionsDash") " " ?error) (i18n/t "couldntUpdatePermissions")))
     }
 
     emits {
@@ -766,6 +772,11 @@ orbital PermissionMatrixOrbital {
         @label "Modules"
         @description "The module keys a grant with a blank module applies to; modules named on grant rows are added."
         @synonyms "module keys, feature areas"
+        @tier "policy"
+      scopeFields : [ScopeField] = []
+        @label "Scope fields"
+        @description "Holder fields whose value is added to the holder's permissions as <prefix>:<value> (e.g. { field: clientId, prefix: client } adds client:<their client's id>), so an entity policy can admit the rows of that scope. Added only to a holder whose role has grant rows; an empty value adds nothing."
+        @synonyms "scope, tenant field, account scope"
         @tier "policy"
       maxGrants : number = 500
         @label "Grant rows per sync"

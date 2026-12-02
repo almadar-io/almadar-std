@@ -2,11 +2,11 @@ app std-review-pins [
   version: "1.0.0",
   locales: [en, ar, sl],
   fs: { "/srv/orb/apps/**": [read] },
-  description: "std-review-pins — comments pinned on a live view, and actions on them. ReviewPinsBoard wraps the trait its contentTrait knob names in the annotated-media pattern's content mode, so the view stays usable. A bar always sits at the view's bottom right: Comment (with the subject's comment count) and List; Comment turns the cursor into the inspector, and one click drops a pin there (x and y as percentages of the view, plus what the inspector picked under it: targetTrait, targetPattern and targetText; ROUTE_SEEN { page } or the opened program's traits, REVIEW_PROGRAM, name what it may outline) and opens a nonmodal card at the pin with the text box, Cancel, Save and every compose action of the actions knob the viewer's role may use. Every comment of the page the view shows is drawn as a numbered pin with a checkbox (shift-click also selects) and a chip with its state; selecting turns the bar into k selected, Clear and every selection action. List opens a side drawer with the bar, every comment of the subject on every route (resolved ones only when shown) and, for an open comment, its replies, a reply box, resolve or reopen, and the actions its state offers; a comment on another route sends the guest there (GUEST_NAVIGATE { guest, route }). An action is asked with PIN_ACTION { action, pins, replies, traits } (a compose action once its pin is written and read back), and the composer answers PIN_STATES { states } ({ pin, status, label, detail, actions }). ReviewPinStateStore, a program-wide trait, writes each state onto its pin (actionStatus, actionLabel, actionDetail, actionOffers), so every viewer reads the same chips and open-pin actions; while any state has a status in the board's liveStatuses knob, ReviewPinsRefresh (on the page beside the board) asks it to re-read the pins every 10 seconds. The board knows no action of its own: what an action does is the composer's. A pin is one ReviewPin row (subject, route, x, y, kind, text, target, author, open or resolved); a reply is a row whose parentId names its pin. The atom states no access policy of its own: the composing program declares who may read and write ReviewPin rows."
+  description: "std-review-pins — comments pinned on a live view, and actions on them. ReviewPinsBoard wraps the trait its contentTrait knob names in the annotated-media pattern's content mode, so the view stays usable. A bar always sits at the view's bottom right: Comment (with the subject's comment count) and List; Comment turns the cursor into the inspector, and one click drops a pin there (x and y as percentages of the view, plus what the inspector picked under it: targetTrait, targetPattern and targetText; ROUTE_SEEN { page } or the opened program's traits, REVIEW_PROGRAM, name what it may outline) and opens a nonmodal card at the pin with the text box, Cancel, Save and every compose action of the actions knob the viewer's role may use. Every comment of the page the view shows is drawn as a numbered pin with a checkbox (shift-click also selects) and a chip with its state; selecting turns the bar into k selected, Clear and every selection action. List opens a side drawer with the bar, every comment of the subject on every route (resolved ones only when shown) and, for an open comment, its replies, a reply box, resolve or reopen, and the actions its state offers; a comment on another route sends the guest there (GUEST_NAVIGATE { guest, route }). An action is asked with PIN_ACTION { action, pins, replies, traits } (a compose action once its pin is written and read back), and the composer answers PIN_STATES { states } ({ pin, status, label, detail, actions }). ReviewPinStateStore, a program-wide trait, writes each state onto its pin (actionStatus, actionLabel, actionDetail, actionOffers), so every viewer reads the same chips and open-pin actions, and answers PINS_BY_STATUS_ASKED { statuses } with PINS_BY_STATUS { pins }, the pins whose stored state has one of them (a composer whose work did not survive a restart uses it to settle those pins); while any state has a status in the board's liveStatuses knob, ReviewPinsRefresh (on the page beside the board) asks it to re-read the pins every 10 seconds. The board knows no action of its own: what an action does is the composer's. A pin is one ReviewPin row (subject, route, x, y, kind, text, target, author, open or resolved); a reply is a row whose parentId names its pin. The atom states no access policy of its own: the composing program declares who may read and write ReviewPin rows."
 ]
 ;; @capabilities "pin feedback on a live app, review comments on a prototype, client questions on a page, design review pins, annotate a running screen"
 
-type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
+type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, targetOrbital : string, targetState : string, targetEvent : string, targetSlot : string, targetPath : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
 type ReviewLink = { name : string!, version : string!, behavior : string!, label : string!, route : string!, path : string? }
 type ReviewProgram = { name : string, orbitals : [orbital] }
 type ReviewProgramRead = { program : ReviewProgram! }
@@ -37,16 +37,23 @@ orbital ReviewPinsOrbital {
     targetTrait : string @description "The trait of the reviewed app that drew what the pin was dropped on, as the inspector named it; empty when nothing was picked. A hint for whoever acts on the pin: the change it asks for may live in another trait." @synonyms "clicked trait, picked trait" = ""
     targetPattern : string @description "The UI pattern the pin was dropped on (for example button or table); empty when nothing was picked." = ""
     targetText : string @description "The visible text of what the pin was dropped on; empty when it showed none." = ""
-    actionStatus : string @description "Where an action on the pin stands, as its composer last reported it (PIN_STATES); empty when none was asked." = ""
-    actionLabel : string @description "The short label of that state, shown in the pin's chip." = ""
-    actionDetail : string @description "More about that state, shown on the open pin." = ""
-    actionOffers : [string] @description "The actions the pin offers in that state." = []
+    targetOrbital : string @description "The orbital of the trait that drew what the pin was dropped on, as the page marks it; empty when nothing was picked." = ""
+    targetState : string @description "The state that trait was in when it drew it." = ""
+    targetEvent : string @description "The event of the transition whose render drew it." = ""
+    targetSlot : string @description "The render slot it was drawn into (for example main or modal)." = ""
+    targetPath : string @description "Where in that render it sits, as the page marks it (for example root.children.2.children.0)." = ""
+    actionStatus : string @update server "written only by ReviewPinStateStore from its composer's PIN_STATES" @description "Where an action on the pin stands, as its composer last reported it (PIN_STATES); empty when none was asked." = ""
+    actionLabel : string @update server "written only by ReviewPinStateStore from its composer's PIN_STATES" @description "The short label of that state, shown in the pin's chip." = ""
+    actionDetail : string @update server "written only by ReviewPinStateStore from its composer's PIN_STATES" @description "More about that state, shown on the open pin." = ""
+    actionOffers : [string] @update server "written only by ReviewPinStateStore from its composer's PIN_STATES" @description "The actions the pin offers in that state." = []
     rows : [ReviewPinRow] @intrinsic @description "The subject's pins and replies, as last read." = []
     viewSubject : string @intrinsic @description "The subject the board shows." = ""
     viewRoute : string @intrinsic @description "The route the reviewed view is on." = ""
     viewGuest : string @intrinsic @description "The guest that shows the reviewed view, as ROUTE_SEEN named it; a pin on another route asks it to go there." = ""
     placing : boolean @intrinsic @description "Waiting for one click on the view to drop a new pin; the click ends it." = false
     showResolved : boolean @intrinsic @description "Whether resolved pins are listed and drawn." = false
+    pinsHidden : boolean @intrinsic @description "Whether the comment pins are hidden on the view (pinsAction toggles it); a draft being written still shows." = false
+    popoverId : string @intrinsic @description "The pin whose popover is open on the view (its actions and View comment); empty when none." = ""
     panelOpen : boolean @intrinsic @description "Whether the comment drawer over the view is open; closed leaves only the feedback tab on the right edge." = false
     draftOpen : boolean @intrinsic @description "A dropped pin waits for its text." = false
     draftX : number @intrinsic = 0
@@ -55,6 +62,11 @@ orbital ReviewPinsOrbital {
     draftTrait : string @intrinsic @description "The trait the dropped pin was placed on." = ""
     draftPattern : string @intrinsic = ""
     draftText : string @intrinsic = ""
+    draftOrbital : string @intrinsic = ""
+    draftState : string @intrinsic = ""
+    draftEvent : string @intrinsic = ""
+    draftSlot : string @intrinsic = ""
+    draftPath : string @intrinsic = ""
     programTraits : [string] @intrinsic @description "Every trait of the reviewed program, as REVIEW_PROGRAM read it; the inspector outlines these when the view names no page traits (a split guest reports its route only)." = []
     viewTraits : [string] @intrinsic @description "The traits on the reviewed view's page, as the guest painted them; the inspector outlines their output while a pin is being placed." = []
     draftBody : string @intrinsic = ""
@@ -107,13 +119,13 @@ orbital ReviewPinsOrbital {
       PINS_READ -> ready when (or (= @entity.pendingAction "") (not (array/some ?data (fn r (= @r.id @entity.pendingPin)))))
         (set @entity.rows ?data)
         (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), actions: (default @r.actionOffers []) })))
-        (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))) })
+        (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))), subject: @entity.viewSubject })
         (set @entity.problem "")
         (emit PINS_PAINT {})
       PINS_READ -> ready when (and (!= @entity.pendingAction "") (array/some ?data (fn r (= @r.id @entity.pendingPin))))
         (set @entity.rows ?data)
         (set @entity.states (array/map (array/filter ?data (fn r (and (= @r.parentId "") (!= (default @r.actionStatus "") "")))) (fn r { pin: @r.id, status: (default @r.actionStatus ""), label: (default @r.actionLabel ""), detail: (default @r.actionDetail ""), actions: (default @r.actionOffers []) })))
-        (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))) })
+        (emit PINS_LIVE { live: (array/some @entity.states (fn st (array/includes @config.liveStatuses @st.status))), subject: @entity.viewSubject })
         (set @entity.problem "")
         (emit PIN_ACTION { action: @entity.pendingAction, pins: (array/filter ?data (fn r (= @r.id @entity.pendingPin))), replies: (array/filter ?data (fn r (= @r.parentId @entity.pendingPin))), traits: @entity.viewTraits })
         (set @entity.pendingAction "")
@@ -122,20 +134,34 @@ orbital ReviewPinsOrbital {
       PINS_READ_FAILED -> ready
         (set @entity.problem ?error)
         (emit PINS_PAINT {})
-      PLACE_TOGGLE -> ready when @entity.placing
+      PIN_POPOVER -> ready
+        (set @entity.popoverId (if (= ?id @entity.popoverId) "" ?id))
+        (set @entity.draftOpen false)
+        (emit PINS_PAINT {})
+      POPOVER_CLOSE -> ready when (and (!= @entity.popoverId "") (not @entity.draftOpen))
+        (set @entity.popoverId "")
+        (emit PINS_PAINT {})
+      PIN_PICK -> ready
+        (set @entity.selectedIds (if (array/includes @entity.selectedIds ?id) (array/filter @entity.selectedIds (fn x (!= @x ?id))) (array/append @entity.selectedIds ?id)))
+        (emit PINS_PAINT {})
+      BOARD_ACTION -> ready when (and (= ?id @config.inspectAction) (not @entity.placing))
+        (set @entity.placing true)
+        (set @entity.popoverId "")
+        (set @entity.panelOpen false)
+        (emit PINS_PAINT {})
+      BOARD_ACTION -> ready when (and (= ?id @config.inspectAction) @entity.placing)
         (set @entity.placing false)
         (emit PINS_PAINT {})
-      PLACE_TOGGLE -> ready when (not @entity.placing)
-        (set @entity.placing true)
-        (set @entity.panelOpen false)
-        (set @entity.draftOpen false)
-        (set @entity.activeId "")
+      BOARD_ACTION -> ready when (= ?id @config.pinsAction)
+        (set @entity.pinsHidden (not @entity.pinsHidden))
+        (set @entity.popoverId "")
+        (emit PINS_PAINT {})
+      BOARD_ACTION -> ready when (= ?id @config.listAction)
+        (set @entity.panelOpen true)
+        (set @entity.popoverId "")
         (emit PINS_PAINT {})
       RESOLVED_TOGGLE -> ready
         (set @entity.showResolved (not @entity.showResolved))
-        (emit PINS_PAINT {})
-      PANEL_TOGGLE -> ready
-        (set @entity.panelOpen (not @entity.panelOpen))
         (emit PINS_PAINT {})
       PANEL_CLOSE -> ready when (not @entity.panelOpen)
       PANEL_CLOSE -> ready when @entity.panelOpen
@@ -151,6 +177,11 @@ orbital ReviewPinsOrbital {
         (set @entity.draftTrait (default ?trait ""))
         (set @entity.draftPattern (default ?pattern ""))
         (set @entity.draftText (default ?text ""))
+        (set @entity.draftOrbital (default ?orbital ""))
+        (set @entity.draftState (default ?state ""))
+        (set @entity.draftEvent (default ?event ""))
+        (set @entity.draftSlot (default ?slot ""))
+        (set @entity.draftPath (default ?path ""))
         (set @entity.activeId "")
         (emit PINS_PAINT {})
       DRAFT_KIND -> ready
@@ -167,14 +198,14 @@ orbital ReviewPinsOrbital {
         (emit PINS_PAINT {})
       DRAFT_SAVE -> ready when (!= (str/trim @entity.draftBody) "")
         (set @entity.draftAction "")
-        (persist create ReviewPin { subject: @entity.viewSubject, route: @entity.viewRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: "", createdAt: (str/concat "" @now), targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText } { emit: { success: PIN_WRITTEN, failure: PIN_WRITE_FAILED } })
+        (persist create ReviewPin { subject: @entity.viewSubject, route: @entity.viewRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: "", createdAt: (str/concat "" @now), targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText, targetOrbital: @entity.draftOrbital, targetState: @entity.draftState, targetEvent: @entity.draftEvent, targetSlot: @entity.draftSlot, targetPath: @entity.draftPath } { emit: { success: PIN_WRITTEN, failure: PIN_WRITE_FAILED } })
       DRAFT_ACTION -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?action) (array/includes @a.roles (default @user.role ""))))) (= (str/trim @entity.draftBody) ""))
         (set @entity.draftAction "")
         (set @entity.problem @config.emptyText)
         (emit PINS_PAINT {})
       DRAFT_ACTION -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?action) (array/includes @a.roles (default @user.role ""))))) (!= (str/trim @entity.draftBody) ""))
         (set @entity.draftAction ?action)
-        (persist create ReviewPin { subject: @entity.viewSubject, route: @entity.viewRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: "", createdAt: (str/concat "" @now), targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText } { emit: { success: PIN_WRITTEN, failure: PIN_WRITE_FAILED } })
+        (persist create ReviewPin { subject: @entity.viewSubject, route: @entity.viewRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: "", createdAt: (str/concat "" @now), targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText, targetOrbital: @entity.draftOrbital, targetState: @entity.draftState, targetEvent: @entity.draftEvent, targetSlot: @entity.draftSlot, targetPath: @entity.draftPath } { emit: { success: PIN_WRITTEN, failure: PIN_WRITE_FAILED } })
       PIN_WRITTEN -> ready
         (set @entity.draftOpen false)
         (set @entity.draftBody "")
@@ -192,12 +223,14 @@ orbital ReviewPinsOrbital {
         (set @entity.panelOpen true)
         (set @entity.activeId ?id)
         (set @entity.draftOpen false)
+        (set @entity.popoverId "")
         (set @entity.replyBody "")
         (emit PINS_PAINT {})
       PIN_SELECT -> ready when (and (!= ?id "draft") (!= (default ?route "") "") (!= ?route @entity.viewRoute) (!= @entity.viewGuest ""))
         (set @entity.panelOpen true)
         (set @entity.activeId ?id)
         (set @entity.draftOpen false)
+        (set @entity.popoverId "")
         (set @entity.replyBody "")
         (emit GUEST_NAVIGATE { guest: @entity.viewGuest, route: ?route })
         (emit PINS_PAINT {})
@@ -224,6 +257,12 @@ orbital ReviewPinsOrbital {
         (emit PINS_PAINT {})
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?action) (array/includes @a.roles (default @user.role ""))))) (array/some @entity.states (fn st (and (= @st.pin ?id) (array/includes @st.actions ?action)))))
         (emit PIN_ACTION { action: ?action, pins: (array/filter @entity.rows (fn r (= @r.id ?id))), replies: (array/filter @entity.rows (fn r (= @r.parentId ?id))), traits: @entity.viewTraits })
+        (set @entity.popoverId "")
+        (emit PINS_PAINT {})
+      PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.compose false) (array/includes @a.roles (default @user.role ""))))) (not (array/some @entity.states (fn st (= @st.pin ?id)))))
+        (emit PIN_ACTION { action: ?action, pins: (array/filter @entity.rows (fn r (= @r.id ?id))), replies: (array/filter @entity.rows (fn r (= @r.parentId ?id))), traits: @entity.viewTraits })
+        (set @entity.popoverId "")
+        (emit PINS_PAINT {})
       PINS_REFRESH -> ready
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
       PIN_STATES -> ready
@@ -241,21 +280,22 @@ orbital ReviewPinsOrbital {
               (activeState (array/find @entity.states (fn st (= @st.pin @entity.activeId))))
               (mine (array/filter @config.actions (fn act (array/includes @act.roles (default @user.role "")))))
               (picked (array/len @entity.selectedIds))
+              (pop (array/find @entity.rows (fn p (= @p.id @entity.popoverId))))
+              (popState (array/find @entity.states (fn st (= @st.pin @entity.popoverId))))
               (bar { type: stack, direction: horizontal, gap: xs, align: center, justify: end, children: (if (> (array/len @entity.selectedIds) 0)
                 (array/concat
                   [{ type: typography, variant: body2, weight: medium, content: (str/concat (array/len @entity.selectedIds) " " @config.selectedLabel) },
                    { type: button, label: @config.clearLabel, variant: ghost, size: sm, action: SELECTION_CLEAR }]
                   (array/map (array/filter @config.actions (fn act (and (default @act.selection false) (array/includes @act.roles (default @user.role ""))))) (fn act { type: button, label: (str/concat @act.label " " (array/len @entity.selectedIds)), icon: (default @act.icon "check"), variant: primary, size: sm, action: SELECTION_ACTION, actionPayload: { action: @act.id } })))
-                [{ type: button, label: (if @entity.placing @config.placingTabLabel (str/concat @config.commentLabel " · " (array/len @all))), icon: (if @entity.placing x message-square-plus), variant: primary, size: sm, action: PLACE_TOGGLE },
-                 { type: button, label: @config.listLabel, icon: list, variant: secondary, size: sm, action: PANEL_TOGGLE }]) }))
+                []) }))
           (render-ui main { type: box, position: relative, className: "h-full min-h-0 w-full", children: [
             { type: annotated-media, mediaType: content, children: @config.contentTrait, title: @config.title,
               pins: (array/concat
-                (array/map @here (fn p { id: @p.id, x: @p.x, y: @p.y, time: 0, label: @p.body, resolved: (= @p.status "resolved"), selected: (array/includes @entity.selectedIds @p.id), status: (let ((st (array/find @entity.states (fn x (= @x.pin @p.id))))) (if (= @st null) "" @st.label)) }))
+                (array/map (if @entity.pinsHidden [] @here) (fn p { id: @p.id, x: @p.x, y: @p.y, time: 0, label: @p.body, resolved: (= @p.status "resolved"), selected: (array/includes @entity.selectedIds @p.id), status: (let ((st (array/find @entity.states (fn x (= @x.pin @p.id))))) (if (= @st null) "" @st.label)) }))
                 (if @entity.draftOpen [{ id: "draft", x: @entity.draftX, y: @entity.draftY, time: 0, label: @config.newPinTitle, resolved: false, selected: false, status: "" }] [])),
-              activePinId: (if @entity.draftOpen "draft" @entity.activeId), placing: @entity.placing, placeEvent: PIN_PLACE, inspectTraits: (if (= (array/len @entity.viewTraits) 0) @entity.programTraits @entity.viewTraits), pinSelectEvent: PIN_SELECT,
-              selectable: true, selectionEvent: PINS_SELECTED, draftPinId: "draft",
-              draftContent: { type: stack, direction: vertical, gap: sm, children: [
+              activePinId: (if @entity.draftOpen "draft" @entity.popoverId), placing: @entity.placing, placeEvent: PIN_PLACE, inspectTraits: (if (= (array/len @entity.viewTraits) 0) @entity.programTraits @entity.viewTraits), pinSelectEvent: PIN_POPOVER,
+              selectable: true, selectionEvent: PINS_SELECTED, dismissEvent: POPOVER_CLOSE, draftPinId: (if (or @entity.draftOpen (= @pop null)) "draft" @entity.popoverId),
+              draftContent: (if (or @entity.draftOpen (= @pop null)) { type: stack, direction: vertical, gap: sm, children: [
                 { type: typography, variant: caption, color: muted, className: (if (= @entity.draftTrait "") hidden ""), content: (str/concat @config.targetLabel " " @entity.draftTrait (if (= @entity.draftText "") "" (str/concat " · “" @entity.draftText "”"))) },
                 { type: select, aria-label: @config.kindLabel, value: @entity.draftKind, action: DRAFT_KIND, options: [{ value: feedback, label: @config.feedbackLabel }, { value: question, label: @config.questionLabel }] },
                 { type: textarea, aria-label: @config.bodyLabel, placeholder: @config.bodyPlaceholder, value: @entity.draftBody, onChange: DRAFT_BODY },
@@ -264,19 +304,25 @@ orbital ReviewPinsOrbital {
                   [{ type: button, label: @config.cancelLabel, variant: ghost, size: sm, action: DRAFT_CANCEL },
                    { type: button, label: @config.saveLabel, icon: send, variant: secondary, size: sm, action: DRAFT_SAVE }]
                   (array/map (array/filter @config.actions (fn act (and (default @act.compose false) (array/includes @act.roles (default @user.role ""))))) (fn act { type: button, label: @act.label, icon: (default @act.icon "check"), variant: primary, size: sm, action: DRAFT_ACTION, actionPayload: { action: @act.id } }))) }
-              ] },
+              ] }
+                { type: stack, direction: vertical, gap: sm, children: [
+                { type: typography, variant: body2, content: (if (= @pop null) "" @pop.body) },
+                { type: typography, variant: caption, color: muted, className: (if (= @popState null) hidden "whitespace-pre-wrap break-words"), content: (if (= @popState null) "" (str/concat @popState.label (if (= (default @popState.detail "") "") "" (str/concat " — " (default @popState.detail ""))))) },
+                { type: stack, direction: horizontal, gap: xs, justify: end, children: (array/concat
+                  (array/map (array/filter @mine (fn act (if (= @popState null) (default @act.compose false) (array/includes (default @popState.actions []) @act.id)))) (fn act { type: button, label: @act.label, icon: (default @act.icon "check"), variant: primary, size: sm, action: PIN_ACTION_ASK, actionPayload: { action: @act.id, id: @entity.popoverId } }))
+                  [{ type: button, label: @config.viewLabel, variant: ghost, size: sm, action: PIN_SELECT, actionPayload: { id: @entity.popoverId, route: @entity.viewRoute } }]) }
+              ] }),
               className: "h-full w-full overflow-auto" },
-            { type: box, position: fixed, className: (if @entity.panelOpen hidden "bottom-4 right-4 z-40 rounded-lg bg-card p-2 shadow-elevation-popover"), children: [@bar] },
-            { type: drawer, isOpen: @entity.panelOpen, modal: false, position: right, width: "min(340px, 90vw)", title: (str/concat @config.panelTitle " · " (array/len @all)), closeEvent: PANEL_CLOSE, children: [{ type: stack, direction: vertical, gap: sm, children: [
+            { type: modal, isOpen: @entity.panelOpen, size: lg, title: (str/concat @config.panelTitle " · " (array/len @all)), closeEvent: PANEL_CLOSE, children: [{ type: stack, direction: vertical, gap: sm, children: [
               @bar,
               { type: button, label: (if @entity.showResolved @config.hideResolvedLabel @config.showResolvedLabel), variant: ghost, size: sm, action: RESOLVED_TOGGLE },
               { type: alert, variant: error, message: @entity.problem, className: (if (= @entity.problem "") hidden "") },
               (if (= @active null)
                 { type: stack, direction: vertical, gap: xs, children: [
                   { type: typography, variant: body2, color: muted, content: @config.emptyListText, className: (if (= (array/len @all) 0) "" hidden) },
-                  { type: stack, direction: vertical, gap: xs, children: (array/map @all (fn p { type: button, variant: ghost, size: sm, className: "justify-start text-left h-auto py-2 whitespace-normal",
+                  { type: stack, direction: vertical, gap: xs, children: (array/map @all (fn p { type: stack, direction: horizontal, gap: xs, align: start, children: [{ type: checkbox, checked: (array/includes @entity.selectedIds @p.id), action: PIN_PICK, actionPayload: { id: @p.id }, aria-label: @config.selectLabel }, { type: button, variant: ghost, size: sm, className: "justify-start text-left h-auto py-2 whitespace-normal",
                     label: (str/concat (if (= @p.kind "question") "? " "• ") @p.authorName ": " @p.body " — " @p.route (let ((st (array/find @entity.states (fn x (= @x.pin @p.id))))) (if (= @st null) "" (str/concat " · " @st.label)))),
-                    action: PIN_SELECT, actionPayload: { id: @p.id, route: @p.route } })) }
+                    action: PIN_SELECT, actionPayload: { id: @p.id, route: @p.route } }] })) }
                 ] }
                 { type: stack, direction: vertical, gap: sm, children: (array/concat
                   [{ type: stack, direction: horizontal, gap: xs, align: center, children: [
@@ -289,7 +335,7 @@ orbital ReviewPinsOrbital {
                    { type: typography, variant: body1, content: @active.body }]
                   [{ type: stack, direction: vertical, gap: xs, className: (if (= @activeState null) hidden "rounded-md border p-2"), children: [
                      { type: typography, variant: caption, weight: medium, content: (if (= @activeState null) "" @activeState.label) },
-                     { type: typography, variant: caption, color: muted, content: (if (= @activeState null) "" (default @activeState.detail "")) },
+                     { type: typography, variant: caption, color: muted, className: "whitespace-pre-wrap break-words", content: (if (= @activeState null) "" (default @activeState.detail "")) },
                      { type: stack, direction: horizontal, gap: xs, children: (array/map (array/filter @mine (fn act (and (!= @activeState null) (array/includes (default @activeState.actions []) @act.id)))) (fn act { type: button, label: @act.label, icon: (default @act.icon "check"), variant: secondary, size: sm, action: PIN_ACTION_ASK, actionPayload: { action: @act.id, id: @active.id } })) }
                    ] }]
                   (array/map (array/filter @entity.rows (fn r (= @r.parentId @active.id))) (fn r { type: stack, direction: vertical, gap: none, className: "border-l-2 pl-2", children: [{ type: typography, variant: caption, color: muted, content: @r.authorName }, { type: typography, variant: body2, content: @r.body }] }))
@@ -305,8 +351,9 @@ orbital ReviewPinsOrbital {
     emits {
       PINS_LIVE -> external {
         live : boolean!
+        subject : string!
       }
-        @description "Whether any pin's state is still moving (a liveStatuses status): ReviewPinsRefresh re-reads the pins while it is."
+        @description "Whether any pin's state is still moving (a liveStatuses status): ReviewPinsRefresh re-reads the pins while it is. subject is the review the board shows."
       PINS_PAINT
         @description "Internal: draw the view with the current route's pins and the side panel."
         @tier "internal"
@@ -375,13 +422,31 @@ orbital ReviewPinsOrbital {
         trait : string
         pattern : string
         text : string
+        orbital : string
+        state : string
+        event : string
+        slot : string
+        path : string
       }
-        @description "A pin was dropped at x and y; trait, pattern and text name what the inspector picked under it, when it picked something."
+        @description "A pin was dropped at x and y; trait, pattern and text name what the inspector picked under it, when it picked something, and orbital, state, event, slot and path where that trait drew it."
       PIN_SELECT {
         id : string!
         route : string
       }
-      PANEL_TOGGLE { }
+      PIN_POPOVER {
+        id : string!
+      }
+        @description "A pin on the view was clicked: its popover opens with the actions its state offers (or the start actions when it has none) and View comment; a second click closes it."
+      PIN_PICK {
+        id : string!
+      }
+      POPOVER_CLOSE { }
+        @description "A click away from the open popover: it closes (a comment draft being written stays)."
+        @description "A comment's checkbox in the comments list: it joins or leaves the selection the selection actions act on."
+      BOARD_ACTION {
+        id : string!
+      }
+        @description "An outside control asked the board for something by id (the composer wires it, e.g. an assistant's header action): inspectAction toggles placing a comment, listAction opens the comments list."
       PANEL_CLOSE { }
         @description "The drawer asked to close (its close button, Escape or a click outside it); a closed drawer stays closed."
       DRAFT_KIND {
@@ -447,17 +512,25 @@ orbital ReviewPinsOrbital {
         @tier "domain"
       indexLabel : string = "All reviews"
         @tier "presentation"
-      commentLabel : string = "Comment"
-        @label "Comment button"
-        @description "The bar's button that starts a comment; the comment count follows it."
-        @tier "presentation"
-      listLabel : string = "List"
-        @tier "presentation"
       selectedLabel : string = "selected"
         @tier "presentation"
       clearLabel : string = "Clear"
         @tier "presentation"
-      placingTabLabel : string = "Click where it belongs · Cancel"
+      inspectAction : string = "inspect"
+        @label "Inspect action id"
+        @description "The BOARD_ACTION id that starts (or cancels) placing a comment on the view."
+        @tier "domain"
+      pinsAction : string = "pins"
+        @label "Show or hide pins action id"
+        @description "The BOARD_ACTION id that hides every comment pin on the view, or shows them again."
+        @tier "domain"
+      listAction : string = "comments"
+        @label "Comments list action id"
+        @description "The BOARD_ACTION id that opens the list of every comment."
+        @tier "domain"
+      viewLabel : string = "View comment"
+        @tier "presentation"
+      selectLabel : string = "Select comment"
         @tier "presentation"
       panelTitle : string = "Comments"
         @tier "presentation"
@@ -547,6 +620,7 @@ orbital ReviewPinsOrbital {
       ReviewPinsBoard.PINS_LIVE -> PINS_LIVE
       PINS_LIVE {
         live : boolean!
+        subject : string!
       }
     }
   }
@@ -560,6 +634,11 @@ orbital ReviewPinsOrbital {
         (persist batch (array/map ?states (fn st ["update" "ReviewPin" @st.pin { actionStatus: @st.status, actionLabel: @st.label, actionDetail: (default @st.detail ""), actionOffers: @st.actions }])) { emit: { success: STATES_STORED, failure: STATES_NOT_STORED } })
       STATES_STORED -> ready
       STATES_NOT_STORED -> ready
+      PINS_BY_STATUS_ASKED -> ready when (> (array/len ?statuses) 0)
+        (fetch ReviewPin { filter: (array/includes ?statuses (object/get @entity actionStatus)), limit: @config.statusLimit, emit: { success: PINS_IN_STATUS, failure: PINS_STATUS_UNREAD } })
+      PINS_IN_STATUS -> ready
+        (emit PINS_BY_STATUS { pins: (array/map ?data (fn r @r.id)) })
+      PINS_STATUS_UNREAD -> ready
     }
 
     emits {
@@ -567,6 +646,14 @@ orbital ReviewPinsOrbital {
         @tier "internal"
       STATES_NOT_STORED
         @tier "internal"
+      PINS_IN_STATUS
+        @tier "internal"
+      PINS_STATUS_UNREAD
+        @tier "internal"
+      PINS_BY_STATUS -> external {
+        pins : [string]!
+      }
+        @description "The ids of every pin whose stored state has one of the asked statuses."
     }
 
     listens {
@@ -574,10 +661,27 @@ orbital ReviewPinsOrbital {
         states : [ReviewPinState]!
       }
         @description "A composer's word on pins it acts on: each state is written onto its pin, so every viewer reads it."
+      PINS_BY_STATUS_ASKED {
+        statuses : [string]!
+      }
+        @description "A composer asks which pins carry one of these statuses (for one whose work did not survive a restart), answered by PINS_BY_STATUS."
       STATES_STORED { }
       STATES_NOT_STORED {
         error : string
       }
+      PINS_IN_STATUS {
+        data : [ReviewPin]!
+      }
+      PINS_STATUS_UNREAD {
+        error : string
+      }
+    }
+
+    config {
+      statusLimit : number = 500
+        @label "Pins read by status"
+        @description "The most pins one PINS_BY_STATUS_ASKED reads."
+        @tier "policy"
     }
   }
 

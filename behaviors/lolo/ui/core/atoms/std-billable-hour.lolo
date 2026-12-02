@@ -1,5 +1,6 @@
 app std-billable-hour [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-billable-hour — generic billable-hour timesheet primitive for legal, agency, and consulting domains. Lists entries in `browsing`; opens entry detail in `viewing_single` with Invoice / Write Off actions."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
@@ -70,7 +71,7 @@ orbital BillableHourOrbital {
             gap: none
             type: stack
           }), {
-            children: [{ type: table-view, entity: ?data, columns: @config.columns, emptyMessage: "No time entries", itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))), maxInlineActions: 2, look: @config.tableLook }]
+            children: [{ type: table-view, entity: ?data, columns: @config.columns, emptyMessage: (i18n/t "noTimeEntries"), itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))), maxInlineActions: 2, look: @config.tableLook }]
             className: overflow-x-auto
             direction: vertical
             gap: none
@@ -127,7 +128,7 @@ orbital BillableHourOrbital {
             align: center
             children: [{
               action: CLOSE_VIEW
-              label: Back
+              label: (i18n/t "back")
               type: button
               variant: ghost
             }, { name: clock, size: lg, type: icon }, {
@@ -146,7 +147,7 @@ orbital BillableHourOrbital {
             children: [{
               children: [{
                 color: muted
-                content: Matter
+                content: (i18n/t "matter")
                 type: typography
                 variant: caption
               }, {
@@ -160,7 +161,7 @@ orbital BillableHourOrbital {
             }, {
               children: [{
                 color: muted
-                content: Project
+                content: (i18n/t "project")
                 type: typography
                 variant: caption
               }, {
@@ -174,7 +175,7 @@ orbital BillableHourOrbital {
             }, {
               children: [{
                 color: muted
-                content: Description
+                content: (i18n/t "description")
                 type: typography
                 variant: caption
               }, {
@@ -192,19 +193,19 @@ orbital BillableHourOrbital {
           }, { type: divider }, {
             children: [{
               icon: clock
-              label: Hours
+              label: (i18n/t "hours")
               look: @config.statLook
               type: stat-display
               value: @entity.hours
             }, {
               icon: dollar-sign
-              label: Rate
+              label: (i18n/t "rate")
               look: @config.statLook
               type: stat-display
               value: @entity.rate
             }, {
               icon: calendar
-              label: Date
+              label: (i18n/t "date")
               look: @config.statLook
               type: stat-display
               value: @entity.workDate
@@ -213,7 +214,7 @@ orbital BillableHourOrbital {
             type: simple-grid
           }, {
             align: center
-            children: [<RoleGate.traits.RoleGate linkedEntity={BillableHour} roles={@config.invoiceRoles} viewerRole={@config.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHour} action={INVOICE_HOURS} actionPayload={{ id: ?row.id }} label={Invoice} variant={primary} />} />, <RoleGate.traits.RoleGate linkedEntity={BillableHour} roles={@config.writeOffRoles} viewerRole={@config.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHour} action={WRITE_OFF_HOURS} actionPayload={{ id: ?row.id }} label={"Write Off"} variant={danger} />} />]
+            children: [<RoleGate.traits.RoleGate linkedEntity={BillableHour} roles={@config.invoiceRoles} viewerRole={@config.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHour} action={INVOICE_HOURS} actionPayload={{ id: ?row.id }} label={(i18n/t "invoice")} variant={primary} />} />, <RoleGate.traits.RoleGate linkedEntity={BillableHour} roles={@config.writeOffRoles} viewerRole={@config.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHour} action={WRITE_OFF_HOURS} actionPayload={{ id: ?row.id }} label={(i18n/t "writeOff")} variant={danger} />} />]
             direction: horizontal
             gap: sm
             type: stack
@@ -234,7 +235,7 @@ orbital BillableHourOrbital {
           align: center
           children: [{ type: spinner }, {
             color: muted
-            content: "Writing off hours…"
+            content: (i18n/t "writingOffHours")
             type: typography
             variant: caption
           }]
@@ -284,7 +285,7 @@ orbital BillableHourOrbital {
           align: center
           children: [{ type: spinner }, {
             color: muted
-            content: "Invoicing hours…"
+            content: (i18n/t "invoicingHours")
             type: typography
             variant: caption
           }]
@@ -305,7 +306,7 @@ orbital BillableHourOrbital {
           align: center
           children: [{ type: spinner }, {
             color: muted
-            content: "Writing off hours…"
+            content: (i18n/t "writingOffHours")
             type: typography
             variant: caption
           }]
@@ -428,7 +429,7 @@ orbital BillableHourOrbital {
         @label "Show the list's own title row?"
         @description "Off when the page already carries a page header naming the same thing, so the page shows one title."
         @tier "presentation"
-      title : string = "Time Entries"
+      title : string = (i18n/t "timeEntries")
         @label "Section title"
         @description "Heading shown above the time-entries list"
         @tier "presentation"
@@ -439,41 +440,41 @@ orbital BillableHourOrbital {
       columns : [ColumnSpec] = [{
         align: left
         field: workerName
-        header: Worker
+        header: (i18n/t "worker")
         key: workerName
         width: "minmax(8rem, 1fr)"
       }, {
         align: left
         field: matterId
-        header: Matter
+        header: (i18n/t "matter")
         key: matterId
         width: "8rem"
       }, {
         align: left
         field: workDate
         format: date
-        header: Date
+        header: (i18n/t "date")
         key: workDate
         width: "8rem"
       }, {
         align: right
         field: hours
         format: number
-        header: Hours
+        header: (i18n/t "hours")
         key: hours
         width: "6rem"
       }, {
         align: right
         field: rate
         format: currency
-        header: Rate
+        header: (i18n/t "rate")
         key: rate
         width: "7rem"
       }, {
         align: center
         field: invoiceStatus
         format: badge
-        header: Status
+        header: (i18n/t "status")
         key: invoiceStatus
         width: "8rem"
       }]
@@ -483,11 +484,11 @@ orbital BillableHourOrbital {
       itemActions : [ItemAction] = [{
         event: OPEN_HOURS
         icon: arrow-right
-        label: Open
+        label: (i18n/t "open")
         variant: ghost
       }, {
         event: WRITE_OFF_HOURS
-        label: "Write Off"
+        label: (i18n/t "writeOff")
         variant: danger
       }]
         @label "Row actions"

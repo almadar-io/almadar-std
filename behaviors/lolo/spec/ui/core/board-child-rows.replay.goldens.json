@@ -1,0 +1,210 @@
+{
+ "atom": "../spec/ui/core/fixtures/board-child-rows.lolo",
+ "trait": "TaskBoard",
+ "cases": [
+  {
+   "id": "each card carries only its own child rows",
+   "note": "a child row of card a reaches card a and no other card; card child groups used to be one render-time value shared by every card",
+   "steps": [
+    {
+     "from": "viewing_board",
+     "entity": {
+      "boards": [
+       {
+        "key": "todo",
+        "label": "To Do",
+        "count": 2,
+        "icon": "circle",
+        "variant": "default",
+        "items": [
+         {
+          "id": "a",
+          "title": "Card a",
+          "stage": "todo",
+          "position": 0,
+          "parentTaskId": ""
+         },
+         {
+          "id": "b",
+          "title": "Card b",
+          "stage": "todo",
+          "position": 1,
+          "parentTaskId": ""
+         }
+        ]
+       }
+      ],
+      "childRows": []
+     },
+     "event": "BoardChildRowsLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "s1",
+        "title": "Child of a",
+        "stage": "todo",
+        "position": 0,
+        "parentTaskId": "a"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "viewing_board",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.4.entity.0.items.0.id": "a",
+         "children.4.entity.0.items.0.childRows.0.id": "s1",
+         "children.4.entity.0.items.1.id": "b",
+         "children.4.entity.0.items.1.childRows": []
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a child row with no parent value belongs to no card",
+   "steps": [
+    {
+     "from": "viewing_board",
+     "entity": {
+      "boards": [
+       {
+        "key": "todo",
+        "label": "To Do",
+        "count": 2,
+        "icon": "circle",
+        "variant": "default",
+        "items": [
+         {
+          "id": "a",
+          "title": "Card a",
+          "stage": "todo",
+          "position": 0,
+          "parentTaskId": ""
+         },
+         {
+          "id": "b",
+          "title": "Card b",
+          "stage": "todo",
+          "position": 1,
+          "parentTaskId": ""
+         }
+        ]
+       }
+      ],
+      "childRows": []
+     },
+     "event": "BoardChildRowsLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "s9",
+        "title": "Orphan",
+        "stage": "doing",
+        "position": 0
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "viewing_board",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.4.entity.0.items.0.childRows": [],
+         "children.4.entity.0.items.1.childRows": []
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "cards loaded after the child rows still get their children",
+   "steps": [
+    {
+     "from": "viewing_board",
+     "entity": {
+      "boards": [],
+      "childRows": [
+       {
+        "id": "s2",
+        "title": "Child of b",
+        "stage": "todo",
+        "position": 0,
+        "parentTaskId": "b"
+       }
+      ]
+     },
+     "event": "BoardItemsLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "a",
+        "title": "Card a",
+        "stage": "todo",
+        "position": 0,
+        "parentTaskId": ""
+       },
+       {
+        "id": "b",
+        "title": "Card b",
+        "stage": "todo",
+        "position": 1,
+        "parentTaskId": ""
+       }
+      ],
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "viewing_board",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.4.entity.0.items.0.childRows": [],
+         "children.4.entity.0.items.1.childRows.0.id": "s2"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "the child rows are read sorted by their parent field",
+   "note": "a store that runs a != on a field only when it sorts on that field first (Firestore) can run this read; each card still lists its children in id order, since a card's children share one parent value",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": { "boards": [], "childRows": [] },
+     "event": "BoardItemsLoaded",
+     "payload": { "data": [{ "id": "a", "title": "Card a", "stage": "todo", "position": 0, "parentTaskId": "" }], "totalCount": 1 },
+     "expect": {
+      "state": "viewing_board",
+      "effects": [{ "type": "when", "status": "executed", "nested": [{ "type": "fetch", "arg0": "Task", "arg1": { "limit": 500, "filter": ["!=", ["object/get", "@entity", "parentTaskId"], ""], "orderBy": "parentTaskId", "emit": { "failure": "BoardItemsLoadFailed", "success": "BoardChildRowsLoaded" } } }] }]
+     }
+    }
+   ]
+  }
+ ]
+}

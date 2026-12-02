@@ -10,6 +10,20 @@ type AgentChatMessage = {
   role : "user" | "assistant"!
   content : string!
 }
+type AgentFocus = {
+  level : "node" | "slot" | "field" | "effect" | "trait" | "page" | "orbital"!
+  orbital : string!
+  trait : string
+  transition : string
+  state : string
+  slot : string
+  path : string
+  patternType : string
+  entity : string
+  source : string
+  label : string!
+}
+type AgentAction = { id : string!, label : string!, icon : string }
 type AgentLink = {
   label : string!
   href : string!
@@ -136,21 +150,27 @@ orbital AgentConversationOrbital {
     chatAvatar : string @description "The ephemeral conversation's header avatar image." = ""
     draft : string @description "Text the app put in the chat bar for the person to edit and send; cleared when a message is sent." = ""
     draftNo : number @description "Counts the drafts put in the chat bar, so each new one fills it again." = 0
+    focus : AgentFocus? @description "What the next question is about, as the app gave it (ASSISTANT_FOCUS): shown in the chat bar with its ✕, cleared when sent or dismissed." = null
+    focusText : string @description "The focus's full text, sent with the next question as context." = ""
   }
 
   trait AgentConversation -> @rebindable AgentConversationView [client] {
     config {
-      placeholder : string = "Ask the assistant…"
+      placeholder : string = (i18n/t "askAssistant")
         @label "Message placeholder"
         @tier "presentation"
-      emptyTitle : string = "Ask me to do something in this app"
+      emptyTitle : string = (i18n/t "askMeToDo")
         @label "Empty conversation title"
         @tier "presentation"
       toolLabels : [AgentToolLabel] = []
         @label "Tool step labels"
         @description "The short label each tool's steps are shown under while the assistant works, by tool address; a tool not listed shows its address."
         @tier "presentation"
-      links : [AgentLink] = [{ label: "All conversations", href: "/agent-session/chats" }, { label: "Stored messages", href: "/agent-session/messages" }]
+      actions : [AgentAction] = []
+        @label "Header actions"
+        @description "The app's own buttons in the conversation's header (icon, with the label as its accessible name); pressing one emits ASSISTANT_ACTION { id } for the composing app. Empty shows none."
+        @tier "presentation"
+      links : [AgentLink] = [{ label: (i18n/t "allConversations"), href: "/agent-session/chats" }, { label: (i18n/t "storedMessages"), href: "/agent-session/messages" }]
         @label "Links above the conversation"
         @description "Related pages (e.g. the run history)."
         @tier "presentation"
@@ -173,13 +193,13 @@ orbital AgentConversationOrbital {
       untitledLabel : string = (i18n/t "untitled")
         @label "Title of a conversation with no messages yet"
         @tier "presentation"
-      chatsEmptyTitle : string = "No conversations yet"
+      chatsEmptyTitle : string = (i18n/t "noConversations")
         @label "Empty conversation list"
         @tier "presentation"
-      memoryEmptyTitle : string = "Nothing remembered yet"
+      memoryEmptyTitle : string = (i18n/t "nothingRemembered")
         @label "Empty memory list"
         @tier "presentation"
-      backLabel : string = "Back"
+      backLabel : string = (i18n/t "back")
         @label "Back to the conversation"
         @tier "presentation"
       entryPoints : "toolbar" | "none" = toolbar
@@ -204,7 +224,7 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_HISTORY_REQUESTED {})
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -212,12 +232,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -237,6 +257,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -247,7 +268,7 @@ orbital AgentConversationOrbital {
       INIT -> idle when @config.ephemeral
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -255,12 +276,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -280,6 +301,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -291,7 +313,7 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/map (array/sort ?data createdAt asc) (fn item { type: message, role: @item.role, content: @item.content, timestamp: @item.createdAt })))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -299,12 +321,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -324,6 +346,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -333,14 +356,24 @@ orbital AgentConversationOrbital {
         })
       PAGE_CONTEXT -> idle
         (set @entity.pageContext (default ?context ""))
+      FOCUS -> idle
+        (set @entity.focus ?focus)
+        (set @entity.focusText ?text)
+      ELEMENT_SELECTED -> idle when (== ?focus null)
+        (set @entity.focus null)
+        (set @entity.focusText "")
+      ACTION_PICKED -> idle
+        (emit ASSISTANT_ACTION { id: ?id })
       ASK -> idle when (and (not @config.ephemeral) (not @entity.working) (not (= (default ?message "") "")))
         (set @entity.draft "")
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (set @entity.working true)
-        (emit ASSISTANT_SEND { message: ?message, page: @entity.pageContext })
+        (emit ASSISTANT_SEND { message: ?message, page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText)) })
+        (set @entity.focus null)
+        (set @entity.focusText "")
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -348,12 +381,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -373,6 +406,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -387,13 +421,13 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_EPHEMERAL_SEND {
           messages: (array/map (array/filter @entity.entries (fn item (= @item.type "message"))) (fn item { role: (object/get @item role "user"), content: (object/get @item content "") }))
           instructions: @entity.chatInstructions
-          page: @entity.pageContext
+          page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText))
           tools: @entity.chatTools
           ephemeral: true
         })
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -401,12 +435,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -426,6 +460,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -440,14 +475,14 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_EPHEMERAL_SEND {
           messages: (array/map (array/filter @entity.entries (fn item (= @item.type "message"))) (fn item { role: (object/get @item role "user"), content: (object/get @item content "") }))
           instructions: @entity.chatInstructions
-          page: @entity.pageContext
+          page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText))
           tools: @entity.chatTools
           ephemeral: true
           live: @entity.chatLive
         })
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -455,12 +490,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -480,6 +515,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -500,7 +536,7 @@ orbital AgentConversationOrbital {
         (set @entity.chatAvatar (default ?avatar ""))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -508,12 +544,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -533,6 +569,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -544,7 +581,7 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/append @entity.entries ?activity))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -552,12 +589,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -577,6 +614,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -589,7 +627,7 @@ orbital AgentConversationOrbital {
         (set @entity.draftNo (+ @entity.draftNo 1))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -597,12 +635,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -622,6 +660,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -634,7 +673,7 @@ orbital AgentConversationOrbital {
         (set @entity.working false)
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -642,12 +681,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -667,6 +706,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -679,7 +719,7 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_NEW_CHAT {})
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -687,12 +727,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -712,6 +752,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -779,7 +820,7 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_CHAT_SELECTED { chatId: ?id })
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -787,12 +828,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -812,6 +853,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -875,7 +917,7 @@ orbital AgentConversationOrbital {
       BACK_TO_CHAT -> idle
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -883,12 +925,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -908,6 +950,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -920,7 +963,7 @@ orbital AgentConversationOrbital {
         (set @entity.working false)
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: [{
+            children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
               icon: message-square-plus
@@ -928,12 +971,12 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }, (if (= @config.entryPoints none) null {
+            }] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
               items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            })]
+            })])
             align: center
             className: shrink-0
             direction: horizontal
@@ -953,6 +996,7 @@ orbital AgentConversationOrbital {
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
+            editFocus: @entity.focus
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
@@ -993,6 +1037,11 @@ orbital AgentConversationOrbital {
       }
         @description "An ephemeral conversation asked something: the whole conversation so far (greeting included), and its own `instructions` and `tools`. Nothing is stored or remembered; the assistant answers under exactly these."
         @synonyms "ask privately, scoped ask"
+        @tier "domain"
+      ASSISTANT_ACTION -> external {
+        id : string!
+      }
+        @description "The person pressed one of the app's actions in the conversation's header (the actions knob); the composing app acts on it."
         @tier "domain"
       ASSISTANT_SEND -> external {
         message : string!
@@ -1044,6 +1093,20 @@ orbital AgentConversationOrbital {
         @description "Where the person is in the app now, in a sentence or two the page states (the page, and the ids and titles of what it shows); sent with each later question so the assistant acts on what is in front of them."
         @synonyms "page context, current page, where I am"
       *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      FOCUS {
+        focus : AgentFocus!
+        text : string!
+      }
+        @description "What the next question is about: the chat bar shows `focus` (its label, with a ✕) and the question is sent with `text` as context. Any orbital sends it as ASSISTANT_FOCUS (a review comment, a picked element)."
+      *.ASSISTANT_FOCUS -> FOCUS
+      ELEMENT_SELECTED {
+        focus : AgentFocus?
+      }
+        @description "The chat bar's ✕ on the focus: it is dismissed."
+      ACTION_PICKED {
+        id : string!
+      }
+        @description "One of the actions knob's buttons in the header was pressed."
       *.AgentMessagesLoaded -> THREAD_LOADED
       *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
       *.ASSISTANT_STEP -> STEP
@@ -1301,8 +1364,8 @@ orbital AgentSessionOrbital {
       bodySearch: false
       itemClickEvent: ""
       orderBy: "createdAt:desc"
-      emptyTitle: "No stored messages yet"
-      emptyDescription: "Messages you send to the assistant are kept here."
+      emptyTitle: (i18n/t "noStoredMessages")
+      emptyDescription: (i18n/t "messagesKeptHere")
       emptyIcon: message-square
       columns: []
       detailFields: []
@@ -1617,10 +1680,10 @@ orbital AgentChatsOrbital {
         @description "Conversations fetched per page request, most recently used first; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      newChatLabel : string = "New conversation"
+      newChatLabel : string = (i18n/t "newChat")
         @label "New conversation button"
         @tier "presentation"
-      untitledLabel : string = "New conversation"
+      untitledLabel : string = (i18n/t "newChat")
         @label "Name of a conversation with no messages yet"
         @tier "presentation"
     }
@@ -1648,9 +1711,9 @@ orbital AgentChatsOrbital {
             type: button
             variant: secondary
           }, {
-            emptyDescription: "Your conversations with the assistant appear here."
+            emptyDescription: (i18n/t "conversationsAppearHere")
             emptyIcon: messages-square
-            emptyTitle: "No conversations yet"
+            emptyTitle: (i18n/t "noConversations")
             entity: (array/sort ?data lastActiveAt desc)
             itemClickEvent: OPEN_CHAT
             renderItem: (fn item {
@@ -1679,7 +1742,7 @@ orbital AgentChatsOrbital {
           type: stack
         })
       AgentChatsLoadFailed -> browsing
-        (render-ui main { message: ?error, title: "Couldn't load your conversations", type: alert, variant: error })
+        (render-ui main { message: ?error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
     }
 
     state browsing {
@@ -1713,9 +1776,9 @@ orbital AgentChatsOrbital {
             type: button
             variant: secondary
           }, {
-            emptyDescription: "Your conversations with the assistant appear here."
+            emptyDescription: (i18n/t "conversationsAppearHere")
             emptyIcon: messages-square
-            emptyTitle: "No conversations yet"
+            emptyTitle: (i18n/t "noConversations")
             entity: (array/sort ?data lastActiveAt desc)
             itemClickEvent: OPEN_CHAT
             renderItem: (fn item {
@@ -1753,7 +1816,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       AgentChatsLoadFailed -> browsing
-        (render-ui main { message: ?error, title: "Couldn't load your conversations", type: alert, variant: error })
+        (render-ui main { message: ?error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
       OPEN_CHAT -> browsing
         (emit ASSISTANT_CHAT_SELECTED { chatId: ?id })
       NEW_CHAT_CLICKED -> browsing

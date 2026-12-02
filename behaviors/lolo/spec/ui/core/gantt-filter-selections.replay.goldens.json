@@ -1,0 +1,188 @@
+{
+  "atom": "../ui/core/atoms/std-gantt-schedule.lolo",
+  "trait": "TaskGanttSchedule",
+  "note": "std-gantt-schedule narrows its bars by the whole std-filter selection in the store: APPLY_FILTERS keeps every facet's value and reloads the rows matching all of them; an empty selection reloads every row.",
+  "cases": [
+    {
+      "id": "apply-filters-keeps-the-selection",
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "APPLY_FILTERS",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "filterSelections": []
+          },
+          "payload": {
+            "selections": [
+              {
+                "field": "assignee",
+                "value": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterSelections": [
+                {
+                  "field": "assignee",
+                  "value": "u1"
+                }
+              ]
+            },
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.filterSelections"
+              },
+              {
+                "type": "fetch",
+                "arg0": "GanttItem"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-selection-clears-it",
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "APPLY_FILTERS",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "filterSelections": [
+              {
+                "field": "assignee",
+                "value": "u1"
+              }
+            ]
+          },
+          "payload": {
+            "selections": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterSelections": []
+            },
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.filterSelections"
+              },
+              {
+                "type": "fetch",
+                "arg0": "GanttItem"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reload-in-the-chart-redraws-the-chart",
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "TaskLoaded",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "filterSelections": [
+              {
+                "field": "assignee",
+                "value": "u1"
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "t1",
+                "title": "A",
+                "assignee": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "rows": [
+                {
+                  "id": "t1",
+                  "title": "A",
+                  "assignee": "u1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-second-change-after-a-reload-still-applies",
+      "steps": [
+        {
+          "trait": "TaskGanttSchedule",
+          "from": "chart",
+          "event": "APPLY_FILTERS",
+          "entity": {
+            "id": "g",
+            "rows": [],
+            "zoom": "month",
+            "filterSelections": []
+          },
+          "payload": {
+            "selections": [
+              {
+                "field": "assignee",
+                "value": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "chart"
+          }
+        },
+        {
+          "trait": "TaskGanttSchedule",
+          "event": "TaskLoaded",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "chart"
+          }
+        },
+        {
+          "trait": "TaskGanttSchedule",
+          "event": "APPLY_FILTERS",
+          "payload": {
+            "selections": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "chart",
+            "entity": {
+              "filterSelections": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

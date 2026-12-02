@@ -80,6 +80,7 @@ orbital MockSeedOrbital {
     dsMarked : [string] @description "The entities already marked seeded, read before planning and again before writing." = []
     dsPageRuntime : [string] @description "The runtime entities among this request's entities, as the read program declares them; they never seed, so a page seed marks them to let a revisit skip the program read." = []
     dsToMark : [string] @description "The entities this request writes, marked once their rows are written." = []
+    dsWrittenLabels : [string] @description "The entities at least one of whose write chunks this request has written; a failed request marks only these, so the rest seed again on the next mount." = []
     dsMode : string @description "The shared request lifecycle: seed, plan, restamp or terminal failed." = "seed"
     dsHasViewerRecord : boolean = false
     dsViewerRecord : Viewer = { id: "", claims: [] }
@@ -292,6 +293,7 @@ orbital MockSeedOrbital {
       SEED_PAGE -> ready when (and (not @entity.dsActive) (> (array/len ?entities) 0))
         (set @entity.dsActive true)
         (set @entity.dsToMark [])
+        (set @entity.dsWrittenLabels [])
         (set @entity.dsError "")
         (set @entity.dsMode "seed")
         (set @entity.dsRuntime false)
@@ -570,10 +572,11 @@ orbital MockSeedOrbital {
       DS_CHUNK_MOUNTED -> ready when (and (!= @entity.dsMode "failed") (> (array/len @entity.dsWrites) 0))
         (program/dispatch (str/concat @config.seedOrbital "." @config.seedTrait ".DS_WRITE_CHUNK") { ops: (object/get (array/first @entity.dsWrites) "ops") } { orbital: @config.seedOrbital, targetTrait: @config.seedTrait, event: "DS_WRITE_CHUNK", clientId: "seed-anonymous", wire: true } { key: "mock-seed-write", emit: { success: DS_CHUNK_DONE, failure: DS_WRITE_FAILED } })
       DS_CHUNK_DONE -> ready when (and (!= @entity.dsMode "failed") (array/some ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_WRITTEN"))))
+        (set @entity.dsWrittenLabels (array/unique (array/concat @entity.dsWrittenLabels (array/map (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "ops") (fn op (str/template "{{v}}" { v: (default (array/nth @op 1) "") }))))))
         (set @entity.dsWrites (array/drop @entity.dsWrites 1))
         (emit DS_WRITE_NEXT { at: (array/len @entity.dsWrites) })
       DS_CHUNK_DONE -> ready when (and (!= @entity.dsMode "failed") (not (array/some ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_WRITTEN")))))
-        (emit DATASET_FAILED { error: (str/template "{{error}}" { error: (let ((rf (array/find ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_REFUSED"))))) (if (= @rf null) "" (object/get (object/get @rf "payload" { }) "error" ""))) }) })
+        (emit DATASET_FAILED { error: (str/template "chunk written as '{{owner}}' ({{entities}}): {{error}}" { owner: (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "owner"), entities: (str/join (array/unique (array/map (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "ops") (fn op (str/template "{{v}}" { v: (default (array/nth @op 1) "") })))) ", "), error: (let ((rf (array/find ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_REFUSED"))))) (if (= @rf null) "a seed write chunk took no effect" (object/get (object/get @rf "payload" { }) "error" ""))) }) })
       SEED_PERSONAS_ASK -> ready
         (emit SEED_PERSONAS { personas: (array/map @entity.dsIdRows (fn r { id: (str/template "{{v}}" { v: (object/get @r "id" "") }), name: (str/template "{{v}}" { v: (object/get @r "name" "") }), role: (str/template "{{v}}" { v: (object/get @r "role" "") }) })) })
       DATASET_DONE -> ready when (= (array/len @entity.dsPending) 0)
@@ -585,12 +588,18 @@ orbital MockSeedOrbital {
       DATASET_FAILED -> ready when (= (array/len @entity.dsPending) 0)
         (set @entity.dsActive false)
         (set @entity.dsError (default ?error ""))
-        (when (> (array/len @entity.dsToMark) 0) (persist batch (array/map @entity.dsToMark (fn n ["create" "MockSeedMark" { id: @n, seededAt: (default @entity.nowMs (time/add @config.base 0 "ms")) }])) { emit: { success: DS_FAIL_MARKED, failure: DS_FAIL_MARKED } }))
+        (log (str/concat "mock-seed: seeding failed; entities with no written rows stay unmarked and seed again on the next mount: " (default ?error "")) "warn")
+        (let ((written (array/filter @entity.dsToMark (fn n (or (array/includes @entity.dsWrittenLabels @n) (array/includes (array/map (array/filter @entity.dsRegsAll (fn r (array/includes @entity.dsWrittenLabels (object/get @r "label")))) (fn r (str/concat "store:" (object/get @r "store")))) @n))))))
+          (when (> (array/len @written) 0) (persist batch (array/map @written (fn n ["create" "MockSeedMark" { id: @n, seededAt: (default @entity.nowMs (time/add @config.base 0 "ms")) }])) { emit: { success: DS_FAIL_MARKED, failure: DS_FAIL_MARKED } })))
+        (set @entity.dsWrittenLabels [])
         (set @entity.dsToMark [])
       DATASET_FAILED -> ready when (> (array/len @entity.dsPending) 0)
         (set @entity.dsActive false)
         (set @entity.dsError (default ?error ""))
-        (when (> (array/len @entity.dsToMark) 0) (persist batch (array/map @entity.dsToMark (fn n ["create" "MockSeedMark" { id: @n, seededAt: (default @entity.nowMs (time/add @config.base 0 "ms")) }])) { emit: { success: DS_FAIL_MARKED, failure: DS_FAIL_MARKED } }))
+        (log (str/concat "mock-seed: seeding failed; entities with no written rows stay unmarked and seed again on the next mount: " (default ?error "")) "warn")
+        (let ((written (array/filter @entity.dsToMark (fn n (or (array/includes @entity.dsWrittenLabels @n) (array/includes (array/map (array/filter @entity.dsRegsAll (fn r (array/includes @entity.dsWrittenLabels (object/get @r "label")))) (fn r (str/concat "store:" (object/get @r "store")))) @n))))))
+          (when (> (array/len @written) 0) (persist batch (array/map @written (fn n ["create" "MockSeedMark" { id: @n, seededAt: (default @entity.nowMs (time/add @config.base 0 "ms")) }])) { emit: { success: DS_FAIL_MARKED, failure: DS_FAIL_MARKED } })))
+        (set @entity.dsWrittenLabels [])
         (set @entity.dsToMark [])
         (emit SEED_PAGE { page: "", route: "", traits: [], entities: @entity.dsPending })
         (set @entity.dsPending [])

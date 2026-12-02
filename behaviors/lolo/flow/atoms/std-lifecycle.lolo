@@ -1,5 +1,6 @@
 app std-lifecycle [
   version: "2.0.0",
+  locales: [en, ar, sl],
   description: "std-lifecycle — age-based lifecycle for a target entity, as two traits. LifecycleScheduler: a periodic tick scans the target for records in `fromStatus` whose `dateField` is older than `ageDays` and moves each one to `toStatus`, via a self-driving scan loop (process the head of a filtered fetch, persist the status, re-fetch until the set drains); its target needs a `status` field. LifecycleRetention: the same scan removes each aged record instead (retention); a record with no `dateField` value is never aged, `ageDays` 0 turns it off, and its target needs no status field. LifecycleStatusRetention: retention narrowed to aged records whose `statusField` holds `fromStatus`. Compose the one that matches the target onto any orbital and bind `targetEntity` + the knobs."
 ]
 uses Spec from "almadar-std/lifecycle"
@@ -34,7 +35,7 @@ orbital LifecycleOrbital {
     state idle {
       INIT -> idle
       ScanRecordsLoaded -> idle when (and @config.enabled @config.dryRun (> (array/len ?data) 0))
-        (notify info (str/concat "Dry run — " ?totalCount " record(s) would transition, nothing was written."))
+        (notify info (str/concat (i18n/t "dryRunTransitionPrefix") ?totalCount (i18n/t "dryRunTransitionSuffix")))
       ScanRecordsLoaded -> scanning when (and @config.enabled (not @config.dryRun) (> (array/len ?data) 0))
         @ensures (= @entity.headStatus @config.toStatus)
         (set @entity.headId (object/get (array/first ?data) id))
@@ -45,7 +46,7 @@ orbital LifecycleOrbital {
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for lifecycle transitions — " ?error) "Couldn't scan for lifecycle transitions"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "scanTransitionsFailedWith") ?error) (i18n/t "scanTransitionsFailed")))
     }
 
     state scanning {
@@ -66,7 +67,7 @@ orbital LifecycleOrbital {
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for lifecycle transitions — " ?error) "Couldn't scan for lifecycle transitions"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "scanTransitionsFailedWith") ?error) (i18n/t "scanTransitionsFailed")))
     }
 
     emits {
@@ -153,7 +154,7 @@ orbital LifecycleOrbital {
     state idle {
       INIT -> idle
       ScanRecordsLoaded -> idle when (and @config.enabled @config.dryRun (> @config.ageDays 0) (> (array/len ?data) 0))
-        (notify info (str/concat "Dry run — " ?totalCount " record(s) would be deleted, nothing was deleted."))
+        (notify info (str/concat (i18n/t "dryRunDeletePrefix") ?totalCount (i18n/t "dryRunDeleteSuffix")))
       ScanRecordsLoaded -> scanning when (and @config.enabled (not @config.dryRun) (> @config.ageDays 0) (> (array/len ?data) 0))
         (set @entity.headId (object/get (array/first ?data) id))
         (emit LifecycleDeleted { entityId: @entity.headId })
@@ -162,7 +163,7 @@ orbital LifecycleOrbital {
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for records to delete — " ?error) "Couldn't scan for records to delete"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "scanDeleteFailedWith") ?error) (i18n/t "scanDeleteFailed")))
     }
 
     state scanning {
@@ -181,7 +182,7 @@ orbital LifecycleOrbital {
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for records to delete — " ?error) "Couldn't scan for records to delete"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "scanDeleteFailedWith") ?error) (i18n/t "scanDeleteFailed")))
     }
 
     emits {
@@ -266,7 +267,7 @@ orbital LifecycleOrbital {
     state idle {
       INIT -> idle
       ScanRecordsLoaded -> idle when (and @config.enabled @config.dryRun (> @config.ageDays 0) (> (array/len ?data) 0))
-        (notify info (str/concat "Dry run — " ?totalCount " record(s) would be deleted, nothing was deleted."))
+        (notify info (str/concat (i18n/t "dryRunDeletePrefix") ?totalCount (i18n/t "dryRunDeleteSuffix")))
       ScanRecordsLoaded -> scanning when (and @config.enabled (not @config.dryRun) (> @config.ageDays 0) (> (array/len ?data) 0))
         (set @entity.headId (object/get (array/first ?data) id))
         (emit LifecycleDeleted { entityId: @entity.headId })
@@ -275,7 +276,7 @@ orbital LifecycleOrbital {
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for records to delete — " ?error) "Couldn't scan for records to delete"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "scanDeleteFailedWith") ?error) (i18n/t "scanDeleteFailed")))
     }
 
     state scanning {
@@ -294,7 +295,7 @@ orbital LifecycleOrbital {
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for records to delete — " ?error) "Couldn't scan for records to delete"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "scanDeleteFailedWith") ?error) (i18n/t "scanDeleteFailed")))
     }
 
     emits {

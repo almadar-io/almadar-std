@@ -1,5 +1,6 @@
 app std-cross-reference [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-cross-reference — join-table primitive for N:M relationships. Listens for LinkRequested/UnlinkRequested/FETCH_LINKS_FOR and manages the junction collection (default CrossRefLink [persistent: cross_ref_links]). Rebind via linkedEntity={YourJunction} to your consumer junction; if your junction's id fields differ from leftId/rightId, override them with fields{} renames at the call site. A rebind target must supply leftId, rightId, createdAt, filteredLinks. Emits LinkCreated, LinkRemoved, LinksLoaded as external broadcasts for downstream consumers."
 ]
 type LinkSpec = { label : string!, href : string!, icon : string }
@@ -63,7 +64,7 @@ orbital CrossReferenceOrbital {
         (set @entity.filteredLinks (array/filter ?data (fn row (= (object/get @row leftId) @entity.leftId))))
         (emit LinksLoaded { data: @entity.filteredLinks, leftId: @entity.leftId })
       LinkOpFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't update the link — " ?error) "Couldn't update the link"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntUpdateTheLinkDash") " " ?error) (i18n/t "couldntUpdateTheLink")))
     }
 
     emits {

@@ -1,0 +1,152 @@
+{
+  "atom": "../ui/core/atoms/std-board.lolo",
+  "trait": "BoardItemBoard",
+  "note": "childRowsField reads each card's children once per board load.",
+  "cases": [
+    {
+      "id": "child-rows-field-reads-the-children-once-per-load",
+      "config": {
+        "childRowsField": "parentId"
+      },
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "BoardItemsLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "viewing_board",
+            "effects": [
+              {
+                "type": "when",
+                "status": "executed",
+                "nested": [
+                  {
+                    "type": "fetch",
+                    "arg0": "BoardView",
+                    "arg1": {
+                      "emit": {
+                        "failure": "BoardItemsLoadFailed",
+                        "success": "BoardChildRowsLoaded"
+                      },
+                      "limit": 500,
+                      "filter": [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "parentId"
+                        ],
+                        ""
+                      ],
+                      "orderBy": "parentId"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-child-rows-field-reads-no-children",
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "BoardItemsLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "viewing_board",
+            "effects": [
+              {
+                "type": "when",
+                "status": "skipped"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "loaded-child-rows-are-kept-for-the-cards",
+      "config": {
+        "childRowsField": "parentId"
+      },
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "event": "BoardChildRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "s1",
+                "parentId": "c1"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "viewing_board",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.childRows"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "child-rows-over-the-cap-fail-instead-of-showing-part",
+      "config": {
+        "childRowsField": "parentId",
+        "maxRows": 1
+      },
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "event": "BoardChildRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "s1",
+                "parentId": "c1"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "viewing_board",
+            "emits": [
+              {
+                "event": "BoardItemsLoadFailed",
+                "payload": {
+                  "code": "BOARD_CHILD_ROWS_OVER_CAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

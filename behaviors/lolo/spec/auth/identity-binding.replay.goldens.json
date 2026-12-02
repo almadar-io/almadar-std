@@ -1,1442 +1,1867 @@
 {
- "atom": "auth/atoms/std-identity-binding.lolo",
- "trait": "IdentityBinder",
- "note": "The one owner of a sign-in (docs/Almadar_Orbital_Core.md \u00a711): an ask is verified in the program session and its outcome matched by the session the sign-in or sign-out names.",
- "cases": [
-  {
-   "id": "an ask naming no session and carrying no header is anonymous",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+  "atom": "auth/atoms/std-identity-binding.lolo",
+  "trait": "IdentityBinder",
+  "note": "The one owner of a sign-in (docs/Almadar_Orbital_Core.md §11): an ask is verified in the program session and its outcome matched by the session the sign-in or sign-out names.",
+  "cases": [
     {
-     "event": "BEARER_PRESENT",
-     "payload": {
-      "requestId": 7,
-      "authorization": "",
-      "clientId": ""
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "IDENTITY_ANONYMOUS",
-        "payload": {
-         "requestId": 7
+      "id": "an ask naming no session and carrying no header is anonymous",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "BEARER_PRESENT",
+          "payload": {
+            "requestId": 7,
+            "authorization": "",
+            "clientId": ""
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "IDENTITY_ANONYMOUS",
+                "payload": {
+                  "requestId": 7
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL an ask naming no session but carrying a header is refused no-client-session",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+    },
     {
-     "event": "BEARER_PRESENT",
-     "payload": {
-      "requestId": 7,
-      "authorization": "Bearer a.b.c",
-      "clientId": ""
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "IDENTITY_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "no-client-session"
+      "id": "CONTROL an ask naming no session but carrying a header is refused no-client-session",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "BEARER_PRESENT",
+          "payload": {
+            "requestId": 7,
+            "authorization": "Bearer a.b.c",
+            "clientId": ""
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "IDENTITY_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "no-client-session"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an ask naming a session is verified in the program session",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+    },
     {
-     "event": "BEARER_PRESENT",
-     "payload": {
-      "requestId": 7,
-      "authorization": "Bearer a.b.c",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 7,
-         "authorization": "Bearer a.b.c"
+      "id": "an ask naming a session is verified in the program session",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "BEARER_PRESENT",
+          "payload": {
+            "requestId": 7,
+            "authorization": "Bearer a.b.c",
+            "clientId": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 7,
+                  "authorization": "Bearer a.b.c"
+                }
+              }
+            ],
+            "entity": {
+              "requestId": 7,
+              "session": "tab-1",
+              "self": false,
+              "authorization": "Bearer a.b.c",
+              "stage": "verifying"
+            }
+          }
         }
-       }
-      ],
+      ]
+    },
+    {
+      "id": "a sign-in outcome answers the ask of its own row",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
       "entity": {
-       "requestId": 7,
-       "session": "tab-1",
-       "self": false,
-       "authorization": "Bearer a.b.c",
-       "stage": "verifying"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a sign-in outcome answers the ask of its own row",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-8",
-    "requestId": 8,
-    "session": "tab-2",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u2",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGNED_IN",
-     "payload": {
-      "subject": "u2",
-      "session": "tab-2"
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "IDENTITY_BOUND",
-        "payload": {
-         "requestId": 8,
-         "subject": "u2"
+        "id": "bind-8",
+        "requestId": 8,
+        "session": "tab-2",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u2",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGNED_IN",
+          "payload": {
+            "subject": "u2",
+            "session": "tab-2"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "IDENTITY_BOUND",
+                "payload": {
+                  "requestId": 8,
+                  "subject": "u2"
+                }
+              }
+            ],
+            "entity": {
+              "requestId": 0,
+              "session": "",
+              "self": false,
+              "authorization": "",
+              "stage": "",
+              "reason": "",
+              "subject": "",
+              "email": "",
+              "name": "",
+              "created": false,
+              "emailVerified": false
+            }
+          }
         }
-       }
-      ],
+      ]
+    },
+    {
+      "id": "CONTROL a sign-in outcome on a row that is not signing answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
       "entity": {
-       "requestId": 0,
-       "session": "",
-       "self": false,
-       "authorization": "",
-       "stage": "",
-       "reason": "",
-       "subject": "",
-       "email": "",
-       "name": "",
-       "created": false,
-       "emailVerified": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a sign-in outcome on a row that is not signing answers nothing",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "verifying",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGNED_IN",
-     "payload": {
-      "subject": "u9",
-      "session": "tab-1"
-     },
-     "expect": {
-      "neverEmits": [
-       "IDENTITY_BOUND"
-      ],
-      "fired": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "an absent header signs the named session out and answers anonymous",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "verifying",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "ANONYMOUS_SEEN",
-     "payload": {
-      "requestId": 7
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": ""
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "verifying",
+        "reason": "",
+        "subject": "",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGNED_IN",
+          "payload": {
+            "subject": "u9",
+            "session": "tab-1"
+          },
+          "expect": {
+            "neverEmits": [
+              "IDENTITY_BOUND"
+            ],
+            "fired": true
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a refused bearer signs the named session out and answers its reason",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing-out",
-    "reason": "expired",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGNED_OUT",
-     "payload": {
-      "value": {
-       "subject": "anonymous",
-       "session": "tab-1"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "IDENTITY_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "expired"
-        }
-       }
-      ],
+      "id": "an absent header signs the named session out and answers anonymous",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
       "entity": {
-       "requestId": 0,
-       "session": "",
-       "self": false,
-       "authorization": "",
-       "stage": "",
-       "reason": "",
-       "subject": "",
-       "email": "",
-       "name": "",
-       "created": false,
-       "emailVerified": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a sign-out with no reason answers anonymous",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing-out",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGNED_OUT",
-     "payload": {
-      "value": {
-       "subject": "u1",
-       "session": "tab-1"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "IDENTITY_ANONYMOUS",
-        "payload": {
-         "requestId": 7
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "verifying",
+        "reason": "",
+        "subject": "",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "ANONYMOUS_SEEN",
+          "payload": {
+            "requestId": 7
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an API key binds no identity and is refused api-key-identity",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "verifying",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
+    },
     {
-     "event": "KEY_SEEN",
-     "payload": {
-      "requestId": 7
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "api-key-identity"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a first sign-in of a new subject writes its row and verifies again",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRole": "learner"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "IDENTITY_REFUSED",
-       "IDENTITY_BOUND",
-       "SIGN_OUT_ASKED"
-      ],
-      "emits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 7,
-         "authorization": "Bearer a.b.c"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a written first row verifies its ask again",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "creating",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_CREATED",
-     "payload": {
-      "value": {
-       "id": "u1"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 7,
-         "authorization": "Bearer a.b.c"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a second no-identity after the row was written is refused",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": true,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-no-identity"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL no-identity without createIdentity is refused",
-   "config": {
-    "createIdentity": false,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-no-identity"
-        }
-       }
-      ],
-      "neverEmits": [
-       "IDENTITY_CREATED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a failed first-row write verifies its ask again, so a row a parallel ask wrote signs it in",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "creating",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "event": "IDENTITY_CREATE_FAILED",
-     "payload": {
-      "error": "store down"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "IDENTITY_REFUSED"
-      ],
-      "emits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 7,
-         "authorization": "Bearer a.b.c"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a self ask binds the session the step runs in",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
-    {
-     "event": "BEARER_PRESENT",
-     "payload": {
-      "requestId": 3,
-      "authorization": "Bearer a.b.c",
-      "clientId": "",
-      "self": true
-     },
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 3,
-         "authorization": "Bearer a.b.c"
-        }
-       }
-      ],
+      "id": "a refused bearer signs the named session out and answers its reason",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
       "entity": {
-       "requestId": 3,
-       "session": "",
-       "self": true,
-       "authorization": "Bearer a.b.c",
-       "stage": "verifying"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a verdict for a request with no ask is ignored",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
-    {
-     "event": "REFUSED_SEEN",
-     "payload": {
-      "requestId": 9,
-      "reason": "expired"
-     },
-     "expect": {
-      "neverEmits": [
-       "SIGN_OUT_ASKED",
-       "IDENTITY_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the first row carries the declared role",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRole": "owner"
-   },
-   "steps": [
-    {
-     "event": "CREATE_ROW",
-     "payload": {
-      "subject": "u1",
-      "email": "u1@example.com",
-      "name": "U One"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_CREATED",
-        "payload": {
-         "id": "u1",
-         "email": "u1@example.com",
-         "name": "U One",
-         "role": "owner"
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing-out",
+        "reason": "expired",
+        "subject": "",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGNED_OUT",
+          "payload": {
+            "value": {
+              "subject": "anonymous",
+              "session": "tab-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "IDENTITY_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "expired"
+                }
+              }
+            ],
+            "entity": {
+              "requestId": 0,
+              "session": "",
+              "self": false,
+              "authorization": "",
+              "stage": "",
+              "reason": "",
+              "subject": "",
+              "email": "",
+              "name": "",
+              "created": false,
+              "emailVerified": false
+            }
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL the first row carries no role when none is declared",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+    },
     {
-     "event": "CREATE_ROW",
-     "payload": {
-      "subject": "u1",
-      "email": "u1@example.com",
-      "name": "U One"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_CREATED",
-        "payload": {
-         "id": "u1",
-         "email": "u1@example.com",
-         "name": "U One"
+      "id": "CONTROL a sign-out with no reason answers anonymous",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing-out",
+        "reason": "",
+        "subject": "",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGNED_OUT",
+          "payload": {
+            "value": {
+              "subject": "u1",
+              "session": "tab-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "IDENTITY_ANONYMOUS",
+                "payload": {
+                  "requestId": 7
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a first sign-in on a listed domain writes the row with that domain role",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "mighty-krulz.si",
-      "role": "reviewer"
-     },
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ]
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "ana@mighty-krulz.si",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "SIGN_OUT_ASKED",
-       "IDENTITY_REFUSED"
-      ],
-      "emits": [
-       {
-        "event": "CREATE_ROW",
-        "payload": {
-         "subject": "u1",
-         "email": "ana@mighty-krulz.si",
-         "name": "U One",
-         "role": "reviewer"
+      "id": "an API key binds no identity and is refused api-key-identity",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "verifying",
+        "reason": "",
+        "subject": "",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "KEY_SEEN",
+          "payload": {
+            "requestId": 7
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "api-key-identity"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a listed domain matches whatever its letter case",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "mighty-krulz.si",
-      "role": "reviewer"
-     },
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ]
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "Osama@Almadar.IO",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "SIGN_OUT_ASKED"
-      ],
-      "emits": [
-       {
-        "event": "CREATE_ROW",
-        "payload": {
-         "subject": "u1",
-         "email": "Osama@Almadar.IO",
-         "name": "U One",
-         "role": "owner"
+      "id": "a first sign-in of a new subject writes its row and verifies again",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRole": "learner"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "IDENTITY_REFUSED",
+              "IDENTITY_BOUND",
+              "SIGN_OUT_ASKED"
+            ],
+            "emits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 7,
+                  "authorization": "Bearer a.b.c"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a first sign-in on an unlisted domain is refused identity-domain and writes no row",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "mighty-krulz.si",
-      "role": "reviewer"
-     },
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ]
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "someone@gmail.com",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREATE_ROW",
-       "IDENTITY_BOUND"
-      ],
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-domain"
+      "id": "a written first row verifies its ask again",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "creating",
+        "reason": "",
+        "subject": "u1",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_CREATED",
+          "payload": {
+            "value": {
+              "id": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 7,
+                  "authorization": "Bearer a.b.c"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a domain that only ends with a listed one is refused",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "mighty-krulz.si",
-      "role": "reviewer"
-     },
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ]
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "x@evil-mighty-krulz.si",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREATE_ROW"
-      ],
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-domain"
+      "id": "CONTROL a second no-identity after the row was written is refused",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "",
+        "name": "",
+        "created": true,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL an email with no at sign is refused when domains are listed",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "mighty-krulz.si",
-      "role": "reviewer"
-     },
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ]
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "mighty-krulz.si",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREATE_ROW"
-      ],
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-domain"
+      "id": "CONTROL no-identity without createIdentity is refused",
+      "config": {
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATED"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the first row carries the role the create names",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRole": "learner"
-   },
-   "steps": [
+    },
     {
-     "event": "CREATE_ROW",
-     "payload": {
-      "subject": "u1",
-      "email": "u1@mighty-krulz.si",
-      "name": "U One",
-      "role": "reviewer"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_CREATED",
-        "payload": {
-         "id": "u1",
-         "email": "u1@mighty-krulz.si",
-         "name": "U One",
-         "role": "reviewer"
+      "id": "a failed first-row write verifies its ask again, so a row a parallel ask wrote signs it in",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "creating",
+        "reason": "",
+        "subject": "u1",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_CREATE_FAILED",
+          "payload": {
+            "error": "store down"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "IDENTITY_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 7,
+                  "authorization": "Bearer a.b.c"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL an unverified email on a listed domain is refused identity-unverified-email",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "mighty-krulz.si",
-      "role": "reviewer"
-     },
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ]
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "fake@almadar.io",
-    "name": "F",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREATE_ROW"
-      ],
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-unverified-email"
+      "id": "a self ask binds the session the step runs in",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "BEARER_PRESENT",
+          "payload": {
+            "requestId": 3,
+            "authorization": "Bearer a.b.c",
+            "clientId": "",
+            "self": true
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 3,
+                  "authorization": "Bearer a.b.c"
+                }
+              }
+            ],
+            "entity": {
+              "requestId": 3,
+              "session": "",
+              "self": true,
+              "authorization": "Bearer a.b.c",
+              "stage": "verifying"
+            }
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an unlisted domain falls back to createRole when one is declared",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ],
-    "createRole": "reviewer"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "someone@gmail.com",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "SIGN_OUT_ASKED",
-       "IDENTITY_REFUSED"
-      ],
-      "emits": [
-       {
-        "event": "CREATE_ROW",
-        "payload": {
-         "subject": "u1",
-         "email": "someone@gmail.com",
-         "name": "U One",
-         "role": "reviewer"
+      "id": "CONTROL a verdict for a request with no ask is ignored",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "REFUSED_SEEN",
+          "payload": {
+            "requestId": 9,
+            "reason": "expired"
+          },
+          "expect": {
+            "neverEmits": [
+              "SIGN_OUT_ASKED",
+              "IDENTITY_REFUSED"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a listed domain still takes its rule over the fallback",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ],
-    "createRole": "reviewer"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "osama@almadar.io",
-    "name": "U One",
-    "created": false,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "SIGN_OUT_ASKED"
-      ],
-      "emits": [
-       {
-        "event": "CREATE_ROW",
-        "payload": {
-         "subject": "u1",
-         "email": "osama@almadar.io",
-         "name": "U One",
-         "role": "owner"
+      "id": "the first row carries the declared role",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRole": "owner"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "u1@example.com",
+            "name": "U One"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "u1@example.com",
+                  "name": "U One",
+                  "role": "owner"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL an unverified email on a listed domain is refused even with a fallback",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRoles": [
-     {
-      "domain": "almadar.io",
-      "role": "owner"
-     }
-    ],
-    "createRole": "reviewer"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "fake@almadar.io",
-    "name": "U One",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREATE_ROW"
-      ],
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-unverified-email"
+      "id": "CONTROL the first row carries no role when none is declared",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "u1@example.com",
+            "name": "U One"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "u1@example.com",
+                  "name": "U One"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL after a failed write a second no-identity is refused and writes nothing",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity",
-    "createRole": "reviewer"
-   },
-   "entity": {
-    "id": "bind-7",
-    "requestId": 7,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "u1@gmail.com",
-    "name": "U",
-    "created": true,
-    "emailVerified": true
-   },
-   "steps": [
+    },
     {
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREATE_ROW"
-      ],
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 7,
-         "reason": "identity-no-identity"
+      "id": "a first sign-in on a listed domain writes the row with that domain role",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "mighty-krulz.si",
+            "role": "reviewer"
+          },
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@mighty-krulz.si",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "SIGN_OUT_ASKED",
+              "IDENTITY_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "ana@mighty-krulz.si",
+                  "name": "U One",
+                  "role": "reviewer"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-check-after-the-row-is-created-is-a-second-attempt-not-a-repeat-of-the-first",
-   "steps": [
+    },
     {
-     "trait": "IdentityBinder",
-     "event": "IDENTITY_CREATED",
-     "from": "idle",
-     "entity": {
-      "id": "bind-7",
-      "requestId": 7,
-      "session": "s1",
-      "self": false,
-      "authorization": "Bearer a.b.c",
-      "stage": "creating",
-      "reason": "",
-      "subject": "u1",
-      "email": "a@almadar.io",
-      "name": "A",
-      "created": false,
-      "emailVerified": true
-     },
-     "payload": {
-      "value": {
-       "id": "u1"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 7,
-         "authorization": "Bearer a.b.c",
-         "attempt": 2
+      "id": "a listed domain matches whatever its letter case",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "mighty-krulz.si",
+            "role": "reviewer"
+          },
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "Osama@Almadar.IO",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "SIGN_OUT_ASKED"
+            ],
+            "emits": [
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "Osama@Almadar.IO",
+                  "name": "U One",
+                  "role": "owner"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a first row of a token with no name claim is named the email's local part",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+    },
     {
-     "event": "CREATE_ROW",
-     "payload": {
-      "subject": "u1",
-      "email": "maya.chen@example.com",
-      "name": ""
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_CREATED",
-        "payload": {
-         "id": "u1",
-         "email": "maya.chen@example.com",
-         "name": "maya.chen"
+      "id": "CONTROL a first sign-in on an unlisted domain is refused identity-domain and writes no row",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "mighty-krulz.si",
+            "role": "reviewer"
+          },
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "someone@gmail.com",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CREATE_ROW",
+              "IDENTITY_BOUND"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-domain"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "IDENTITY_CREATE_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a first row of a token with a name claim keeps that name",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+    },
     {
-     "event": "CREATE_ROW",
-     "payload": {
-      "subject": "u1",
-      "email": "maya.chen@example.com",
-      "name": "Maya Chen"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_CREATED",
-        "payload": {
-         "id": "u1",
-         "email": "maya.chen@example.com",
-         "name": "Maya Chen"
+      "id": "CONTROL a domain that only ends with a listed one is refused",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "mighty-krulz.si",
+            "role": "reviewer"
+          },
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "x@evil-mighty-krulz.si",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-domain"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "IDENTITY_CREATE_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a token with neither a name nor an email writes no row and fails the create",
-   "config": {
-    "createIdentity": true,
-    "identityEntity": "Identity"
-   },
-   "steps": [
+    },
     {
-     "event": "CREATE_ROW",
-     "payload": {
-      "subject": "u1",
-      "email": "",
-      "name": ""
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_CREATE_FAILED"
-       }
-      ],
-      "neverEmits": [
-       "IDENTITY_CREATED"
+      "id": "CONTROL an email with no at sign is refused when domains are listed",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "mighty-krulz.si",
+            "role": "reviewer"
+          },
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "mighty-krulz.si",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-domain"
+                }
+              }
+            ]
+          }
+        }
       ]
-     }
+    },
+    {
+      "id": "the first row carries the role the create names",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRole": "learner"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "u1@mighty-krulz.si",
+            "name": "U One",
+            "role": "reviewer"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "u1@mighty-krulz.si",
+                  "name": "U One",
+                  "role": "reviewer"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL an unverified email on a listed domain is refused identity-unverified-email",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "mighty-krulz.si",
+            "role": "reviewer"
+          },
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "fake@almadar.io",
+        "name": "F",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-unverified-email"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an unlisted domain falls back to createRole when one is declared",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ],
+        "createRole": "reviewer"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "someone@gmail.com",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "SIGN_OUT_ASKED",
+              "IDENTITY_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "someone@gmail.com",
+                  "name": "U One",
+                  "role": "reviewer"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a listed domain still takes its rule over the fallback",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ],
+        "createRole": "reviewer"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "osama@almadar.io",
+        "name": "U One",
+        "created": false,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "SIGN_OUT_ASKED"
+            ],
+            "emits": [
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "osama@almadar.io",
+                  "name": "U One",
+                  "role": "owner"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL an unverified email on a listed domain is refused even with a fallback",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "almadar.io",
+            "role": "owner"
+          }
+        ],
+        "createRole": "reviewer"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "fake@almadar.io",
+        "name": "U One",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-unverified-email"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL after a failed write a second no-identity is refused and writes nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRole": "reviewer"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "u1@gmail.com",
+        "name": "U",
+        "created": true,
+        "emailVerified": true
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-check-after-the-row-is-created-is-a-second-attempt-not-a-repeat-of-the-first",
+      "steps": [
+        {
+          "trait": "IdentityBinder",
+          "event": "IDENTITY_CREATED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "s1",
+            "self": false,
+            "authorization": "Bearer a.b.c",
+            "stage": "creating",
+            "reason": "",
+            "subject": "u1",
+            "email": "a@almadar.io",
+            "name": "A",
+            "created": false,
+            "emailVerified": true
+          },
+          "payload": {
+            "value": {
+              "id": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 7,
+                  "authorization": "Bearer a.b.c",
+                  "attempt": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a first row of a token with no name claim is named the email's local part",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "maya.chen@example.com",
+            "name": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "maya.chen@example.com",
+                  "name": "maya.chen"
+                }
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a first row of a token with a name claim keeps that name",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "maya.chen@example.com",
+            "name": "Maya Chen"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "maya.chen@example.com",
+                  "name": "Maya Chen"
+                }
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a token with neither a name nor an email writes no row and fails the create",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "",
+            "name": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATE_FAILED"
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with claimInvites a verified first sign-in looks for an invitation of its email before the domain rules",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRole": "owner"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "SIGN_OUT_ASKED",
+              "INVITE_CLAIMED"
+            ],
+            "emits": [
+              {
+                "event": "CLAIM_LOOKUP",
+                "payload": {
+                  "email": "ana@example.com"
+                }
+              },
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "ana@example.com",
+                  "name": "Ana",
+                  "role": "owner"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL an unverified email is never matched to an invitation",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": false,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CLAIM_LOOKUP",
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "one invitation of the email is copied under the subject with its role",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "claiming",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "INVITE_LOOKED_UP",
+          "payload": {
+            "data": [
+              {
+                "id": "invite-1",
+                "email": "Ana@Example.com",
+                "name": "Ana Novak",
+                "role": "team_member"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "SIGN_OUT_ASKED"
+            ],
+            "emits": [
+              {
+                "event": "INVITE_CLAIMED",
+                "payload": {
+                  "id": "u1",
+                  "email": "Ana@Example.com",
+                  "name": "Ana Novak",
+                  "role": "team_member"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a claimed invitation verifies the ask again",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "creating",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": "invite-1"
+      },
+      "steps": [
+        {
+          "event": "INVITE_CLAIMED",
+          "payload": {
+            "id": "u1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BEARER_VERIFY",
+                "payload": {
+                  "requestId": 7,
+                  "authorization": "Bearer a.b.c",
+                  "attempt": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL invitation only: no invitation of the email is refused and writes no row",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "claiming",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "INVITE_LOOKED_UP",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "INVITE_CLAIMED",
+              "CREATE_ROW"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no invitation with createIdentity on goes on to the domain rules",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRoles": [
+          {
+            "domain": "example.com",
+            "role": "owner"
+          }
+        ]
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "claiming",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "INVITE_LOOKED_UP",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "INVITE_CLAIMED",
+              "SIGN_OUT_ASKED"
+            ],
+            "emits": [
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "ana@example.com",
+                  "name": "Ana",
+                  "role": "owner"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL two rows holding the email are not claimed",
+      "config": {
+        "claimInvites": true,
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "claiming",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "INVITE_LOOKED_UP",
+          "payload": {
+            "data": [
+              {
+                "id": "invite-1",
+                "email": "Ana@Example.com",
+                "name": "Ana Novak",
+                "role": "team_member"
+              },
+              {
+                "id": "invite-2",
+                "email": "Ana@Example.com",
+                "name": "Ana Novak",
+                "role": "team_member"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "INVITE_CLAIMED"
+            ],
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL without claimInvites the first sign-in creates as before",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity",
+        "createRole": "owner"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "created": false,
+        "emailVerified": true,
+        "claimChecked": false,
+        "inviteId": ""
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "CLAIM_LOOKUP"
+            ],
+            "emits": [
+              {
+                "event": "CREATE_ROW",
+                "payload": {
+                  "subject": "u1",
+                  "email": "ana@example.com",
+                  "name": "Ana",
+                  "role": "owner"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

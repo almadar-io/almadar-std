@@ -1,5 +1,6 @@
 app std-status-lifecycle [
   version: "0.1.0",
+  locales: [en, ar, sl],
   description: "Infra substrate: data-driven entity status lifecycle. The statuses and the allowed transitions are config data over a fixed single-state topology, so a host organism can expand or collapse its lifecycle without forking. Compose onto an entity, rename the ChangeStatusRequested listen to the host's status-change action, and supply `states` + `transitions`. A requested move is validated against the `transitions` table (illegal moves are rejected), then the new value is written to `statusField` on the target entity and StatusChanged is emitted. Surfaces nothing — the host renders the badge and buttons."
 ]
 orbital StatusLifecycleOrbital {
@@ -35,7 +36,7 @@ orbital StatusLifecycleOrbital {
       StatusPersisted -> idle when (!= (default ?id "") "")
         (emit StatusChanged { entityId: ?id, status: (default (object/get @payload @config.statusField) "") })
       StatusChangeFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't change the status — " ?error) "Couldn't change the status"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntChangeStatusWithReason") " " ?error) (i18n/t "couldntChangeStatus")))
     }
 
     emits {

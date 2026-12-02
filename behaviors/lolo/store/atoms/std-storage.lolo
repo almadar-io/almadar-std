@@ -1,6 +1,6 @@
 app std-storage [
   version: "1.3.0",
-  description: "std-storage — S3-compatible object storage over SigV4-signed HTTP, signed in .lolo and sent through the composed std-http-keyed under keyed std-retry and std-timeout, so every call (upload, batch item, download, list, delete, presigned url) runs on its own row under its own key and concurrent calls stay independent. The host comes from the STORAGE_S3_HOST environment variable (granted as an env-anchored net entry, read at boot) and the signing region from STORAGE_S3_REGION (the region knob when unset), so a virtual-hosted bucket host, a regional endpoint or an emulator is a deployment setting. STORAGE_UPLOAD stores one object (a file payload with a base64 data URL, or a key + content pair), STORAGE_UPLOAD_MANY stores a batch one after another, STORAGE_DOWNLOAD returns an object as base64, STORAGE_LIST lists keys, STORAGE_DELETE removes one, STORAGE_GET_SIGNED_URL presigns a get or put url. A request that reaches the store is retried on 429, 500, 502, 503, 504, a timeout or a transport failure: three attempts in all, 100 then 200 ms apart, each attempt signed again with a fresh date. Every action answers with its result event, or STORAGE_FAILED ({code, message}). One signing step (STORAGE_SIGN, STORAGE_SIGN_KEY, STORAGE_SIGN_KEYED) builds the canonical request, the string to sign and the signature for every request and every presigned url; the secret access key never enters program data, it is a credential slot of hmac/sha. The StorageClient tls and port knobs and the StorageHttp tls and port must agree, since the signed host header is the host the client sends.",
+  description: "std-storage — S3-compatible object storage over SigV4-signed HTTP, signed in .lolo and sent through the composed std-http-keyed under keyed std-retry and std-timeout, so every call (upload, batch item, download, list, delete, presigned url) runs on its own row under its own key and concurrent calls stay independent. The host comes from the STORAGE_S3_HOST environment variable (granted as an env-anchored net entry, read at boot) and the signing region from STORAGE_S3_REGION (the region knob when unset), so a virtual-hosted bucket host, a regional endpoint or an emulator is a deployment setting. STORAGE_UPLOAD stores one object (a file payload with a base64 data URL, or a key + content pair), STORAGE_UPLOAD_MANY stores a batch one after another, STORAGE_DOWNLOAD returns an object as base64, STORAGE_LIST lists keys, STORAGE_DELETE removes one, STORAGE_GET_SIGNED_URL presigns a get or put url. A request that reaches the store is retried on 429, 500, 502, 503, 504, a timeout or a transport failure: three attempts in all, 100 then 200 ms apart, each attempt signed again with a fresh date. Every action answers with its result event, or STORAGE_FAILED ({code, message}). One signing step (STORAGE_SIGN, STORAGE_SIGN_KEY, STORAGE_SIGN_KEYED) builds the canonical request, the string to sign and the signature for every request and every presigned url; the secret access key never enters program data, it is a credential slot of hmac/sha. The StorageClient tls and port knobs and the StorageHttp tls and port must agree, since the signed host header is the host the client sends. A declared input (STORAGE_UPLOAD, STORAGE_UPLOAD_MANY, STORAGE_DOWNLOAD, STORAGE_LIST, STORAGE_DELETE, STORAGE_GET_SIGNED_URL) is any outside client's ask, so it runs only within the composer's client policy: a signed-in viewer (clientSignIn), an operation clientOps lists, the bucket knob's bucket, and keys under clientKeyPrefix; anything else answers STORAGE_FAILED STORAGE_REFUSED. The program's own writes use the internal STORAGE_DO_* events, which a client cannot send (the client traits are server-run; G-CROSS-959).",
   env: ["STORAGE_S3_HOST", "STORAGE_S3_REGION", "STORAGE_ACCESS_KEY_ID", "STORAGE_PUBLIC_URL"],
   net: { env STORAGE_S3_HOST, 443: [tcp] }
 ]
@@ -136,11 +136,37 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageClient -> @rebindable StorageObject [optimistic] {
+  trait StorageClient -> @rebindable StorageObject {
     initial: idle
 
     state idle {
-      STORAGE_UPLOAD -> idle
+      ;; A declared input is any outside client's ask (EXEC-FIELD-3): it runs only within the composer's client policy.
+      STORAGE_UPLOAD -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (= (default @payload.key "") "") (str/startsWith (default @payload.key "") @config.clientKeyPrefix)))
+        (emit STORAGE_DO_UPLOAD (object/merge @payload { bucket: @config.bucket }))
+      STORAGE_UPLOAD -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (= (default @payload.key "") "") (str/startsWith (default @payload.key "") @config.clientKeyPrefix))))
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This upload is outside what this app lets a client store" })
+      STORAGE_UPLOAD_MANY -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)))
+        (emit STORAGE_DO_UPLOAD_MANY (object/merge @payload { bucket: @config.bucket }))
+      STORAGE_UPLOAD_MANY -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket))))
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This upload is outside what this app lets a client store" })
+      STORAGE_DOWNLOAD -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "download") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix)))
+        (emit STORAGE_DO_DOWNLOAD (object/merge @payload { bucket: @config.bucket }))
+      STORAGE_DOWNLOAD -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "download") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix))))
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This download is outside what this app lets a client read" })
+      STORAGE_LIST -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "list") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith (default @payload.prefix "") @config.clientKeyPrefix)))
+        (emit STORAGE_DO_LIST (object/merge @payload { bucket: @config.bucket }))
+      STORAGE_LIST -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "list") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith (default @payload.prefix "") @config.clientKeyPrefix))))
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This listing is outside what this app lets a client see" })
+      STORAGE_DELETE -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "delete") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix)))
+        (emit STORAGE_DO_DELETE (object/merge @payload { bucket: @config.bucket }))
+      STORAGE_DELETE -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "delete") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix))))
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This delete is outside what this app lets a client remove" })
+      STORAGE_GET_SIGNED_URL -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps (if (= (default @payload.operation "") "put") "signed-put" "signed-get")) (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix)))
+        (emit STORAGE_DO_SIGNED_URL (object/merge @payload { bucket: @config.bucket }))
+      STORAGE_GET_SIGNED_URL -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps (if (= (default @payload.operation "") "put") "signed-put" "signed-get")) (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix))))
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This signed link is outside what this app lets a client get" })
+
+      STORAGE_DO_UPLOAD -> idle
         (let ((pf (default @payload.file {}))) (emit STORAGE_RESOLVE {
           mode: "single",
           bucket: (default @payload.bucket @config.bucket),
@@ -186,9 +212,9 @@ orbital StorageOrbital {
         (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
       STORAGE_PUT -> idle when (!= @payload.bucket "")
         (emit STORAGE_REQUEST { verb: "put", method: "PUT", bucket: @payload.bucket, objKey: @payload.key, query: [{ name: "x-id", value: "PutObject" }], headers: (if @payload.isPublic [{ name: "content-type", value: @payload.contentType }, { name: "x-amz-acl", value: "public-read" }] [{ name: "content-type", value: @payload.contentType }]), b64: @payload.b64, expires: 0, putMode: @payload.mode, putSize: @payload.size, putPublic: @payload.isPublic, putFileName: @payload.fileName, putFileSize: @payload.fileSize, putFileKind: @payload.fileKind, putEtag: @payload.etag, batch: @payload.batch })
-      STORAGE_UPLOAD_MANY -> idle when (= (array/len (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null))))) 0)
+      STORAGE_DO_UPLOAD_MANY -> idle when (= (array/len (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null))))) 0)
         (emit STORAGE_FAILED { message: "uploadMany requires a non-empty `files` array (UploadDropZone batch shape)" })
-      STORAGE_UPLOAD_MANY -> idle when (> (array/len (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null))))) 0)
+      STORAGE_DO_UPLOAD_MANY -> idle when (> (array/len (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null))))) 0)
         (emit STORAGE_BATCH_NEXT { batch: { files: (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null)))), idx: 0, acl: (default @payload.acl ""), maxSize: (default @payload.maxSize 0), bucket: (default @payload.bucket @config.bucket), items: (array/take (default @payload.files []) 0) } })
       STORAGE_BATCH_NEXT -> idle when (>= @payload.batch.idx (array/len @payload.batch.files))
         (emit STORAGE_UPLOADED_MANY { items: @payload.batch.items, count: (array/len @payload.batch.items) })
@@ -212,28 +238,28 @@ orbital StorageOrbital {
               batch: @payload.batch
             })))
 
-      STORAGE_DOWNLOAD -> idle when (= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_DOWNLOAD -> idle when (= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
-      STORAGE_DOWNLOAD -> idle when (!= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_DOWNLOAD -> idle when (!= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_REQUEST { verb: "download", method: "GET", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-id", value: "GetObject" }], headers: [], b64: "", expires: 0, putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
 
-      STORAGE_LIST -> idle when (= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_LIST -> idle when (= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
-      STORAGE_LIST -> idle when (!= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_LIST -> idle when (!= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_REQUEST { verb: "list", method: "GET", bucket: (default @payload.bucket @config.bucket), objKey: "", query: (array/filter [{ name: "continuation-token", value: (default @payload.continuationToken "") }, { name: "list-type", value: "2" }, { name: "max-keys", value: (str/concat "" (default @payload.maxKeys 1000)) }, { name: "prefix", value: (default @payload.prefix "") }] (fn q (!= @q.value ""))), headers: [], b64: "", expires: 0, putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
 
-      STORAGE_DELETE -> idle when (= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_DELETE -> idle when (= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
-      STORAGE_DELETE -> idle when (!= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_DELETE -> idle when (!= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_REQUEST { verb: "delete", method: "DELETE", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-id", value: "DeleteObject" }], headers: [], b64: "", expires: 0, putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
 
-      STORAGE_GET_SIGNED_URL -> idle when (= (default @payload.bucket @config.bucket) "")
+      STORAGE_DO_SIGNED_URL -> idle when (= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
-      STORAGE_GET_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600)))))
+      STORAGE_DO_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600)))))
         (emit STORAGE_FAILED { message: "A presigned url expires in a whole number of seconds from 1 to 604800" })
-      STORAGE_GET_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (not (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600))))) (= @payload.operation "put"))
+      STORAGE_DO_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (not (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600))))) (= @payload.operation "put"))
         (emit STORAGE_REQUEST { verb: "signed", method: "PUT", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-amz-checksum-crc32", value: "AAAAAA==" }, { name: "x-amz-sdk-checksum-algorithm", value: "CRC32" }, { name: "x-id", value: "PutObject" }], headers: [], b64: "", expires: (default @payload.expiresIn 3600), putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
-      STORAGE_GET_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (not (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600))))) (!= @payload.operation "put"))
+      STORAGE_DO_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (not (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600))))) (!= @payload.operation "put"))
         (emit STORAGE_REQUEST { verb: "signed", method: "GET", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-amz-checksum-mode", value: "ENABLED" }, { name: "x-id", value: "GetObject" }], headers: [], b64: "", expires: (default @payload.expiresIn 3600), putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
     }
 
@@ -289,6 +315,58 @@ orbital StorageOrbital {
         batch : StorageBatch!
       }
         @description "Internal: the next file of a batch upload."
+        @tier "secondary"
+      STORAGE_DO_UPLOAD -> internal {
+        bucket : string?
+        key : string?
+        content : string?
+        contentType : string?
+        metadata : (Map string string)?
+        file : StorageFile?
+        acl : string?
+        maxSize : number?
+        requestId : string?
+      }
+        @description "Internal: Store one object for the program itself (a trusted caller's own write; not a client input)."
+        @tier "secondary"
+      STORAGE_DO_UPLOAD_MANY -> internal {
+        bucket : string?
+        files : [StorageFile]?
+        acl : string?
+        maxSize : number?
+      }
+        @description "Internal: Store a batch of files for the program itself."
+        @tier "secondary"
+      STORAGE_DO_DOWNLOAD -> internal {
+        bucket : string?
+        key : string!
+        requestId : string?
+      }
+        @description "Internal: Fetch an object as base64 for the program itself."
+        @tier "secondary"
+      STORAGE_DO_LIST -> internal {
+        bucket : string?
+        prefix : string?
+        maxKeys : number?
+        continuationToken : string?
+        requestId : string?
+      }
+        @description "Internal: List a page of keys for the program itself."
+        @tier "secondary"
+      STORAGE_DO_DELETE -> internal {
+        bucket : string?
+        key : string!
+        requestId : string?
+      }
+        @description "Internal: Delete an object for the program itself."
+        @tier "secondary"
+      STORAGE_DO_SIGNED_URL -> internal {
+        bucket : string?
+        key : string!
+        expiresIn : number?
+        operation : string?
+      }
+        @description "Internal: Presign a url for the program itself."
         @tier "secondary"
       STORAGE_REQUEST {
         verb : string!
@@ -365,6 +443,52 @@ orbital StorageOrbital {
       }
         @description "Presign a get (default) or put url valid for expiresIn seconds (default 3600, whole seconds 1 to 604800)."
         @synonyms "signed url, presign, temporary link"
+      STORAGE_DO_UPLOAD {
+        bucket : string?
+        key : string?
+        content : string?
+        contentType : string?
+        metadata : (Map string string)?
+        file : StorageFile?
+        acl : string?
+        maxSize : number?
+        requestId : string?
+      }
+        @description "Store one object for the program itself (a trusted caller's own write; not a client input)."
+      STORAGE_DO_UPLOAD_MANY {
+        bucket : string?
+        files : [StorageFile]?
+        acl : string?
+        maxSize : number?
+      }
+        @description "Store a batch of files for the program itself."
+      STORAGE_DO_DOWNLOAD {
+        bucket : string?
+        key : string!
+        requestId : string?
+      }
+        @description "Fetch an object as base64 for the program itself."
+      STORAGE_DO_LIST {
+        bucket : string?
+        prefix : string?
+        maxKeys : number?
+        continuationToken : string?
+        requestId : string?
+      }
+        @description "List a page of keys for the program itself."
+      STORAGE_DO_DELETE {
+        bucket : string?
+        key : string!
+        requestId : string?
+      }
+        @description "Delete an object for the program itself."
+      STORAGE_DO_SIGNED_URL {
+        bucket : string?
+        key : string!
+        expiresIn : number?
+        operation : string?
+      }
+        @description "Presign a url for the program itself."
       STORAGE_RESOLVE {
         mode : string!
         bucket : string!
@@ -406,10 +530,25 @@ orbital StorageOrbital {
         @description "The bucket used when an action names none."
         @synonyms "default bucket, bucket name"
         @tier "infra"
+      clientSignIn : boolean = true
+        @label "Clients must be signed in"
+        @description "A client's storage input (a declared input any outside client may send) runs only for a signed-in viewer. The program's own STORAGE_DO_* events are not held to it."
+        @synonyms "require sign-in for uploads, no anonymous storage"
+        @tier "policy"
+      clientOps : [string] = ["upload"]
+        @label "What a client may do"
+        @description "The operations a client's input may run: any of upload, download, list, delete, signed-get, signed-put. Anything else is refused STORAGE_REFUSED. A client always works in the bucket knob's bucket; a payload naming another bucket is refused."
+        @synonyms "allowed storage operations, client permissions"
+        @tier "policy"
+      clientKeyPrefix : string = ""
+        @label "Keys a client may touch"
+        @description "When set, a client's input may name only keys (and list only prefixes) that start with it. Empty allows any key in the bucket."
+        @synonyms "upload folder, key prefix, object prefix"
+        @tier "policy"
     }
   }
 
-  trait StorageGate -> StorageObject [optimistic] {
+  trait StorageGate -> StorageObject {
     initial: idle
 
     state idle {
@@ -565,7 +704,7 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageCall -> StorageObject [optimistic] {
+  trait StorageCall -> StorageObject {
     initial: idle
 
     state idle {

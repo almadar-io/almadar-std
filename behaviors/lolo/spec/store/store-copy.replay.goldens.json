@@ -1,0 +1,4305 @@
+{
+ "atom": "store/atoms/std-store-copy-run.lolo",
+ "trait": "StoreCopy",
+ "cases": [
+  {
+   "id": "call-malformed-body-is-usage",
+   "steps": [
+    {
+     "event": "COPY_CALLED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "not json"
+     },
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-call-well-formed-parses-args",
+   "steps": [
+    {
+     "event": "COPY_CALLED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"argv\":[\"app.lolo\"],\"cwd\":\"/w\"}"
+     },
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "fired": true,
+      "state": "parsing",
+      "emits": [
+       {
+        "event": "COPY_ARGS_PARSE",
+        "payload": {
+         "stage": "store-copy",
+         "argv": [
+          "app.lolo"
+         ],
+         "flags": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-file-is-usage",
+   "steps": [
+    {
+     "event": "COPY_ARGS_DONE",
+     "from": "parsing",
+     "payload": {
+      "stage": "store-copy",
+      "words": [],
+      "positionals": [],
+      "flags": {},
+      "errors": []
+     },
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "three-files-is-usage",
+   "steps": [
+    {
+     "event": "COPY_ARGS_DONE",
+     "from": "parsing",
+     "payload": {
+      "stage": "store-copy",
+      "words": [
+       "a",
+       "b",
+       "c"
+      ],
+      "positionals": [
+       "a",
+       "b",
+       "c"
+      ],
+      "flags": {},
+      "errors": []
+     },
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "one-file-is-usage",
+   "steps": [
+    {
+     "event": "COPY_ARGS_DONE",
+     "from": "parsing",
+     "payload": {
+      "stage": "store-copy",
+      "words": [
+       "app.lolo"
+      ],
+      "positionals": [
+       "app.lolo"
+      ],
+      "flags": {},
+      "errors": []
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "usage: orb store copy <from.lolo> <to.lolo>"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "read-failure-answers-500",
+   "steps": [
+    {
+     "event": "COPY_READ_FAILED",
+     "from": "reading",
+     "payload": {
+      "error": "no such file"
+     },
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Error: no such file"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two-persistent-entities-become-two-typed-tables",
+   "steps": [
+    {
+     "event": "COPY_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "orbitals": [
+         {
+          "entity": {
+           "name": "Ticket",
+           "persistence": "persistent",
+           "collection": "tickets",
+           "indexes": [
+            {
+             "fields": [
+              "title"
+             ]
+            }
+           ],
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            },
+            {
+             "name": "title",
+             "type": "string"
+            },
+            {
+             "name": "secret",
+             "type": "string",
+             "intrinsic": true
+            },
+            {
+             "name": "slug",
+             "type": "string",
+             "derived": [
+              "str/lower",
+              "x"
+             ]
+            },
+            {
+             "name": "tags",
+             "type": "relation",
+             "relation": {
+              "cardinality": "many"
+             }
+            },
+            {
+             "name": "owner",
+             "type": "relation",
+             "relation": {
+              "cardinality": "one"
+             }
+            }
+           ]
+          },
+          "auxiliaryEntities": [
+           {
+            "name": "Person",
+            "persistence": "persistent",
+            "fields": [
+             {
+              "name": "id",
+              "type": "string"
+             }
+            ]
+           },
+           {
+            "name": "Draft",
+            "persistence": "runtime",
+            "fields": [
+             {
+              "name": "id",
+              "type": "string"
+             }
+            ]
+           },
+           {
+            "name": "Cache",
+            "persistence": "persistent",
+            "browser": true,
+            "fields": [
+             {
+              "name": "id",
+              "type": "string"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "entity": {
+           "name": "Ticket",
+           "persistence": "persistent",
+           "collection": "tickets",
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            }
+           ]
+          }
+         },
+         {
+          "entity": "Ref"
+         },
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {}
+           },
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "url": {
+              "default": "postgres://t@postgres.example.test:5432/t"
+             },
+             "host": {
+              "default": "postgres.example.test"
+             },
+             "port": {
+              "default": 5432
+             }
+            }
+           }
+          ]
+         }
+        ],
+        "store": "Rows"
+       },
+       "lazy": []
+      }
+     },
+     "entity": {
+      "id": "r",
+      "sourceTables": {
+       "Ticket": "src_tickets"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "emits": [
+       {
+        "event": "COPY_TABLE_NEXT",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "cursor": 0,
+       "bad": false,
+       "lines": [],
+       "tables": [
+        {
+         "name": "Ticket",
+         "collection": "tickets",
+         "indexes": [
+          {
+           "fields": [
+            "title"
+           ]
+          }
+         ],
+         "fields": [
+          {
+           "name": "id",
+           "type": "string",
+           "many": false
+          },
+          {
+           "name": "title",
+           "type": "string",
+           "many": false
+          },
+          {
+           "name": "tags",
+           "type": "relation",
+           "many": true
+          },
+          {
+           "name": "owner",
+           "type": "relation",
+           "many": false
+          }
+         ],
+         "source": "src_tickets"
+        },
+        {
+         "name": "Person",
+         "collection": "",
+         "indexes": [],
+         "fields": [
+          {
+           "name": "id",
+           "type": "string",
+           "many": false
+          }
+         ],
+         "source": null
+        }
+       ],
+       "url": "postgres://t@postgres.example.test:5432/t"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-program-with-no-persistent-entity-copies-nothing",
+   "steps": [
+    {
+     "event": "COPY_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "orbitals": [
+         {
+          "entity": {
+           "name": "Draft",
+           "persistence": "runtime",
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            }
+           ]
+          }
+         },
+         {
+          "entity": {
+           "name": "Cache",
+           "persistence": "persistent",
+           "browser": true,
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            }
+           ]
+          }
+         },
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {}
+           },
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "url": {
+              "default": "postgres://t@postgres.example.test:5432/t"
+             },
+             "host": {
+              "default": "postgres.example.test"
+             },
+             "port": {
+              "default": 5432
+             }
+            }
+           }
+          ]
+         }
+        ],
+        "store": "Rows"
+       },
+       "lazy": []
+      }
+     },
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "emits": [
+       {
+        "event": "COPY_TABLE_NEXT",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "tables": []
+      }
+     }
+    },
+    {
+     "event": "COPY_TABLE_NEXT",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "tables": [],
+      "cursor": 0,
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "store copy: no persistent entities"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-entity-begins-with-its-typed-table-ensured",
+   "steps": [
+    {
+     "event": "COPY_TABLE_NEXT",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 1,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 5,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "emits": [
+       {
+        "event": "COPY_TABLE_BEGIN",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "table": {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       },
+       "offset": 0,
+       "pageRows": 0,
+       "reads": 0,
+       "writes": 0,
+       "fails": 0
+      }
+     }
+    },
+    {
+     "event": "COPY_TABLE_BEGIN",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ensuring",
+      "exactEmits": [
+       {
+        "event": "PG_ENSURE",
+        "payload": {
+         "key": "ensure",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "fields": [
+          {
+           "name": "id",
+           "type": "string",
+           "many": false
+          },
+          {
+           "name": "title",
+           "type": "string",
+           "many": false
+          }
+         ],
+         "indexes": [
+          {
+           "fields": [
+            "title"
+           ]
+          }
+         ],
+         "url": "postgres://t@postgres.example.test:5432/t"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-ensured-table-reads-its-first-page-from-firestore",
+   "steps": [
+    {
+     "event": "PG_ENSURED",
+     "from": "ensuring",
+     "payload": {
+      "key": "ensure"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "paging",
+      "exactEmits": [
+       {
+        "event": "FS_QUERY",
+        "payload": {
+         "key": "page",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "project": "rows",
+         "query": {
+          "order": {
+           "field": "id",
+           "direction": "asc"
+          },
+          "offset": 0,
+          "limit": 200,
+          "total": "exact"
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-ensure-is-reported-and-counted",
+   "steps": [
+    {
+     "event": "PG_FAILED",
+     "from": "ensuring",
+     "payload": {
+      "key": "ensure",
+      "message": "cannot retype"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "COPY_TABLE_DONE",
+        "payload": {}
+       }
+      ],
+      "state": "between",
+      "entity": {
+       "bad": true,
+       "lines": [
+        "Ticket: ensure failed: cannot retype",
+        "Ticket: read 0, written 0, failed 1"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-page-of-rows-is-upserted-by-id-in-one-atomic-batch",
+   "steps": [
+    {
+     "event": "FS_PAGE",
+     "from": "paging",
+     "payload": {
+      "key": "page",
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "total": 2
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "writing",
+      "exactEmits": [
+       {
+        "event": "PG_WRITE",
+        "payload": {
+         "key": "write",
+         "batch": {
+          "ops": [
+           {
+            "kind": "upsert",
+            "entityType": "Ticket",
+            "data": {
+             "id": "a",
+             "title": "A"
+            }
+           },
+           {
+            "kind": "upsert",
+            "entityType": "Ticket",
+            "data": {
+             "id": "b",
+             "title": "B"
+            }
+           }
+          ],
+          "onFailure": "atomic"
+         },
+         "collections": {
+          "Ticket": "tickets"
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
+        }
+       }
+      ],
+      "entity": {
+       "reads": 2,
+       "pageRows": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-entity-without-a-collection-sends-an-empty-one",
+   "steps": [
+    {
+     "event": "FS_PAGE",
+     "from": "paging",
+     "payload": {
+      "key": "page",
+      "rows": [
+       {
+        "id": "p"
+       }
+      ],
+      "total": 1
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Person",
+       "collection": "",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [],
+       "source": ""
+      },
+      "cursor": 1,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "writing",
+      "emits": [
+       {
+        "event": "PG_WRITE",
+        "payload": {
+         "key": "write",
+         "batch": {
+          "ops": [
+           {
+            "kind": "upsert",
+            "entityType": "Person",
+            "data": {
+             "id": "p"
+            }
+           }
+          ],
+          "onFailure": "atomic"
+         },
+         "collections": {
+          "Person": ""
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-rerun-upserts-the-same-rows-and-writes-no-duplicate",
+   "steps": [
+    {
+     "event": "FS_PAGE",
+     "from": "paging",
+     "payload": {
+      "key": "page",
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "total": 2
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "writing",
+      "neverEmits": [
+       "COPY_ANSWERED"
+      ],
+      "emits": [
+       {
+        "event": "PG_WRITE",
+        "payload": {
+         "key": "write",
+         "batch": {
+          "ops": [
+           {
+            "kind": "upsert",
+            "entityType": "Ticket",
+            "data": {
+             "id": "a",
+             "title": "A"
+            }
+           },
+           {
+            "kind": "upsert",
+            "entityType": "Ticket",
+            "data": {
+             "id": "b",
+             "title": "B"
+            }
+           }
+          ],
+          "onFailure": "atomic"
+         },
+         "collections": {
+          "Ticket": "tickets"
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
+        }
+       }
+      ],
+      "entity": {
+       "reads": 2
+      }
+     }
+    },
+    {
+     "event": "PG_WRITTEN",
+     "from": "writing",
+     "payload": {
+      "key": "write",
+      "outcomes": [
+       {
+        "kind": "updated",
+        "row": {
+         "id": "a",
+         "title": "A"
+        }
+       },
+       {
+        "kind": "updated",
+        "row": {
+         "id": "b",
+         "title": "B"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 2,
+      "reads": 2,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "emits": [
+       {
+        "event": "COPY_TABLE_DONE",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "bad": false,
+       "lines": [
+        "Ticket: read 2, written 2, failed 0"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-created-outcome-counts-as-written",
+   "steps": [
+    {
+     "event": "PG_WRITTEN",
+     "from": "writing",
+     "payload": {
+      "key": "write",
+      "outcomes": [
+       {
+        "kind": "created",
+        "row": {
+         "id": "a",
+         "title": "A"
+        }
+       },
+       {
+        "kind": "created",
+        "row": {
+         "id": "b",
+         "title": "B"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 2,
+      "reads": 2,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "entity": {
+       "bad": false,
+       "lines": [
+        "Ticket: read 2, written 2, failed 0"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-full-page-asks-for-the-next-one",
+   "steps": [
+    {
+     "event": "PG_WRITTEN",
+     "from": "writing",
+     "payload": {
+      "key": "write",
+      "outcomes": [
+       {
+        "kind": "created",
+        "row": {
+         "id": "a",
+         "title": "A"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 200,
+      "reads": 200,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "paging",
+      "exactEmits": [
+       {
+        "event": "FS_QUERY",
+        "payload": {
+         "key": "page",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "project": "rows",
+         "query": {
+          "order": {
+           "field": "id",
+           "direction": "asc"
+          },
+          "offset": 200,
+          "limit": 200,
+          "total": "exact"
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
+        }
+       }
+      ],
+      "entity": {
+       "offset": 200,
+       "writes": 1,
+       "fails": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-outcome-is-counted-and-fails-the-copy",
+   "steps": [
+    {
+     "event": "PG_WRITTEN",
+     "from": "writing",
+     "payload": {
+      "key": "write",
+      "outcomes": [
+       {
+        "kind": "created",
+        "row": {
+         "id": "a",
+         "title": "A"
+        }
+       },
+       {
+        "kind": "failed",
+        "message": "bad"
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 2,
+      "reads": 2,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "entity": {
+       "bad": true,
+       "lines": [
+        "Ticket: read 2, written 1, failed 1"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-write-is-reported-with-its-rows-counted-as-failures",
+   "steps": [
+    {
+     "event": "PG_FAILED",
+     "from": "writing",
+     "payload": {
+      "key": "write",
+      "message": "deadlock"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 2,
+      "reads": 2,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "entity": {
+       "bad": true,
+       "lines": [
+        "Ticket: write failed: deadlock",
+        "Ticket: read 2, written 0, failed 2"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-write-of-a-full-page-goes-on-with-the-next-page",
+   "steps": [
+    {
+     "event": "PG_FAILED",
+     "from": "writing",
+     "payload": {
+      "key": "write",
+      "message": "deadlock"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 200,
+      "reads": 200,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "paging",
+      "exactEmits": [
+       {
+        "event": "FS_QUERY",
+        "payload": {
+         "key": "page",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "project": "rows",
+         "query": {
+          "order": {
+           "field": "id",
+           "direction": "asc"
+          },
+          "offset": 200,
+          "limit": 200,
+          "total": "exact"
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
+        }
+       }
+      ],
+      "entity": {
+       "fails": 200,
+       "offset": 200,
+       "lines": [
+        "Ticket: write failed: deadlock"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-page-ends-the-entity",
+   "steps": [
+    {
+     "event": "FS_PAGE",
+     "from": "paging",
+     "payload": {
+      "key": "page",
+      "rows": [],
+      "total": 2
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 2,
+      "writes": 2,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "emits": [
+       {
+        "event": "COPY_TABLE_DONE",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "lines": [
+        "Ticket: read 2, written 2, failed 0"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-read-is-reported-and-counted",
+   "steps": [
+    {
+     "event": "FS_FAILED",
+     "from": "paging",
+     "payload": {
+      "key": "page",
+      "message": "permission denied"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "emits": [
+       {
+        "event": "COPY_TABLE_DONE",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "bad": true,
+       "lines": [
+        "Ticket: read failed: permission denied",
+        "Ticket: read 0, written 0, failed 1"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "every-table-copied-starts-the-check",
+   "steps": [
+    {
+     "event": "COPY_TABLE_NEXT",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 2,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_CHECK_BEGIN",
+        "payload": {}
+       },
+       {
+        "event": "FS_QUERY",
+        "payload": {
+         "key": "check-fs",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "project": "rows",
+         "query": {
+          "order": {
+           "field": "id",
+           "direction": "asc"
+          },
+          "offset": 0,
+          "limit": 5,
+          "total": "exact"
+         },
+         "projectId": "p",
+         "databaseId": "d",
+         "root": "hosted/app"
+        }
+       }
+      ],
+      "entity": {
+       "cursor": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-check-compares-count-and-sample-and-agrees",
+   "steps": [
+    {
+     "event": "FS_PAGE",
+     "from": "checkFs",
+     "payload": {
+      "key": "check-fs",
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "total": 2
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checkPgCount",
+      "exactEmits": [
+       {
+        "event": "PG_QUERY",
+        "payload": {
+         "key": "check-pg-count",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "project": "rows",
+         "query": {
+          "order": {
+           "field": "id",
+           "direction": "asc"
+          },
+          "offset": 0,
+          "limit": 1,
+          "total": "exact"
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
+        }
+       }
+      ],
+      "entity": {
+       "fsTotal": 2
+      }
+     }
+    },
+    {
+     "event": "PG_PAGE",
+     "from": "checkPgCount",
+     "payload": {
+      "key": "check-pg-count",
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       }
+      ],
+      "total": 2
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 2,
+      "pgTotal": 0,
+      "sample": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checkPgRows",
+      "exactEmits": [
+       {
+        "event": "PG_QUERY",
+        "payload": {
+         "key": "check-pg-rows",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "project": "rows",
+         "query": {
+          "filter": {
+           "kind": "member",
+           "field": "id",
+           "values": [
+            "a",
+            "b"
+           ]
+          },
+          "order": {
+           "field": "id",
+           "direction": "asc"
+          }
+         },
+         "url": "postgres://t@postgres.example.test:5432/t"
+        }
+       }
+      ],
+      "entity": {
+       "pgTotal": 2
+      }
+     }
+    },
+    {
+     "event": "PG_PAGE",
+     "from": "checkPgRows",
+     "payload": {
+      "key": "check-pg-rows",
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "total": 2
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 2,
+      "pgTotal": 2,
+      "sample": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checkPgRows",
+      "emits": [
+       {
+        "event": "COPY_COMPARE",
+        "payload": {
+         "rows": [
+          {
+           "id": "a",
+           "title": "A"
+          },
+          {
+           "id": "b",
+           "title": "B"
+          }
+         ]
+        }
+       },
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "Ticket: firestore 2, postgres 2, sample 2/2 equal\nstore copy: ok"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-row-count-mismatch-fails-the-check",
+   "steps": [
+    {
+     "event": "COPY_COMPARE",
+     "from": "checkPgRows",
+     "payload": {
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 3,
+      "pgTotal": 2,
+      "sample": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Ticket: firestore 3, postgres 2, sample 2/2 equal\nstore copy: FAILED"
+        }
+       }
+      ],
+      "entity": {
+       "bad": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-sample-row-that-differs-in-a-field-fails-the-check",
+   "steps": [
+    {
+     "event": "COPY_COMPARE",
+     "from": "checkPgRows",
+     "payload": {
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "changed"
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 2,
+      "pgTotal": 2,
+      "sample": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Ticket: firestore 2, postgres 2, sample 1/2 equal\nstore copy: FAILED"
+        }
+       }
+      ],
+      "entity": {
+       "bad": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-sample-row-missing-in-postgres-fails-the-check",
+   "steps": [
+    {
+     "event": "COPY_COMPARE",
+     "from": "checkPgRows",
+     "payload": {
+      "rows": [
+       {
+        "id": "a",
+        "title": "A"
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 2,
+      "pgTotal": 2,
+      "sample": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Ticket: firestore 2, postgres 2, sample 1/2 equal\nstore copy: FAILED"
+        }
+       }
+      ],
+      "entity": {
+       "bad": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-sample-compares-only-the-stored-fields",
+   "steps": [
+    {
+     "event": "COPY_COMPARE",
+     "from": "checkPgRows",
+     "payload": {
+      "rows": [
+       {
+        "id": "a",
+        "title": "A",
+        "created_at": "2026-01-01"
+       },
+       {
+        "id": "b",
+        "title": "B",
+        "created_at": "2026-01-01"
+       }
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 2,
+      "pgTotal": 2,
+      "sample": [
+       {
+        "id": "a",
+        "title": "A"
+       },
+       {
+        "id": "b",
+        "title": "B"
+       }
+      ],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "Ticket: firestore 2, postgres 2, sample 2/2 equal\nstore copy: ok"
+        }
+       }
+      ],
+      "entity": {
+       "bad": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-table-checks-its-counts-without-a-sample-query",
+   "steps": [
+    {
+     "event": "PG_PAGE",
+     "from": "checkPgCount",
+     "payload": {
+      "key": "check-pg-count",
+      "rows": [],
+      "total": 0
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checkPgRows",
+      "emits": [
+       {
+        "event": "COPY_COMPARE",
+        "payload": {
+         "rows": []
+        }
+       },
+       {
+        "event": "COPY_CHECK_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "Ticket: firestore 0, postgres 0, sample 0/0 equal\nstore copy: ok"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-count-query-fails-the-check",
+   "steps": [
+    {
+     "event": "PG_FAILED",
+     "from": "checkPgCount",
+     "payload": {
+      "key": "check-pg-count",
+      "message": "down"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Ticket: check failed: postgres: down\nstore copy: FAILED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-firestore-check-fails-the-check",
+   "steps": [
+    {
+     "event": "FS_FAILED",
+     "from": "checkFs",
+     "payload": {
+      "key": "check-fs",
+      "message": "down"
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 0,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Ticket: check failed: firestore: down\nstore copy: FAILED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "all-checked-and-agreeing-answers-200",
+   "steps": [
+    {
+     "event": "COPY_CHECK_NEXT",
+     "from": "checking",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 2,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [
+       "Ticket: read 2, written 2, failed 0",
+       "Ticket: firestore 2, postgres 2, sample 2/2 equal"
+      ],
+      "bad": false,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "Ticket: read 2, written 2, failed 0\nTicket: firestore 2, postgres 2, sample 2/2 equal\nstore copy: ok"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "all-checked-with-a-failure-answers-500",
+   "steps": [
+    {
+     "event": "COPY_CHECK_NEXT",
+     "from": "checking",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "app.lolo",
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         },
+         {
+          "name": "title",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [
+         {
+          "fields": [
+           "title"
+          ]
+         }
+        ],
+        "source": "tickets"
+       },
+       {
+        "name": "Person",
+        "collection": "",
+        "fields": [
+         {
+          "name": "id",
+          "type": "string",
+          "many": false
+         }
+        ],
+        "indexes": [],
+        "source": ""
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [
+        {
+         "name": "id",
+         "type": "string",
+         "many": false
+        },
+        {
+         "name": "title",
+         "type": "string",
+         "many": false
+        }
+       ],
+       "indexes": [
+        {
+         "fields": [
+          "title"
+         ]
+        }
+       ],
+       "source": "tickets"
+      },
+      "cursor": 2,
+      "offset": 0,
+      "pageRows": 0,
+      "reads": 0,
+      "writes": 0,
+      "fails": 0,
+      "lines": [
+       "Ticket: read 2, written 1, failed 1",
+       "Ticket: firestore 2, postgres 1, sample 1/2 equal"
+      ],
+      "bad": true,
+      "fsTotal": 0,
+      "pgTotal": 0,
+      "sample": [],
+      "source": {
+       "projectId": "p",
+       "databaseId": "d",
+       "root": "hosted/app"
+      },
+      "url": "postgres://t@postgres.example.test:5432/t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "Ticket: read 2, written 1, failed 1\nTicket: firestore 2, postgres 1, sample 1/2 equal\nstore copy: FAILED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-two-files-read-the-source-program",
+   "steps": [
+    {
+     "event": "COPY_ARGS_DONE",
+     "from": "parsing",
+     "payload": {
+      "stage": "store-copy",
+      "words": [
+       "from.lolo",
+       "to.lolo"
+      ],
+      "positionals": [
+       "from.lolo",
+       "to.lolo"
+      ],
+      "flags": {},
+      "errors": []
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading",
+      "emits": [
+       {
+        "event": "COPY_READ_FILE",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "file": "from.lolo",
+       "toFile": "to.lolo"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-source-on-a-fromenv-firestore-driver-gives-its-location-and-collections",
+   "steps": [
+    {
+     "event": "COPY_FROM_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "entity": {
+           "name": "Ticket",
+           "persistence": "persistent",
+           "collection": "tickets",
+           "fields": [
+            {
+             "name": "id",
+             "type": "string"
+            }
+           ]
+          }
+         },
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": true
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "cwd": "/w",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading",
+      "emits": [
+       {
+        "event": "COPY_READ_FAILED",
+        "payload": {
+         "key": "to"
+        }
+       }
+      ],
+      "entity": {
+       "source": {
+        "projectId": "p",
+        "databaseId": "d",
+        "root": "hosted/app"
+       },
+       "sourceTables": {
+        "Ticket": "tickets"
+       }
+      }
+     }
+    }
+   ],
+   "note": "The goldens host has no program host, so the destination read (key to) fails; the case pins the source location and collections and that the destination read follows."
+  },
+  {
+   "id": "a-source-whose-driver-does-not-read-the-environment-answers-500",
+   "steps": [
+    {
+     "event": "COPY_FROM_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": false
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: from.lolo binds its store to no Firestore driver that reads its settings from the environment (projectId, databaseId, root and fromEnv true)"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-source-with-no-store-binding-answers-500",
+   "steps": [
+    {
+     "event": "COPY_FROM_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": true
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: from.lolo binds its store to no Firestore driver that reads its settings from the environment (projectId, databaseId, root and fromEnv true)"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-destination-on-another-postgres-server-answers-500",
+   "steps": [
+    {
+     "event": "COPY_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {}
+           },
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "url": {
+              "default": "postgres://t@postgres.example.test:5432/t"
+             },
+             "host": {
+              "default": "db.elsewhere.test"
+             },
+             "port": {
+              "default": 5432
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: to.lolo binds its store to no Postgres driver with a url on postgres.example.test:5432, the server this command connects to"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-destination-bound-to-firestore-answers-500",
+   "steps": [
+    {
+     "event": "COPY_RESOLVED",
+     "from": "reading",
+     "payload": {
+      "result": {
+       "program": {
+        "store": "Rows",
+        "orbitals": [
+         {
+          "name": "Rows",
+          "traits": [
+           {
+            "config": {
+             "queryCapabilities": {
+              "default": {}
+             },
+             "projectId": {
+              "default": "p"
+             },
+             "databaseId": {
+              "default": "d"
+             },
+             "root": {
+              "default": "hosted/app"
+             },
+             "fromEnv": {
+              "default": true
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "toFile": "to.lolo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "COPY_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "store copy: to.lolo binds its store to no Postgres driver with a url on postgres.example.test:5432, the server this command connects to"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-entity-the-source-does-not-declare-is-reported-and-counted",
+   "steps": [
+    {
+     "event": "COPY_TABLE_BEGIN",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "cursor": 0,
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "fields": [],
+        "indexes": []
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "fields": [],
+       "indexes": []
+      },
+      "lines": [],
+      "fails": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "between",
+      "neverEmits": [
+       "PG_ENSURE",
+       "FS_QUERY"
+      ],
+      "entity": {
+       "fails": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-entity-the-source-declares-is-ensured",
+   "steps": [
+    {
+     "event": "COPY_TABLE_BEGIN",
+     "from": "between",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "file": "from.lolo",
+      "url": "postgres://t@postgres.example.test:5432/t",
+      "cursor": 0,
+      "tables": [
+       {
+        "name": "Ticket",
+        "collection": "tickets",
+        "source": "tickets",
+        "fields": [],
+        "indexes": []
+       }
+      ],
+      "table": {
+       "name": "Ticket",
+       "collection": "tickets",
+       "source": "tickets",
+       "fields": [],
+       "indexes": []
+      },
+      "lines": [],
+      "fails": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "ensuring",
+      "exactEmits": [
+       {
+        "event": "PG_ENSURE",
+        "payload": {
+         "key": "ensure",
+         "url": "postgres://t@postgres.example.test:5432/t",
+         "entityType": "Ticket",
+         "collection": "tickets",
+         "fields": [],
+         "indexes": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

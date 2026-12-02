@@ -2,11 +2,12 @@ app std-deploy-host [
   version: "2.0.0",
   exec: ["rsync", "ssh", "sh", "curl", "orb"],
   env: ["PATH", "HOME", "SSH_AUTH_SOCK"],
-  description: "std-deploy-host — deploys resolved apps and the orb runtime to one server over ssh and rsync, or to this machine when the host knob is local. The knobs are host (the ssh target, e.g. deploy@box, or local to run every server command here through sh -c), root (default /srv/orb), runtime (docker or systemd), service (the systemd unit), image (the docker image name), healthUrl, keep (releases kept per app and docker images kept, default 3) and systemctlArgs. Apps deploy concurrently, one row of AppRelease per app (`per @payload.app`, EXEC-STEP-1a): DEPLOY_APP { app, localDir } asks the server for the highest number under <root>/apps/<app>/releases (the release folders are the app's history) and takes the next one, n, rsyncs localDir/ to <root>/apps/<app>/releases/<n>/, then on the server moves a plain current directory left by an older deploy to releases/0, points current at releases/<n> with a relative link swapped in by one rename (so a reader sees the old release or the new one, never neither), removes releases beyond keep, and answers APP_DEPLOYED { app, version }, or DEPLOY_FAILED { app, step, error } naming the failed step (config, busy, number, rsync, link); a failed rsync or link leaves current where it was, and an app deploy restarts nothing: the central host serves the new release when it sees the link change. A second DEPLOY_APP for an app in flight answers DEPLOY_FAILED step busy; other apps are not held. The exclusive calls run only while no app deploy is in flight and refuse as busy otherwise: DEPLOY_RUNTIME { contextDir, stackDir, tag } (runtime docker) rsyncs the build context to <root>/build/ and the stack files to <root>/stack/ (its .env is never touched), builds <image>:<tag> on the server, puts the context's central/ folder (the host program the image serves), when it has one, in place of <root>/central (the one before is kept as central.prev), reads the ORB_IMAGE the stack ran, writes the call's env (each key one KEY=value line, the .env before kept as .env.prev; nothing when env is empty) and ORB_IMAGE=<image>:<tag> into <root>/stack/.env, links <root>/stack/srv to .. (the root, so a relative local root works too), makes each ownedDirs folder under root and hands it to the owner knob's uid:gid when both are set (a folder another user made since is writable again), runs docker compose up -d and checks healthUrl with curl; a failed health check or start puts central.prev, .env.prev (when env was written) and the previous ORB_IMAGE back, starts it again and answers RUNTIME_ROLLED_BACK { error }, success removes the image's tags beyond keep and answers RUNTIME_DEPLOYED { image }. DEPLOY_BINARY { localPath } (runtime systemd) rsyncs the binary to <root>/bin/orb.new, keeps orb.prev, moves orb.new over orb, restarts the unit and checks healthUrl, rolling back to orb.prev on failure (BINARY_DEPLOYED, BINARY_ROLLED_BACK). ROLLBACK_APP { app, version } points current at that release folder (APP_ROLLED_BACK). SET_STACK_ENV { name, value, apply } replaces the name's line in <root>/stack/.env and, when apply, runs docker compose up -d so the container takes it (STACK_ENV_SET). Every command is an argument array built from knobs and payload fields; paths and values inside a server command are single-quoted, an app name is letters, digits, dot, dash and underscore (not starting with a dot) so no name reaches a server shell or path as syntax, and every run is its own child on its own std-cli-keyed row, named by stage <app>|<step> or #<op>|<step>."
+  description: "std-deploy-host — deploys resolved apps and the orb runtime to one server over ssh and rsync, or to this machine when the host knob is local. The knobs are host (the ssh target, e.g. deploy@box, or local to run every server command here through sh -c), root (default /srv/orb), runtime (docker or systemd), service (the systemd unit), image (the docker image name), healthUrl, keep (releases kept per app and docker images kept, default 3) and systemctlArgs. Apps deploy concurrently, one row of AppRelease per app (`per @payload.app`, EXEC-STEP-1a): DEPLOY_APP { app, localDir } asks the server for the highest number under <root>/apps/<app>/releases (the release folders are the app's history) and takes the next one, n, rsyncs localDir/ to <root>/apps/<app>/releases/<n>/, then on the server moves a plain current directory left by an older deploy to releases/0, points current at releases/<n> with a relative link swapped in by one rename (so a reader sees the old release or the new one, never neither), removes releases beyond keep, and answers APP_DEPLOYED { app, version }, or DEPLOY_FAILED { app, step, error } naming the failed step (config, busy, number, rsync, link); a failed rsync or link leaves current where it was, and an app deploy restarts nothing: the central host serves the new release when it sees the link change. A second DEPLOY_APP for an app in flight answers DEPLOY_FAILED step busy; other apps are not held. The exclusive calls run only while no app deploy is in flight and refuse as busy otherwise: DEPLOY_RUNTIME { contextDir, stackDir, tag } (runtime docker) rsyncs the build context to <root>/build/ and the stack files to <root>/stack/ (its .env is never touched), builds <image>:<tag> on the server, puts the context's central/ folder (the host program the image serves), when it has one, in place of <root>/central (the one before is kept as central.prev), reads the ORB_IMAGE the stack ran, writes the call's env (each key one KEY=value line, the .env before kept as .env.prev; nothing when env is empty) and ORB_IMAGE=<image>:<tag> into <root>/stack/.env, links <root>/stack/srv to .. (the root, so a relative local root works too), makes each ownedDirs folder under root and hands it to the owner knob's uid:gid when both are set (a folder another user made since is writable again), runs docker compose up -d and checks healthUrl with curl; a failed health check or start puts central.prev, .env.prev (when env was written) and the previous ORB_IMAGE back, starts it again and answers RUNTIME_ROLLED_BACK { error }, success removes the image's tags beyond keep and answers RUNTIME_DEPLOYED { image }. DEPLOY_BINARY { localPath } (runtime systemd) rsyncs the binary to <root>/bin/orb.new, keeps orb.prev, moves orb.new over orb, restarts the unit and checks healthUrl, rolling back to orb.prev on failure (BINARY_DEPLOYED, BINARY_ROLLED_BACK). An app spec with database { name } makes DEPLOY_APP first ensure a Postgres database and role of that name in <root>/stack's postgres service (created when absent, left alone when present, the role's password the stack's POSTGRES_PASSWORD, a line for it in <root>/stack/pgpass.d/pgpass owned by the owner knob; a failure answers DEPLOY_FAILED step database and ships nothing). PUBLISH_CLIENT { app, dir, shellDir, authIssuer, googleClientId } copies the shell builds in shellDir, when given, to <root>/public/_shell/ (never replacing a published file: a build folder is named by its content), then a built web client to <root>/public/<app>/releases/<n>, writes __/auth.json { issuer, app, googleClientId } when authIssuer is set (else __/firebase/init.json from the clientFirebaseInit knob when that is set), swaps <root>/public/<app>/current by one rename and answers CLIENT_RELEASED { app, version } or CLIENT_RELEASE_FAILED { app, step, error } (config, busy, number, shell, rsync, publish). ROLLBACK_APP { app, version } points current at that release folder (APP_ROLLED_BACK). SET_STACK_ENV { name, value, apply } replaces the name's line in <root>/stack/.env and, when apply, runs docker compose up -d so the container takes it (STACK_ENV_SET). Every command is an argument array built from knobs and payload fields; paths and values inside a server command are single-quoted, an app name is letters, digits, dot, dash and underscore (not starting with a dot) so no name reaches a server shell or path as syntax, and every run is its own child on its own std-cli-keyed row, named by stage <app>|<step> or #<op>|<step>."
 ]
 uses Keyed from "std/behaviors/std-cli-keyed"
 
-type FleetAppSpec = { name : string!, program : string!, site : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string }
+type FleetAuthSpec = { issuer : string!, googleClientId : string! }
+type FleetAppSpec = { name : string!, program : string!, site : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string, database : string, clientOrigin : string, auth : FleetAuthSpec? }
 type FleetResult = { app : string!, version : number!, ok : boolean!, failures : [string]! }
 
 orbital DeployHostOrbital {
@@ -31,6 +32,7 @@ orbital DeployHostOrbital {
     results : [FleetResult] @description "The apps finished so far." = []
     workDir : string = ""
     apiOrigin : string = ""
+    shellOrigin : string = ""
   }
 
   entity FleetRun [runtime] {
@@ -41,8 +43,12 @@ orbital DeployHostOrbital {
     staticDir : string = ""
     dataDir : string @description "The local folder copied into <root>/data/<app>/ on deploy; empty for none." = ""
     firestoreDatabase : string = ""
+    database : string @description "The Postgres database and role ensured on the server before the release goes live; empty for none." = ""
+    authIssuer : string @description "The issuer written to the client's __/auth.json; empty when the app declares no auth." = ""
+    googleClientId : string @description "The Google web client id written to the client's __/auth.json." = ""
     stageDir : string = ""
     origin : string = ""
+    shellOrigin : string @description "Where shell builds are published; the client is compiled to name it, and its shell build is published there. Empty: the client carries the whole shell." = ""
     pending : number @description "The parts still running: the server release, the client and the indexes." = 0
     version : number = 0
     failures : [string] = []
@@ -58,6 +64,21 @@ orbital DeployHostOrbital {
     keep : number @description "DeployHost's keep knob, carried with the run." = 0
     dataDir : string @description "The local folder whose files go to <root>/data/<app>/ before the release is linked; empty for none." = ""
     owner : string @description "DeployHost's owner knob, carried with the run: the data folder is handed to it." = ""
+    database : string @description "The Postgres database and role ensured before the release is numbered; empty for none." = ""
+  }
+
+  entity ClientReleaseRun [runtime] {
+    id : string!
+    app : string = ""
+    dir : string = ""
+    shellDir : string @description "The local folder of shell builds published to <root>/public/_shell before the client; empty for none." = ""
+    version : number @description "The client release number being published." = 0
+    host : string = ""
+    root : string = ""
+    keep : number = 0
+    authIssuer : string = ""
+    googleClientId : string = ""
+    firebaseInit : string = ""
   }
 
   trait HostRsync = Keyed.traits.KeyedCli {
@@ -133,7 +154,7 @@ orbital DeployHostOrbital {
 
     state idle {
       INIT -> idle
-      AR_START -> history
+      AR_START -> history when (= (default @payload.database "") "")
         (set @entity.app @payload.app)
         (set @entity.localDir @payload.localDir)
         (set @entity.host @payload.host)
@@ -141,8 +162,45 @@ orbital DeployHostOrbital {
         (set @entity.keep @payload.keep)
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
+        (set @entity.database (default @payload.database ""))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|number"), host: @payload.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
+      AR_START -> ensuring when (!= (default @payload.database "") "")
+        (set @entity.app @payload.app)
+        (set @entity.localDir @payload.localDir)
+        (set @entity.host @payload.host)
+        (set @entity.root @payload.root)
+        (set @entity.keep @payload.keep)
+        (set @entity.dataDir @payload.dataDir)
+        (set @entity.owner @payload.owner)
+        (set @entity.database (default @payload.database ""))
+        (set @entity.version 0)
+        (emit AR_REMOTE { stage: (str/concat @payload.app "|database"), host: @payload.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @payload.root "/stack") "'") "'\\''") "' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && PW0=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-) && PW=$(printf '%s' \"$PW0\" | sed \"s/'/''/g\") && PP=$(printf '%s' \"$PW0\" | sed 's/[\\\\:]/\\\\&/g') && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='" @payload.database "'\" | grep -q 1 || printf \"CREATE ROLE " @payload.database " LOGIN PASSWORD '%s';
+\" \"$PW\" | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1; } && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='" @payload.database "'\" | grep -q 1 || docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c \"CREATE DATABASE " @payload.database " OWNER " @payload.database "\"; } && mkdir -p pgpass.d && { for i in $(seq 1 100); do mkdir pgpass.d/.lock 2>/dev/null && break; sleep 0.2; done; touch pgpass.d/pgpass; grep -v '^postgres:5432:" @payload.database ":' pgpass.d/pgpass > pgpass.d/pgpass.next; printf 'postgres:5432:" @payload.database ":" @payload.database ":%s\\n' \"$PP\" >> pgpass.d/pgpass.next; chmod 600 pgpass.d/pgpass.next; [ -z '" (str/join (str/split @payload.owner "'") "'\\''") "' ] || chown '" (str/join (str/split @payload.owner "'") "'\\''") "' pgpass.d/pgpass.next; mv pgpass.d/pgpass.next pgpass.d/pgpass; rmdir pgpass.d/.lock; }") })
+    }
+
+    state ensuring {
+      INIT -> ensuring
+      AR_REMOTE_DONE -> history when (= @payload.exitCode 0)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|number"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "database", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.database "")
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "database", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.database "")
     }
 
     state history {
@@ -300,7 +358,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string! }
+      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -372,6 +430,15 @@ orbital DeployHostOrbital {
         @description "The public origin of the central host; a fleet deploy compiles each app's web client with ORB_PUBLIC_ORIGIN=<apiOrigin>/apps/<app>."
         @synonyms "server origin, api url"
         @tier "domain"
+      shellOrigin : string = ""
+        @label "Shell origin"
+        @description "Where this server serves shell builds from (<root>/public/_shell/<build>/), e.g. https://shell.example. A fleet deploy compiles each disk-published client (an app with no hosting site) to load the shell from <shellOrigin>/<build>/ and publishes the shell build there first, so every app shares one cached shell; empty: each client carries the whole shell."
+        @synonyms "shared shell, shell cdn, web client origin"
+        @tier "infra"
+      clientFirebaseInit : string = ""
+        @label "Client Firebase init"
+        @description "The JSON written to <client>/__/firebase/init.json when a client is published to disk and the app declares no auth (the local target names its Auth emulator here); empty writes none."
+        @tier "infra"
       systemctlArgs : [string] = ["--user"]
         @label "systemctl arguments"
         @description "Arguments placed before restart in the systemctl command, [\"--user\"] for a user unit."
@@ -392,19 +459,32 @@ orbital DeployHostOrbital {
     state idle {
       INIT -> idle
       DEPLOY_FLEET -> idle
-        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, workDir: @config.workDir, apiOrigin: @config.apiOrigin })
+        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
       DEPLOY_APP -> idle when (= @config.host "")
         (emit DEPLOY_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
         (emit DH_APP_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
         (emit DEPLOY_FAILED { app: @payload.app, step: "config", error: "an app name is letters, digits, dot, dash and underscore, not starting with a dot" })
         (emit DH_APP_FAILED { app: @payload.app, step: "config", error: "an app name is letters, digits, dot, dash and underscore, not starting with a dot" })
-      DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (array/includes @entity.apps @payload.app))
+      DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (not (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$"))))
+        (emit DEPLOY_FAILED { app: @payload.app, step: "config", error: "a database name is lower-case letters, digits and underscore, not starting with a digit" })
+        (emit DH_APP_FAILED { app: @payload.app, step: "config", error: "a database name is lower-case letters, digits and underscore, not starting with a digit" })
+      DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (array/includes @entity.apps @payload.app))
         (emit DEPLOY_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
-      DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (not (array/includes @entity.apps @payload.app)))
+      DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database "") })
+      PUBLISH_CLIENT -> idle when (= @config.host "")
+        (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
+      PUBLISH_CLIENT -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
+        (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "an app name is letters, digits, dot, dash and underscore, not starting with a dot" })
+      PUBLISH_CLIENT -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$"))
+        (emit DH_CLIENT_START { app: @payload.app, dir: @payload.dir, shellDir: (default ?shellDir ""), authIssuer: (default ?authIssuer ""), googleClientId: (default ?googleClientId ""), host: @config.host, root: @config.root, keep: @config.keep, firebaseInit: @config.clientFirebaseInit })
+      CR_DONE -> idle
+        (emit CLIENT_RELEASED { app: @payload.app, version: @payload.version })
+      CR_FAILED -> idle
+        (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: @payload.step, error: @payload.error })
       AR_DONE -> idle
         (set @entity.apps (array/filter @entity.apps (fn a (!= @a @payload.app))))
         (emit APP_DEPLOYED { app: @payload.app, version: @payload.version })
@@ -457,10 +537,16 @@ orbital DeployHostOrbital {
     state running {
       INIT -> running
       DEPLOY_FLEET -> running
-        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, workDir: @config.workDir, apiOrigin: @config.apiOrigin })
+        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
       DEPLOY_APP -> running
         (emit DEPLOY_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
+      PUBLISH_CLIENT -> running
+        (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
+      CR_DONE -> running
+        (emit CLIENT_RELEASED { app: @payload.app, version: @payload.version })
+      CR_FAILED -> running
+        (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: @payload.step, error: @payload.error })
       DEPLOY_RUNTIME -> running
         (emit DEPLOY_FAILED { app: "", step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
       DEPLOY_BINARY -> running
@@ -679,12 +765,27 @@ orbital DeployHostOrbital {
       }
         @description "The stack's .env holds the new line; applied when docker compose up -d ran after it."
         @tier "primary"
-      DH_FLEET -> internal { apps : [FleetAppSpec]!  only : [string]!  workDir : string!  apiOrigin : string! }
+      CLIENT_RELEASED -> external {
+        app : string!
+        version : number!
+      }
+        @description "The client is on disk under <root>/public/<app>/releases/<n> and current points at it."
+        @tier "primary"
+      CLIENT_RELEASE_FAILED -> external {
+        app : string!
+        step : string!
+        error : string!
+      }
+        @description "The client publish stopped at the named step (config, busy, number, shell, rsync, publish); current stays where it was."
+        @tier "primary"
+      DH_CLIENT_START -> internal { app : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string!  host : string!  root : string!  keep : number!  firebaseInit : string! }
+        @tier "internal"
+      DH_FLEET -> internal { apps : [FleetAppSpec]!  only : [string]!  workDir : string!  apiOrigin : string!  shellOrigin : string! }
         @tier "internal"
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string! }
+      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -699,6 +800,12 @@ orbital DeployHostOrbital {
         @tier "internal"
       AR_FAILED { app : string!  step : string!  error : string! }
         @tier "internal"
+      CR_DONE { app : string!  version : number! }
+        @tier "internal"
+      CR_FAILED { app : string!  step : string!  error : string! }
+        @tier "internal"
+      ClientRelease.CR_DONE -> CR_DONE
+      ClientRelease.CR_FAILED -> CR_FAILED
       DH_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
       DH_RSYNC_FAILED { stage : string!  error : string!  code : string! }
@@ -726,9 +833,19 @@ orbital DeployHostOrbital {
         app : string!
         localDir : string!
         dataDir : string? @description "A local folder whose files are copied into <root>/data/<app>/ (the app's cwd-relative data/<app>/ on the central host) before the release is linked; files the app wrote there and that the folder does not hold are kept. Empty or absent: no data."
+        database : string? @description "A Postgres database and role of this name are ensured in the stack's postgres service (created when absent, left alone when present, the role's password the stack's POSTGRES_PASSWORD) before the release is numbered; a failure answers DEPLOY_FAILED step database and ships nothing. Empty or absent: none."
       }
         @description "Upload localDir as the app's next release, copy its data folder when it names one, and switch current to it; other apps deploy at the same time."
         @synonyms "deploy app, push app, release app"
+      PUBLISH_CLIENT -> input {
+        app : string!
+        dir : string!
+        shellDir : string? @description "A local folder of shell builds (<build>/ folders) the client's pages name: copied into <root>/public/_shell/ before the client, never replacing a file already there (a build folder is named by its content); empty or absent: none."
+        authIssuer : string? @description "The auth issuer written to <client>/__/auth.json with the app and the Google client id; empty or absent: no auth.json, and the clientFirebaseInit knob decides __/firebase/init.json."
+        googleClientId : string? @description "The Google web client id written to __/auth.json."
+      }
+        @description "Copy the shell builds in shellDir, when given, to <root>/public/_shell/ without replacing a published file, then the built web client in dir to <root>/public/<app>/releases/<n> (the next number), write __/auth.json or __/firebase/init.json into it, and switch <root>/public/<app>/current to it by one rename, keeping the newest releases; answers CLIENT_RELEASED or CLIENT_RELEASE_FAILED."
+        @synonyms "publish client, release web client, serve client from disk"
       DEPLOY_FLEET -> input {
         apps : [FleetAppSpec]!
         only : [string]!
@@ -761,6 +878,227 @@ orbital DeployHostOrbital {
       }
         @description "Set one NAME=value line in the server stack's .env, and start the stack again when apply."
         @synonyms "server env, stack variable"
+    }
+  }
+
+  trait ClientRsync = Keyed.traits.KeyedCli {
+    listens {
+      ClientRelease.CR_RSYNC_RUN -> CLI_RUN per @payload.stage
+    }
+    config {
+      commands: ["rsync"]
+      passEnv: ["PATH", "HOME", "SSH_AUTH_SOCK"]
+    }
+  }
+
+  trait ClientSsh = Keyed.traits.KeyedCli {
+    listens {
+      ClientRelease.CR_SSH_RUN -> CLI_RUN per @payload.stage
+    }
+    config {
+      commands: ["ssh"]
+      passEnv: ["PATH", "HOME", "SSH_AUTH_SOCK"]
+    }
+  }
+
+  trait ClientSh = Keyed.traits.KeyedCli {
+    listens {
+      ClientRelease.CR_SH_RUN -> CLI_RUN per @payload.stage
+    }
+    config {
+      commands: ["sh"]
+      passEnv: ["PATH", "HOME"]
+    }
+  }
+
+  trait ClientRelease -> ClientReleaseRun [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CR_START -> numbering
+        (set @entity.app @payload.app)
+        (set @entity.dir @payload.dir)
+        (set @entity.shellDir @payload.shellDir)
+        (set @entity.host @payload.host)
+        (set @entity.root @payload.root)
+        (set @entity.keep @payload.keep)
+        (set @entity.authIssuer @payload.authIssuer)
+        (set @entity.googleClientId @payload.googleClientId)
+        (set @entity.firebaseInit @payload.firebaseInit)
+        (set @entity.version 0)
+        (if (= @payload.host "local")
+          (emit CR_SH_RUN { stage: (str/concat @payload.app "|number"), argv: ["-c", (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/public/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/public/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true")] })
+          (emit CR_SSH_RUN { stage: (str/concat @payload.app "|number"), argv: ["-o", "BatchMode=yes", "--", @payload.host, (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/public/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/public/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true")] }))
+    }
+
+    state numbering {
+      INIT -> numbering
+      CR_REMOTE_DONE -> uploading when (and (= @payload.exitCode 0) (= @entity.shellDir ""))
+        (set @entity.version (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1))
+        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|rsync"), argv: ["-a", "--delete", "--", (str/concat @entity.dir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/" @entity.app "/releases/" (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1) "/")] })
+      CR_REMOTE_DONE -> sharing when (and (= @payload.exitCode 0) (!= @entity.shellDir ""))
+        (set @entity.version (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1))
+        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|shell"), argv: ["-a", "--ignore-existing", "--", (str/concat @entity.shellDir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/_shell/")] })
+      CR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit CR_FAILED { app: @entity.app, step: "number", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_REMOTE_FAILED -> idle
+        (emit CR_FAILED { app: @entity.app, step: "number", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+    }
+
+    state sharing {
+      INIT -> sharing
+      CR_RSYNC_DONE -> uploading when (= @payload.exitCode 0)
+        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|rsync"), argv: ["-a", "--delete", "--", (str/concat @entity.dir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/" @entity.app "/releases/" @entity.version "/")] })
+      CR_RSYNC_DONE -> idle when (!= @payload.exitCode 0)
+        (emit CR_FAILED { app: @entity.app, step: "shell", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_RSYNC_FAILED -> idle
+        (emit CR_FAILED { app: @entity.app, step: "shell", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+    }
+
+    state uploading {
+      INIT -> uploading
+      CR_RSYNC_DONE -> publishing when (= @payload.exitCode 0)
+        (if (= @entity.host "local")
+          (emit CR_SH_RUN { stage: (str/concat @entity.app "|publish"), argv: ["-c", (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/public/" @entity.app "/releases/" @entity.version) "'") "'\\''") "' && " (if (!= @entity.authIssuer "") (str/concat "mkdir -p __ && printf '%s\\n' '" (str/join (str/split (json/stringify { issuer: @entity.authIssuer, app: @entity.app, googleClientId: @entity.googleClientId }) "'") "'\\''") "' > __/auth.json") (if (!= @entity.firebaseInit "") (str/concat "mkdir -p __/firebase && printf '%s\\n' '" (str/join (str/split @entity.firebaseInit "'") "'\\''") "' > __/firebase/init.json") "true")) " && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }")] })
+          (emit CR_SSH_RUN { stage: (str/concat @entity.app "|publish"), argv: ["-o", "BatchMode=yes", "--", @entity.host, (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/public/" @entity.app "/releases/" @entity.version) "'") "'\\''") "' && " (if (!= @entity.authIssuer "") (str/concat "mkdir -p __ && printf '%s\\n' '" (str/join (str/split (json/stringify { issuer: @entity.authIssuer, app: @entity.app, googleClientId: @entity.googleClientId }) "'") "'\\''") "' > __/auth.json") (if (!= @entity.firebaseInit "") (str/concat "mkdir -p __/firebase && printf '%s\\n' '" (str/join (str/split @entity.firebaseInit "'") "'\\''") "' > __/firebase/init.json") "true")) " && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }")] }))
+      CR_RSYNC_DONE -> idle when (!= @payload.exitCode 0)
+        (emit CR_FAILED { app: @entity.app, step: "rsync", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_RSYNC_FAILED -> idle
+        (emit CR_FAILED { app: @entity.app, step: "rsync", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+    }
+
+    state publishing {
+      INIT -> publishing
+      CR_REMOTE_DONE -> idle when (= @payload.exitCode 0)
+        (emit CR_DONE { app: @entity.app, version: @entity.version })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit CR_FAILED { app: @entity.app, step: "publish", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_REMOTE_FAILED -> idle
+        (emit CR_FAILED { app: @entity.app, step: "publish", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+    }
+
+    emits {
+      CR_DONE -> internal { app : string!  version : number! }
+        @tier "internal"
+      CR_FAILED -> internal { app : string!  step : string!  error : string! }
+        @tier "internal"
+      CR_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
+        @tier "internal"
+      CR_SSH_RUN -> internal { stage : string!  argv : [string]! }
+        @tier "internal"
+      CR_SH_RUN -> internal { stage : string!  argv : [string]! }
+        @tier "internal"
+    }
+
+    listens {
+      CR_START { app : string!  dir : string!  shellDir : string!  host : string!  root : string!  keep : number!  authIssuer : string!  googleClientId : string!  firebaseInit : string! }
+        @tier "internal"
+      CR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
+        @tier "internal"
+      CR_RSYNC_FAILED { stage : string!  error : string!  code : string! }
+        @tier "internal"
+      CR_REMOTE_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
+        @tier "internal"
+      CR_REMOTE_FAILED { stage : string!  error : string!  code : string! }
+        @tier "internal"
+      DeployHost.DH_CLIENT_START -> CR_START per @payload.app
+      ClientRsync.CLI_DONE -> CR_RSYNC_DONE per (default (array/first (str/split @payload.stage "|")) "")
+      ClientRsync.CLI_FAILED -> CR_RSYNC_FAILED per (default (array/first (str/split @payload.stage "|")) "")
+      ClientSsh.CLI_DONE -> CR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "")
+      ClientSsh.CLI_FAILED -> CR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "")
+      ClientSh.CLI_DONE -> CR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "")
+      ClientSh.CLI_FAILED -> CR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "")
     }
   }
 
@@ -798,6 +1136,7 @@ orbital DeployHostOrbital {
         (set @entity.results [])
         (set @entity.workDir @payload.workDir)
         (set @entity.apiOrigin @payload.apiOrigin)
+        (set @entity.shellOrigin @payload.shellOrigin)
         (emit FL_NEXT { apps: (array/filter @payload.apps (fn a (or (= (array/len @payload.only) 0) (array/includes @payload.only @a.name)))), index: 0 })
     }
 
@@ -808,7 +1147,7 @@ orbital DeployHostOrbital {
       FL_NEXT -> running when (< @payload.index (array/len @payload.apps))
         (let ((a (array/nth @payload.apps @payload.index)))
           (do
-            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), origin: (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) })
+            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin) })
             (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1) })))
       FL_NEXT -> running when (>= @payload.index (array/len @payload.apps))
       CLIENT_PUBLISHED -> running
@@ -827,6 +1166,7 @@ orbital DeployHostOrbital {
         (set @entity.results [])
         (set @entity.workDir "")
         (set @entity.apiOrigin "")
+        (set @entity.shellOrigin "")
     }
 
     emits {
@@ -841,7 +1181,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_PART_BAD -> internal { app : string!  error : string! }
         @tier "internal"
-      FL_APP_START -> internal { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  stageDir : string!  origin : string! }
+      FL_APP_START -> internal { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  stageDir : string!  origin : string!  shellOrigin : string! }
         @tier "internal"
     }
 
@@ -857,7 +1197,7 @@ orbital DeployHostOrbital {
         @description "The composer published the app's store indexes (the answer to INDEXES_PUBLISH)."
       INDEXES_PUBLISH_FAILED { app : string!  error : string! }
         @description "The composer could not publish the app's store indexes."
-      PLAN { apps : [FleetAppSpec]!  only : [string]!  workDir : string!  apiOrigin : string! }
+      PLAN { apps : [FleetAppSpec]!  only : [string]!  workDir : string!  apiOrigin : string!  shellOrigin : string! }
         @tier "internal"
       DeployHost.DH_FLEET -> PLAN
     }
@@ -875,9 +1215,13 @@ orbital DeployHostOrbital {
         (set @entity.staticDir @payload.staticDir)
         (set @entity.dataDir @payload.dataDir)
         (set @entity.firestoreDatabase @payload.firestoreDatabase)
+        (set @entity.database @payload.database)
+        (set @entity.authIssuer @payload.authIssuer)
+        (set @entity.googleClientId @payload.googleClientId)
         (set @entity.stageDir @payload.stageDir)
         (set @entity.origin @payload.origin)
-        (set @entity.pending (+ 1 (if (= @payload.site "") 0 1) (if (= @payload.firestoreDatabase "") 0 1)))
+        (set @entity.shellOrigin @payload.shellOrigin)
+        (set @entity.pending (+ 1 (if (and (= @payload.site "") (= @payload.authIssuer "")) 0 1) (if (= @payload.firestoreDatabase "") 0 1)))
         (set @entity.failures [])
         (set @entity.version 0)
         (emit FL_SH_RUN { stage: (str/concat @payload.name "|f-prep"), argv: ["-c", "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"", "sh", @payload.stageDir, (str/join (array/map (object/entries (default @payload.env {})) (fn e (str/concat (array/nth @e 0) "=" (array/nth @e 1) "\n"))) "")] })
@@ -896,9 +1240,9 @@ orbital DeployHostOrbital {
     state resolving {
       INIT -> resolving
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0))
-        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir })
-        (when (!= @entity.site "")
-          (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: ["compile", @entity.program, "--mode", "client", "--web-client", "-o", (str/concat @entity.stageDir "/client")], env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
+        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database })
+        (when (or (!= @entity.site "") (!= @entity.authIssuer ""))
+          (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
         (when (!= @entity.firestoreDatabase "")
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-indexes"), argv: ["firestore-indexes", (str/concat @entity.stageDir "/release/app.orb"), "--out", (str/concat @entity.stageDir "/firestore.indexes.json")] }))
       FL_ORB_DONE -> idle when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (!= @payload.exitCode 0))
@@ -923,7 +1267,7 @@ orbital DeployHostOrbital {
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-client")) (= @payload.exitCode 0))
         (emit FL_SH_RUN { stage: (str/concat @entity.app "|f-static"), argv: ["-c", "[ -z \"$2\" ] || cp -R \"$2\"/. \"$1/client/web-client/\"", "sh", @entity.stageDir, @entity.staticDir] })
       FL_SH_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-static")) (= @payload.exitCode 0))
-        (emit CLIENT_PUBLISH { app: @entity.app, site: @entity.site, dir: (str/concat @entity.stageDir "/client/web-client") })
+        (emit CLIENT_PUBLISH { app: @entity.app, site: @entity.site, dir: (str/concat @entity.stageDir "/client/web-client"), shellDir: (if (= @entity.shellOrigin "") "" (str/concat @entity.stageDir "/client/web-shell")), authIssuer: @entity.authIssuer, googleClientId: @entity.googleClientId })
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-indexes")) (= @payload.exitCode 0))
         (emit INDEXES_PUBLISH { app: @entity.app, database: @entity.firestoreDatabase, file: (str/concat @entity.stageDir "/firestore.indexes.json") })
 
@@ -966,10 +1310,10 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_ORB_RUN -> internal { stage : string!  argv : [string]!  env : (Map string string)? }
         @tier "internal"
-      FL_DEPLOY_APP -> internal { app : string!  localDir : string!  dataDir : string! }
+      FL_DEPLOY_APP -> internal { app : string!  localDir : string!  dataDir : string!  database : string! }
         @tier "internal"
-      CLIENT_PUBLISH -> external { app : string!  site : string!  dir : string! }
-        @description "An app's compiled web client is ready in dir for its hosting site; the composer publishes it and answers CLIENT_PUBLISHED or CLIENT_PUBLISH_FAILED with the app."
+      CLIENT_PUBLISH -> external { app : string!  site : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string! }
+        @description "An app's compiled web client is ready in dir (its pages naming the shell build in shellDir when that is not empty) for its hosting site (empty for a client served from disk) with the auth it declares; the composer publishes it and answers CLIENT_PUBLISHED or CLIENT_PUBLISH_FAILED with the app."
         @tier "primary"
       INDEXES_PUBLISH -> external { app : string!  database : string!  file : string! }
         @description "An app's store indexes file is ready for its database; the composer publishes it and answers INDEXES_PUBLISHED or INDEXES_PUBLISH_FAILED with the app."
@@ -977,7 +1321,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      FL_START { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  stageDir : string!  origin : string! }
+      FL_START { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  stageDir : string!  origin : string!  shellOrigin : string! }
         @tier "internal"
       FL_SH_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -1007,5 +1351,5 @@ orbital DeployHostOrbital {
     }
   }
 
-  page boot as DeployHostStart -> DeployHost, AppRelease, HostRemote, HostRsync, HostSsh, HostSh, HostCurl, FleetPlan, FleetApp, FleetSh, FleetOrb
+  page boot as DeployHostStart -> DeployHost, AppRelease, HostRemote, HostRsync, HostSsh, HostSh, HostCurl, ClientRelease, ClientRsync, ClientSsh, ClientSh, FleetPlan, FleetApp, FleetSh, FleetOrb
 }

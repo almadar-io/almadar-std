@@ -156,13 +156,13 @@ orbital ThreadPostOrbital {
         (set @entity.replyParentId (default ?parentNodeId ?parentId))
         (render-ui main {
           children: [{
-            content: "Write a reply"
+            content: (i18n/t "writeReply")
             type: typography
             variant: h4
           }, {
-            aria-label: "Your reply"
+            aria-label: (i18n/t "yourReplyLabel")
             onChange: EDIT_REPLY
-            placeholder: "Your reply…"
+            placeholder: (i18n/t "yourReply")
             type: textarea
             value: @entity.replyDraft
           }, {
@@ -223,7 +223,7 @@ orbital ThreadPostOrbital {
           emit: { failure: ThreadPostCreateFailed, success: ReplyParentUpdated }
         })
       ReplyParentLoadFailed -> browsing
-        (notify error (if (validate/required ?error) (str/concat "Couldn't attach the reply to its post — " ?error) "Couldn't attach the reply to its post"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntAttachReply") " — " ?error) (i18n/t "couldntAttachReply")))
         (set @entity.threadPage 1)
         (fetch ThreadPost {
           emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
@@ -614,7 +614,7 @@ orbital ThreadPostOrbital {
         }), {
           entity: ?data
           fields: [{
-            label: Author
+            label: (i18n/t "author")
             name: authorName
             variant: h4
           }, {
@@ -622,7 +622,7 @@ orbital ThreadPostOrbital {
             name: content
             variant: body
           }, {
-            label: Votes
+            label: (i18n/t "votes")
             name: voteCount
             variant: caption
           }]
@@ -654,7 +654,7 @@ orbital ThreadPostOrbital {
       itemActions : [ItemAction] = [{
         event: REPLY
         icon: message-square
-        label: Reply
+        label: (i18n/t "reply")
       }]
         @label "Row actions"
         @description "Actions offered on each row; give an item `roles` to show it only to those viewer roles."

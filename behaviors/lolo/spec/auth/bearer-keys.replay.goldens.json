@@ -1176,6 +1176,92 @@
                     }
                 }
             ]
+        },
+        {
+            "id": "a key owner whose key set is an inbound hook asks for it with POST",
+            "note": "std-auth-issuer serves its key set as the jwks inbound hook.",
+            "config": {
+                "jwksMethod": "POST",
+                "jwksPath": "/apps/almadar-auth/api/hooks/jwks"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_KEYS_ASK",
+                    "entity": {
+                        "ready": true,
+                        "reading": true,
+                        "keys": []
+                    },
+                    "payload": {
+                        "key": "bv-9",
+                        "kid": "k1",
+                        "unsigned": false,
+                        "apiKey": false
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BV_GET",
+                                "payload": {
+                                    "key": "jwks",
+                                    "method": "POST",
+                                    "target": "/apps/almadar-auth/api/hooks/jwks",
+                                    "headers": [
+                                        {
+                                            "name": "Accept",
+                                            "value": "application/json"
+                                        }
+                                    ],
+                                    "stream": "none"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "control: jwksMethod at its default asks with GET",
+            "config": {
+                "jwksPath": "/apps/almadar-auth/api/hooks/jwks"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_KEYS_ASK",
+                    "entity": {
+                        "ready": true,
+                        "reading": true,
+                        "keys": []
+                    },
+                    "payload": {
+                        "key": "bv-9",
+                        "kid": "k1",
+                        "unsigned": false,
+                        "apiKey": false
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BV_GET",
+                                "payload": {
+                                    "key": "jwks",
+                                    "method": "GET",
+                                    "target": "/apps/almadar-auth/api/hooks/jwks",
+                                    "headers": [
+                                        {
+                                            "name": "Accept",
+                                            "value": "application/json"
+                                        }
+                                    ],
+                                    "stream": "none"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
         }
     ]
 }

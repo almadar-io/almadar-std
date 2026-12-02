@@ -171,6 +171,202 @@
           }
         }
       ]
+    },
+    {
+      "id": "with lines, a chunk answers its complete lines and holds the rest",
+      "config": {
+        "lines": true
+      },
+      "steps": [
+        {
+          "event": "CLI_ERR_CHUNK",
+          "from": "running",
+          "payload": {
+            "key": "err",
+            "value": {
+              "data": "YQpiCmM=",
+              "eof": false
+            }
+          },
+          "entity": {
+            "id": "c",
+            "stage": "agent",
+            "outFd": 3,
+            "errFd": 4,
+            "errLine": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "CLI_LINES",
+                "payload": {
+                  "stage": "agent",
+                  "stream": "err",
+                  "lines": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "errLine": "Yw=="
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "with lines, a held partial line joins the next chunk",
+      "config": {
+        "lines": true
+      },
+      "steps": [
+        {
+          "event": "CLI_OUT_CHUNK",
+          "from": "running",
+          "payload": {
+            "key": "out",
+            "value": {
+              "data": "ZAo=",
+              "eof": false
+            }
+          },
+          "entity": {
+            "id": "c",
+            "stage": "agent",
+            "outFd": 3,
+            "errFd": 4,
+            "outLine": "Yw=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "CLI_LINES",
+                "payload": {
+                  "stage": "agent",
+                  "stream": "out",
+                  "lines": [
+                    "cd"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "outLine": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: a chunk with no line end answers nothing yet",
+      "config": {
+        "lines": true
+      },
+      "steps": [
+        {
+          "event": "CLI_ERR_CHUNK",
+          "from": "running",
+          "payload": {
+            "key": "err",
+            "value": {
+              "data": "YWI=",
+              "eof": false
+            }
+          },
+          "entity": {
+            "id": "c",
+            "stage": "agent",
+            "outFd": 3,
+            "errFd": 4,
+            "errLine": ""
+          },
+          "expect": {
+            "state": "running",
+            "neverEmits": [
+              "CLI_LINES"
+            ],
+            "entity": {
+              "errLine": "YWI="
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "at end of file the held last line is answered",
+      "config": {
+        "lines": true
+      },
+      "steps": [
+        {
+          "event": "CLI_ERR_CHUNK",
+          "from": "running",
+          "payload": {
+            "key": "err",
+            "value": {
+              "data": "",
+              "eof": true
+            }
+          },
+          "entity": {
+            "id": "c",
+            "stage": "agent",
+            "outFd": 3,
+            "errFd": 4,
+            "errLine": "bGFzdA==",
+            "outDone": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "CLI_LINES",
+                "payload": {
+                  "stage": "agent",
+                  "stream": "err",
+                  "lines": [
+                    "last"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without lines a chunk answers no lines",
+      "config": {
+        "lines": false
+      },
+      "steps": [
+        {
+          "event": "CLI_ERR_CHUNK",
+          "from": "running",
+          "payload": {
+            "data": "YQpiCg==",
+            "eof": false,
+            "key": "err"
+          },
+          "entity": {
+            "id": "c",
+            "stage": "agent",
+            "outFd": 3,
+            "errFd": 4,
+            "errLine": ""
+          },
+          "expect": {
+            "state": "running",
+            "neverEmits": [
+              "CLI_LINES"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

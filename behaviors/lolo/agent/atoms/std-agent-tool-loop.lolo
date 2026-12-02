@@ -168,6 +168,7 @@ uses Identity from "std/behaviors/std-agent-identity"
 type JsonValue = string | number | boolean | [JsonValue] | Map string JsonValue
 type ToolArguments = Map string JsonValue
 type ToolCall = { id : string!, name : string!, arguments : ToolArguments }
+type ToolAsked = { id : string!, name : string!, arguments : ToolArguments }
 orbital AgentToolLoopOrbital {
   entity AgentTurn [runtime] {
     id : string!
@@ -193,6 +194,8 @@ orbital AgentToolLoopOrbital {
     binding : AgentToolBinding? @description "The tool the call being executed names."
     callStartedAt : instant @description "When the call being executed began."
     turnSteps : [AgentActivity] @description "Every step of the current turn so far, kept so a failed run can be audited." = []
+    asked : [ToolAsked] @description "Every tool call the current turn ran: its id, tool and arguments as the model wrote them." = []
+    answered : [LlmToolOutcome] @description "What the current turn's earlier batches of calls answered." = []
     pendingTools : [AgentToolData] @description "The tools the current turn names, held while the assistant's own identity signs in (caller identity)." = []
     guest : string @description "The guest session attached to the assistant (program/open's id): every turn that starts while it is attached also operates it; empty when none is." = ""
     turnGuest : string @description "The guest the current turn operates, fixed when the turn's tools are bound." = ""
@@ -293,6 +296,15 @@ orbital AgentToolLoopOrbital {
         @label "Model round-trips per request"
         @description "How many model calls one request may take before it fails."
         @tier "policy"
+      repeatNote : string = "You already made this exact call in this request; its answer is repeated here. Do something different."
+        @label "What a repeated call is told"
+        @description "The note a repeated call's answer carries (repeatCalls: answer)."
+        @tier "domain"
+      repeatCalls : "run" | "answer" = run
+        @label "Run a repeated call again?"
+        @description "run: every call the model makes runs. answer: a call naming the same tool with the same arguments as one that already succeeded in the same turn is not run again; the model gets that earlier answer back, marked as a repeat. For tools that only read, where a model that repeats itself would otherwise spend its steps; never for tools where doing the same thing twice is meant."
+        @synonyms "dedupe tool calls, repeated search, loop guard, same call twice"
+        @tier "policy"
       resendOnCutoff : boolean = false
         @label "Resend a cut-off first call"
         @description "On, a model call that is cut off at the output cap is sent to the model once more per turn: the whole request when no tool ran yet, or the same tool results again when tools ran, so no tool runs twice. A second cut-off fails the turn as before."
@@ -348,6 +360,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.ephemeral false)
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
+        (set @entity.asked [])
+        (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
         (set @entity.live (object/get ? live (not @config.quiet)))
@@ -362,6 +376,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.ephemeral true)
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
+        (set @entity.asked [])
+        (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
         (set @entity.live (object/get ? live false))
@@ -376,6 +392,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.ephemeral false)
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
+        (set @entity.asked [])
+        (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
         (set @entity.live (object/get ? live (not @config.quiet)))
@@ -389,6 +407,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.ephemeral true)
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
+        (set @entity.asked [])
+        (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
         (set @entity.live (object/get ? live false))
@@ -545,8 +565,20 @@ orbital AgentToolLoopOrbital {
       CANCEL -> idle
         (set @entity.status idle)
       RUN_NEXT -> thinking when (>= @entity.cursor (array/len @entity.calls))
+        (set @entity.answered (array/concat @entity.answered @entity.results))
         (emit LLM_TOOLS_ANSWERED { session: @entity.session, results: @entity.results })
-      RUN_NEXT -> running when (< @entity.cursor (array/len @entity.calls))
+      RUN_NEXT -> running when (and (< @entity.cursor (array/len @entity.calls)) (= @config.repeatCalls "answer") (!= (let ((c : ToolCall (default (if (>= @entity.cursor 0) (array/nth @entity.calls @entity.cursor) null) { id: "", name: "" }))) (array/find @entity.asked (fn q (and (= @q.name @c.name) (= @q.arguments @c.arguments) (array/some (array/concat @entity.answered @entity.results) (fn r (and (= @r.id @q.id) @r.success))))))) null))
+        (let ((c : ToolCall (default (array/nth @entity.calls @entity.cursor) { id: "", name: "" })))
+          (let ((q : ToolAsked (default (array/find @entity.asked (fn q (and (= @q.name @c.name) (= @q.arguments @c.arguments)))) { id: "", name: "" })))
+            (let ((r : LlmToolOutcome (default (array/find (array/concat @entity.answered @entity.results) (fn r (= @r.id @q.id))) { id: "", tool: "", kind: invalid, success: false, content: "", startedAt: (time/now), endedAt: (time/now) })))
+              (set @entity.results (array/append @entity.results { id: @c.id, tool: @c.name, kind: @r.kind, success: true, detail: "repeated call", content: (json/stringify { repeated: true, note: @config.repeatNote, answer: @r.content }), startedAt: (time/now), endedAt: (time/now) })))))
+        (emit CALL_REPEATED {})
+      CALL_REPEATED -> running
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit RUN_NEXT {})
+      RUN_NEXT -> running when (and (< @entity.cursor (array/len @entity.calls)) (or (!= @config.repeatCalls "answer") (= (let ((c : ToolCall (default (if (>= @entity.cursor 0) (array/nth @entity.calls @entity.cursor) null) { id: "", name: "" }))) (array/find @entity.asked (fn q (and (= @q.name @c.name) (= @q.arguments @c.arguments) (array/some (array/concat @entity.answered @entity.results) (fn r (and (= @r.id @q.id) @r.success))))))) null)))
+        (let ((c : ToolCall (default (array/nth @entity.calls @entity.cursor) { id: "", name: "" })))
+          (set @entity.asked (array/append @entity.asked { id: @c.id, name: @c.name, arguments: @c.arguments })))
         (set @entity.current (let ((c : ToolCall (default (if (>= @entity.cursor 0) (array/nth @entity.calls @entity.cursor) null) { id: "", name: "" }))) (let ((b (array/find @entity.table (fn x (= @x.name @c.name))))) (if (or (== @b null) (== @c.arguments null)) @c { id: @c.id, name: @c.name, arguments: (object/fromEntries (array/map (object/entries @c.arguments) (fn kv [(default (array/nth @kv 0) ""), (let ((v (array/nth @kv 1)) (t : string (object/get (default (object/get (default (object/get @b.parameters "properties") {}) (default (array/nth @kv 0) "")) {}) "type" ""))) (if (and (validate/string @v) (array/includes ["object", "array"] @t)) (default (json/parse @v JsonValue) @v) @v))]))) }))))
         (set @entity.callStartedAt (time/now))
         (emit CALL_BEGIN {})
@@ -825,6 +857,7 @@ orbital AgentToolLoopOrbital {
       }
       RUN_NEXT
       CALL_BEGIN
+      CALL_REPEATED
       DISPATCHED {
         value : AgentDispatchAnswer!
       }

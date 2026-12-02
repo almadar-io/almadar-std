@@ -1,0 +1,177 @@
+{
+  "atom": "dev/atoms/std-review-pins.lolo",
+  "trait": "ReviewPinStateStore",
+  "note": "The program-wide state store: the status read a composer asks for after a restart (PINS_BY_STATUS_ASKED → fetch → PINS_BY_STATUS).",
+  "cases": [
+    {
+      "id": "asking for statuses reads the pins that carry them",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_BY_STATUS_ASKED",
+          "payload": {
+            "statuses": [
+              "queued",
+              "working"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: asking for no status reads nothing",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_BY_STATUS_ASKED",
+          "payload": {
+            "statuses": []
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "the pins read are answered by id",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_IN_STATUS",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "project-friday/m1-2-test",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp1",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": "",
+                "actionStatus": "working",
+                "actionLabel": "working",
+                "actionDetail": "",
+                "actionOffers": []
+              },
+              {
+                "id": "p2",
+                "subject": "project-friday/m1-2-test",
+                "route": "/my-week",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "bp2",
+                "authorId": "u2",
+                "authorName": "Maja",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "t",
+                "targetTrait": "AppLayout",
+                "targetPattern": "",
+                "targetText": "",
+                "actionStatus": "queued",
+                "actionLabel": "queued",
+                "actionDetail": "",
+                "actionOffers": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PINS_BY_STATUS",
+                "payload": {
+                  "pins": [
+                    "p1",
+                    "p2"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: no pin in those statuses answers an empty list",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_IN_STATUS",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PINS_BY_STATUS",
+                "payload": {
+                  "pins": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed read answers nothing",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_STATUS_UNREAD",
+          "payload": {
+            "error": "down"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -25,6 +25,7 @@ orbital BearerVerifyOrbital {
     keys : [BearerJwk] @description "The keys the key owner handed this row for its token; empty once answered." = []
     issuer : string @description "The iss the token must carry, as the key owner read it; empty once answered." = ""
     audience : string @description "The aud the token must carry, as the key owner read it; empty once answered." = ""
+    audiences : [string] @description "Further aud values the token may carry instead, as the key owner read them; empty once answered." = []
   }
 
   entity BearerKeySet [runtime] {
@@ -76,6 +77,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
       BEARER_KEYS_GIVEN -> keying when (and (!= @payload.outcome "busy") (str/startsWith @entity.token @config.keyPrefix) @payload.keysEnabled)
         (emit VERIFY_KEY { requestId: @entity.requestId, token: @entity.token })
         (set @entity.token "")
@@ -89,17 +91,20 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
       BEARER_KEYS_GIVEN -> verifying when (and (not (str/startsWith @entity.token @config.keyPrefix)) (= @payload.outcome "unsigned"))
         (set @entity.unsigned true)
         (set @entity.keys [])
         (set @entity.issuer @payload.issuer)
         (set @entity.audience @payload.audience)
+        (set @entity.audiences (default @payload.audiences []))
         (emit BEARER_CHECK {})
       BEARER_KEYS_GIVEN -> verifying when (and (not (str/startsWith @entity.token @config.keyPrefix)) (or (= @payload.outcome "keys") (and (= @payload.outcome "fetched") (> (array/len (array/filter @payload.keys (fn k (and (or (= @entity.kid "") (= (object/get @k "kid" "") @entity.kid)) (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig")))))) 0))))
         (set @entity.unsigned false)
         (set @entity.keys @payload.keys)
         (set @entity.issuer @payload.issuer)
         (set @entity.audience @payload.audience)
+        (set @entity.audiences (default @payload.audiences []))
         (emit BEARER_CHECK {})
       BEARER_KEYS_GIVEN -> idle when (and (not (str/startsWith @entity.token @config.keyPrefix)) (= @payload.outcome "fetched") (= (array/len (array/filter @payload.keys (fn k (and (or (= @entity.kid "") (= (object/get @k "kid" "") @entity.kid)) (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig")))))) 0))
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (if (> (array/len @payload.keys) 0) "unknown-key" "keys-unavailable") })
@@ -111,6 +116,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
       BEARER_KEYS_GIVEN -> idle when (and (not (str/startsWith @entity.token @config.keyPrefix)) (or (= @payload.outcome "unavailable") (= @payload.outcome "settings")))
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-unavailable" })
         (set @entity.requestId 0)
@@ -121,6 +127,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
     }
 
     state keying {
@@ -137,6 +144,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
       API_KEY_REFUSED -> idle
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (str/concat "api-key-" @payload.reason) })
         (set @entity.requestId 0)
@@ -147,6 +155,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
     }
 
     state verifying {
@@ -163,11 +172,15 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
       BEARER_CHECK -> verifying when (not (or (= (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer) "") (= (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience) "")))
-        (let ((r (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience), allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) })))
+        (let ((first (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience), allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) })))
+        (let ((r (if (and (object/has @first "kind") (= (object/get (default (as @first BearerFailure) { error: "", kind: "" }) "kind") "audience") (> (array/len @entity.audiences) 0))
+                   (default (array/find (array/map @entity.audiences (fn aud (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: @aud, allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) }))) (fn v (not (object/has @v "kind")))) @first)
+                   @first)))
           (if (object/has @r "kind")
             (emit BEARER_FAILED { reason: (object/get (default (as @r BearerFailure) { error: "", kind: "" }) "kind") })
-            (emit TOKEN_VERIFIED { requestId: @entity.requestId, verified: @r })))
+            (emit TOKEN_VERIFIED { requestId: @entity.requestId, verified: @r }))))
       BEARER_FAILED -> idle
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: @payload.reason })
         (set @entity.requestId 0)
@@ -178,6 +191,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
       TOKEN_VERIFIED -> idle
         (let ((nowS (time/diff @now @config.epoch "s")) (skew @config.clockSkewSeconds) (iat (let ((f (array/find @payload.verified.claims (fn c (= @c.name "iat"))))) (if (= @f null) 0 (default (as @f.value number) 0)))) (authTime (let ((f (array/find @payload.verified.claims (fn c (= @c.name "auth_time"))))) (if (= @f null) 0 (default (as @f.value number) 0)))) (tenant (let ((f (array/find @payload.verified.claims (fn c (= @c.name "firebase.tenant"))))) (if (= @f null) "" (default (as @f.value string) "")))))
           (let ((why (if (and (> @iat 0) (> @iat (+ @nowS @skew))) "issued-in-future"
@@ -194,6 +208,7 @@ orbital BearerVerifyOrbital {
         (set @entity.keys [])
         (set @entity.issuer "")
         (set @entity.audience "")
+        (set @entity.audiences [])
     }
 
     emits {
@@ -281,6 +296,7 @@ orbital BearerVerifyOrbital {
         keysEnabled : boolean!
         issuer : string
         audience : string
+        audiences : [string]
         keys : [BearerJwk]!
       }
         @description "Internal: the key owner's answer to this row's ask: settings (an API key row), unsigned (an emulator token), keys (the cache holds the token's kid), fetched (the keys a fetch brought), unavailable (the fetch failed) or busy (the owner's list is full)."
@@ -396,23 +412,23 @@ orbital BearerVerifyOrbital {
         (set @entity.held (array/append @entity.held { key: (default @payload.key ""), kid: (default @payload.kid ""), unsigned: (default @payload.unsigned false), apiKey: (default @payload.apiKey false) }))
         (emit SETTINGS_READ {})
       BEARER_KEYS_ASK -> idle when (and (not @entity.ready) (>= (array/len @entity.held) @config.maxQueue))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "busy", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "busy", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> idle when (and @entity.ready (default @payload.apiKey false))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "settings", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "settings", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> idle when (and @entity.ready (not (default @payload.apiKey false)) (and @entity.emulator (default @payload.unsigned false)))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "unsigned", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "unsigned", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> idle when (and @entity.ready (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid "")))))))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "keys", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: @entity.keys })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "keys", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: @entity.keys })
       BEARER_KEYS_ASK -> fetching when (and @entity.ready (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (not (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid ""))))))))
         (set @entity.waiting [{ key: (default @payload.key ""), kid: (default @payload.kid ""), unsigned: (default @payload.unsigned false), apiKey: (default @payload.apiKey false) }])
-        (emit BV_GET { key: "jwks", method: "GET", target: @config.jwksPath, headers: [{ name: "Accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" })
+        (emit BV_GET { key: "jwks", method: @config.jwksMethod, target: @config.jwksPath, headers: [{ name: "Accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" })
       HELD_DRAIN -> idle when (> (array/len @payload.asks) 0)
         (let ((ask (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false })))
           (emit BEARER_KEYS_ASK { key: @ask.key, kid: (default @ask.kid ""), unsigned: (default @ask.unsigned false), apiKey: (default @ask.apiKey false) }))
         (emit HELD_DRAIN { asks: (array/slice @payload.asks 1) })
       HELD_DRAIN -> idle when (= (array/len @payload.asks) 0)
       KEYS_ANSWER -> idle when (> (array/len @payload.asks) 0)
-        (emit BEARER_KEYS_GIVEN { key: (object/get (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false }) "key" ""), outcome: @payload.outcome, keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: (if (= @payload.outcome "fetched") @entity.keys []) })
+        (emit BEARER_KEYS_GIVEN { key: (object/get (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false }) "key" ""), outcome: @payload.outcome, keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: (if (= @payload.outcome "fetched") @entity.keys []) })
         (emit KEYS_ANSWER { asks: (array/slice @payload.asks 1), outcome: @payload.outcome })
       KEYS_ANSWER -> idle when (= (array/len @payload.asks) 0)
     }
@@ -420,22 +436,22 @@ orbital BearerVerifyOrbital {
     state fetching {
       INIT -> fetching
       BEARER_KEYS_ASK -> fetching when (default @payload.apiKey false)
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "settings", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "settings", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> fetching when (and (not (default @payload.apiKey false)) (and @entity.emulator (default @payload.unsigned false)))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "unsigned", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "unsigned", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> fetching when (and (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid "")))))))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "keys", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: @entity.keys })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "keys", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: @entity.keys })
       BEARER_KEYS_ASK -> fetching when (and (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (not (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid ""))))))) (< (array/len @entity.waiting) @config.maxQueue))
         (set @entity.waiting (array/append @entity.waiting { key: (default @payload.key ""), kid: (default @payload.kid ""), unsigned: (default @payload.unsigned false), apiKey: (default @payload.apiKey false) }))
       BEARER_KEYS_ASK -> fetching when (and (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (not (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid ""))))))) (>= (array/len @entity.waiting) @config.maxQueue))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "busy", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "busy", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       HELD_DRAIN -> fetching when (> (array/len @payload.asks) 0)
         (let ((ask (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false })))
           (emit BEARER_KEYS_ASK { key: @ask.key, kid: (default @ask.kid ""), unsigned: (default @ask.unsigned false), apiKey: (default @ask.apiKey false) }))
         (emit HELD_DRAIN { asks: (array/slice @payload.asks 1) })
       HELD_DRAIN -> fetching when (= (array/len @payload.asks) 0)
       KEYS_ANSWER -> fetching when (> (array/len @payload.asks) 0)
-        (emit BEARER_KEYS_GIVEN { key: (object/get (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false }) "key" ""), outcome: @payload.outcome, keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: (if (= @payload.outcome "fetched") @entity.keys []) })
+        (emit BEARER_KEYS_GIVEN { key: (object/get (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false }) "key" ""), outcome: @payload.outcome, keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: (if (= @payload.outcome "fetched") @entity.keys []) })
         (emit KEYS_ANSWER { asks: (array/slice @payload.asks 1), outcome: @payload.outcome })
       KEYS_ANSWER -> fetching when (= (array/len @payload.asks) 0)
       JWKS_RAW -> fetching
@@ -474,22 +490,22 @@ orbital BearerVerifyOrbital {
     state certifying {
       INIT -> certifying
       BEARER_KEYS_ASK -> certifying when (default @payload.apiKey false)
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "settings", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "settings", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> certifying when (and (not (default @payload.apiKey false)) (and @entity.emulator (default @payload.unsigned false)))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "unsigned", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "unsigned", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       BEARER_KEYS_ASK -> certifying when (and (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid "")))))))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "keys", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: @entity.keys })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "keys", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: @entity.keys })
       BEARER_KEYS_ASK -> certifying when (and (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (not (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid ""))))))) (< (array/len @entity.waiting) @config.maxQueue))
         (set @entity.waiting (array/append @entity.waiting { key: (default @payload.key ""), kid: (default @payload.kid ""), unsigned: (default @payload.unsigned false), apiKey: (default @payload.apiKey false) }))
       BEARER_KEYS_ASK -> certifying when (and (not (default @payload.apiKey false)) (not (and @entity.emulator (default @payload.unsigned false))) (not (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (or (= (default @payload.kid "") "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") (default @payload.kid ""))))))) (>= (array/len @entity.waiting) @config.maxQueue))
-        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "busy", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: [] })
+        (emit BEARER_KEYS_GIVEN { key: (default @payload.key ""), outcome: "busy", keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: [] })
       HELD_DRAIN -> certifying when (> (array/len @payload.asks) 0)
         (let ((ask (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false })))
           (emit BEARER_KEYS_ASK { key: @ask.key, kid: (default @ask.kid ""), unsigned: (default @ask.unsigned false), apiKey: (default @ask.apiKey false) }))
         (emit HELD_DRAIN { asks: (array/slice @payload.asks 1) })
       HELD_DRAIN -> certifying when (= (array/len @payload.asks) 0)
       KEYS_ANSWER -> certifying when (> (array/len @payload.asks) 0)
-        (emit BEARER_KEYS_GIVEN { key: (object/get (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false }) "key" ""), outcome: @payload.outcome, keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, keys: (if (= @payload.outcome "fetched") @entity.keys []) })
+        (emit BEARER_KEYS_GIVEN { key: (object/get (default (array/first @payload.asks) { key: "", kid: "", unsigned: false, apiKey: false }) "key" ""), outcome: @payload.outcome, keysEnabled: @entity.keysEnabled, issuer: @entity.issuer, audience: @entity.audience, audiences: @config.audiences, keys: (if (= @payload.outcome "fetched") @entity.keys []) })
         (emit KEYS_ANSWER { asks: (array/slice @payload.asks 1), outcome: @payload.outcome })
       KEYS_ANSWER -> certifying when (= (array/len @payload.asks) 0)
       X509_PARSED -> certifying when (> (array/len @entity.certQueue) 1)
@@ -520,6 +536,7 @@ orbital BearerVerifyOrbital {
         keysEnabled : boolean!
         issuer : string
         audience : string
+        audiences : [string]
         keys : [BearerJwk]!
       }
         @description "Internal: answer one row, under the key it asked with, with the settings and the keys its token needs; never a verdict."
@@ -661,6 +678,11 @@ orbital BearerVerifyOrbital {
         @description "The path of the key set on the host the composed HTTP client trait is configured with (OIDC jwks_uri path)."
         @synonyms "key set path"
         @tier "infra"
+      jwksMethod : "GET" | "POST" = "GET"
+        @label "JWKS method"
+        @description "The method of the key set request: GET for an OIDC jwks_uri; POST for a key set served as an inbound hook (std-auth-issuer's jwks)."
+        @synonyms "key set method"
+        @tier "infra"
       issuerFromEnv : boolean = false
         @label "Issuer from environment"
         @description "At INIT, read AUTH_PROVIDER: firebase sets the issuer to https://securetoken.google.com/<FIREBASE_PROJECT_ID> and the audience to that project id; oidc sets them to OIDC_ISSUER_URL and OIDC_AUDIENCE; anything else, or a blank variable, leaves the issuer and audience knobs."
@@ -675,6 +697,11 @@ orbital BearerVerifyOrbital {
         @label "Audience"
         @description "The aud every token must carry, as the string or a list entry."
         @synonyms "token audience, client id"
+        @tier "domain"
+      audiences : [string] = []
+        @label "Further audiences"
+        @description "Other aud values a token may carry instead of the audience (another OAuth client of the same issuer, such as a native app's): a token refused audience is accepted when it names one of these."
+        @synonyms "extra audiences, other client ids"
         @tier "domain"
       maxQueue : number = 256
         @label "Waiting bound"

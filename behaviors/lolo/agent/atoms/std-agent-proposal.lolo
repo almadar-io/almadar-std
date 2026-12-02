@@ -1,5 +1,6 @@
 app std-agent-proposal [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-agent-proposal — an agent that reads what the person hands over, works out a structured proposal, and commits nothing until they approve it. The app starts it with PROPOSAL_REQUESTED { input, context } (any trait emitting it, or the person typing into the start form when `showInputForm` is on). A second std-agent-tool-loop answers with `instructions`, `prompt` and `tools` as the signed-in person — `quiet`, its reply and failure renamed PROPOSAL_LOOP_REPLIED / PROPOSAL_LOOP_FAILED so they never reach the assistant's chat — and submits its proposal through one declared input, PROPOSE (its @description is the tool text): a summary and a list of items, each a flat map of scalar values the app names. The person reviews it (the summary, the items drawn with `itemPattern` and `itemFields`) and chooses: Approve emits PROPOSAL_APPROVED { proposal } for the app to commit (the app owns the commit; this atom writes nothing); Revise sends their written feedback back to the agent, which proposes again; Discard emits PROPOSAL_DISCARDED. Cancel while the agent works aborts its model call and emits PROPOSAL_CANCELLED. A run that fails, or ends without proposing, shows its error with Retry and Discard. The panel renders into `panelSlot`. Import the orbital once per app: `orbital Proposal = Proposal.orbitals.AgentProposalOrbital { config { instructions: \"…\", prompt: \"…\", itemFields: […] } }`, restating `tools` with PROPOSE addressed by its local orbital name (`{ event: Proposal.AgentProposalWorkflow.PROPOSE }`). Instructions, prompts, item fields and labels are the app's vocabulary, declared in config.",
   net: { "api.openai.com:443": [tcp] },
 ]
@@ -140,43 +141,43 @@ orbital AgentProposalOrbital {
       @description "On, the idle panel lets the person type what the agent works from. Off, the panel renders nothing until the app starts it with PROPOSAL_REQUESTED."
       @synonyms "start form, input box, manual start"
       @tier "presentation"
-    title : string = "Proposal"
+    title : string = (i18n/t "proposal")
       @label "Panel heading"
       @tier "presentation"
     icon : string = sparkles
       @label "Panel icon"
       @tier "presentation"
-    inputLabel : string = "What should the agent work from?"
+    inputLabel : string = (i18n/t "inputLabel")
       @label "Start form label"
       @tier "presentation"
-    startLabel : string = "Propose"
+    startLabel : string = (i18n/t "propose")
       @label "Start button"
       @tier "presentation"
-    workingLabel : string = "Working out a proposal…"
+    workingLabel : string = (i18n/t "workingLabel")
       @label "While the agent works"
       @tier "presentation"
-    summaryHeading : string = Summary
+    summaryHeading : string = (i18n/t "summary")
       @label "Summary heading"
       @tier "presentation"
-    itemsHeading : string = Items
+    itemsHeading : string = (i18n/t "items")
       @label "Items heading"
       @tier "presentation"
-    feedbackLabel : string = "What should change?"
+    feedbackLabel : string = (i18n/t "feedbackLabel")
       @label "Revision feedback label"
       @tier "presentation"
-    approveLabel : string = Approve
+    approveLabel : string = (i18n/t "approve")
       @label "Approve button"
       @tier "presentation"
-    reviseLabel : string = Revise
+    reviseLabel : string = (i18n/t "revise")
       @label "Revise button"
       @tier "presentation"
-    discardLabel : string = Discard
+    discardLabel : string = (i18n/t "discard")
       @label "Discard button"
       @tier "presentation"
-    cancelLabel : string = Cancel
+    cancelLabel : string = (i18n/t "cancel")
       @label "Cancel button"
       @tier "presentation"
-    retryLabel : string = Retry
+    retryLabel : string = (i18n/t "retry")
       @label "Retry button"
       @tier "presentation"
     panelSlot : slot = main
@@ -572,7 +573,7 @@ orbital AgentProposalOrbital {
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
         (set @entity.feedback "")
       REVISE -> review when (= (default @entity.feedback "") "")
-        (notify warning "Say what should change before asking for a revision.")
+        (notify warning (i18n/t "sayWhatShouldChange"))
       DISCARD -> idle when (== @config.slot main)
         (emit PROPOSAL_DISCARDED {})
       DISCARD -> idle when (!= @config.slot main)

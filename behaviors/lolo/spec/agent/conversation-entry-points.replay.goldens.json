@@ -258,6 +258,169 @@
         }
       ],
       "defaults": []
+    },
+    {
+      "id": "an app focus fills the chat bar and its text waits for the next question",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "FOCUS",
+          "from": "idle",
+          "payload": {
+            "focus": {
+              "level": "trait",
+              "orbital": "Review",
+              "trait": "AppLayout",
+              "label": "Rename Time to Hours"
+            },
+            "text": "Comment: rename Time to Hours"
+          },
+          "entity": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "focus": {
+                "level": "trait",
+                "orbital": "Review",
+                "trait": "AppLayout",
+                "label": "Rename Time to Hours"
+              },
+              "focusText": "Comment: rename Time to Hours"
+            }
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "a question is sent with the focus as context and clears it",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "do it"
+          },
+          "entity": {
+            "working": false,
+            "pageContext": "On /my-week",
+            "focus": {
+              "level": "trait",
+              "orbital": "Review",
+              "trait": "AppLayout",
+              "label": "Rename Time to Hours"
+            },
+            "focusText": "Comment: rename Time to Hours"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ASSISTANT_SEND",
+                "payload": {
+                  "message": "do it",
+                  "page": "On /my-week\n\nComment: rename Time to Hours"
+                }
+              }
+            ],
+            "entity": {
+              "focus": null,
+              "focusText": ""
+            }
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "control: with no focus the question carries the page context alone",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "hi"
+          },
+          "entity": {
+            "working": false,
+            "pageContext": "On /my-week",
+            "focusText": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_SEND",
+                "payload": {
+                  "message": "hi",
+                  "page": "On /my-week"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "the chat bar x dismisses the focus",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "ELEMENT_SELECTED",
+          "from": "idle",
+          "payload": {
+            "focus": null
+          },
+          "entity": {
+            "focus": {
+              "level": "trait",
+              "orbital": "Review",
+              "trait": "AppLayout",
+              "label": "Rename Time to Hours"
+            },
+            "focusText": "t"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": null,
+              "focusText": ""
+            }
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "a header action is handed to the app",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "ACTION_PICKED",
+          "from": "idle",
+          "payload": {
+            "id": "inspect"
+          },
+          "entity": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_ACTION",
+                "payload": {
+                  "id": "inspect"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": []
     }
   ]
 }

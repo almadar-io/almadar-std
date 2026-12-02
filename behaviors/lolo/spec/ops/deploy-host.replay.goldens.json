@@ -3673,6 +3673,2539 @@
           }
         }
       ]
+    },
+    {
+      "id": "P062 a release with a database ensures it in the postgres service before it is numbered",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "idle",
+          "entity": {
+            "id": "shop"
+          },
+          "event": "AR_START",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "owner": "",
+            "database": "shop_db"
+          },
+          "expect": {
+            "state": "ensuring",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|database",
+                  "cmd": "cd '/srv/orb/stack' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && PW0=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-) && PW=$(printf '%s' \"$PW0\" | sed \"s/'/''/g\") && PP=$(printf '%s' \"$PW0\" | sed 's/[\\\\:]/\\\\&/g') && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='shop_db'\" | grep -q 1 || printf \"CREATE ROLE shop_db LOGIN PASSWORD '%s';\n\" \"$PW\" | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1; } && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='shop_db'\" | grep -q 1 || docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c \"CREATE DATABASE shop_db OWNER shop_db\"; } && mkdir -p pgpass.d && { for i in $(seq 1 100); do mkdir pgpass.d/.lock 2>/dev/null && break; sleep 0.2; done; touch pgpass.d/pgpass; grep -v '^postgres:5432:shop_db:' pgpass.d/pgpass > pgpass.d/pgpass.next; printf 'postgres:5432:shop_db:shop_db:%s\\n' \"$PP\" >> pgpass.d/pgpass.next; chmod 600 pgpass.d/pgpass.next; [ -z '' ] || chown '' pgpass.d/pgpass.next; mv pgpass.d/pgpass.next pgpass.d/pgpass; rmdir pgpass.d/.lock; }"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ],
+            "entity": {
+              "database": "shop_db"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a release with no database goes straight to its number",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "idle",
+          "entity": {
+            "id": "shop"
+          },
+          "event": "AR_START",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "owner": "",
+            "database": ""
+          },
+          "expect": {
+            "state": "history",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|number"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 an ensured database lets the release take its number",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "ensuring",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "database": "shop_db"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|database",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "history",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|number",
+                  "cmd": "mkdir -p '/srv/orb/apps/shop/releases' && cd '/srv/orb/apps/shop' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED",
+              "AR_RSYNC_RUN"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a failed database ensure fails that app at database and ships nothing",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "ensuring",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "database": "shop_db"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|database",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "psql: connection refused"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "database",
+                  "error": "psql: connection refused"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_RSYNC_RUN",
+              "AR_DONE"
+            ],
+            "entity": {
+              "app": "",
+              "database": ""
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a database ensure that could not run fails at database",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "ensuring",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "database": "shop_db"
+          },
+          "event": "AR_REMOTE_FAILED",
+          "payload": {
+            "stage": "shop|database",
+            "error": "ssh not found",
+            "code": "ENOENT"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "database",
+                  "error": "ssh not found"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_RSYNC_RUN"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 the deploy hands the app spec database to its release row",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_APP",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "database": "shop_db"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DH_APP_START",
+                "payload": {
+                  "app": "shop",
+                  "database": "shop_db"
+                }
+              },
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|database"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a database name that is not a lower-case identifier is refused before any command",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_APP",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "database": "x'; drop"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_APP_START",
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a client publish starts its own release row and asks for the next number",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "PUBLISH_CLIENT",
+          "payload": {
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DH_CLIENT_START",
+                "payload": {
+                  "app": "shop",
+                  "dir": "/w/shop/client",
+                  "authIssuer": "https://auth.example",
+                  "googleClientId": "gid",
+                  "host": "deploy@box",
+                  "root": "/srv/orb",
+                  "keep": 3
+                }
+              },
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "shop|number",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "mkdir -p '/srv/orb/public/shop/releases' && cd '/srv/orb/public/shop' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CLIENT_RELEASE_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: on a local host the client number runs through sh",
+      "config": {
+        "host": "local",
+        "healthUrl": "http://localhost/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "PUBLISH_CLIENT",
+          "payload": {
+            "app": "shop",
+            "dir": "/w/shop/client"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_SH_RUN",
+                "payload": {
+                  "stage": "shop|number",
+                  "argv": [
+                    "-c",
+                    "mkdir -p '/srv/orb/public/shop/releases' && cd '/srv/orb/public/shop' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_SSH_RUN",
+              "CLIENT_RELEASE_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a client publish with an empty host is refused",
+      "config": {
+        "healthUrl": "http://x/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "PUBLISH_CLIENT",
+          "payload": {
+            "app": "shop",
+            "dir": "/w/shop/client"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLIENT_RELEASE_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_CLIENT_START"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a client app name that could reach a shell is refused",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "PUBLISH_CLIENT",
+          "payload": {
+            "app": "a'b",
+            "dir": "/w/c"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLIENT_RELEASE_FAILED",
+                "payload": {
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_CLIENT_START"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 the client release is copied to the number after the highest",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "numbering",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|number",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "4\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "stage": "shop|rsync",
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/shop/client/",
+                    "deploy@box:/srv/orb/public/shop/releases/5/"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "version": 5
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a client with no release yet takes number 1",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "numbering",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|number",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/shop/client/",
+                    "deploy@box:/srv/orb/public/shop/releases/1/"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "version": 1
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a failed client number answers at number and links nothing",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "numbering",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|number",
+            "exitCode": 255,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "ssh: no route"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "number",
+                  "error": "ssh: no route"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_RSYNC_RUN",
+              "CR_DONE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a copied client with auth writes __/auth.json and no firebase init, then swaps current",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "firebaseInit": "{\"projectId\":\"p\"}"
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "publishing",
+            "emits": [
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "shop|publish",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a copied client without auth writes the firebase init the target names",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": "{\"projectId\":\"p\"}"
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "publishing",
+            "emits": [
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "shop|publish",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "cd '/srv/orb/public/shop/releases/2' && mkdir -p __/firebase && printf '%s\\n' '{\"projectId\":\"p\"}' > __/firebase/init.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 control: a copied client with neither auth nor init only swaps current",
+      "config": {
+        "host": "local",
+        "healthUrl": "http://localhost/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 2,
+            "host": "local",
+            "root": "r",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "publishing",
+            "emits": [
+              {
+                "event": "CR_SH_RUN",
+                "payload": {
+                  "stage": "shop|publish",
+                  "argv": [
+                    "-c",
+                    "cd 'r/public/shop/releases/2' && true && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_SSH_RUN"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a failed client rsync answers at rsync and links nothing",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 23,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "rsync: vanished"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "rsync",
+                  "error": "rsync: vanished"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_SSH_RUN",
+              "CR_DONE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a swapped client is answered with its number",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "publishing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|publish",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_DONE",
+                "payload": {
+                  "app": "shop",
+                  "version": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 a failed swap answers at publish",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "publishing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|publish",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "perl: rename failed"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "publish",
+                  "error": "perl: rename failed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_DONE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 the deploy host answers a finished client release",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "CR_DONE",
+          "payload": {
+            "app": "shop",
+            "version": 3
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLIENT_RELEASED",
+                "payload": {
+                  "app": "shop",
+                  "version": 3
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "CR_FAILED",
+          "payload": {
+            "app": "shop",
+            "step": "rsync",
+            "error": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLIENT_RELEASE_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "rsync",
+                  "error": "x"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P062 an app with auth and no site compiles its client against its own origin and ships its database",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "resolving",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "shop_db",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "pending": 2,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-resolve",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "FL_DEPLOY_APP",
+                "payload": {
+                  "app": "shop",
+                  "localDir": "/w/fleet/shop/release",
+                  "database": "shop_db"
+                }
+              },
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-client",
+                  "env": {
+                    "ORB_PUBLIC_ORIGIN": "https://shop.example"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "P062 the compiled client of an app with auth is handed to the publisher with its auth",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "shipping",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "shop_db",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "pending": 2,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "shop|f-static",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CLIENT_PUBLISH",
+                "payload": {
+                  "app": "shop",
+                  "site": "",
+                  "dir": "/w/fleet/shop/client/web-client",
+                  "authIssuer": "https://auth.example",
+                  "googleClientId": "gid"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "P062 control: an app with neither site nor auth compiles no client",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "resolving",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "pending": 1,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-resolve",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "FL_DEPLOY_APP",
+                "payload": {
+                  "database": ""
+                }
+              }
+            ],
+            "neverEmits": [
+              "FL_ORB_RUN"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "P062 the plan carries the spec database, auth and client origin into the app row",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetPlan",
+          "from": "running",
+          "entity": {
+            "id": "p",
+            "apps": [
+              "shop"
+            ],
+            "results": [],
+            "workDir": "/w/fleet",
+            "apiOrigin": "https://central.example"
+          },
+          "event": "FL_NEXT",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "shop_db",
+                "clientOrigin": "https://shop.example",
+                "auth": {
+                  "issuer": "https://auth.example",
+                  "googleClientId": "gid"
+                }
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "database": "shop_db",
+                  "authIssuer": "https://auth.example",
+                  "googleClientId": "gid",
+                  "origin": "https://shop.example",
+                  "stageDir": "/w/fleet/shop"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "P062 control: an app spec with no clientOrigin compiles against the central host",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetPlan",
+          "from": "running",
+          "entity": {
+            "id": "p",
+            "apps": [
+              "shop"
+            ],
+            "results": [],
+            "workDir": "/w/fleet",
+            "apiOrigin": "https://central.example"
+          },
+          "event": "FL_NEXT",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "s",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": ""
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "database": "",
+                  "authIssuer": "",
+                  "origin": "https://central.example/apps/shop"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "P062 7a a fleet deploy carries the shellOrigin knob into the plan",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_FLEET",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": "https://shop.example",
+                "auth": {
+                  "issuer": "https://auth.example",
+                  "googleClientId": "gid"
+                }
+              }
+            ],
+            "only": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DH_FLEET",
+                "payload": {
+                  "workDir": "/w/fleet",
+                  "apiOrigin": "https://central.example",
+                  "shellOrigin": "https://shell.example"
+                }
+              },
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "shellOrigin": "https://shell.example"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a control: an app with a hosting site keeps the whole shell",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetPlan",
+          "from": "running",
+          "entity": {
+            "id": "p",
+            "apps": [
+              "shop"
+            ],
+            "results": [],
+            "workDir": "/w/fleet",
+            "apiOrigin": "https://central.example",
+            "shellOrigin": "https://shell.example"
+          },
+          "event": "FL_NEXT",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "shop-site",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": "https://shop.example",
+                "auth": {
+                  "issuer": "https://auth.example",
+                  "googleClientId": "gid"
+                }
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "site": "shop-site",
+                  "shellOrigin": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a an app compiled with a shell origin names it to the compile",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "resolving",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "shellOrigin": "https://shell.example",
+            "pending": 2,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-resolve",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-client",
+                  "argv": [
+                    "compile",
+                    "lolo/shop.lolo",
+                    "--mode",
+                    "client",
+                    "--web-client",
+                    "--shell-origin",
+                    "https://shell.example",
+                    "-o",
+                    "/w/fleet/shop/client"
+                  ],
+                  "env": {
+                    "ORB_PUBLIC_ORIGIN": "https://shop.example"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a control: without a shell origin the compile copies the whole shell",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "resolving",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "shellOrigin": "",
+            "pending": 2,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-resolve",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-client",
+                  "argv": [
+                    "compile",
+                    "lolo/shop.lolo",
+                    "--mode",
+                    "client",
+                    "--web-client",
+                    "-o",
+                    "/w/fleet/shop/client"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a the client compiled with a shell origin is handed over with its shell build",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "shipping",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "shellOrigin": "https://shell.example",
+            "pending": 2,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "shop|f-static",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CLIENT_PUBLISH",
+                "payload": {
+                  "app": "shop",
+                  "dir": "/w/fleet/shop/client/web-client",
+                  "shellDir": "/w/fleet/shop/client/web-shell"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a control: a client with no shell origin is handed over with no shell build",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "shipping",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "shellOrigin": "",
+            "pending": 2,
+            "version": 0,
+            "failures": []
+          },
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "shop|f-static",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CLIENT_PUBLISH",
+                "payload": {
+                  "app": "shop",
+                  "dir": "/w/fleet/shop/client/web-client",
+                  "shellDir": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a a client publish carries its shell build to its release row",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "PUBLISH_CLIENT",
+          "payload": {
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DH_CLIENT_START",
+                "payload": {
+                  "app": "shop",
+                  "dir": "/w/shop/client",
+                  "shellDir": "/w/shop/web-shell"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a a numbered client with a shell build publishes the shell first, never replacing a published file",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "numbering",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|number",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "4\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "sharing",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "stage": "shop|shell",
+                  "argv": [
+                    "-a",
+                    "--ignore-existing",
+                    "--",
+                    "/w/shop/web-shell/",
+                    "deploy@box:/srv/orb/public/_shell/"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "version": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a control: on a local host the shell goes to the local root",
+      "config": {
+        "host": "local",
+        "root": "srv",
+        "healthUrl": "http://x/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "numbering",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 0,
+            "host": "local",
+            "root": "srv",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|number",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "sharing",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "stage": "shop|shell",
+                  "argv": [
+                    "-a",
+                    "--ignore-existing",
+                    "--",
+                    "/w/shop/web-shell/",
+                    "srv/public/_shell/"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a control: a numbered client with no shell build uploads at once",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "numbering",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|number",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "4\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "stage": "shop|rsync",
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/shop/client/",
+                    "deploy@box:/srv/orb/public/shop/releases/5/"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a a published shell lets the client upload",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "sharing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|shell",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "stage": "shop|rsync",
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/shop/client/",
+                    "deploy@box:/srv/orb/public/shop/releases/5/"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a a failed shell publish answers at shell and uploads nothing",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "sharing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|shell",
+            "exitCode": 23,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "rsync: denied"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "shell",
+                  "error": "rsync: denied"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_SSH_RUN",
+              "CR_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a a shell publish that could not run answers at shell",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "sharing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_RSYNC_FAILED",
+          "payload": {
+            "stage": "shop|shell",
+            "error": "no rsync",
+            "code": "ENOENT"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "shell",
+                  "error": "no rsync"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_DONE"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -1,5 +1,6 @@
 app std-data-import [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-data-import — staged CSV import run, source-agnostic: upload → staged review → confirm → parse+map → handoff. UPLOAD_CSV opens a run and persists an ImportBatch row (status uploaded, fieldMappingJson recorded verbatim for provenance); once the batch row is persisted the atom parses the picked file's text with csv/parse and stages it itself with STAGE_ROWS, one JSON string per raw row (a host that parses elsewhere may still answer STAGE_ROWS directly), which the atom bulk-persists into import_rows against the batch id and presents as a staged review (row/error counts + Confirm/Discard). CONFIRM_IMPORT marks the batch confirmed, emits IMPORT_CONFIRMED { batchId, sourceName, rowCount }, and fetches the batch's staged rows; on fetch success the atom parses each rowJson via json/parse, remaps keys through the batch's mappingJson, and emits IMPORT_ROWS_PARSED { batchId, rows, failed } — the persist half is the CONSUMER organism's: it listens for IMPORT_ROWS_PARSED and persists the mapped rows into its own target entity (cross-atom persist into a consumer's entity is not expressible from here). This is deliberately the CSV-file path: the atom never calls a source service — sourceName/fieldMappingJson/targetEntity are consumer configs, and any persist failure marks the batch row failed and fires IMPORT_FAILED, never a silent swallow. Compose with std-import for the file-picker menu."
 ]
 uses Spec from "almadar-std/data-import"
@@ -70,15 +71,15 @@ orbital DataImportOrbital {
         (set @entity.createdAt 0)
         (render-ui main {
           children: [{
-            content: (str/concat "Import " @entity.sourceName)
+            content: (str/concat (i18n/t "import") " " @entity.sourceName)
             type: typography
             variant: h3
           }, {
             accept: ".csv,text/csv"
             action: UPLOAD_CSV
-            description: "Drop a CSV file here or click to browse"
+            description: (i18n/t "dropCsv")
             icon: upload
-            label: "Upload CSV file"
+            label: (i18n/t "uploadCsv")
             maxFiles: 1
             readAs: text
             type: upload-drop-zone
@@ -119,15 +120,15 @@ orbital DataImportOrbital {
         (set @entity.createdAt 0)
         (render-ui main {
           children: [{
-            content: (str/concat "Import " @entity.sourceName)
+            content: (str/concat (i18n/t "import") " " @entity.sourceName)
             type: typography
             variant: h3
           }, {
             accept: ".csv,text/csv"
             action: UPLOAD_CSV
-            description: "Drop a CSV file here or click to browse"
+            description: (i18n/t "dropCsv")
             icon: upload
-            label: "Upload CSV file"
+            label: (i18n/t "uploadCsv")
             maxFiles: 1
             readAs: text
             type: upload-drop-zone
@@ -142,7 +143,7 @@ orbital DataImportOrbital {
       BATCH_CREATED -> uploaded
         (set @entity.id ?id)
         (render-ui main {
-          message: (str/concat "Import started — " @entity.sourceName ". Staging the file's rows.")
+          message: (str/concat (i18n/t "importStarted") " — " @entity.sourceName ". " (i18n/t "stagingRows"))
           type: alert
           variant: info
         })
@@ -162,26 +163,26 @@ orbital DataImportOrbital {
         } { emit: { failure: IMPORT_STATUS_WRITE_FAILED } })
         (render-ui main {
           children: [{
-            content: (str/concat "Review staged import — " @entity.sourceName)
+            content: (str/concat (i18n/t "reviewStaged") " — " @entity.sourceName)
             type: typography
             variant: h3
           }, {
-            label: "Rows staged"
+            label: (i18n/t "rowsStaged")
             type: stat-display
             value: @entity.rowCount
           }, {
-            label: "Rows with errors"
+            label: (i18n/t "rowsWithErrors")
             type: stat-display
             value: @entity.errorCount
           }, {
             children: [{
               action: CONFIRM_IMPORT
-              label: "Confirm import"
+              label: (i18n/t "confirmImport")
               type: button
               variant: primary
             }, {
               action: DISCARD_IMPORT
-              label: Discard
+              label: (i18n/t "discard")
               type: button
               variant: ghost
             }]
@@ -200,7 +201,7 @@ orbital DataImportOrbital {
         (persist update ImportBatch { id: @entity.id, status: failed } { emit: { failure: IMPORT_STATUS_WRITE_FAILED } })
         (emit IMPORT_FAILED { batchId: @entity.id, error: "The staged error count is negative, nothing was staged." })
         (render-ui main {
-          message: "The staged error count is negative, nothing was staged."
+          message: (i18n/t "negativeErrorCount")
           type: alert
           variant: error
         })
@@ -211,7 +212,7 @@ orbital DataImportOrbital {
         (persist update ImportBatch { id: @entity.id, status: failed } { emit: { failure: IMPORT_STATUS_WRITE_FAILED } })
         (emit IMPORT_FAILED { batchId: @entity.id, error: "The file parsed to zero rows — nothing to stage." })
         (render-ui main {
-          message: "The file parsed to zero rows — nothing to stage."
+          message: (i18n/t "zeroRows")
           type: alert
           variant: error
         })
@@ -231,7 +232,7 @@ orbital DataImportOrbital {
           variant: error
         })
       IMPORT_STATUS_WRITE_FAILED -> uploaded
-        (notify error (str/concat "Couldn't update the import status — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntUpdateStatus") " — " (default ?error "")))
       DISCARD_IMPORT -> idle
         (set @entity.status uploaded)
         (set @entity.rowCount 0)
@@ -248,15 +249,15 @@ orbital DataImportOrbital {
         (set @entity.createdAt 0)
         (render-ui main {
           children: [{
-            content: (str/concat "Import " @entity.sourceName)
+            content: (str/concat (i18n/t "import") " " @entity.sourceName)
             type: typography
             variant: h3
           }, {
             accept: ".csv,text/csv"
             action: UPLOAD_CSV
-            description: "Drop a CSV file here or click to browse"
+            description: (i18n/t "dropCsv")
             icon: upload
-            label: "Upload CSV file"
+            label: (i18n/t "uploadCsv")
             maxFiles: 1
             readAs: text
             type: upload-drop-zone
@@ -272,7 +273,7 @@ orbital DataImportOrbital {
         (set @entity.status confirmed)
         (persist update ImportBatch { id: @entity.id, status: confirmed } { emit: { failure: IMPORT_STATUS_WRITE_FAILED } })
         (render-ui main {
-          message: "Import confirmed — staged rows are ready for mapping."
+          message: (i18n/t "importConfirmed")
           type: alert
           variant: success
         })
@@ -294,7 +295,7 @@ orbital DataImportOrbital {
           variant: error
         })
       IMPORT_STATUS_WRITE_FAILED -> staged
-        (notify error (str/concat "Couldn't update the import status — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntUpdateStatus") " — " (default ?error "")))
       ;; The batch row stays (status staged) for provenance; staged rows are
       ;; left in import_rows for the host to clean up or re-run.
       DISCARD_IMPORT -> idle
@@ -314,15 +315,15 @@ orbital DataImportOrbital {
         (set @entity.createdAt 0)
         (render-ui main {
           children: [{
-            content: (str/concat "Import " @entity.sourceName)
+            content: (str/concat (i18n/t "import") " " @entity.sourceName)
             type: typography
             variant: h3
           }, {
             accept: ".csv,text/csv"
             action: UPLOAD_CSV
-            description: "Drop a CSV file here or click to browse"
+            description: (i18n/t "dropCsv")
             icon: upload
-            label: "Upload CSV file"
+            label: (i18n/t "uploadCsv")
             maxFiles: 1
             readAs: text
             type: upload-drop-zone
@@ -369,7 +370,7 @@ orbital DataImportOrbital {
           variant: error
         })
       IMPORT_STATUS_WRITE_FAILED -> confirmed
-        (notify error (str/concat "Couldn't update the import status — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntUpdateStatus") " — " (default ?error "")))
       RESET -> idle
         (set @entity.status uploaded)
         (set @entity.rowCount 0)
@@ -391,15 +392,15 @@ orbital DataImportOrbital {
         (set @entity.createdAt 0)
         (render-ui main {
           children: [{
-            content: (str/concat "Import " @entity.sourceName)
+            content: (str/concat (i18n/t "import") " " @entity.sourceName)
             type: typography
             variant: h3
           }, {
             accept: ".csv,text/csv"
             action: UPLOAD_CSV
-            description: "Drop a CSV file here or click to browse"
+            description: (i18n/t "dropCsv")
             icon: upload
-            label: "Upload CSV file"
+            label: (i18n/t "uploadCsv")
             maxFiles: 1
             readAs: text
             type: upload-drop-zone
@@ -409,7 +410,7 @@ orbital DataImportOrbital {
           type: stack
         })
       IMPORT_STATUS_WRITE_FAILED -> failed
-        (notify error (str/concat "Couldn't update the import status — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntUpdateStatus") " — " (default ?error "")))
       RESET -> idle
         (set @entity.status uploaded)
         (set @entity.rowCount 0)

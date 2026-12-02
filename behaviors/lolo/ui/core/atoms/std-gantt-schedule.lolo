@@ -1,8 +1,10 @@
 app std-gantt-schedule [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-gantt-schedule — GENERIC view-only Gantt/timeline atom: fetches a task collection on INIT and renders it as bars on a day-scale axis via the gantt pattern, with group headers, dependency arrows, and a today marker. Fully rebindable: a host overrides the linked entity and points the field-mapping configs (labelField/startField/endField/durationField/statusField/groupField) at its own columns; clicking a bar emits the config-named onBarClick event with the row id. No drag-edit, no zoom — schedule viewing only."
 ]
 type GanttLinkSpec = { from : string!, to : string! }
+type GanttFilterSelection = { field : string!, value : string! }
 orbital GanttScheduleOrbital {
   type BarColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
     type TaskLoaded = Event { data : [GanttItem] } "Fired when GanttItem finishes loading; payload.data holds the tasks"
@@ -18,8 +20,8 @@ orbital GanttScheduleOrbital {
     group : string @description "group/section the task renders under a header row for" @synonyms "team, swimlane, section, project" = ""
     ganttParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
     rows : [GanttItem] @intrinsic @description "The loaded rows, kept so a zoom change redraws without reading again." = []
+    filterSelections : [GanttFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; the chart reloads the rows matching all of them." = []
     zoom : "week" | "month" | "quarter" @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
-    statusFilter : string @intrinsic @description "The status the chart shows alone when filtering is on; empty shows every bar." = ""
   }
 
   trait TaskGanttSchedule -> @rebindable GanttItem [optimistic] {
@@ -57,7 +59,7 @@ orbital GanttScheduleOrbital {
               gap: sm
               type: stack
             }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: "Week", size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: "Month", size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: "Quarter", size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
+              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
               direction: horizontal
               gap: xs
               type: stack
@@ -66,27 +68,44 @@ orbital GanttScheduleOrbital {
             gap: sm
             type: stack
           }, {
-            children: (array/concat (if @config.showLegend (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) })) []) (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: "All", size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) []))
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
             direction: horizontal
             gap: xs
-            wrap: true
             type: stack
           }, {
-            barClickEvent: @config.onBarClick
-            dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-            durationField: @config.durationField
-            endField: @config.endField
-            groupField: @config.groupField
-            links: @config.links
-            rangeEnd: @config.rangeEnd
-            rangeStart: @config.rangeStart
-            showToday: @config.showToday
-            startField: @config.startField
-            statusField: @config.statusField
-            statusColorMap: @config.statusColorMap
-            tasks: (if (= @entity.statusFilter "") @entity.rows (array/filter @entity.rows (fn r (= (object/get @r @config.statusField) @entity.statusFilter))))
-            titleField: @config.labelField
-            type: gantt
+            align: start
+            children: (array/concat [{
+              children: [{
+                barClickEvent: @config.onBarClick
+                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
+                durationField: @config.durationField
+                endField: @config.endField
+                groupField: @config.groupField
+                links: @config.links
+                rangeEnd: @config.rangeEnd
+                rangeStart: @config.rangeStart
+                showToday: @config.showToday
+                startField: @config.startField
+                statusField: @config.statusField
+                statusColorMap: @config.statusColorMap
+                tasks: @entity.rows
+                titleField: @config.labelField
+                type: gantt
+              }]
+              className: "min-w-0"
+              flex: true
+              type: stack
+            }] (if @config.showLegend [{
+              align: start
+              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
+              direction: vertical
+              gap: xs
+              type: stack
+            }] []))
+            direction: horizontal
+            gap: lg
+            responsive: true
+            type: stack
           }]
           direction: vertical
           gap: lg
@@ -101,7 +120,7 @@ orbital GanttScheduleOrbital {
             size: lg
             type: icon
           }, {
-            content: "Failed to load"
+            content: (i18n/t "failedToLoad")
             type: typography
             variant: h3
           }, {
@@ -162,7 +181,7 @@ orbital GanttScheduleOrbital {
               gap: sm
               type: stack
             }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: "Week", size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: "Month", size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: "Quarter", size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
+              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
               direction: horizontal
               gap: xs
               type: stack
@@ -171,34 +190,59 @@ orbital GanttScheduleOrbital {
             gap: sm
             type: stack
           }, {
-            children: (array/concat (if @config.showLegend (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) })) []) (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: "All", size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) []))
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
             direction: horizontal
             gap: xs
-            wrap: true
             type: stack
           }, {
-            barClickEvent: @config.onBarClick
-            dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-            durationField: @config.durationField
-            endField: @config.endField
-            groupField: @config.groupField
-            links: @config.links
-            rangeEnd: @config.rangeEnd
-            rangeStart: @config.rangeStart
-            showToday: @config.showToday
-            startField: @config.startField
-            statusField: @config.statusField
-            statusColorMap: @config.statusColorMap
-            tasks: (if (= @entity.statusFilter "") @entity.rows (array/filter @entity.rows (fn r (= (object/get @r @config.statusField) @entity.statusFilter))))
-            titleField: @config.labelField
-            type: gantt
+            align: start
+            children: (array/concat [{
+              children: [{
+                barClickEvent: @config.onBarClick
+                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
+                durationField: @config.durationField
+                endField: @config.endField
+                groupField: @config.groupField
+                links: @config.links
+                rangeEnd: @config.rangeEnd
+                rangeStart: @config.rangeStart
+                showToday: @config.showToday
+                startField: @config.startField
+                statusField: @config.statusField
+                statusColorMap: @config.statusColorMap
+                tasks: @entity.rows
+                titleField: @config.labelField
+                type: gantt
+              }]
+              className: "min-w-0"
+              flex: true
+              type: stack
+            }] (if @config.showLegend [{
+              align: start
+              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
+              direction: vertical
+              gap: xs
+              type: stack
+            }] []))
+            direction: horizontal
+            gap: lg
+            responsive: true
+            type: stack
           }]
           direction: vertical
           gap: lg
           type: stack
         })
-      SET_STATUS_FILTER -> chart when @config.filterable
-        (set @entity.statusFilter (if (= @entity.statusFilter ?status) "" ?status))
+      APPLY_FILTERS -> chart
+        (set @entity.filterSelections ?selections)
+        (fetch GanttItem {
+          limit: @config.maxRows
+          emit: { failure: TaskLoadFailed, success: TaskLoaded }
+          include: @config.include
+          filter: (and (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))
+        })
+      TaskLoaded -> chart
+        (set @entity.rows ?data)
         (render-ui main {
           children: [{
             align: center
@@ -214,7 +258,7 @@ orbital GanttScheduleOrbital {
               gap: sm
               type: stack
             }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: "Week", size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: "Month", size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: "Quarter", size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
+              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
               direction: horizontal
               gap: xs
               type: stack
@@ -223,30 +267,76 @@ orbital GanttScheduleOrbital {
             gap: sm
             type: stack
           }, {
-            children: (array/concat (if @config.showLegend (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) })) []) (if @config.filterable (array/concat [{ type: button, action: SET_STATUS_FILTER, actionPayload: { status: "" }, label: "All", size: sm, variant: (if (= @entity.statusFilter "") "primary" "ghost") }] (array/map (object/keys @config.statusColorMap) (fn k { type: button, action: SET_STATUS_FILTER, actionPayload: { status: @k }, label: (object/get @config.statusLabels @k @k), size: sm, variant: (if (= @entity.statusFilter @k) "primary" "ghost") }))) []))
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
             direction: horizontal
             gap: xs
-            wrap: true
             type: stack
           }, {
-            barClickEvent: @config.onBarClick
-            dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-            durationField: @config.durationField
-            endField: @config.endField
-            groupField: @config.groupField
-            links: @config.links
-            rangeEnd: @config.rangeEnd
-            rangeStart: @config.rangeStart
-            showToday: @config.showToday
-            startField: @config.startField
-            statusField: @config.statusField
-            statusColorMap: @config.statusColorMap
-            tasks: (if (= @entity.statusFilter "") @entity.rows (array/filter @entity.rows (fn r (= (object/get @r @config.statusField) @entity.statusFilter))))
-            titleField: @config.labelField
-            type: gantt
+            align: start
+            children: (array/concat [{
+              children: [{
+                barClickEvent: @config.onBarClick
+                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
+                durationField: @config.durationField
+                endField: @config.endField
+                groupField: @config.groupField
+                links: @config.links
+                rangeEnd: @config.rangeEnd
+                rangeStart: @config.rangeStart
+                showToday: @config.showToday
+                startField: @config.startField
+                statusField: @config.statusField
+                statusColorMap: @config.statusColorMap
+                tasks: @entity.rows
+                titleField: @config.labelField
+                type: gantt
+              }]
+              className: "min-w-0"
+              flex: true
+              type: stack
+            }] (if @config.showLegend [{
+              align: start
+              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
+              direction: vertical
+              gap: xs
+              type: stack
+            }] []))
+            direction: horizontal
+            gap: lg
+            responsive: true
+            type: stack
           }]
           direction: vertical
           gap: lg
+          type: stack
+        })
+      TaskLoadFailed -> error
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            size: lg
+            type: icon
+          }, {
+            content: (i18n/t "failedToLoad")
+            type: typography
+            variant: h3
+          }, {
+            color: muted
+            content: ?error
+            type: typography
+            variant: body
+          }, {
+            action: RETRY
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: primary
+          }]
+          className: py-12
+          direction: vertical
+          gap: md
           type: stack
         })
     }
@@ -298,11 +388,11 @@ orbital GanttScheduleOrbital {
     }
 
     listens {
-      SET_STATUS_FILTER {
-        status : string
+      APPLY_FILTERS {
+        selections : [GanttFilterSelection]!
       }
-        @description "A legend status was picked: the chart shows only that status's bars; picking it again shows all."
-        @synonyms "filter by status, show only blocked, status filter"
+        @description "The composed std-filter's whole selection changed: the chart reloads the rows that match every facet from the store."
+        @synonyms "filters applied, filter by person, filter by project, filter by status"
         @tier "presentation"
       SET_ZOOM {
         zoom : "week" | "month" | "quarter"
@@ -323,7 +413,7 @@ orbital GanttScheduleOrbital {
         @description "For a related view on a detail page (a project's tasks, a client's events): name the field that holds the parent record's id. The view then loads and refetches only rows whose that field equals the page's :id. Left blank it is not scoped, which is the default. A scoped view refreshes through RETRY, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
         @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab view"
         @tier "policy"
-      title : string = "Schedule"
+      title : string = (i18n/t "schedule")
         @label "Title"
         @description "Header text shown above the gantt chart."
         @tier "presentation"
@@ -406,13 +496,13 @@ orbital GanttScheduleOrbital {
         @tier "presentation"
       showLegend : boolean = false
         @label "Show a legend for the bar colours?"
-        @description "On: a row of badges names each status colour from statusColorMap (labels from statusLabels)."
+        @description "On: a column of badges to the right of the chart (below it on narrow screens) names each status colour from statusColorMap (labels from statusLabels)."
         @synonyms "legend, colour key, status key"
         @tier "presentation"
-      filterable : boolean = false
-        @label "Filter the chart by status?"
-        @description "On: a row of buttons (All and one per statusColorMap status) shows only the picked status's bars; picking it again, or All, shows every bar."
-        @synonyms "filters, status filter, show only"
+      filterTrait : trait
+        @label "Filter bar"
+        @description "Optional std-filter trait drawn between the header and the chart; route its FILTERS_APPLIED to APPLY_FILTERS. Unset draws no filter bar."
+        @synonyms "filters, filter bar, filter by person, filter by project, filter by status"
         @tier "presentation"
       statusLabels : Map string string = {}
         @label "Legend label per status"

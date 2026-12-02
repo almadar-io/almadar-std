@@ -1,5 +1,6 @@
 app std-circuit-breaker [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-circuit-breaker as a Function"
 ]
 uses Spec from "almadar-std/circuit-breaker"
@@ -54,7 +55,7 @@ orbital ServiceNodeOrbital {
 
   trait ClosedStatusDot = StatusDot.traits.StatusDotRender -> ServiceNode {
     config {
-      label: "Circuit Closed"
+      label: (i18n/t "circuitClosed")
       pulse: false
       status: online
     }
@@ -62,7 +63,7 @@ orbital ServiceNodeOrbital {
 
   trait OpenStatusDot = StatusDot.traits.StatusDotRender -> ServiceNode {
     config {
-      label: "Circuit Open"
+      label: (i18n/t "circuitOpen")
       pulse: true
       status: critical
     }
@@ -70,7 +71,7 @@ orbital ServiceNodeOrbital {
 
   trait HalfOpenStatusDot = StatusDot.traits.StatusDotRender -> ServiceNode {
     config {
-      label: "Circuit Half-Open"
+      label: (i18n/t "circuitHalfOpen")
       pulse: true
       status: warning
     }
@@ -78,28 +79,28 @@ orbital ServiceNodeOrbital {
 
   trait SuccessAlert = Alert.traits.AlertRender -> ServiceNode [client] {
     config {
-      message: "Service is healthy. All requests are being processed."
+      message: (i18n/t "serviceHealthy")
       variant: success
     }
   }
 
   trait ErrorAlert = Alert.traits.AlertRender -> ServiceNode [client] {
     config {
-      message: "Circuit is open. Requests are being rejected to prevent cascading failures."
+      message: (i18n/t "circuitOpenMessage")
       variant: error
     }
   }
 
   trait WarningAlert = Alert.traits.AlertRender -> ServiceNode [client] {
     config {
-      message: "Testing recovery. Limited requests are being allowed through."
+      message: (i18n/t "testingRecovery")
       variant: warning
     }
   }
 
   trait FailuresStat = StatDisplay.traits.StatDisplayRender -> ServiceNode [client] {
     config {
-      label: Failures
+      label: (i18n/t "failures")
       look: @config.statLook
       value: @entity.failureCount
     }
@@ -107,7 +108,7 @@ orbital ServiceNodeOrbital {
 
   trait SuccessesStat = StatDisplay.traits.StatDisplayRender -> ServiceNode [client] {
     config {
-      label: Successes
+      label: (i18n/t "successes")
       look: @config.statLook
       value: @entity.successCount
     }
@@ -125,7 +126,7 @@ orbital ServiceNodeOrbital {
     config {
       action: RESET
       icon: rotate-ccw
-      label: Reset
+      label: (i18n/t "reset")
       variant: ghost
     }
   }

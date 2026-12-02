@@ -8,7 +8,7 @@
  */
 
 import type { StdOperatorMeta } from '../types.js';
-import { BOOLEAN, RECORD, STRING, each, eachRec, fieldOf, fn, keyOf, list, mapOf, mergeOf, omitOf, pickOf, rec, tuple, tv, union, nullable } from '../signature.js';
+import { BOOLEAN, RECORD, STRING, each, eachRec, fieldOf, fn, keyOf, list, mapOf, mergeOf, omitOf, pickOf, rec, shape, tuple, tv, union, nullable } from '../signature.js';
 
 /**
  * Object module operators.
@@ -160,6 +160,22 @@ export const OBJECT_OPERATORS: Record<string, StdOperatorMeta> = {
       { name: 'keys', type: list(keyOf('R')), description: 'Keys to keep' },
     ],
     example: '["object/pick", {"name": "Ann", "email": "ann@example.com", "age": 30}, ["name", "email"]]',
+  },
+  'object/diff': {
+    module: 'object',
+    category: 'std-object',
+    pure: true,
+    evaluation: 'strict',
+    minArity: 2,
+    maxArity: 2,
+    description: 'One {field, before, after} entry per key whose value differs between two objects; before and after are JSON text, a missing key is the text null.',
+    hasSideEffects: false,
+    returnType: list(shape({ field: STRING, before: STRING, after: STRING })),
+    params: [
+      { name: 'a', type: rec('R'), description: 'The object before' },
+      { name: 'b', type: rec('S'), description: 'The object after' },
+    ],
+    example: '["object/diff", {"status": "todo"}, {"status": "done"}] // => [{"field": "status", "before": "\\"todo\\"", "after": "\\"done\\""}]',
   },
   'object/omit': {
     module: 'object',

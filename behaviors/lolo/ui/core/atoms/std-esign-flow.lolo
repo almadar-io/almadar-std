@@ -59,7 +59,7 @@ orbital SignatureSessionOrbital {
           children: [{
             children: [{
               children: [{ name: file-signature, size: xl, type: icon }, {
-                content: "Signature Requests"
+                content: (i18n/t "signatureRequests")
                 type: typography
                 variant: h2
               }]
@@ -123,7 +123,7 @@ orbital SignatureSessionOrbital {
             size: lg
             type: icon
           }, {
-            content: "Failed to load signature requests"
+            content: (i18n/t "failedToLoad")
             type: typography
             variant: h3
           }, {
@@ -304,7 +304,7 @@ orbital SignatureSessionOrbital {
 
     config {
       icon: file-signature
-      title: "New Signature Request"
+      title: (i18n/t "newSignatureRequest")
       fields: (documentId recipientName recipientEmail requesterName)
       mode: create
     }
@@ -342,9 +342,9 @@ orbital SignatureSessionOrbital {
 
     config {
       icon: alert-triangle
-      title: "Cancel Signature Request"
-      alertMessage: "Are you sure you want to cancel this signature request?"
-      confirmLabel: "Cancel Request"
+      title: (i18n/t "cancelSignatureRequest")
+      alertMessage: (i18n/t "confirmCancel")
+      confirmLabel: (i18n/t "cancelRequest")
     }
 
     listens {
@@ -384,7 +384,7 @@ orbital SignatureSessionOrbital {
           emit: { failure: SESSION_WRITE_FAILED, success: SESSION_DELETED }
         })
       SESSION_WRITE_FAILED -> idle
-        (notify error (str/concat "Couldn't save the signature session — " (default ?error "")))
+        (notify error (str/concat (i18n/t "couldntSave") " " (default ?error "")))
     }
 
     emits {
@@ -455,9 +455,9 @@ orbital SignatureSessionOrbital {
       INIT -> closed
       REQUEST_SEND -> open
         (render-ui modal <Stack direction={vertical} gap={md}>
-          <Typography content={(str/concat "Send " (default (object/get ?row documentName) "") " for signature")} variant={h3} />
-          <Typography color={muted} content={(str/concat "The signer " (object/get ?row recipientName) " receives it by email.")} variant={body} />
-          <upload-drop-zone action={SEND_ENVELOPE} actionPayload={{ id: ?id, row: ?row }} accept={".pdf"} maxFiles={1} label={"Drop the document to send"} description={"PDF, one file"} icon={file-up} />
+          <Typography content={(str/concat (i18n/t "send") " " (default (object/get ?row documentName) "") " " (i18n/t "forSignature"))} variant={h3} />
+          <Typography color={muted} content={(str/concat (i18n/t "theSigner") " " (object/get ?row recipientName) " " (i18n/t "receivesByEmail"))} variant={body} />
+          <upload-drop-zone action={SEND_ENVELOPE} actionPayload={{ id: ?id, row: ?row }} accept={".pdf"} maxFiles={1} label={(i18n/t "dropToSend")} description={(i18n/t "pdfOneFile")} icon={file-up} />
           <Button action={CLOSE} label={(i18n/t "cancel")} variant={ghost} />
         </Stack>)
     }

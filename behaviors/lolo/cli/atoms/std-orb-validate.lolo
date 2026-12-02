@@ -69,16 +69,16 @@ orbital OrbValidateOrbital {
         (emit VALIDATE_ANSWERED { status: 500, body: "", stderr: "Error: orb validate: the command arguments could not be read" })
       VALIDATE_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
         (set @entity.cwd (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
-        (emit VALIDATE_ARGS_PARSE { stage: "validate" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "json" aliases: [] takesValue: false repeatable: false }, { name: "deny-warnings" aliases: [] takesValue: false repeatable: false }, { name: "final" aliases: [] takesValue: false repeatable: false }, { name: "workers" aliases: [] takesValue: false repeatable: false }, { name: "patterns" aliases: [] takesValue: true repeatable: false }, { name: "services" aliases: [] takesValue: true repeatable: false }] })
+        (emit VALIDATE_ARGS_PARSE { stage: "validate" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "json" aliases: [] takesValue: false repeatable: false }, { name: "deny-warnings" aliases: [] takesValue: false repeatable: false }, { name: "final" aliases: [] takesValue: false repeatable: false }, { name: "workers" aliases: [] takesValue: false repeatable: false }, { name: "catalogs" aliases: [] takesValue: false repeatable: false }, { name: "patterns" aliases: [] takesValue: true repeatable: false }, { name: "services" aliases: [] takesValue: true repeatable: false }] })
     }
 
     state parsing {
       INIT -> parsing
-      VALIDATE_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1))
-        (emit VALIDATE_ANSWERED { status: 400, body: "", stderr: "usage: orb validate <FILE> [--json] [--patterns <PATH>] [--services <PATH>] [--deny-warnings] [--final] [--workers]" })
+      VALIDATE_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1) (> (array/len (array/filter ["workers", "catalogs"] (fn k (object/has @payload.flags @k)))) 1))
+        (emit VALIDATE_ANSWERED { status: 400, body: "", stderr: "usage: orb validate <FILE> [--json] [--patterns <PATH>] [--services <PATH>] [--deny-warnings] [--final] [--workers | --catalogs]" })
       ;; the positional default never fires: this arm requires exactly one positional
-      VALIDATE_ARGS_DONE -> working when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1))
-        (emit VALIDATE_START { file: (default (array/first @payload.positionals) ""), path: (if (os/path-is-absolute (default (array/first @payload.positionals) "")) (default (array/first @payload.positionals) "") (os/path-join @entity.cwd (default (array/first @payload.positionals) ""))), cwd: @entity.cwd, json: (object/has @payload.flags "json"), denyWarnings: (object/has @payload.flags "deny-warnings"), finalProgram: (object/has @payload.flags "final"), workers: (object/has @payload.flags "workers"), hasPatterns: (object/has @payload.flags "patterns"), patterns: (default (array/first (default (object/get @payload.flags "patterns") [""])) ""), hasServices: (object/has @payload.flags "services"), services: (default (array/first (default (object/get @payload.flags "services") [""])) "") })
+      VALIDATE_ARGS_DONE -> working when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1) (<= (array/len (array/filter ["workers", "catalogs"] (fn k (object/has @payload.flags @k)))) 1))
+        (emit VALIDATE_START { file: (default (array/first @payload.positionals) ""), path: (if (os/path-is-absolute (default (array/first @payload.positionals) "")) (default (array/first @payload.positionals) "") (os/path-join @entity.cwd (default (array/first @payload.positionals) ""))), cwd: @entity.cwd, json: (object/has @payload.flags "json"), denyWarnings: (object/has @payload.flags "deny-warnings"), finalProgram: (object/has @payload.flags "final"), workers: (object/has @payload.flags "workers"), catalogs: (object/has @payload.flags "catalogs"), hasPatterns: (object/has @payload.flags "patterns"), patterns: (default (array/first (default (object/get @payload.flags "patterns") [""])) ""), hasServices: (object/has @payload.flags "services"), services: (default (array/first (default (object/get @payload.flags "services") [""])) "") })
     }
 
     state working {
@@ -109,6 +109,7 @@ orbital OrbValidateOrbital {
         json : boolean!
         denyWarnings : boolean!
         finalProgram : boolean!  workers : boolean!
+        catalogs : boolean!
         hasPatterns : boolean!
         patterns : string!
         hasServices : boolean!
@@ -146,7 +147,7 @@ orbital OrbValidateOrbital {
 
     state idle {
       INIT -> idle
-      VALIDATE_START -> linting when (not @payload.workers)
+      VALIDATE_START -> linting when (not (or @payload.workers @payload.catalogs))
         (set @entity.cwd @payload.cwd)
         (set @entity.file @payload.file)
         (set @entity.json @payload.json)
@@ -154,6 +155,14 @@ orbital OrbValidateOrbital {
         (set @entity.finalProgram @payload.finalProgram)
         (set @entity.options (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})))
         (emit LINT_RUN { file: @payload.file })
+      VALIDATE_START -> validating when @payload.catalogs
+        (set @entity.cwd @payload.cwd)
+        (set @entity.file @payload.file)
+        (set @entity.json @payload.json)
+        (set @entity.denyWarnings @payload.denyWarnings)
+        (set @entity.finalProgram false)
+        (set @entity.options { report: true path: @payload.path denyWarnings: @payload.denyWarnings })
+        (program/validate null { report: true path: @payload.path denyWarnings: @payload.denyWarnings catalogs: true } { key: "validate" emit: { success: VALIDATE_CHECKED, failure: VALIDATE_REFUSED } })
       VALIDATE_START -> linting when @payload.workers
         (set @entity.cwd @payload.cwd)
         (set @entity.file @payload.file)
@@ -162,10 +171,15 @@ orbital OrbValidateOrbital {
         (set @entity.finalProgram @payload.finalProgram)
         (set @entity.options (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})))
         (emit LINT_RUN_WORKERS { file: @payload.file })
+        (program/validate null (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings prepare: true } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
+      VALIDATE_PREPARED -> idle
+      VALIDATE_PREPARE_REFUSED -> idle
     }
 
     state linting {
       INIT -> linting
+      VALIDATE_PREPARED -> linting
+      VALIDATE_PREPARE_REFUSED -> linting
       LINT_COLLECTED -> validating
         (set @entity.cascade (array/map (array/filter (array/flatten (array/map (array/filter @payload.found (fn r (= (object/get @r "rule") @config.cascadeRule))) (fn r (object/get @r "findings")))) (fn f (or (!= (object/get @f "entity" null) null) (!= (object/get @f "field" null) null)))) (fn f (object/merge (object/merge { orbital: (if (str/startsWith (object/get @f "path" "") (quote "orbitals[")) (default (str/to-int (default (array/first (str/split (default (array/first (str/split (str/slice (object/get @f "path" "") 9 (str/len (object/get @f "path" ""))) "]")) "") " ")) "")) -1) -1), code: (object/get @f "code"), path: (object/get @f "path"), message: (object/get @f "message") } (if (!= (object/get @f "entity" null) null) { entity: (object/get @f "entity") } {})) (if (!= (object/get @f "field" null) null) { field: (object/get @f "field") } {})))))
         (program/validate null (object/merge @entity.options { findings: (if @entity.finalProgram (array/concat @payload.findings @payload.final) @payload.findings) }) { key: "validate" emit: { success: VALIDATE_CHECKED, failure: VALIDATE_REFUSED } })
@@ -175,6 +189,8 @@ orbital OrbValidateOrbital {
 
     state validating {
       INIT -> validating
+      VALIDATE_PREPARED -> validating
+      VALIDATE_PREPARE_REFUSED -> validating
       VALIDATE_REFUSED -> idle
         (emit VALIDATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " @payload.error) })
       VALIDATE_CHECKED -> rendering
@@ -188,6 +204,8 @@ orbital OrbValidateOrbital {
 
     state rendering {
       INIT -> rendering
+      VALIDATE_PREPARED -> rendering
+      VALIDATE_PREPARE_REFUSED -> rendering
       VALIDATE_RENDER -> idle when @entity.json
         (emit VALIDATE_ANSWERED { status: 200, body: (json/stringify (object/merge (object/merge (object/merge { success: (object/get @entity.report "success" true), valid: @entity.valid } (if (> (array/len @entity.errors) 0) { errors: @entity.errors } {})) (if (> (array/len @entity.warnings) 0) { warnings: @entity.warnings } {})) (if (object/has @entity.report "stats") { stats: (object/get @entity.report "stats") } {})) { pretty: true }) })
       VALIDATE_RENDER -> idle when (and (not @entity.json) (> (array/len @entity.errors) 0) (= (object/get (array/first @entity.errors) "code" "") "FILE_READ_ERROR"))
@@ -229,6 +247,16 @@ orbital OrbValidateOrbital {
       VALIDATE_RENDER { }
         @description "Internal: the report holds the core and lint findings, print it."
         @tier "internal"
+      VALIDATE_PREPARED {
+        value : ValidationReport!
+      }
+        @description "program/validate with prepare: the report without lint findings, the work up to them held for the report LINT_COLLECTED completes."
+        @tier "internal"
+      VALIDATE_PREPARE_REFUSED {
+        error : string!
+      }
+        @description "The host could not prepare the report; the report LINT_COLLECTED asks for runs in full."
+        @tier "internal"
     }
 
     listens {
@@ -239,6 +267,7 @@ orbital OrbValidateOrbital {
         json : boolean!
         denyWarnings : boolean!
         finalProgram : boolean!  workers : boolean!
+        catalogs : boolean!
         hasPatterns : boolean!
         patterns : string!
         hasServices : boolean!

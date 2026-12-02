@@ -1,10 +1,11 @@
 app std-calendar [
   version: "1.4.0",
+  locales: [en, ar, sl],
   description: "std-calendar as a Function — owns the fetch + SELECT_DAY state machine; default bodyContent renders the month-grid + upcoming-events tree. `config.calendarLook` switches the body between the default month-grid ('month'), a day-grouped agenda list ('agenda-list'), and a 7-column week timeline ('week-timeline') while inheriting the same trait, state machine, emits, and listens."
 ]
 type CalendarInstant = instant
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
-type FilterSpec = { field : string!, label : string, options : [string] }
+type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
 type CalendarFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | body | caption | badge | small | progress, icon : string, format : date | currency | number | boolean | percent }
 type CalendarEventRelatedRow = { id : string! }
 orbital CalendarEventOrbital {
@@ -68,7 +69,7 @@ orbital CalendarEventOrbital {
             size: lg
             type: icon
           }, {
-            content: "Failed to load"
+            content: (i18n/t "failedToLoad")
             type: typography
             variant: h3
           }, {
@@ -79,7 +80,7 @@ orbital CalendarEventOrbital {
           }, {
             action: RETRY
             icon: rotate-ccw
-            label: Retry
+            label: (i18n/t "retry")
             type: button
             variant: primary
           }]
@@ -302,7 +303,7 @@ orbital CalendarEventOrbital {
         @label "Calendar look"
         @description "Layer 3 body layout: default month-grid + upcoming-events list ('month'), day-grouped agenda list ('agenda-list'), or 7-column week timeline ('week-timeline')."
         @tier "presentation"
-      title : string = "Calendar"
+      title : string = (i18n/t "calendar")
         @label "Title"
         @description "Header text shown above the calendar body."
         @tier "presentation"
@@ -352,7 +353,7 @@ orbital CalendarEventOrbital {
         @description "Embeds a title search box in the toolbar above the calendar body (all three calendarLook trees). Defaults false: std-calendar has never had a search box, so an untouched consumer's surface is unchanged; the primary path is composing std-search beside this atom and wiring XSearch.SEARCH -> REFETCH_QUERY. Set true only for a standalone calendar with no page-level search affordance."
         @synonyms "inline search, calendar search, built-in search, show search, duplicate search"
         @tier "presentation"
-      searchPlaceholder : string = "Search…"
+      searchPlaceholder : string = (i18n/t "search")
         @label "Search box placeholder text"
         @description "Hint text inside the calendar's search box (e.g. 'Search events…')."
         @synonyms "search hint, placeholder, search box text, search label"
@@ -432,7 +433,7 @@ orbital CalendarEventOrbital {
           startField: @config.startField
           type: calendar-grid
         }, { type: divider }, {
-          content: "Upcoming Events"
+          content: (i18n/t "upcomingEvents")
           type: typography
           variant: h4
         }, {
@@ -604,18 +605,18 @@ orbital CalendarEventOrbital {
             children: [{
               action: CALENDAR_PREV_WEEK
               icon: chevron-left
-              label: "Previous week"
+              label: (i18n/t "previousWeek")
               type: button
               variant: ghost
             }, {
               color: muted
-              content: (if (= @entity.weekAnchor null) "" (time/format @entity.weekAnchor "MMM D, YYYY"))
+              content: (if (= @entity.weekAnchor null) "" (time/format-locale @entity.weekAnchor "date"))
               type: typography
               variant: caption
             }, {
               action: CALENDAR_NEXT_WEEK
               icon: chevron-right
-              label: "Next week"
+              label: (i18n/t "nextWeek")
               type: button
               variant: ghost
             }]

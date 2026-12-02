@@ -1,0 +1,497 @@
+{
+  "atom": "agent/atoms/std-agent-tool-loop.lolo",
+  "trait": "AgentToolLoop",
+  "spec": null,
+  "note": "A model that loses its way repeats the same call: on 2026-12-02 the review assistant searched one file for the same text six times in a row and spent its model calls without replying. With repeatCalls: answer, a call naming the same tool with the same arguments as one that already succeeded in the same turn gets that answer back, marked as a repeat, and is not run again; a failed call may be retried, other arguments run, and the default runs every call. Written before the atom change.",
+  "cases": [
+    {
+      "id": "a-call-repeating-one-that-succeeded-this-turn-is-answered-with-that-answer-and-not-run",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "config": {
+        "repeatCalls": "answer"
+      },
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 0,
+            "session": "s2",
+            "results": [],
+            "turnGuest": "",
+            "guest": "",
+            "table": [
+              {
+                "name": "Files__SEARCH",
+                "description": "Search",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "label": "Files.SEARCH",
+                "kind": "input",
+                "address": "Files.SEARCH",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              }
+            ],
+            "calls": [
+              {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files__SEARCH",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "no line of a.json holds \"myWeek",
+                "startedAt": "2026-12-02T14:51:00.000Z",
+                "endedAt": "2026-12-02T14:51:00.100Z"
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "cursor": 1,
+              "asked": [
+                {
+                  "id": "c1",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "\"myWeek"
+                  }
+                }
+              ],
+              "results": [
+                {
+                  "id": "c2",
+                  "tool": "Files__SEARCH",
+                  "kind": "input",
+                  "success": true,
+                  "detail": "repeated call",
+                  "content": "{\"repeated\":true,\"note\":\"You already made this exact call in this request; its answer is repeated here. Do something different.\",\"answer\":\"no line of a.json holds \\\"myWeek\"}",
+                  "startedAt": "2023-11-14T22:13:20.000Z",
+                  "endedAt": "2023-11-14T22:13:20.000Z"
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "CALL_REPEATED",
+                "payload": {}
+              },
+              {
+                "event": "RUN_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "CALL_BEGIN",
+              "DISPATCHED",
+              "DISPATCH_FAILED"
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-the-default-runs-a-repeated-call",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 0,
+            "session": "s2",
+            "results": [],
+            "turnGuest": "",
+            "guest": "",
+            "table": [
+              {
+                "name": "Files__SEARCH",
+                "description": "Search",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "label": "Files.SEARCH",
+                "kind": "input",
+                "address": "Files.SEARCH",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              }
+            ],
+            "calls": [
+              {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files__SEARCH",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "no line of a.json holds \"myWeek",
+                "startedAt": "2026-12-02T14:51:00.000Z",
+                "endedAt": "2026-12-02T14:51:00.100Z"
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "CALL_BEGIN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "current": {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              },
+              "asked": [
+                {
+                  "id": "c1",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "\"myWeek"
+                  }
+                },
+                {
+                  "id": "c2",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "\"myWeek"
+                  }
+                }
+              ]
+            },
+            "neverEmits": [
+              "CALL_REPEATED"
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-repeat-of-a-call-that-failed-runs-again",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "config": {
+        "repeatCalls": "answer"
+      },
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 0,
+            "session": "s2",
+            "results": [],
+            "turnGuest": "",
+            "guest": "",
+            "table": [
+              {
+                "name": "Files__SEARCH",
+                "description": "Search",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "label": "Files.SEARCH",
+                "kind": "input",
+                "address": "Files.SEARCH",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              }
+            ],
+            "calls": [
+              {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files__SEARCH",
+                "kind": "input",
+                "success": false,
+                "detail": "",
+                "content": "no line of a.json holds \"myWeek",
+                "startedAt": "2026-12-02T14:51:00.000Z",
+                "endedAt": "2026-12-02T14:51:00.100Z"
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "CALL_BEGIN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "current": {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              },
+              "asked": [
+                {
+                  "id": "c1",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "\"myWeek"
+                  }
+                },
+                {
+                  "id": "c2",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "\"myWeek"
+                  }
+                }
+              ]
+            },
+            "neverEmits": [
+              "CALL_REPEATED"
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-the-same-tool-with-other-arguments-runs",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "config": {
+        "repeatCalls": "answer"
+      },
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 0,
+            "session": "s2",
+            "results": [],
+            "turnGuest": "",
+            "guest": "",
+            "table": [
+              {
+                "name": "Files__SEARCH",
+                "description": "Search",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "label": "Files.SEARCH",
+                "kind": "input",
+                "address": "Files.SEARCH",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              }
+            ],
+            "calls": [
+              {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "myWeek"
+                }
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "\"myWeek"
+                }
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files__SEARCH",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "no line of a.json holds \"myWeek",
+                "startedAt": "2026-12-02T14:51:00.000Z",
+                "endedAt": "2026-12-02T14:51:00.100Z"
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "CALL_BEGIN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "current": {
+                "id": "c2",
+                "name": "Files__SEARCH",
+                "arguments": {
+                  "path": "a.json",
+                  "text": "myWeek"
+                }
+              },
+              "asked": [
+                {
+                  "id": "c1",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "\"myWeek"
+                  }
+                },
+                {
+                  "id": "c2",
+                  "name": "Files__SEARCH",
+                  "arguments": {
+                    "path": "a.json",
+                    "text": "myWeek"
+                  }
+                }
+              ]
+            },
+            "neverEmits": [
+              "CALL_REPEATED"
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    }
+  ]
+}

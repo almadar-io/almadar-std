@@ -1893,7 +1893,7 @@
                 "of": {
                   "kind": "compare",
                   "field": "a",
-                  "op": "==",
+                  "op": "<",
                   "value": 1
                 }
               },
@@ -1939,7 +1939,7 @@
           }
         }
       ],
-      "note": "The driver is ready again: the closing ROW_LIST fires from the state the case left it in."
+      "note": "A not over a range stays a not (its complement differs on rows lacking the field), which Firestore cannot run. The driver is ready again: the closing ROW_LIST fires from the state the case left it in."
     },
     {
       "id": "bad-query-not-wrapping-contains-is-leaf-unsupported",
@@ -2004,7 +2004,7 @@
       "note": "A leaf failure anywhere outranks a combinator failure."
     },
     {
-      "id": "bad-query-not-wrapping-not-equal-is-leaf-unsupported",
+      "id": "good-query-not-of-not-equal-is-equal",
       "steps": [
         {
           "event": "ROWS_QUERY",
@@ -2032,38 +2032,67 @@
           "expect": {
             "emits": [
               {
-                "event": "STORE_UNSUPPORTED",
+                "event": "FS_WIRE",
                 "payload": {
-                  "key": "k",
-                  "reason": "leaf-unsupported"
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "fieldFilter": {
+                          "field": {
+                            "fieldPath": "a"
+                          },
+                          "op": "EQUAL",
+                          "value": {
+                            "integerValue": "1"
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
                 }
               }
-            ],
-            "neverEmits": [
-              "FS_WIRE"
             ]
           }
         },
         {
-          "event": "ROW_LIST",
+          "event": "FS_REPLIED",
           "payload": {
-            "key": "k2",
-            "entityType": "Task"
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
           },
+          "from": "busy",
           "expect": {
             "emits": [
               {
-                "event": "FS_WIRE",
+                "event": "ROWS_PAGE",
                 "payload": {
-                  "phase": "list",
-                  "path": ":runQuery"
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
                 }
               }
             ]
           }
         }
       ],
-      "note": "A leaf failure anywhere outranks a combinator failure."
+      "note": "not (!= v) over a scalar is == v, exact on every row: a row lacking the field matches neither."
     },
     {
       "id": "bad-query-not-inside-all-is-combinator-unsupported",
@@ -2088,7 +2117,7 @@
                     "of": {
                       "kind": "compare",
                       "field": "b",
-                      "op": "==",
+                      "op": "<",
                       "value": 2
                     }
                   }
@@ -2155,7 +2184,7 @@
                     "of": {
                       "kind": "compare",
                       "field": "b",
-                      "op": "==",
+                      "op": "<",
                       "value": 2
                     }
                   },
@@ -2738,6 +2767,1181 @@
           }
         }
       ]
+    },
+    {
+      "id": "good-query-not-equal-on-a-field-every-document-carries-is-not-equal-sorted-on-its-field",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "parentTaskId",
+                "op": "!=",
+                "value": ""
+              },
+              "order": {
+                "field": "parentTaskId",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "parentTaskId"
+                ],
+                "orderBy": "parentTaskId:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "fieldFilter": {
+                          "field": {
+                            "fieldPath": "parentTaskId"
+                          },
+                          "op": "NOT_EQUAL",
+                          "value": {
+                            "stringValue": ""
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "parentTaskId"
+                          },
+                          "direction": "ASCENDING"
+                        },
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "An index path's order field is on every document, non-null, so Firestore's NOT_EQUAL (which skips documents lacking the field) matches the same rows as the kernel's !=."
+    },
+    {
+      "id": "control-not-equal-on-a-carried-field-ordered-by-another-field-is-order-field",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "parentTaskId",
+                "op": "!=",
+                "value": ""
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "parentTaskId"
+                ],
+                "orderBy": "parentTaskId:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "order-field"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "NOT_EQUAL is an inequality: Firestore sorts on its field first, so another order is declined."
+    },
+    {
+      "id": "good-query-not-equal-on-the-id-is-not-equal-on-the-name",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "id",
+                "op": "!=",
+                "value": "t1"
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "fieldFilter": {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "op": "NOT_EQUAL",
+                          "value": {
+                            "referenceValue": "projects/demo-almadar/databases/(default)/documents/Task/t1"
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "Every document has an id."
+    },
+    {
+      "id": "good-query-isNull-false-is-is-not-null",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "isNull",
+                "field": "a",
+                "isNull": false
+              },
+              "order": {
+                "field": "a",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "unaryFilter": {
+                          "op": "IS_NOT_NULL",
+                          "field": {
+                            "fieldPath": "a"
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "a"
+                          },
+                          "direction": "ASCENDING"
+                        },
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "A present non-null field is exactly IS_NOT_NULL, on any field."
+    },
+    {
+      "id": "control-isNull-false-ordered-by-another-field-is-order-field",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "isNull",
+                "field": "a",
+                "isNull": false
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "order-field"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "IS_NOT_NULL is an inequality."
+    },
+    {
+      "id": "good-query-isNull-on-a-field-every-document-carries-matches-nothing",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "isNull",
+                "field": "parentTaskId",
+                "isNull": true
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "parentTaskId"
+                ],
+                "orderBy": "parentTaskId:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "A carried field is never missing or null."
+    },
+    {
+      "id": "good-query-not-equal-null-is-is-not-null",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "a",
+                "op": "!=",
+                "value": null
+              },
+              "order": {
+                "field": "a",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "unaryFilter": {
+                          "op": "IS_NOT_NULL",
+                          "field": {
+                            "fieldPath": "a"
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "a"
+                          },
+                          "direction": "ASCENDING"
+                        },
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "!= null holds exactly on rows whose field is present and non-null."
+    },
+    {
+      "id": "good-query-not-equal-to-an-array-matches-every-row",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "a",
+                "op": "!=",
+                "value": [
+                  1
+                ]
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "An array is never equal to a row value, so != an array holds on every row."
+    },
+    {
+      "id": "good-query-not-of-equal-on-a-carried-field-is-not-equal",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "compare",
+                  "field": "parentTaskId",
+                  "op": "==",
+                  "value": ""
+                }
+              },
+              "order": {
+                "field": "parentTaskId",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "parentTaskId"
+                ],
+                "orderBy": "parentTaskId:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "fieldFilter": {
+                          "field": {
+                            "fieldPath": "parentTaskId"
+                          },
+                          "op": "NOT_EQUAL",
+                          "value": {
+                            "stringValue": ""
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "parentTaskId"
+                          },
+                          "direction": "ASCENDING"
+                        },
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "not (== v) is != v."
+    },
+    {
+      "id": "control-not-of-equal-on-a-field-documents-may-lack-is-leaf-unsupported",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "compare",
+                  "field": "a",
+                  "op": "==",
+                  "value": 1
+                }
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "leaf-unsupported"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "not (== v) is != v, which also holds on rows lacking the field; Firestore cannot find those."
+    },
+    {
+      "id": "good-query-not-of-equal-null-matches-every-row",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "compare",
+                  "field": "a",
+                  "op": "==",
+                  "value": null
+                }
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "== null holds on no row, so its negation holds on every row."
+    },
+    {
+      "id": "good-query-not-of-not-equal-null-on-a-carried-field-matches-nothing",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "compare",
+                  "field": "parentTaskId",
+                  "op": "!=",
+                  "value": null
+                }
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "parentTaskId"
+                ],
+                "orderBy": "parentTaskId:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "not (!= null) is isNull, never true of a carried field."
+    },
+    {
+      "id": "control-not-of-not-equal-null-on-a-field-documents-may-lack-is-leaf-unsupported",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "compare",
+                  "field": "a",
+                  "op": "!=",
+                  "value": null
+                }
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "leaf-unsupported"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "isNull holds on rows lacking the field; Firestore cannot find those."
+    },
+    {
+      "id": "good-query-not-of-any-is-all-of-the-negations",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "any",
+                  "of": [
+                    {
+                      "kind": "compare",
+                      "field": "a",
+                      "op": "!=",
+                      "value": 1
+                    },
+                    {
+                      "kind": "compare",
+                      "field": "b",
+                      "op": "!=",
+                      "value": 2
+                    }
+                  ]
+                }
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "compositeFilter": {
+                          "op": "AND",
+                          "filters": [
+                            {
+                              "fieldFilter": {
+                                "field": {
+                                  "fieldPath": "a"
+                                },
+                                "op": "EQUAL",
+                                "value": {
+                                  "integerValue": "1"
+                                }
+                              }
+                            },
+                            {
+                              "fieldFilter": {
+                                "field": {
+                                  "fieldPath": "b"
+                                },
+                                "op": "EQUAL",
+                                "value": {
+                                  "integerValue": "2"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "De Morgan: not any is all of the negations."
+    },
+    {
+      "id": "bad-query-two-not-equals-are-declined",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "any",
+                  "of": [
+                    {
+                      "kind": "compare",
+                      "field": "parentTaskId",
+                      "op": "==",
+                      "value": "a"
+                    },
+                    {
+                      "kind": "compare",
+                      "field": "parentTaskId",
+                      "op": "==",
+                      "value": "b"
+                    }
+                  ]
+                }
+              },
+              "order": {
+                "field": "parentTaskId",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "parentTaskId"
+                ],
+                "orderBy": "parentTaskId:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "leaf-unsupported"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "note": "Firestore runs at most one NOT_EQUAL or IS_NOT_NULL per query."
+    },
+    {
+      "id": "good-query-not-of-false-matches-every-row",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "not",
+                "of": {
+                  "kind": "const",
+                  "value": false
+                }
+              },
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "[]",
+            "key": "k"
+          },
+          "from": "busy",
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [],
+                  "total": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "not of a constant is the other constant."
     },
     {
       "id": "bad-query-nearest-is-declined",
@@ -9585,6 +10789,127 @@
         }
       ],
       "note": "Firestore keeps an unended read-write transaction's locks until it expires, so later writes to the row abort on the lock."
+    },
+    {
+      "id": "good-a-query-naming-root-project-and-database-reads-there",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              },
+              "limit": 2
+            },
+            "project": "rows",
+            "root": "hosted/app",
+            "projectId": "p1",
+            "databaseId": "d1"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": "/hosted/app/entities/Task:runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "rows"
+                        }
+                      ],
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ],
+                      "limit": 2
+                    }
+                  }
+                }
+              },
+              {
+                "event": "FS_EMU_SEND",
+                "payload": {
+                  "target": "/v1/projects/p1/databases/d1/documents/hosted/app/entities/Task:runQuery?$alt=json%3Benum-encoding=int"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "P-062 store copy: the root, projectId and databaseId a query names stand in for the knobs for that ask"
+    },
+    {
+      "id": "control-a-query-naming-no-location-reads-the-knobs",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "order": {
+                "field": "id",
+                "direction": "asc"
+              },
+              "limit": 2
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_EMU_SEND",
+                "payload": {
+                  "target": "/v1/projects/demo-almadar/databases/(default)/documents:runQuery?$alt=json%3Benum-encoding=int"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad-a-query-naming-a-root-that-is-not-a-document-path-fails",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {},
+            "project": "rows",
+            "root": "hosted"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "message": "FirestoreRows root \"hosted\" is not a document path (it needs an even number of segments)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ]
     }
   ],
   "note": " The service-account mode runs over the composed std-http-client with a jwt-bearer credential-connect; emulator, token and metadata modes are unchanged."

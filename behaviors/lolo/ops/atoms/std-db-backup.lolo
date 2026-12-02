@@ -1,0 +1,492 @@
+app std-db-backup [
+  version: "1.0.0",
+  inbound: ["db-backup"],
+  exec: ["pg_dump", "psql"],
+  env: ["ORB_BOX", "DB_BACKUP_S3_HOST", "DB_BACKUP_S3_REGION", "DB_BACKUP_S3_ACCESS_KEY_ID", "DB_BACKUP_S3_PUBLIC_URL"],
+  net: { env DB_BACKUP_S3_HOST, 443: [tcp] },
+  description: "std-db-backup — a nightly dump of each Postgres database in the databases knob to S3-compatible storage through std-storage, kept for a number of days, and a restore. Every hour a tick checks the UTC hour against the hourUtc knob and, once a UTC day at that hour (or on BACKUP_RUN at any time), it takes the databases one after another: pg_dump (a plain SQL dump over host, port and user, run by a std-cli runner) is gzipped and uploaded as <prefix><box>/<database>/<YYYY-MM-DD>.sql.gz, BACKUP_DONE { database, key, bytes } answers it, and the keys under <prefix><box>/<database>/ whose day is keepDays or more days before today are deleted. A database whose dump or upload fails answers BACKUP_FAILED { database, error } and the next database still runs; a failed retention delete answers BACKUP_FAILED with an error starting retention: after the BACKUP_DONE of that database. An operator reaches it only over the inbound hook db-backup (POST /api/hooks/db-backup), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (an unverified request answers 401 and runs nothing): { op: \"run\" } starts BACKUP_RUN and answers 202, or 409 while another backup or restore runs or before the box is named; { op: \"restore\", database, key } starts RESTORE and answers 202, 409 while busy, or 400 without both fields; { op: \"status\" } answers 200 { box, phase, lastDay, database, key, outcomes }, outcomes being the BACKUP_DONE, BACKUP_FAILED, RESTORE_DONE and RESTORE_FAILED payloads of the last run or restore, each with its event name; any other op answers 400. No client event starts a backup or a restore. RESTORE { database, key } downloads the object, gunzips it and pipes it into psql (ON_ERROR_STOP on) against the named database, which must exist, answering RESTORE_DONE { database, key } or RESTORE_FAILED { database, key, error }. One backup or restore runs at a time; a request that arrives while another runs is skipped (BACKUP_RUN) or answers RESTORE_FAILED (RESTORE). The box name is the ORB_BOX environment variable. The database password is never read by the program: the children read the .pgpass file the passFile knob names, through PGPASSFILE. The bucket is StorageClient's bucket knob, which the composer sets; the store's host, region and access key id are the DB_BACKUP_S3_HOST, DB_BACKUP_S3_REGION and DB_BACKUP_S3_ACCESS_KEY_ID environment variables and its secret the DB_BACKUP_S3_SECRET_ACCESS_KEY credential. The dump is held in memory whole. Subject-agnostic: it knows nothing of what the databases hold."
+]
+;; @capabilities "back up Postgres databases nightly to object storage, database backup, pg_dump to S3, restore a database from a backup, expire old backups"
+
+uses Spec from "almadar-std/db-backup"
+
+type HttpHeader = { name : string!, value : string! }
+type StorageFile = { name : string, size : number, type : string, content : string }
+type StorageItem = { id : string, key : string, url : string, name : string, sizeBytes : number, mimeType : string }
+type StorageBatch = { files : [StorageFile]!, idx : number!, acl : string!, maxSize : number!, bucket : string!, items : [StorageItem]! }
+type StorageKey = { key : string!, size : number!, lastModified : number! }
+type DbBackupBytes = bytes
+type DbBackupAsk = { op : string!, database : string, key : string }
+type DbBackupOutcome = { event : string!, database : string!, key : string!, bytes : number!, error : string! }
+type GzipResult = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
+
+orbital DbBackupOrbital {
+  uses Storage from "std/behaviors/std-storage"
+  uses Cli from "std/behaviors/std-cli"
+
+  entity DbBackupRun [runtime] {
+    id : string!
+    box : string = ""
+    phase : string @description "idle, dump, upload, clean, restore-download or restore-run." = "idle"
+    day : string @description "The UTC day of the run in flight." = ""
+    lastDay : string @description "The UTC day the last run started." = ""
+    index : number @description "The database of the run in flight, as its place in the databases knob." = 0
+    database : string = ""
+    key : string @description "The bucket key of the backup in flight, or of the restore." = ""
+    bytes : number @description "The gzipped size of the backup in flight." = 0
+    doomed : [string] = []
+    cursor : number @description "The next expired key to delete." = 0
+    unpacked : GzipResult?
+    outcomes : [DbBackupOutcome] @description "What the last run or restore answered, one entry per database, in order." = []
+  }
+
+  trait DumpCli = Cli.traits.CliRunner {
+    listens {
+      DbBackup.DB_DUMP_EXEC -> CLI_RUN
+    }
+    config {
+      commands: ["pg_dump"]
+      binaryOutput: true
+      priority: "low"
+    }
+  }
+
+  trait PsqlCli = Cli.traits.CliRunner {
+    listens {
+      DbBackup.DB_PSQL_EXEC -> CLI_RUN
+    }
+    config {
+      commands: ["psql"]
+      priority: "low"
+    }
+  }
+
+  trait DbBackup -> DbBackupRun {
+    config {
+      databases : [string] = []
+        @label "Databases"
+        @description "The databases to dump, one after another."
+        @tier "domain"
+      host : string = "127.0.0.1"
+        @label "Postgres host"
+        @description "The host pg_dump and psql connect to."
+        @tier "domain"
+      port : number = 5432
+        @label "Postgres port"
+        @description "The port pg_dump and psql connect to."
+        @tier "domain"
+      user : string = "postgres"
+        @label "Postgres user"
+        @description "The role pg_dump and psql connect as, unless userPerDatabase is set."
+        @tier "domain"
+      userPerDatabase : boolean = false
+        @label "One role per database"
+        @description "Connect as the role named after each database (the deploy creates one role per database, and its pgpass line names it) instead of the user knob."
+        @tier "domain"
+      sslmode : string = "prefer"
+        @label "SSL mode"
+        @description "The PGSSLMODE the child runs with."
+        @tier "infra"
+      passFile : string = "/run/secrets/pgpass"
+        @label "Password file"
+        @description "The .pgpass file the child reads (host:port:db:user:password lines); mounted by the deploy as a secret, never read by the program."
+        @tier "infra"
+      dumpArgs : [string] = []
+        @label "Extra pg_dump arguments"
+        @description "Arguments added to pg_dump before the database, such as --no-owner."
+        @tier "infra"
+      prefix : string = "db/"
+        @label "Key prefix"
+        @description "Where the backups go in the bucket, ending in /; the box name, the database and the day follow it."
+        @tier "domain"
+      hourUtc : number = 2
+        @label "Hour of the nightly run"
+        @description "The UTC hour (0 to 23) at which the daily backup starts."
+        @tier "policy"
+      keepDays : number = 30
+        @label "Days kept in the bucket"
+        @description "A backup whose day is this many or more days before today is deleted from the bucket."
+        @tier "policy"
+      maxRestoreBytes : number = 4294967295
+        @label "Largest restore"
+        @description "The most bytes a restored backup may unpack to, at most 4294967295 (gzip/decompress takes no larger limit and answers null for one)."
+        @tier "infra"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (os/getenv "ORB_BOX" { key: "box" emit: { success: DB_BOX, failure: DB_BOX_UNREAD } })
+      DB_BOX -> ready
+        (set @entity.box (default ?value ""))
+      DB_BOX_UNREAD -> ready
+
+      BACKUP_ASKED -> ready when (not (default ?verified false))
+        (emit BACKUP_ANSWERED { status: 401, body: (json/stringify { error: "the x-fleet-key header does not match" }) })
+      BACKUP_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "status"))
+        (emit BACKUP_ANSWERED { status: 200, body: (json/stringify { box: @entity.box, phase: @entity.phase, lastDay: @entity.lastDay, database: @entity.database, key: @entity.key, outcomes: @entity.outcomes }) })
+      BACKUP_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "run") (= @entity.phase "idle") (!= @entity.box ""))
+        (emit BACKUP_ANSWERED { status: 202, body: (json/stringify { started: "run" }) })
+        (emit BACKUP_RUN {})
+      BACKUP_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "run") (not (and (= @entity.phase "idle") (!= @entity.box ""))))
+        (emit BACKUP_ANSWERED { status: 409, body: (json/stringify { error: (if (= @entity.box "") "the box is not named (ORB_BOX)" "another backup or restore is running") }) })
+      BACKUP_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "restore") (or (= (default ?body.database "") "") (= (default ?body.key "") "")))
+        (emit BACKUP_ANSWERED { status: 400, body: (json/stringify { error: "restore needs database and key" }) })
+      BACKUP_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "restore") (!= (default ?body.database "") "") (!= (default ?body.key "") "") (= @entity.phase "idle"))
+        (emit BACKUP_ANSWERED { status: 202, body: (json/stringify { started: "restore" }) })
+        (emit RESTORE { database: (default ?body.database ""), key: (default ?body.key "") })
+      BACKUP_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "restore") (!= (default ?body.database "") "") (!= (default ?body.key "") "") (!= @entity.phase "idle"))
+        (emit BACKUP_ANSWERED { status: 409, body: (json/stringify { error: "another backup or restore is running" }) })
+      BACKUP_ASKED -> ready when (and (default ?verified false) (not (array/includes ["run", "restore", "status"] (default ?body.op ""))))
+        (emit BACKUP_ANSWERED { status: 400, body: (json/stringify { error: "op is run, restore or status" }) })
+
+      BACKUP_RUN -> ready when (and (= @entity.phase "idle") (!= @entity.box ""))
+        (set @entity.outcomes [])
+        (set @entity.phase "dump")
+        (set @entity.day (time/format @now "YYYY-MM-DD"))
+        (set @entity.lastDay (time/format @now "YYYY-MM-DD"))
+        (emit DB_NEXT { index: 0 })
+      BACKUP_RUN -> ready when (not (and (= @entity.phase "idle") (!= @entity.box "")))
+
+      DB_NEXT -> ready when (< ?index (array/len @config.databases))
+        (set @entity.phase "dump")
+        (set @entity.index ?index)
+        (set @entity.database (default (array/nth @config.databases ?index) ""))
+        (emit DB_DUMP_EXEC {
+          stage: (default (array/nth @config.databases ?index) ""),
+          argv: (array/concat ["-h" @config.host "-p" (str/concat "" @config.port) "-U" (if @config.userPerDatabase (default (array/nth @config.databases ?index) "") @config.user) "--no-password" (str/concat "--dbname=" (default (array/nth @config.databases ?index) ""))] @config.dumpArgs),
+          env: { PGPASSFILE: @config.passFile, PGSSLMODE: @config.sslmode } })
+      DB_NEXT -> ready when (>= ?index (array/len @config.databases))
+        (set @entity.phase "idle")
+      DB_DUMPED -> ready when (and (= @entity.phase "dump") (!= ?exitCode 0))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "pg_dump exited " ?exitCode ": " (str/trim ?stderr)), key: "", bytes: 0 }]))
+        (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "pg_dump exited " ?exitCode ": " (str/trim ?stderr)) })
+        (emit DB_NEXT { index: (+ @entity.index 1) })
+      DB_DUMPED -> ready when (and (= @entity.phase "dump") (= ?exitCode 0))
+        (let ((gz (as (gzip/compress ?stdoutBytes) DbBackupBytes)))
+          (if (= @gz null)
+            (do
+              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: "gzip failed", key: "", bytes: 0 }]))
+              (emit BACKUP_FAILED { database: @entity.database, error: "gzip failed" })
+              (emit DB_NEXT { index: (+ @entity.index 1) }))
+            (do
+              (set @entity.phase "upload")
+              (set @entity.key (str/concat @config.prefix @entity.box "/" @entity.database "/" @entity.day ".sql.gz"))
+              (set @entity.bytes (bytes/length (default @gz (bytes/from-string ""))))
+              (emit STORAGE_UPLOAD {
+                requestId: (str/concat "backup-" @entity.database),
+                key: (str/concat @config.prefix @entity.box "/" @entity.database "/" @entity.day ".sql.gz"),
+                content: (str/concat "data:application/gzip;base64," (bytes/to-base64 (default @gz (bytes/from-string "")))),
+                contentType: "application/gzip" }))))
+      DB_DUMP_REFUSED -> ready when (= @entity.phase "dump")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "pg_dump could not run: " ?error), key: "", bytes: 0 }]))
+        (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "pg_dump could not run: " ?error) })
+        (emit DB_NEXT { index: (+ @entity.index 1) })
+
+      DB_UPLOADED -> ready when (= @entity.phase "upload")
+        (set @entity.phase "clean")
+        (set @entity.doomed [])
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_DONE", database: @entity.database, key: @entity.key, bytes: @entity.bytes, error: "" }]))
+        (emit BACKUP_DONE { database: @entity.database, key: @entity.key, bytes: @entity.bytes })
+        (emit DB_CLEAN { token: "" })
+      DB_CLEAN -> ready when (= @entity.phase "clean")
+        (emit STORAGE_LIST { requestId: "retention", prefix: (str/concat @config.prefix @entity.box "/" @entity.database "/"), maxKeys: 1000, continuationToken: ?token })
+      DB_LISTED -> ready when (= @entity.phase "clean")
+        (set @entity.doomed (array/concat @entity.doomed (array/map (array/filter ?keys (fn k
+          (let ((day (time/parse (str/replace (default (array/last (str/split @k.key "/")) "") ".sql.gz" ""))))
+            (and (!= @day null) (>= (time/diff (default (time/parse (time/format @now "YYYY-MM-DD")) @now) (default @day @now) "d") @config.keepDays))))) (fn k @k.key))))
+        (if (and ?truncated (!= (default ?nextToken "") ""))
+          (emit DB_CLEAN { token: (default ?nextToken "") })
+          (do
+            (set @entity.cursor 0)
+            (emit DB_DELETE { })))
+      DB_DELETE -> ready when (and (= @entity.phase "clean") (< @entity.cursor (array/len @entity.doomed)))
+        (emit STORAGE_DELETE { requestId: (str/concat "retention-" @entity.cursor), key: (default (array/nth @entity.doomed @entity.cursor) "") })
+      DB_DELETE -> ready when (and (= @entity.phase "clean") (>= @entity.cursor (array/len @entity.doomed)))
+        (emit DB_NEXT { index: (+ @entity.index 1) })
+      DB_DELETED -> ready when (= @entity.phase "clean")
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit DB_DELETE { })
+      DB_STORE_FAILED -> ready when (= @entity.phase "upload")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "upload: " ?message), key: "", bytes: 0 }]))
+        (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "upload: " ?message) })
+        (emit DB_NEXT { index: (+ @entity.index 1) })
+      DB_STORE_FAILED -> ready when (= @entity.phase "clean")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "retention: " ?message), key: "", bytes: 0 }]))
+        (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "retention: " ?message) })
+        (emit DB_NEXT { index: (+ @entity.index 1) })
+
+      RESTORE -> ready when (and (= @entity.phase "idle") (not (str/startsWith ?database "-")))
+        (set @entity.outcomes [])
+        (set @entity.phase "restore-download")
+        (set @entity.database ?database)
+        (set @entity.key ?key)
+        (emit STORAGE_DOWNLOAD { requestId: "restore", key: ?key })
+      RESTORE -> ready when (and (= @entity.phase "idle") (str/startsWith ?database "-"))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: ?database, key: ?key, error: "a database name may not start with a dash", bytes: 0 }]))
+        (emit RESTORE_FAILED { database: ?database, key: ?key, error: "a database name may not start with a dash" })
+      RESTORE -> ready when (not (= @entity.phase "idle"))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: ?database, key: ?key, error: "another backup or restore is running", bytes: 0 }]))
+        (emit RESTORE_FAILED { database: ?database, key: ?key, error: "another backup or restore is running" })
+      DB_DOWNLOADED -> ready when (= @entity.phase "restore-download")
+        (let ((raw (bytes/from-base64 ?content)))
+          (if (= @raw null)
+            (do
+              (set @entity.phase "idle")
+              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: "the downloaded object is not valid base64", bytes: 0 }]))
+              (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: "the downloaded object is not valid base64" }))
+            (do
+              (set @entity.unpacked (gzip/decompress (default @raw (bytes/from-string "")) @config.maxRestoreBytes { result: true }))
+              (emit DB_UNPACKED { }))))
+      DB_UNPACKED -> ready when (and (= @entity.phase "restore-download") (!= @entity.unpacked null) (default @entity.unpacked.ok false))
+        (set @entity.phase "restore-run")
+        (emit DB_PSQL_EXEC {
+          stage: @entity.database,
+          argv: ["-h" @config.host "-p" (str/concat "" @config.port) "-U" (if @config.userPerDatabase @entity.database @config.user) "--no-password" "-X" "-q" "-v" "ON_ERROR_STOP=1" (str/concat "--dbname=" @entity.database)],
+          env: { PGPASSFILE: @config.passFile, PGSSLMODE: @config.sslmode },
+          stdin: (default @entity.unpacked.data (bytes/from-string "")) })
+        (set @entity.unpacked null)
+      DB_UNPACKED -> ready when (and (= @entity.phase "restore-download") (or (= @entity.unpacked null) (not (default @entity.unpacked.ok false))))
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "the backup could not be gunzipped: " (if (= @entity.unpacked null) "refused" (default @entity.unpacked.code "invalid"))), bytes: 0 }]))
+        (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "the backup could not be gunzipped: " (if (= @entity.unpacked null) "refused" (default @entity.unpacked.code "invalid"))) })
+        (set @entity.unpacked null)
+      DB_RESTORED -> ready when (and (= @entity.phase "restore-run") (= ?exitCode 0))
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_DONE", database: @entity.database, key: @entity.key, bytes: 0, error: "" }]))
+        (emit RESTORE_DONE { database: @entity.database, key: @entity.key })
+      DB_RESTORED -> ready when (and (= @entity.phase "restore-run") (!= ?exitCode 0))
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)), bytes: 0 }]))
+        (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)) })
+      DB_RESTORE_REFUSED -> ready when (= @entity.phase "restore-run")
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "psql could not run: " ?error), bytes: 0 }]))
+        (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "psql could not run: " ?error) })
+      DB_STORE_FAILED -> ready when (= @entity.phase "restore-download")
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "download: " ?message), bytes: 0 }]))
+        (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "download: " ?message) })
+    }
+
+    ticks {
+      nightly every "0 * * * *" [background] when (and (= @entity.phase "idle") (!= @entity.lastDay (time/format @now "YYYY-MM-DD")) (= (str/to-number (time/format @now "HH")) @config.hourUtc))
+        (emit BACKUP_RUN {})
+    }
+
+    emits {
+      BACKUP_DONE -> external { database : string!  key : string!  bytes : number! }
+        @description "One database's dump is in the bucket under key, bytes long once gzipped."
+        @tier "domain"
+      BACKUP_FAILED -> external { database : string!  error : string! }
+        @description "One database's dump, upload or retention failed; the other databases still run."
+        @tier "domain"
+      RESTORE_DONE -> external { database : string!  key : string! }
+        @description "The backup at key was piped into psql against database and psql exited 0."
+        @tier "domain"
+      RESTORE_FAILED -> external { database : string!  key : string!  error : string! }
+        @description "The restore did not finish: refused, not downloaded, not gunzipped, or psql failed."
+        @tier "domain"
+      BACKUP_RUN -> internal { }
+        @description "Back up every database now."
+      RESTORE -> internal { database : string!  key : string! }
+        @description "Download the backup at key from the bucket and pipe it into psql against database, which must exist."
+      BACKUP_ANSWERED -> internal { status : number!  body : string! }
+        @description "The db-backup hook's answer."
+      DB_UNPACKED -> internal { }
+        @description "The downloaded backup was gunzipped (or refused)."
+      DB_NEXT -> internal { index : number! }
+        @description "Back up the next database."
+      DB_CLEAN -> internal { token : string! }
+        @description "List a page of the database's backups to delete the expired ones."
+      DB_DELETE -> internal { }
+        @description "Delete the next expired backup."
+      DB_DUMP_EXEC -> external { stage : string!  argv : [string]!  env : (Map string string)! }
+        @description "A pg_dump run, handed to the std-cli runner of the pg_dump command."
+        @tier "internal"
+      DB_PSQL_EXEC -> external { stage : string!  argv : [string]!  env : (Map string string)!  stdin : bytes! }
+        @description "A psql run feeding the dump on stdin, handed to the std-cli runner of the psql command."
+        @tier "internal"
+      STORAGE_UPLOAD -> external { bucket : string  key : string  content : string  contentType : string  requestId : string }
+        @description "One gzipped dump to the bucket."
+        @tier "secondary"
+      STORAGE_LIST -> external { bucket : string  prefix : string  maxKeys : number  continuationToken : string  requestId : string }
+        @description "A page of the database's backups."
+        @tier "secondary"
+      STORAGE_DELETE -> external { bucket : string  key : string!  requestId : string }
+        @description "Delete one expired backup."
+        @tier "secondary"
+      STORAGE_DOWNLOAD -> external { bucket : string  key : string!  requestId : string }
+        @description "The backup a restore reads."
+        @tier "secondary"
+    }
+
+    listens {
+      BACKUP_ASKED -> inbound "db-backup" answers BACKUP_ANSWERED verifies "x-fleet-key" "ORB_FLEET_KEY" {
+        headers : Map string string
+        body : DbBackupAsk?
+        rawBody : string
+        verified : boolean
+      }
+        @description "An operator starts a backup run, starts a restore or reads the status at /api/hooks/db-backup; verified is the kernel's constant-time check of x-fleet-key against the ORB_FLEET_KEY credential."
+        @synonyms "run backup, back up the databases, dump postgres, restore database, restore backup, backup status"
+      DB_BOX { value : string }
+        @tier "internal"
+      DB_BOX_UNREAD { error : string, kind : string, key : string }
+        @tier "internal"
+      DumpCli.CLI_DONE -> DB_DUMPED
+      DumpCli.CLI_FAILED -> DB_DUMP_REFUSED
+      DB_DUMPED { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
+        @tier "internal"
+      DB_DUMP_REFUSED { stage : string!  error : string!  code : string! }
+        @tier "internal"
+      PsqlCli.CLI_DONE -> DB_RESTORED
+      PsqlCli.CLI_FAILED -> DB_RESTORE_REFUSED
+      DB_RESTORED { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
+        @tier "internal"
+      DB_RESTORE_REFUSED { stage : string!  error : string!  code : string! }
+        @tier "internal"
+      StorageCall.STORAGE_UPLOADED -> DB_UPLOADED
+      DB_UPLOADED { key : string, size : number, etag : string, url : string }
+        @tier "internal"
+      StorageCall.STORAGE_LISTED -> DB_LISTED
+      DB_LISTED { keys : [StorageKey]!, truncated : boolean!, nextToken : string }
+        @tier "internal"
+      StorageCall.STORAGE_DELETED -> DB_DELETED
+      DB_DELETED { deleted : boolean }
+        @tier "internal"
+      StorageCall.STORAGE_DOWNLOADED -> DB_DOWNLOADED
+      DB_DOWNLOADED { content : string!, contentType : string, size : number }
+        @tier "internal"
+      StorageClient.STORAGE_FAILED -> DB_STORE_FAILED
+      StorageCall.STORAGE_FAILED -> DB_STORE_FAILED
+      DB_STORE_FAILED { code : string, message : string! }
+        @description "The store refused or could not be reached, during a backup, a retention delete or a restore."
+        @tier "internal"
+    }
+  }
+
+  trait StorageClient = Storage.traits.StorageClient {
+    config {
+      clientOps: []
+    }
+    listens {
+      DbBackup.STORAGE_UPLOAD -> STORAGE_DO_UPLOAD
+      DbBackup.STORAGE_LIST -> STORAGE_DO_LIST
+      DbBackup.STORAGE_DELETE -> STORAGE_DO_DELETE
+      DbBackup.STORAGE_DOWNLOAD -> STORAGE_DO_DOWNLOAD
+      STORAGE_UPLOAD -> input {
+        bucket : string?
+        key : string?
+        content : string?
+        contentType : string?
+        metadata : (Map string string)?
+        file : StorageFile?
+        acl : string?
+        maxSize : number?
+        requestId : string?
+      }
+        @description "Store one object: a file payload (name, size, type, content as a base64 data URL; the key becomes <epoch ms>-<sanitised name>) or a key + content pair. acl public returns a public url."
+        @synonyms "upload file, put object, store file"
+      STORAGE_UPLOAD_MANY -> input {
+        bucket : string?
+        files : [StorageFile]?
+        acl : string?
+        maxSize : number?
+      }
+        @description "Store a batch of file payloads in order; the first failure stops the batch."
+        @synonyms "upload files, batch upload, drop zone upload"
+      STORAGE_DOWNLOAD -> input {
+        bucket : string?
+        key : string!
+        requestId : string?
+      }
+        @description "Fetch an object as base64."
+        @synonyms "download file, get object, read file"
+      STORAGE_LIST -> input {
+        bucket : string?
+        prefix : string?
+        maxKeys : number?
+        continuationToken : string?
+        requestId : string?
+      }
+        @description "List a page of keys; maxKeys defaults to 1000."
+        @synonyms "list files, list objects, browse bucket"
+      STORAGE_DELETE -> input {
+        bucket : string?
+        key : string!
+        requestId : string?
+      }
+        @description "Delete an object."
+        @synonyms "delete file, remove object"
+      STORAGE_GET_SIGNED_URL -> input {
+        bucket : string?
+        key : string!
+        expiresIn : number?
+        operation : string?
+      }
+        @description "Presign a get (default) or put url valid for expiresIn seconds (default 3600, whole seconds 1 to 604800)."
+        @synonyms "signed url, presign, temporary link"
+      STORAGE_RESOLVE {
+        mode : string!
+        bucket : string!
+        hasFile : boolean!
+        fileName : string!
+        fileSize : number!
+        fileType : string!
+        hasContent : boolean!
+        raw : string!
+        key : string!
+        contentType : string!
+        acl : string!
+        maxSize : number!
+        batch : StorageBatch?
+      }
+      STORAGE_PUT {
+        mode : string!
+        bucket : string!
+        key : string!
+        b64 : string!
+        contentType : string!
+        size : number!
+        etag : string!
+        isPublic : boolean!
+        fileName : string!
+        fileSize : number!
+        fileKind : string!
+        batch : StorageBatch?
+      }
+      STORAGE_BATCH_NEXT {
+        batch : StorageBatch!
+      }
+      StorageCall.STORAGE_BATCH_DONE -> STORAGE_BATCH_NEXT
+    }
+  }
+  trait StorageGate = Storage.traits.StorageGate {
+    config {
+      hostEnv: "DB_BACKUP_S3_HOST"
+      regionEnv: "DB_BACKUP_S3_REGION"
+      keyIdEnv: "DB_BACKUP_S3_ACCESS_KEY_ID"
+      publicUrlEnv: "DB_BACKUP_S3_PUBLIC_URL"
+    }
+  }
+  trait StorageCall = Storage.traits.StorageCall {}
+  trait StorageSigner = Storage.traits.StorageSigner {
+    config {
+      secretAccessKey: "DB_BACKUP_S3_SECRET_ACCESS_KEY"
+    }
+  }
+  trait StorageKeyed = Storage.traits.StorageKeyed {}
+  trait StorageHttp = Storage.traits.StorageHttp {
+    config {
+      host: { anchor: { env: "DB_BACKUP_S3_HOST" } }
+      port: 443
+      tls: true
+      signatureHeaders: ["authorization"]
+    }
+  }
+  trait StorageTimeout = Storage.traits.StorageTimeout {}
+  trait StorageRetry = Storage.traits.StorageRetry {}
+
+  page boot as DbBackupBoot -> DbBackup, DumpCli, PsqlCli, StorageClient, StorageGate, StorageCall, StorageSigner, StorageKeyed, StorageHttp, StorageTimeout, StorageRetry
+}

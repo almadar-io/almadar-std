@@ -1,5 +1,6 @@
 app std-record-store [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-record-store — saves the records other traits collect. Route a form's SAVE to DO_CREATE or DO_UPDATE and a delete confirmation to DO_DELETE; it runs the persist and emits RECORD_CREATED / RECORD_UPDATED / RECORD_DELETED so lists can reload."
 ]
 orbital RecordStoreOrbital {
@@ -39,7 +40,7 @@ orbital RecordStoreOrbital {
       RECORD_UPDATED -> ready
       RECORD_DELETED -> ready
       RecordSaveFailed -> ready
-        (notify error (if (validate/required ?error) (str/concat "Couldn't save the record — " ?error) "Couldn't save the record"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "saveFailed") " " ?error) (i18n/t "saveFailedShort")))
     }
 
     emits {

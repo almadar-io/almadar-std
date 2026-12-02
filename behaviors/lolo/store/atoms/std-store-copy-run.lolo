@@ -1,0 +1,387 @@
+app std-store-copy-run [
+  version: "1.0.0",
+  inbound: ["cli-store-copy"],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-store-copy-run — the copy logic of `orb store copy <from.lolo> <to.lolo>` (spec/store/store-copy.lolo), one orbital with no store driver of its own: it reads both programs by their paths (program/read with resolve). Each side's location is the one its own program declares on the driver trait of the orbital its header `store` names (the trait whose config declares queryCapabilities, as the kernel finds it): the source must bind a Firestore driver with fromEnv true (its projectId, databaseId and root ride every Firestore ask, and the environment of the run overrides project, database and auth as it does for the app), the destination a Postgres driver whose host and port equal config.pgHost and config.pgPort (its url rides every Postgres ask, so each app lands in its own database). Every persistent non-browser entity of the destination (once per entity name; name, declared collection, stored fields without the @intrinsic and @derived ones, declared @index paths) is read from the collection the source declares for the same entity name (an entity the source does not declare fails), and collections no program declares are never read. Per entity it asks for the typed table (PG_ENSURE), reads Firestore pages of config.pageSize rows ordered by id (FS_QUERY) and upserts each page by id in one atomic batch (PG_WRITE), one ask at a time. A failed ensure, read or write is reported against the entity and counted. The check asks each side for the exact row count and the first config.sampleSize ids and compares those rows field by field over the stored fields; any failure or mismatch answers 500, else 200; a destination with no persistent entity answers 200 with nothing copied. The std-store-copy organism (cli/organisms) wires the asks and replies to the two drivers."
+]
+uses Args from "std/behaviors/std-args"
+
+orbital StoreCopyOrbital {
+  type OrbCommandArgs = { argv : [string]!, cwd : string! }
+  type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
+  type CopyShape = string | number | boolean | [CopyShape?] | Map string CopyShape?
+  type CopyCell = string | number | boolean | [CopyCell?] | Map string CopyCell?
+  type CopyRow = Map string CopyCell?
+  type CopyRelation = { cardinality : string? }
+  type CopyField = { name : string?, type : string!, intrinsic : boolean?, derived : CopyShape?, relation : CopyRelation? }
+  type CopyNearest = { field : string!, dimension : number! }
+  type CopyIndex = { fields : [string]!, orderBy : string?, nearest : CopyNearest? }
+  type CopyEntity = { name : string?, collection : string?, persistence : string?, browser : boolean?, fields : [CopyField]?, indexes : [CopyIndex]? }
+  type CopyEntityRef = CopyEntity | string
+  type CopyKnob = { default : CopyShape? }
+  type CopyTrait = { config : (Map string CopyKnob)? }
+  type CopyOrbital = { name : string?, entity : CopyEntityRef?, auxiliaryEntities : [CopyEntityRef]?, traits : [CopyTrait]? }
+  type CopyProgram = { store : string?, orbitals : [CopyOrbital]? }
+  type CopyResolved = { program : CopyProgram? }
+  type CopySource = { projectId : string!, databaseId : string!, root : string! }
+  type CopyColumn = { name : string!, type : string!, many : boolean! }
+  type CopyTable = { name : string!, collection : string!, source : string?, fields : [CopyColumn]!, indexes : [CopyIndex]! }
+  type CopyOrder = { field : string!, direction : "asc" | "desc" }
+  type CopyMember = { kind : "member", field : string!, values : [CopyCell?]! }
+  type CopyQuery = { filter : CopyMember?, order : CopyOrder?, offset : number?, limit : number?, total : "exact" | "none"? }
+  type CopyUpsert = { kind : "upsert", entityType : string!, data : CopyRow! }
+  type CopyBatch = { ops : [CopyUpsert]!, onFailure : "atomic" | "stop" }
+
+  entity StoreCopyRun [runtime] {
+    id : string!
+    cwd : string = ""
+    file : string = ""
+    toFile : string = ""
+    source : CopySource = { projectId: "", databaseId: "", root: "" }
+    sourceTables : Map string string = {}
+    url : string = ""
+    tables : [CopyTable] = []
+    table : CopyTable = { name: "", collection: "", fields: [], indexes: [] }
+    cursor : number = 0
+    offset : number = 0
+    pageRows : number = 0
+    reads : number = 0
+    writes : number = 0
+    fails : number = 0
+    lines : [string] = []
+    bad : boolean = false
+    fsTotal : number = 0
+    pgTotal : number = 0
+    sample : [CopyRow] = []
+  }
+
+  trait ArgsCli = Args.traits.ArgsParser {
+    listens {
+      StoreCopy.COPY_ARGS_PARSE -> ARGS_PARSE
+    }
+  }
+
+  trait StoreCopy -> StoreCopyRun [optimistic] {
+    initial: ready
+
+    config {
+      pageSize : number = 200
+        @label "Page size"
+        @description "How many Firestore rows one page reads and one Postgres batch writes."
+        @tier "domain"
+      sampleSize : number = 5
+        @label "Sample size"
+        @description "How many ids, the first by id, the check compares field by field between the two stores."
+        @tier "domain"
+      pgHost : string = "postgres.example.test"
+        @label "Postgres host"
+        @description "The server the composed Postgres driver connects to (its host knob); the destination program's driver must bind the same host and port."
+        @tier "infra"
+      pgPort : number = 5432
+        @label "Postgres port"
+        @description "The port the composed Postgres driver connects to (its port knob)."
+        @tier "infra"
+    }
+
+    state ready {
+      INIT -> ready
+      COPY_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (emit COPY_ANSWERED { status: 400, body: "usage: orb store copy <from.lolo> <to.lolo>" })
+      COPY_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (set @entity.cwd (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
+        (emit COPY_ARGS_PARSE { stage: "store-copy" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [] })
+    }
+
+    state parsing {
+      INIT -> parsing
+      COPY_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 2))
+        (emit COPY_ANSWERED { status: 400, body: "usage: orb store copy <from.lolo> <to.lolo>" })
+      COPY_ARGS_DONE -> reading when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 2))
+        (set @entity.file (default (array/first @payload.positionals) ""))
+        (set @entity.toFile (default (array/nth @payload.positionals 1) ""))
+        (emit COPY_READ_FILE {})
+    }
+
+    state reading {
+      INIT -> reading
+      COPY_READ_FILE -> reading
+        (program/read "" { resolve: true, text: false, path: (if (os/path-is-absolute @entity.file) @entity.file (str/concat @entity.cwd "/" @entity.file)) } { key: "from" emit: { success: COPY_FROM_RESOLVED, failure: COPY_READ_FAILED } })
+      COPY_READ_FAILED -> ready
+        (emit COPY_ANSWERED { status: 500, body: (str/concat "Error: " (default @payload.error "")) })
+      COPY_FROM_RESOLVED -> ready when (let ((prog (default (object/get (as @payload.result CopyResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (not (and (= (object/get (object/get @drv "fromEnv" {}) "default") true) (object/has @drv "projectId") (object/has @drv "databaseId") (object/has @drv "root")))))
+        (emit COPY_ANSWERED { status: 500, body: (str/concat "store copy: " @entity.file " binds its store to no Firestore driver that reads its settings from the environment (projectId, databaseId, root and fromEnv true)") })
+      COPY_FROM_RESOLVED -> reading when (let ((prog (default (object/get (as @payload.result CopyResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (and (= (object/get (object/get @drv "fromEnv" {}) "default") true) (object/has @drv "projectId") (object/has @drv "databaseId") (object/has @drv "root"))))
+        (let ((prog (default (object/get (as @payload.result CopyResolved) "program") {})))
+          (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {})))
+            (do
+              (set @entity.source { projectId: (default (as (object/get (object/get @drv "projectId" {}) "default") string) ""), databaseId: (default (as (object/get (object/get @drv "databaseId" {}) "default") string) ""), root: (default (as (object/get (object/get @drv "root" {}) "default") string) "") })
+              (set @entity.sourceTables (object/fromEntries (array/map (array/filter (array/map (array/flatten (array/map (object/get @prog "orbitals" []) (fn o (array/prepend (object/get @o "auxiliaryEntities" []) (object/get @o "entity"))))) (fn e (default (as @e CopyEntity) {}))) (fn ent (and (= (object/get @ent "persistence" "") "persistent") (not (object/get @ent "browser" false)) (!= (object/get @ent "name" "") "")))) (fn ent [(object/get @ent "name" ""), (object/get @ent "collection" "")])))))))
+        (program/read "" { resolve: true, text: false, path: (if (os/path-is-absolute @entity.toFile) @entity.toFile (str/concat @entity.cwd "/" @entity.toFile)) } { key: "to" emit: { success: COPY_RESOLVED, failure: COPY_READ_FAILED } })
+      COPY_RESOLVED -> ready when (let ((prog (default (object/get (as @payload.result CopyResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (not (and (object/has @drv "url") (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort)))))
+        (emit COPY_ANSWERED { status: 500, body: (str/concat "store copy: " @entity.toFile " binds its store to no Postgres driver with a url on " @config.pgHost ":" @config.pgPort ", the server this command connects to") })
+      COPY_RESOLVED -> between when (let ((prog (default (object/get (as @payload.result CopyResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (and (object/has @drv "url") (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort))))
+        (let ((prog (default (object/get (as @payload.result CopyResolved) "program") {})))
+          (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {})))
+            (set @entity.url (default (as (object/get (object/get @drv "url" {}) "default") string) ""))))
+        (let ((ents (array/filter (array/map (array/flatten (array/map (object/get (default (object/get (as @payload.result CopyResolved) "program") {}) "orbitals" []) (fn o (array/prepend (object/get @o "auxiliaryEntities" []) (object/get @o "entity"))))) (fn e (default (as @e CopyEntity) {}))) (fn ent (and (= (object/get @ent "persistence" "") "persistent") (not (object/get @ent "browser" false)) (!= (object/get @ent "name" "") "")))))
+              (none : CopyTable { name: "", collection: "", fields: [], indexes: [] }))
+          (set @entity.tables (array/map (array/unique (array/map @ents (fn ent (object/get @ent "name" "")))) (fn nm
+            (let ((ent (default (array/first (array/filter @ents (fn x (= (object/get @x "name" "") @nm)))) {})))
+              { name: @nm, source: (object/get @entity.sourceTables @nm), collection: (object/get @ent "collection" ""), indexes: (object/get @ent "indexes" []), fields: (array/map (array/filter (object/get @ent "fields" []) (fn f (and (!= (object/get @f "name") null) (!= (object/get @f "intrinsic" false) true) (= (object/get @f "derived") null)))) (fn f { name: (default (object/get @f "name") ""), type: (object/get @f "type" "string"), many: (array/includes ["many", "one-to-many", "many-to-many"] (object/get (object/get @f "relation" {}) "cardinality" "")) })) })))))
+        (set @entity.cursor 0)
+        (set @entity.lines [])
+        (set @entity.bad false)
+        (emit COPY_TABLE_NEXT {})
+    }
+
+    state between {
+      INIT -> between
+      COPY_TABLE_NEXT -> ready when (and (>= @entity.cursor (array/len @entity.tables)) (= (array/len @entity.tables) 0))
+        (emit COPY_ANSWERED { status: 200, body: "store copy: no persistent entities" })
+      COPY_TABLE_NEXT -> between when (< @entity.cursor (array/len @entity.tables))
+        (set @entity.table (default (array/nth @entity.tables @entity.cursor) @entity.table))
+        (set @entity.offset 0)
+        (set @entity.pageRows 0)
+        (set @entity.reads 0)
+        (set @entity.writes 0)
+        (set @entity.fails 0)
+        (emit COPY_TABLE_BEGIN {})
+      COPY_TABLE_BEGIN -> between when (= @entity.table.source null)
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": " @entity.file " declares no such entity")))
+        (set @entity.fails (+ @entity.fails 1))
+        (emit COPY_TABLE_DONE {})
+      COPY_TABLE_BEGIN -> ensuring when (!= @entity.table.source null)
+        (emit PG_ENSURE { key: "ensure", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, fields: @entity.table.fields, indexes: @entity.table.indexes })
+      COPY_TABLE_NEXT -> checking when (and (>= @entity.cursor (array/len @entity.tables)) (> (array/len @entity.tables) 0))
+        (set @entity.cursor 0)
+        (emit COPY_CHECK_NEXT {})
+      COPY_TABLE_DONE -> between
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": read " @entity.reads ", written " @entity.writes ", failed " @entity.fails)))
+        (set @entity.bad (or @entity.bad (> @entity.fails 0)))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit COPY_TABLE_NEXT {})
+    }
+
+    state ensuring {
+      INIT -> ensuring
+      PG_ENSURED -> paging
+        (emit FS_QUERY { key: "page", entityType: @entity.table.name, collection: (default @entity.table.source ""), projectId: @entity.source.projectId, databaseId: @entity.source.databaseId, root: @entity.source.root, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: 0, limit: @config.pageSize, total: "exact" } })
+      PG_FAILED -> between
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": ensure failed: " @payload.message)))
+        (set @entity.fails (+ @entity.fails 1))
+        (emit COPY_TABLE_DONE {})
+    }
+
+    state paging {
+      INIT -> paging
+      FS_PAGE -> between when (= (array/len @payload.rows) 0)
+        (emit COPY_TABLE_DONE {})
+      FS_PAGE -> writing when (> (array/len @payload.rows) 0)
+        (set @entity.reads (+ @entity.reads (array/len @payload.rows)))
+        (set @entity.pageRows (array/len @payload.rows))
+        (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map @payload.rows (fn r { kind: "upsert", entityType: @entity.table.name, data: @r })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
+      FS_FAILED -> between
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": read failed: " @payload.message)))
+        (set @entity.fails (+ @entity.fails 1))
+        (emit COPY_TABLE_DONE {})
+    }
+
+    state writing {
+      INIT -> writing
+      PG_WRITTEN -> between when (< @entity.pageRows @config.pageSize)
+        (set @entity.writes (+ @entity.writes (array/len (array/filter @payload.outcomes (fn o (array/includes ["created", "updated"] (object/get @o "kind" "")))))))
+        (set @entity.fails (+ @entity.fails (array/len (array/filter @payload.outcomes (fn o (not (array/includes ["created", "updated"] (object/get @o "kind" ""))))))))
+        (emit COPY_TABLE_DONE {})
+      PG_WRITTEN -> paging when (>= @entity.pageRows @config.pageSize)
+        (set @entity.writes (+ @entity.writes (array/len (array/filter @payload.outcomes (fn o (array/includes ["created", "updated"] (object/get @o "kind" "")))))))
+        (set @entity.fails (+ @entity.fails (array/len (array/filter @payload.outcomes (fn o (not (array/includes ["created", "updated"] (object/get @o "kind" ""))))))))
+        (set @entity.offset (+ @entity.offset @entity.pageRows))
+        (emit FS_QUERY { key: "page", entityType: @entity.table.name, collection: (default @entity.table.source ""), projectId: @entity.source.projectId, databaseId: @entity.source.databaseId, root: @entity.source.root, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: @entity.offset, limit: @config.pageSize, total: "exact" } })
+      PG_FAILED -> between when (< @entity.pageRows @config.pageSize)
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write failed: " @payload.message)))
+        (set @entity.fails (+ @entity.fails @entity.pageRows))
+        (emit COPY_TABLE_DONE {})
+      PG_FAILED -> paging when (>= @entity.pageRows @config.pageSize)
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write failed: " @payload.message)))
+        (set @entity.fails (+ @entity.fails @entity.pageRows))
+        (set @entity.offset (+ @entity.offset @entity.pageRows))
+        (emit FS_QUERY { key: "page", entityType: @entity.table.name, collection: (default @entity.table.source ""), projectId: @entity.source.projectId, databaseId: @entity.source.databaseId, root: @entity.source.root, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: @entity.offset, limit: @config.pageSize, total: "exact" } })
+    }
+
+    state checking {
+      INIT -> checking
+      COPY_CHECK_NEXT -> checking when (< @entity.cursor (array/len @entity.tables))
+        (set @entity.table (default (array/nth @entity.tables @entity.cursor) @entity.table))
+        (emit COPY_CHECK_BEGIN {})
+      COPY_CHECK_BEGIN -> checking when (= @entity.table.source null)
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit COPY_CHECK_NEXT {})
+      COPY_CHECK_BEGIN -> checkFs when (!= @entity.table.source null)
+        (emit FS_QUERY { key: "check-fs", entityType: @entity.table.name, collection: (default @entity.table.source ""), projectId: @entity.source.projectId, databaseId: @entity.source.databaseId, root: @entity.source.root, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: 0, limit: @config.sampleSize, total: "exact" } })
+      COPY_CHECK_NEXT -> ready when (>= @entity.cursor (array/len @entity.tables))
+        (emit COPY_ANSWERED { status: (if @entity.bad 500 200), body: (str/join (array/append @entity.lines (if @entity.bad "store copy: FAILED" "store copy: ok")) "\n") })
+    }
+
+    state checkFs {
+      INIT -> checkFs
+      FS_PAGE -> checkPgCount
+        (set @entity.fsTotal @payload.total)
+        (set @entity.sample @payload.rows)
+        (emit PG_QUERY { key: "check-pg-count", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: 0, limit: 1, total: "exact" } })
+      FS_FAILED -> checking
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": check failed: firestore: " @payload.message)))
+        (set @entity.bad true)
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit COPY_CHECK_NEXT {})
+    }
+
+    state checkPgCount {
+      INIT -> checkPgCount
+      PG_PAGE -> checkPgRows when (> (array/len @entity.sample) 0)
+        (set @entity.pgTotal @payload.total)
+        (emit PG_QUERY { key: "check-pg-rows", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, project: "rows", query: { filter: { kind: "member", field: "id", values: (array/map @entity.sample (fn r (object/get @r "id"))) }, order: { field: "id", direction: "asc" } } })
+      PG_PAGE -> checkPgRows when (= (array/len @entity.sample) 0)
+        (set @entity.pgTotal @payload.total)
+        (emit COPY_COMPARE { rows: [] })
+      PG_FAILED -> checking
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": check failed: postgres: " @payload.message)))
+        (set @entity.bad true)
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit COPY_CHECK_NEXT {})
+    }
+
+    state checkPgRows {
+      INIT -> checkPgRows
+      PG_PAGE -> checkPgRows
+        (emit COPY_COMPARE { rows: @payload.rows })
+      COPY_COMPARE -> checking
+        (let ((names (array/map @entity.table.fields (fn c (object/get @c "name"))))
+              (equal (array/len (array/filter @entity.sample (fn s (array/some @payload.rows (fn p (and (= (object/get @p "id") (object/get @s "id")) (object/equals (object/pick @s (array/map @entity.table.fields (fn c (object/get @c "name")))) (object/pick @p (array/map @entity.table.fields (fn c (object/get @c "name")))))))))))))
+          (do
+            (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": firestore " @entity.fsTotal ", postgres " @entity.pgTotal ", sample " @equal "/" (array/len @entity.sample) " equal")))
+            (set @entity.bad (or @entity.bad (!= @entity.fsTotal @entity.pgTotal) (!= @equal (array/len @entity.sample))))))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit COPY_CHECK_NEXT {})
+      PG_FAILED -> checking
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": check failed: postgres: " @payload.message)))
+        (set @entity.bad true)
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit COPY_CHECK_NEXT {})
+    }
+
+    emits {
+      COPY_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      COPY_ARGS_PARSE {
+        stage : string!
+        argv : [string]!
+        flags : [ArgFlag]!
+      }
+        @description "Internal: parse the call's words."
+        @tier "internal"
+      COPY_READ_FILE {}
+        @description "Internal: read the program file."
+        @tier "internal"
+      COPY_TABLE_NEXT {}
+        @description "Internal: begin the table at the cursor, or the check when every table is copied."
+        @tier "internal"
+      COPY_TABLE_BEGIN {}
+        @description "Internal: ensure the Postgres table of the entity at the cursor."
+        @tier "internal"
+      COPY_CHECK_BEGIN {}
+        @description "Internal: ask Firestore for the count and sample of the table at the cursor."
+        @tier "internal"
+      COPY_TABLE_DONE {}
+        @description "Internal: the table at the cursor is copied, report it and step on."
+        @tier "internal"
+      COPY_CHECK_NEXT {}
+        @description "Internal: check the table at the cursor, or answer when every table is checked."
+        @tier "internal"
+      COPY_COMPARE { rows : [CopyRow]! }
+        @description "Internal: the sample rows Postgres holds, to compare with Firestore's."
+        @tier "internal"
+      PG_ENSURE -> external {
+        key : string!
+        entityType : string!
+        collection : string?
+        fields : [CopyColumn]!
+        indexes : [CopyIndex]!
+        url : string!
+      }
+        @description "Ask the Postgres driver for the entity's typed table and index paths."
+        @tier "internal"
+      PG_WRITE -> external {
+        key : string!
+        batch : CopyBatch!
+        collections : (Map string string)?
+        url : string!
+      }
+        @description "Ask the Postgres driver to upsert one page of rows in one atomic batch."
+        @tier "internal"
+      PG_QUERY -> external {
+        key : string!
+        entityType : string!
+        query : CopyQuery!
+        project : "rows" | "ids"
+        collection : string?
+        url : string!
+      }
+        @description "Ask the Postgres driver for a count or the sample rows."
+        @tier "internal"
+      FS_QUERY -> external {
+        key : string!
+        entityType : string!
+        query : CopyQuery!
+        project : "rows" | "ids"
+        collection : string?
+        projectId : string!
+        databaseId : string!
+        root : string!
+      }
+        @description "Ask the Firestore driver for one page of rows, or the count and sample."
+        @tier "internal"
+    }
+
+    listens {
+      COPY_CALLED -> inbound "cli-store-copy" answers COPY_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb store copy`."
+        @synonyms "orb store copy, copy firestore to postgres, migrate rows to postgres, copy app rows between stores"
+      COPY_ARGS_DONE {
+        stage : string!
+        flags : Map string [string]!
+        positionals : [string]!
+        errors : [string]!
+        words : [string]!
+      }
+        @description "std-args's ARGS_PARSED."
+      COPY_FROM_RESOLVED { result : CopyResolved! }
+        @description "The source program read and resolved by its path in the kernel."
+      COPY_RESOLVED { result : CopyResolved! }
+        @description "The destination program read and resolved by its path in the kernel."
+      COPY_READ_FAILED { error : string }
+        @description "The program could not be read or lowered."
+      PG_ENSURED { key : string! }
+        @description "The Postgres driver's ROWS_INDEXES_ENSURED."
+      PG_WRITTEN { key : string!  outcomes : [CopyRow]! }
+        @description "The Postgres driver's ROWS_WRITTEN."
+      PG_PAGE { key : string!  rows : [CopyRow]!  total : number! }
+        @description "The Postgres driver's ROWS_PAGE."
+      PG_FAILED { key : string!  message : string! }
+        @description "The Postgres driver's STORE_FAILED or STORE_UNSUPPORTED."
+      FS_PAGE { key : string!  rows : [CopyRow]!  total : number! }
+        @description "The Firestore driver's ROWS_PAGE."
+      FS_FAILED { key : string!  message : string! }
+        @description "The Firestore driver's STORE_FAILED or STORE_UNSUPPORTED."
+      ArgsCli.ARGS_PARSED -> COPY_ARGS_DONE
+    }
+  }
+
+  page boot as StoreCopyStart -> StoreCopy, ArgsCli
+}

@@ -590,6 +590,159 @@
         "AgentMemoryBrowse",
         "AgentMemoryView"
       ]
+    },
+    {
+      "id": "recall-limit-zero-skips-the-embedding",
+      "note": "with recallLimit 0 nothing could be recalled, so no embedding is asked for",
+      "config": {
+        "recallLimit": 0
+      },
+      "steps": [
+        {
+          "trait": "AgentMemoryRecall",
+          "event": "RECALL",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "hi"
+              }
+            ],
+            "page": "p"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RECALLED",
+                "payload": {
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "hi"
+                    }
+                  ],
+                  "page": "p",
+                  "context": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "AgentMemoryLlm",
+        "MemEmbedWait",
+        "MemEmbedRequest",
+        "MemEmbedHttp",
+        "AgentMemoryBrowse",
+        "AgentMemoryView"
+      ]
+    },
+    {
+      "id": "recall-limit-zero-forwards-live",
+      "config": {
+        "recallLimit": 0
+      },
+      "steps": [
+        {
+          "trait": "AgentMemoryRecall",
+          "event": "RECALL",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "hi"
+              }
+            ],
+            "live": true
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RECALLED",
+                "payload": {
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "hi"
+                    }
+                  ],
+                  "page": "",
+                  "context": "",
+                  "live": true
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "AgentMemoryLlm",
+        "MemEmbedWait",
+        "MemEmbedRequest",
+        "MemEmbedHttp",
+        "AgentMemoryBrowse",
+        "AgentMemoryView"
+      ]
+    },
+    {
+      "id": "control-recall-limit-one-embeds-the-turn",
+      "config": {
+        "recallLimit": 1
+      },
+      "steps": [
+        {
+          "trait": "AgentMemoryRecall",
+          "event": "RECALL",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "hi"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "recalling",
+            "emits": [
+              {
+                "event": "LLM_EMBED",
+                "payload": {
+                  "texts": [
+                    "hi"
+                  ],
+                  "key": "recall"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "AgentMemoryLlm",
+        "MemEmbedWait",
+        "MemEmbedRequest",
+        "MemEmbedHttp",
+        "AgentMemoryBrowse",
+        "AgentMemoryView"
+      ]
     }
   ]
 }

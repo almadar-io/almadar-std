@@ -783,6 +783,210 @@
      }
     }
    ]
+  },
+  {
+   "id": "two languages draw one globe dropdown listing both with the current one ticked",
+   "config": {
+    "languages": [
+     {
+      "code": "en",
+      "label": "English"
+     },
+     {
+      "code": "sl",
+      "label": "Slovenščina"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "AppLayout",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.topBarActions": [
+          {
+           "id": "language",
+           "label": "English",
+           "icon": "globe",
+           "variant": "ghost",
+           "event": "LANGUAGE_PICKED",
+           "options": [
+            {
+             "id": "en",
+             "label": "English",
+             "selected": true
+            },
+            {
+             "id": "sl",
+             "label": "Slovenščina",
+             "selected": false
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: one language draws no language dropdown",
+   "config": {
+    "languages": [
+     {
+      "code": "en",
+      "label": "English"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "AppLayout",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.topBarActions": []
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "with keepLanguage a picked language binds the session and is kept on the viewer row in the same step",
+   "config": {
+    "languages": [
+     {
+      "code": "en",
+      "label": "English"
+     },
+     {
+      "code": "sl",
+      "label": "Slovenščina"
+     }
+    ],
+    "keepLanguage": true
+   },
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LANGUAGE_PICKED",
+     "payload": {
+      "id": "sl"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "state": "composing",
+      "effects": [
+       {
+        "type": "locale/set"
+       },
+       {
+        "type": "when",
+        "status": "failed",
+        "nested": [
+         {
+          "type": "persist",
+          "arg0": "update",
+          "arg1": "AppLayoutData",
+          "status": "failed",
+          "error": "AppLayoutData u1 not found"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "note": "the replay store holds no row u1, so the update of the viewer row is attempted and answers not-found; the error proves it targets the signed-in viewer"
+  },
+  {
+   "id": "control: without keepLanguage a picked language changes the session only",
+   "config": {
+    "languages": [
+     {
+      "code": "en",
+      "label": "English"
+     },
+     {
+      "code": "sl",
+      "label": "Slovenščina"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LANGUAGE_PICKED",
+     "payload": {
+      "id": "sl"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "member"
+     },
+     "expect": {
+      "state": "composing",
+      "effects": [
+       {
+        "type": "locale/set"
+       },
+       {
+        "type": "when",
+        "status": "skipped",
+        "nested": []
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a language that could not be kept says why",
+   "steps": [
+    {
+     "from": "composing",
+     "event": "LANGUAGE_UNSAVED",
+     "payload": {
+      "error": "permission denied",
+      "code": "forbidden"
+     },
+     "expect": {
+      "state": "composing",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "toast"
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

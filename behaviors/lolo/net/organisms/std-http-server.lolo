@@ -104,6 +104,28 @@ orbital HttpServerOrbital {
       @description "How many proxies in front of the server append to X-Forwarded-For; the client address that keys the rate limit is the Nth entry from the right. 0 (the default) uses the connection's peer address and ignores X-Forwarded-For. Set it to exactly the proxies the deployment controls: a larger number lets a client choose its own address."
       @synonyms "proxy hops, x-forwarded-for, client ip, trust proxy"
       @tier "policy"
+    keysHost : string = "www.googleapis.com"
+      @label "Token key host"
+      @description "The host the bearer verifier fetches its key set from: Google's for Firebase tokens; for our own issuer, the orb that hosts it. A literal, because the net grant is checked against it."
+      @synonyms "jwks host, issuer key host"
+      @tier "infra"
+    keysPort : number = 443
+      @label "Token key port"
+      @description "The port of the key set host."
+      @tier "infra"
+    keysTls : boolean = true
+      @label "Token key TLS"
+      @description "Whether the key set is fetched over TLS; off for an issuer on the same orb, reached over loopback."
+      @tier "infra"
+    keysPath : string = "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+      @label "Token key path"
+      @description "The path of the key set on the key host: Firebase's securetoken JWK set, or std-auth-issuer's jwks hook."
+      @synonyms "jwks path"
+      @tier "infra"
+    keysMethod : "GET" | "POST" = "GET"
+      @label "Token key method"
+      @description "GET for an OIDC jwks_uri; POST for a key set served as an inbound hook (std-auth-issuer's jwks)."
+      @tier "infra"
     calledServices : [string] = []
       @label "Called services"
       @description "The services the hosted program calls; the boot check asks for each one's required credentials unless integrations are mocked. Empty asks for none."
@@ -126,6 +148,11 @@ orbital HttpServerOrbital {
       @label "Role of a first identity row"
       @description "The role written on the row createIdentity makes; empty writes none. A role named here is held by everyone who signs in for the first time."
       @synonyms "default role, first role"
+      @tier "policy"
+    claimInvites : boolean = false
+      @label "Sign in by invitation"
+      @description "A verified subject with no row whose verified email is the email of exactly one identity row (an invitation) claims it: the row is copied under the subject with its role, the invitation row is deleted and the request signs in again. With createIdentity off this is invitation-only sign-in."
+      @synonyms "invite only, invitation sign-in, claim invite"
       @tier "policy"
     createRoles : [ServerCreateRoleRule] = []
       @label "Roles of a first identity row by email domain"
@@ -308,6 +335,7 @@ orbital HttpServerOrbital {
       createIdentity: @config.createIdentity
       createRole: @config.createRole
       createRoles: @config.createRoles
+      claimInvites: @config.claimInvites
     }
     listens {
       ServerDispatch.IDENTITY_REQUIRED -> BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
@@ -333,6 +361,8 @@ orbital HttpServerOrbital {
   trait ServerBearerKeys = Bearer.traits.BearerKeys {
     config {
       issuerFromEnv: true
+      jwksPath: @config.keysPath
+      jwksMethod: @config.keysMethod
     }
     listens {
       ServerBearer.BEARER_KEYS_ASK -> BEARER_KEYS_ASK
@@ -351,10 +381,10 @@ orbital HttpServerOrbital {
 
   trait BearerHttp = Http.traits.HttpClient {
     config {
-      host: "www.googleapis.com"
-      port: 443
-      tls: true
-      serverName: "www.googleapis.com"
+      host: @config.keysHost
+      port: @config.keysPort
+      tls: @config.keysTls
+      serverName: @config.keysHost
     }
     listens {
       ServerBearerKeys.BV_GET -> HTTP_SEND

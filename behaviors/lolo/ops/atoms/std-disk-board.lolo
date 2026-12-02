@@ -1,0 +1,326 @@
+app std-disk-board [
+  version: "1.0.0",
+  exec: [exe, env ORB_BIN, "orb"],
+  env: ["ORB_BIN", "PATH", "HOME"],
+  description: "std-disk-board — what fills this machine's disk, from `orb disk` (std-orb-disk), which owns the measuring and the safety rule. Opening the board scans the whole disk once with `<orb> disk --top --json` (a few minutes; the folders of at least the scan's min size, as a tree) and shows the volume's used, free and total space, a breadcrumb from the scanned folder to the folder in view, and that folder's subfolders largest first with their size and share of it. Clicking a row opens its card: Open shows its subfolders (when the scan listed any), Look inside scans just that folder again with the folderMin knob (`<orb> disk --top <folder> --min <folderMin> --json`), and Delete asks `<orb> disk --delete <folder> --json` first: a folder the safety rule refuses (anything but a folder at least two levels inside the home folder or inside /tmp) shows why, and an allowed one opens a confirm with its size; confirming runs `<orb> disk --delete <folder> --yes --json`, drops the folder and its subfolders from the tree, takes its size off every folder above it, shows the volume as df read it after, and notifies the space freed. Scan whole disk scans again. One orb command runs at a time; an answer that cannot be read shows its text as the error. The trait that runs the commands runs on the server only."
+]
+;; @capabilities "see the largest folders on this machine's disk, open any folder, look inside a folder, delete a folder inside the home folder or /tmp"
+uses Cli from "std/behaviors/std-cli"
+
+type DbDf = { totalBytes : number!, usedBytes : number!, freeBytes : number!, usePct : number! }
+type DbRow = { path : string!, bytes : number!, depth : number! }
+type DbTop = { kind : string!, root : string!, min : string!, depth : number!, df : DbDf!, rows : [DbRow]!, unreadable : [string]!, scannedAt : string! }
+type DbPreview = { kind : string!, bytes : number! }
+type DbFailure = { id : string!, error : string! }
+type DbCleared = { kind : string!, freedBytes : number!, df : DbDf!, failed : [DbFailure]! }
+type DbError = { kind : string!, error : string! }
+type DbTableRow = { id : string!, name : string!, size : string!, share : string!, inside : string! }
+type DbCrumb = { label : string!, href : string! }
+
+orbital DiskBoardOrbital {
+  entity DiskBoardRun [runtime] {
+    id : string!
+    path : string @description "The folder the check or delete in flight is about." = ""
+  }
+
+  trait DbCli = Cli.traits.CliRunner {
+    config {
+      commands: [{ anchor: { env: "ORB_BIN" } }, "orb"]
+      passEnv: ["PATH", "HOME"]
+    }
+    listens {
+      DiskBoard.DB_CLI_RUN -> CLI_RUN
+    }
+  }
+
+  entity DiskBoardScreen [runtime] {
+    id : string!
+    opened : boolean = false
+    loading : boolean = false
+    error : string = ""
+    root : string = ""
+    min : string = ""
+    scannedAt : string = ""
+    rows : [DbRow] = []
+    unreadable : number = 0
+    df : DbDf? = null
+    at : string = ""
+    picked : DbRow? = null
+    check : "none" | "checking" | "ready" | "refused" | "deleting" = "none"
+    checkBytes : number = 0
+    checkError : string = ""
+  }
+
+  trait DiskBoardView -> DiskBoardScreen [client] {
+    config {
+      title : string = "Disk"
+        @label "Title"
+        @tier "domain"
+      folderMin : string = "100M"
+        @label "Look inside min size"
+        @description "The smallest folder Look inside lists, in du's threshold form."
+        @tier "domain"
+      bodyContent : node = {
+        type: stack
+        direction: vertical
+        gap: lg
+        children: [
+          { type: page-header, title: @config.title, icon: "hard-drive",
+            subtitle: (if (= @entity.scannedAt "") "The largest folders on this machine's disk" (str/concat "Folders of at least " @entity.min " under " @entity.root " · scanned " (time/format (default (time/parse @entity.scannedAt) @now) "HH:mm"))),
+            actions: [{ label: "Scan whole disk", event: SCAN_CLICKED, icon: "refresh-cw", variant: primary, loading: @entity.loading }] },
+          (if (= @entity.error "") null { type: alert, variant: error, title: "The disk could not be read", message: @entity.error }),
+          (if (and @entity.loading (= (array/len @entity.rows) 0))
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: alert, variant: info, title: "Scanning", message: "Reading the size of every folder takes a few minutes for the whole disk." },
+              { type: simple-grid, minChildWidth: 200, gap: md, children: [{ type: skeleton, variant: card }, { type: skeleton, variant: card }, { type: skeleton, variant: card }] },
+              { type: skeleton, variant: table, rows: 8, columns: 3 }] }
+            (if (= (array/len @entity.rows) 0)
+              { type: empty-state, icon: "hard-drive", title: "No scan yet", description: "Scan the whole disk to see which folders fill it.", actionLabel: "Scan whole disk", actionEvent: SCAN_CLICKED }
+              (let ((here (default (array/find @entity.rows (fn r (= @r.path @entity.at))) (let ((e : DbRow { path: @entity.at, bytes: 0, depth: 0 })) @e)))
+                    (df (default @entity.df (let ((e : DbDf { totalBytes: 0, usedBytes: 0, freeBytes: 0, usePct: 0 })) @e))))
+                { type: stack, direction: vertical, gap: lg, children: [
+                  { type: simple-grid, minChildWidth: 200, gap: md, children: (array/map [["Used", @df.usedBytes, (str/concat @df.usePct "% of the disk")], ["Free", @df.freeBytes, "available now"], ["Total", @df.totalBytes, "the whole volume"]] (fn s
+                    { type: stat-card, label: (default (array/nth @s 0) ""), icon: "hard-drive", subtitle: (default (array/nth @s 2) ""),
+                      value: (let ((b (default (array/nth @s 1) 0))) (if (< @b 1048576) (str/concat (math/ceil (/ @b 1024)) " KB") (if (< @b 1073741824) (str/concat (math/round (/ @b 1048576)) " MB") (str/concat (/ (math/round (/ @b 107374182.4)) 10) " GB")))) })) },
+                  { type: stack, direction: horizontal, gap: lg, align: start, children: [
+                    { type: card, className: "min-w-0 flex-1", children: [{ type: stack, direction: vertical, gap: sm, children: [
+                      { type: breadcrumb, itemEvent: CRUMB_PICKED,
+                        items: (let ((rel (array/filter (str/split (str/slice @entity.at (str/len @entity.root) (str/len @entity.at)) "/") (fn s (!= @s "")))))
+                          (array/map (array/range 0 (+ 1 (array/len @rel))) (fn k (let ((c : DbCrumb { label: (if (= @k 0) @entity.root (default (array/nth @rel (- @k 1)) "")), href: (if (= @k 0) @entity.root (str/concat (if (= @entity.root "/") "" @entity.root) "/" (str/join (array/take @rel @k) "/"))) })) @c)))) },
+                      { type: typography, variant: caption, color: muted, className: "tabular-nums",
+                        content: (str/concat (if (< @here.bytes 1048576) (str/concat (math/ceil (/ @here.bytes 1024)) " KB") (if (< @here.bytes 1073741824) (str/concat (math/round (/ @here.bytes 1048576)) " MB") (str/concat (/ (math/round (/ @here.bytes 107374182.4)) 10) " GB"))) " in this folder" (if (= @entity.unreadable 0) "" (str/concat " · " @entity.unreadable (if (= @entity.unreadable 1) " folder" " folders") " could not be read without admin rights"))) },
+                      { type: table-view, look: dense, itemClickEvent: ROW_PICKED, emptyTitle: (str/concat "No folder of at least " @entity.min " inside"), emptyDescription: "Look inside this folder to list its smaller folders.", emptyIcon: "folder",
+                        entity: (array/map (array/filter @entity.rows (fn r (and (= @r.depth (+ @here.depth 1)) (str/startsWith @r.path (if (= @entity.at "/") "/" (str/concat @entity.at "/")))))) (fn r
+                          (let ((row : DbTableRow { id: @r.path, name: (default (array/last (str/split @r.path "/")) ""),
+                              size: (if (< @r.bytes 1048576) (str/concat (math/ceil (/ @r.bytes 1024)) " KB") (if (< @r.bytes 1073741824) (str/concat (math/round (/ @r.bytes 1048576)) " MB") (str/concat (/ (math/round (/ @r.bytes 107374182.4)) 10) " GB"))),
+                              share: (if (<= @here.bytes 0) "—" (str/concat (math/round (default (/ (* 100 @r.bytes) @here.bytes) 0)) "%")),
+                              inside: (str/concat (array/len (array/filter @entity.rows (fn c (and (= @c.depth (+ @r.depth 1)) (str/startsWith @c.path (str/concat @r.path "/"))))))) })) @row))),
+                        columns: [{ key: "name", field: "name", label: "Folder", className: "font-mono break-all" }, { key: "size", field: "size", label: "Size", align: right, className: "tabular-nums" }, { key: "share", field: "share", label: "Share", align: right, className: "tabular-nums" }, { key: "inside", field: "inside", label: "Listed inside", align: right, className: "tabular-nums" }] }] }] },
+                    (if (= @entity.picked null) null
+                      (let ((p (default @entity.picked (let ((e : DbRow { path: "", bytes: 0, depth: 0 })) @e))))
+                        { type: card, className: "w-96 min-w-0 shrink-0 overflow-hidden sticky top-0 self-start", children: [{ type: stack, direction: vertical, gap: md, children: [
+                          { type: stack, direction: horizontal, justify: between, align: center, children: [
+                            { type: typography, variant: h4, className: "break-all", content: (default (array/last (str/split @p.path "/")) "") },
+                            { type: button, label: "", icon: "x", variant: ghost, size: sm, aria-label: "Close the folder", action: PICK_CLOSED }] },
+                          { type: typography, variant: caption, color: muted, className: "font-mono break-all", content: @p.path },
+                          { type: typography, variant: h3, className: "tabular-nums", content: (if (< @p.bytes 1048576) (str/concat (math/ceil (/ @p.bytes 1024)) " KB") (if (< @p.bytes 1073741824) (str/concat (math/round (/ @p.bytes 1048576)) " MB") (str/concat (/ (math/round (/ @p.bytes 107374182.4)) 10) " GB"))) },
+                          (if (= @entity.check "refused") { type: alert, variant: warning, title: "Not deletable here", message: @entity.checkError } null),
+                          (if (= @entity.check "checking") { type: typography, variant: caption, color: muted, content: "Checking whether this folder may be deleted…" } null),
+                          { type: stack, direction: horizontal, gap: sm, justify: end, wrap: true, children: [
+                            (if (array/some @entity.rows (fn c (and (= @c.depth (+ @p.depth 1)) (str/startsWith @c.path (str/concat @p.path "/"))))) { type: button, label: "Open", icon: "folder-open", variant: secondary, size: sm, action: OPEN_CLICKED } null),
+                            { type: button, label: "Look inside", icon: "search", variant: secondary, size: sm, action: LOOK_CLICKED, disabled: @entity.loading },
+                            { type: button, label: "Delete…", icon: "trash-2", variant: danger, size: sm, action: DELETE_CLICKED, disabled: (or @entity.loading (= @entity.check "checking") (= @entity.check "deleting")), isLoading: (= @entity.check "deleting") }] }] }] }))] },
+                  { type: confirm-dialog, isOpen: (= @entity.check "ready"), variant: danger, title: "Delete this folder?",
+                    message: (str/concat (default (object/get (default @entity.picked {}) "path") "") " and everything in it (" (if (< @entity.checkBytes 1048576) (str/concat (math/ceil (/ @entity.checkBytes 1024)) " KB") (if (< @entity.checkBytes 1073741824) (str/concat (math/round (/ @entity.checkBytes 1048576)) " MB") (str/concat (/ (math/round (/ @entity.checkBytes 107374182.4)) 10) " GB"))) ") will be removed. This cannot be undone."),
+                    confirmLabel: "Delete", cancelLabel: "Cancel", onConfirm: DELETE_CONFIRMED, onClose: CHECK_CLOSED }] })))
+        ]
+      }
+        @label "Body content tree"
+        @tier "internal"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main @config.bodyContent)
+      VIEW_OPEN -> idle when (not @entity.opened)
+        (set @entity.opened true)
+        (emit DB_SCAN { folder: "", min: "" })
+      VIEW_OPEN -> idle when @entity.opened
+      SCAN_CLICKED -> idle
+        (emit DB_SCAN { folder: "", min: "" })
+      LOOK_CLICKED -> idle when (!= @entity.picked null)
+        (emit DB_SCAN { folder: (default (object/get (default @entity.picked {}) "path") ""), min: @config.folderMin })
+      VIEW_LOADING -> idle
+        (set @entity.loading true)
+        (set @entity.error "")
+        (render-ui main @config.bodyContent)
+      VIEW_SHOW -> idle
+        (set @entity.loading false)
+        (set @entity.error "")
+        (set @entity.root ?top.root)
+        (set @entity.min ?top.min)
+        (set @entity.scannedAt ?top.scannedAt)
+        (set @entity.rows ?top.rows)
+        (set @entity.unreadable (array/len ?top.unreadable))
+        (set @entity.df ?top.df)
+        (set @entity.at ?top.root)
+        (set @entity.picked null)
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      VIEW_FAILED -> idle
+        (set @entity.loading false)
+        (set @entity.error ?error)
+        (render-ui main @config.bodyContent)
+      ROW_PICKED -> idle
+        (set @entity.picked (array/find @entity.rows (fn r (= @r.path ?id))))
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      OPEN_CLICKED -> idle when (!= @entity.picked null)
+        (set @entity.at (default (object/get (default @entity.picked {}) "path") @entity.at))
+        (set @entity.picked null)
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      CRUMB_PICKED -> idle
+        (set @entity.at ?href)
+        (set @entity.picked null)
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      PICK_CLOSED -> idle
+        (set @entity.picked null)
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      DELETE_CLICKED -> idle when (!= @entity.picked null)
+        (set @entity.check "checking")
+        (emit DB_CHECK { path: (default (object/get (default @entity.picked {}) "path") "") })
+        (render-ui main @config.bodyContent)
+      VIEW_CHECK -> idle when (and ?ok (!= @entity.picked null) (= ?path (default (object/get (default @entity.picked {}) "path") "")))
+        (set @entity.check "ready")
+        (set @entity.checkBytes ?bytes)
+        (render-ui main @config.bodyContent)
+      VIEW_CHECK -> idle when (and (not ?ok) (!= @entity.picked null) (= ?path (default (object/get (default @entity.picked {}) "path") "")))
+        (set @entity.check "refused")
+        (set @entity.checkError ?error)
+        (render-ui main @config.bodyContent)
+      CHECK_CLOSED -> idle
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      DELETE_CONFIRMED -> idle when (and (= @entity.check "ready") (!= @entity.picked null))
+        (set @entity.check "deleting")
+        (emit DB_DELETE { path: (default (object/get (default @entity.picked {}) "path") "") })
+        (render-ui main @config.bodyContent)
+      VIEW_DELETED -> idle when ?ok
+        (let ((gone (default (array/find @entity.rows (fn r (= @r.path ?path))) (let ((e : DbRow { path: ?path, bytes: 0, depth: 0 })) @e))))
+          (set @entity.rows (array/map (array/filter @entity.rows (fn r (not (or (= @r.path ?path) (str/startsWith @r.path (str/concat ?path "/"))))))
+            (fn r (if (or (= @r.path "/") (str/startsWith ?path (str/concat @r.path "/"))) (let ((n : DbRow { path: @r.path, bytes: (math/max 0 (- @r.bytes @gone.bytes)), depth: @r.depth })) @n) @r)))))
+        (set @entity.df ?df)
+        (set @entity.picked null)
+        (set @entity.check "none")
+        (render-ui main @config.bodyContent)
+      VIEW_DELETED -> idle when (not ?ok)
+        (set @entity.check "refused")
+        (set @entity.checkError ?error)
+        (render-ui main @config.bodyContent)
+    }
+
+    emits {
+      DB_SCAN -> external { folder : string!  min : string! }
+        @description "Scan a folder (the whole disk when empty) for its largest folders."
+      DB_CHECK -> external { path : string! }
+        @description "Ask whether a folder may be deleted, and its size."
+      DB_DELETE -> external { path : string! }
+        @description "Delete a folder."
+      SCAN_CLICKED -> internal { }
+      LOOK_CLICKED -> internal { }
+      OPEN_CLICKED -> internal { }
+      PICK_CLOSED -> internal { }
+      DELETE_CLICKED -> internal { }
+      DELETE_CONFIRMED -> internal { }
+      CHECK_CLOSED -> internal { }
+    }
+
+    listens {
+      DiskBoard.DB_VIEW_LOADING -> VIEW_LOADING
+      DiskBoard.DB_VIEW_SHOW -> VIEW_SHOW
+      DiskBoard.DB_VIEW_FAILED -> VIEW_FAILED
+      DiskBoard.DB_VIEW_CHECK -> VIEW_CHECK
+      DiskBoard.DB_VIEW_DELETED -> VIEW_DELETED
+      VIEW_OPEN -> input { }
+        @description "The board came into view: scan the whole disk once."
+      VIEW_LOADING { }
+        @tier "internal"
+      VIEW_SHOW { top : DbTop! }
+        @tier "internal"
+      VIEW_FAILED { error : string! }
+        @tier "internal"
+      VIEW_CHECK { path : string!  ok : boolean!  bytes : number!  error : string! }
+        @tier "internal"
+      VIEW_DELETED { path : string!  ok : boolean!  df : DbDf?  error : string! }
+        @tier "internal"
+      ROW_PICKED { id : string!  row : DbTableRow! }
+        @description "A folder row was clicked."
+      CRUMB_PICKED { label : string!  href : string  index : number! }
+        @description "A breadcrumb was clicked: show that folder."
+    }
+  }
+
+  trait DiskBoard -> DiskBoardRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DB_SCAN_ASKED -> idle
+        (emit DB_VIEW_LOADING {})
+        (emit DB_CLI_RUN { stage: "scan", argv: (array/concat ["disk", "--top"] (if (= ?folder "") [] [?folder]) (if (= ?min "") [] ["--min", ?min]) ["--json"]) })
+      DB_CHECK_ASKED -> idle
+        (set @entity.path ?path)
+        (emit DB_CLI_RUN { stage: "check", argv: ["disk", "--delete", ?path, "--json"] })
+      DB_DELETE_ASKED -> idle
+        (set @entity.path ?path)
+        (emit DB_CLI_RUN { stage: "delete", argv: ["disk", "--delete", ?path, "--yes", "--json"] })
+
+      DB_RAN -> idle when (= ?stage "scan")
+        (let ((top (if (= ?exitCode 0) (json/parse ?stdout DbTop) null)))
+          (if (!= @top null)
+            (emit DB_VIEW_SHOW { top: @top })
+            (emit DB_VIEW_FAILED { error: (default (object/get (default (json/parse (if (= (str/trim ?stdout) "") ?stderr ?stdout) DbError) {}) "error") (str/trim (if (= (str/trim ?stdout) "") ?stderr ?stdout))) })))
+      DB_RAN -> idle when (= ?stage "check")
+        (let ((preview (if (= ?exitCode 0) (json/parse ?stdout DbPreview) null)))
+          (emit DB_VIEW_CHECK (if (!= @preview null)
+            { path: @entity.path, ok: true, bytes: @preview.bytes, error: "" }
+            { path: @entity.path, ok: false, bytes: 0, error: (default (object/get (default (json/parse (if (= (str/trim ?stdout) "") ?stderr ?stdout) DbError) {}) "error") (str/trim (if (= (str/trim ?stdout) "") ?stderr ?stdout))) })))
+      DB_RAN -> idle when (= ?stage "delete")
+        (let ((cleared (json/parse (if (= (str/trim ?stdout) "") ?stderr ?stdout) DbCleared)))
+          (if (and (!= @cleared null) (= ?exitCode 0))
+            (do
+              (notify success (str/concat "Deleted " @entity.path))
+              (emit DB_VIEW_DELETED { path: @entity.path, ok: true, df: @cleared.df, error: "" }))
+            (emit DB_VIEW_DELETED { path: @entity.path, ok: false, df: null, error: (if (!= @cleared null) (str/join (array/map @cleared.failed (fn f @f.error)) "\n") (default (object/get (default (json/parse (if (= (str/trim ?stdout) "") ?stderr ?stdout) DbError) {}) "error") (str/trim (if (= (str/trim ?stdout) "") ?stderr ?stdout)))) })))
+      DB_RUN_FAILED -> idle when (= ?stage "scan")
+        (emit DB_VIEW_FAILED { error: (str/concat "orb could not run: " ?error) })
+      DB_RUN_FAILED -> idle when (= ?stage "check")
+        (emit DB_VIEW_CHECK { path: @entity.path, ok: false, bytes: 0, error: (str/concat "orb could not run: " ?error) })
+      DB_RUN_FAILED -> idle when (= ?stage "delete")
+        (emit DB_VIEW_DELETED { path: @entity.path, ok: false, df: null, error: (str/concat "orb could not run: " ?error) })
+    }
+
+    emits {
+      DB_VIEW_LOADING -> internal { }
+        @description "Internal: a scan began, to the view."
+      DB_VIEW_SHOW -> internal { top : DbTop! }
+        @description "Internal: the scan's tree, to the view."
+      DB_VIEW_FAILED -> internal { error : string! }
+        @description "Internal: the scan failed, to the view."
+      DB_VIEW_CHECK -> internal { path : string!  ok : boolean!  bytes : number!  error : string! }
+        @description "Internal: whether the folder may be deleted and its size, to the view."
+      DB_VIEW_DELETED -> internal { path : string!  ok : boolean!  df : DbDf?  error : string! }
+        @description "Internal: the delete's outcome and the volume after it, to the view."
+      DB_CLI_RUN -> internal { stage : string!  argv : [string]! }
+        @description "Internal: run the orb disk command."
+    }
+
+    listens {
+      DB_SCAN_ASKED -> input { folder : string!, min : string! }
+        @description "Scan a folder for its largest folders: the whole disk when the folder is empty, with orb disk's default min size when the min is empty."
+        @synonyms "disk usage, what fills the disk, largest folders, free disk space"
+      DB_CHECK_ASKED -> input { path : string! }
+        @description "Ask orb disk whether a folder may be deleted (a dry run) and its size."
+      DB_DELETE_ASKED -> input { path : string! }
+        @description "Delete a folder with orb disk; refused unless it is at least two levels inside the home folder or inside /tmp."
+        @synonyms "delete folder, free up space"
+      DiskBoardView.DB_SCAN -> DB_SCAN_ASKED
+      DiskBoardView.DB_CHECK -> DB_CHECK_ASKED
+      DiskBoardView.DB_DELETE -> DB_DELETE_ASKED
+      DB_RAN { stage : string!, exitCode : number!, stdout : string!, stderr : string! }
+        @description "An orb disk command finished."
+        @tier "internal"
+      DB_RUN_FAILED { stage : string!, error : string! }
+        @description "An orb disk command could not run."
+        @tier "internal"
+      DbCli.CLI_DONE -> DB_RAN
+      DbCli.CLI_FAILED -> DB_RUN_FAILED
+    }
+  }
+
+  page "/disk-board" as DiskBoardPage -> DiskBoard, DiskBoardView, DbCli
+}

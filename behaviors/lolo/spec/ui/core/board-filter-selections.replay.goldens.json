@@ -1,0 +1,155 @@
+{
+  "atom": "../ui/core/atoms/std-board.lolo",
+  "trait": "BoardItemBoard",
+  "note": "std-board narrows its cards by the whole std-filter selection in the store: APPLY_FILTERS keeps every facet's value and reloads with all of them; a reload (INIT) while a selection is held re-applies it, and with none held loads every card.",
+  "cases": [
+    {
+      "id": "apply-filters-keeps-the-selection-and-reloads",
+      "entity": {
+        "id": "b",
+        "filterSelections": []
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "event": "APPLY_FILTERS",
+          "payload": {
+            "selections": [
+              {
+                "field": "assignee",
+                "value": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "viewing_board",
+            "entity": {
+              "filterSelections": [
+                {
+                  "field": "assignee",
+                  "value": "u1"
+                }
+              ]
+            },
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.filterSelections"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BoardView"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reload-re-applies-the-held-selection",
+      "entity": {
+        "id": "b",
+        "filterSelections": [
+          {
+            "field": "assignee",
+            "value": "u1"
+          },
+          {
+            "field": "projectId",
+            "value": "p1"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "viewing_board",
+            "emits": [
+              {
+                "event": "BoardFiltersReapplied",
+                "payload": {
+                  "selections": [
+                    {
+                      "field": "assignee",
+                      "value": "u1"
+                    },
+                    {
+                      "field": "projectId",
+                      "value": "p1"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reload-from-an-open-card-re-applies-the-held-selection",
+      "entity": {
+        "id": "b",
+        "filterSelections": [
+          {
+            "field": "assignee",
+            "value": "u1"
+          },
+          {
+            "field": "projectId",
+            "value": "p1"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "viewing_card",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "viewing_board",
+            "emits": [
+              {
+                "event": "BoardFiltersReapplied",
+                "payload": {
+                  "selections": [
+                    {
+                      "field": "assignee",
+                      "value": "u1"
+                    },
+                    {
+                      "field": "projectId",
+                      "value": "p1"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-reload-with-no-selection-loads-every-card",
+      "entity": {
+        "id": "b",
+        "filterSelections": []
+      },
+      "steps": [
+        {
+          "from": "viewing_board",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "loading",
+            "neverEmits": [
+              "BoardFiltersReapplied"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

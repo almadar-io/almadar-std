@@ -1,1170 +1,1308 @@
 {
- "atom": "net/atoms/std-http-dispatch.lolo",
- "trait": "ServerDispatch",
- "source": "orbital-rust/crates/orbital-server/tests/external_inputs_route.rs",
- "note": "Twin of orbital-server tests/external_inputs_route.rs. The host answers (program/inputs, program/dispatch wire) are played as steps. The end-to-end hook cases and the schema detail route are pending. Replay limits found: the entity round-trips between steps without its bytes type, so DISPATCH_RUN cannot be asserted after the request is stored (preparedExpect records the intended DISPATCH_PREPARED); a RESPOND payload expectation (requestId, status) does not match even when the event is emitted, so expectedResponse records the intended status and the step asserts only that RESPOND is emitted.",
- "cases": [
-  {
-   "id": "lists-the-declared-inputs",
-   "entity": {
-    "id": "req-1"
-   },
-   "steps": [
+  "atom": "net/atoms/std-http-dispatch.lolo",
+  "trait": "ServerDispatch",
+  "source": "orbital-rust/crates/orbital-server/tests/external_inputs_route.rs",
+  "note": "Twin of orbital-server tests/external_inputs_route.rs. The host answers (program/inputs, program/dispatch wire) are played as steps. The end-to-end hook cases and the schema detail route are pending. Replay limits found: the entity round-trips between steps without its bytes type, so DISPATCH_RUN cannot be asserted after the request is stored (preparedExpect records the intended DISPATCH_PREPARED); a RESPOND payload expectation (requestId, status) does not match even when the event is emitted, so expectedResponse records the intended status and the step asserts only that RESPOND is emitted.",
+  "cases": [
     {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 1,
-      "responseHeaders": [],
-      "request": {
-       "method": "GET",
-       "path": "/api/orbitals/inputs",
-       "query": "",
-       "headers": {},
-       "body": "e30=",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 1
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 1
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 1
-     }
-    },
-    {
-     "event": "INPUTS_ANSWERED",
-     "payload": {
-      "value": {
-       "inputs": [
+      "id": "lists-the-declared-inputs",
+      "entity": {
+        "id": "req-1"
+      },
+      "steps": [
         {
-         "orbital": "TaskOrbital",
-         "trait": "TaskPersistor",
-         "event": "DO_CREATE",
-         "description": "Create a task",
-         "payloadSchema": [
-          {
-           "name": "title",
-           "type": "string",
-           "required": true
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 1,
+            "responseHeaders": [],
+            "request": {
+              "method": "GET",
+              "path": "/api/orbitals/inputs",
+              "query": "",
+              "headers": {},
+              "body": "e30=",
+              "peer": "127.0.0.1:5000"
+            }
           }
-         ]
-        }
-       ]
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 1,
-         "status": 200
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "req-1",
-      "requestId": 1,
-      "kind": "inputs-list",
-      "responseHeaders": []
-     }
-    }
-   ],
-   "note": "lists_the_declared_inputs: 200 { success: true, inputs: [{ orbital, trait, event, description, payloadSchema }] }; the body is the json of success+inputs | RESPOND body is bytes and not asserted; intended bodyJson: {\"inputs\": [{\"description\": \"Create a task\", \"event\": \"DO_CREATE\", \"orbital\": \"TaskOrbital\", \"payloadSchema\": [{\"name\": \"title\", \"required\": true, \"type\": \"string\"}], \"trait\": \"TaskPersistor\"}], \"success\": true}"
-  },
-  {
-   "id": "control-orbital-detail-route-still-matches",
-   "skip": "pending: GET /api/orbitals/:orbital (the schema detail route) has no std route; the dispatch atom answers kind none as 404 NOT_FOUND",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"bodyFields\": {\"name\": \"TaskOrbital\"}, \"status\": 200}, \"fixture\": {\"schema\": \"InputsApp\"}, \"request\": {\"method\": \"GET\", \"path\": \"/api/orbitals/TaskOrbital\"}}"
-  },
-  {
-   "id": "dispatches-a-declared-input",
-   "entity": {
-    "id": "req-2"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 2,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/TaskOrbital/inputs",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6IkRPX0NSRUFURSIsInBheWxvYWQiOnsidGl0bGUiOiJTaGlwIn19",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 2
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 2
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 2
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "TaskOrbital.TaskPersistor.DO_CREATE",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": true,
-          "orbital": "TaskOrbital",
-          "targetTrait": "TaskPersistor",
-          "entityId": "",
-          "event": "DO_CREATE",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 2,
-      "address": "TaskOrbital.TaskPersistor.DO_CREATE",
-      "arguments": {
-       "title": "Ship"
-      },
-      "options": {
-       "wire": true,
-       "input": true,
-       "stream": false,
-       "orbital": "TaskOrbital",
-       "targetTrait": "TaskPersistor",
-       "entityId": "",
-       "event": "DO_CREATE",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": true,
-       "transitioned": true,
-       "states": {
-        "TaskPersistor": "idle"
-       },
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": []
-      },
-      "key": "dispatch-2"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 2,
-         "status": 200
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "dispatches_a_declared_input: input true in the options, 200 success and transitioned, no rejections"
-  },
-  {
-   "id": "refuses-an-event-that-is-not-a-declared-input",
-   "entity": {
-    "id": "req-3"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 3,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/TaskOrbital/inputs",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6Ik9QRU4ifQ==",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 3
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 3
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 3
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "TaskOrbital.TaskPersistor.OPEN",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": true,
-          "orbital": "TaskOrbital",
-          "targetTrait": "TaskPersistor",
-          "entityId": "",
-          "event": "OPEN",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 3,
-      "address": "TaskOrbital.TaskPersistor.OPEN",
-      "arguments": {},
-      "options": {
-       "wire": true,
-       "input": true,
-       "stream": false,
-       "orbital": "TaskOrbital",
-       "targetTrait": "TaskPersistor",
-       "entityId": "",
-       "event": "OPEN",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": false,
-       "transitioned": false,
-       "states": {},
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": [
+        },
         {
-         "code": "not-an-external-input",
-         "trait": "TaskPersistor",
-         "event": "OPEN"
-        }
-       ],
-       "error": "TaskPersistor.OPEN is not a declared external input"
-      },
-      "key": "dispatch-3"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 3,
-         "status": 403
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "non-input OPEN on TaskPersistor: 403, body success false, one rejection not-an-external-input carrying trait and event"
-  },
-  {
-   "id": "refuses-a-declared-input-addressed-to-another-orbital",
-   "entity": {
-    "id": "req-4"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 4,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/OtherOrbital/inputs",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6IkRPX0NSRUFURSIsInBheWxvYWQiOnsidGl0bGUiOiJTaGlwIn19",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 4
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 4
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 4
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "OtherOrbital.TaskPersistor.DO_CREATE",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": true,
-          "orbital": "OtherOrbital",
-          "targetTrait": "TaskPersistor",
-          "entityId": "",
-          "event": "DO_CREATE",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 4,
-      "address": "OtherOrbital.TaskPersistor.DO_CREATE",
-      "arguments": {
-       "title": "Ship"
-      },
-      "options": {
-       "wire": true,
-       "input": true,
-       "stream": false,
-       "orbital": "OtherOrbital",
-       "targetTrait": "TaskPersistor",
-       "entityId": "",
-       "event": "DO_CREATE",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": false,
-       "transitioned": false,
-       "states": {},
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": [
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 1
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 1
+                }
+              }
+            ]
+          }
+        },
         {
-         "code": "not-an-external-input",
-         "trait": "TaskPersistor",
-         "event": "DO_CREATE"
-        }
-       ],
-       "error": "TaskPersistor.DO_CREATE is not a declared external input"
-      },
-      "key": "dispatch-4"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 4,
-         "status": 403
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "input addressed to OtherOrbital: 403, body success false, one rejection not-an-external-input carrying trait and event; the host refuses the other orbital the same way"
-  },
-  {
-   "id": "control-events-channel-accepts-a-non-input",
-   "entity": {
-    "id": "req-5"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 5,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/TaskOrbital/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6Ik9QRU4ifQ==",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 5
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 5
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 5
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "TaskOrbital.TaskPersistor.OPEN",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": false,
-          "orbital": "TaskOrbital",
-          "targetTrait": "TaskPersistor",
-          "entityId": "",
-          "event": "OPEN",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 5,
-      "address": "TaskOrbital.TaskPersistor.OPEN",
-      "arguments": {},
-      "options": {
-       "wire": true,
-       "input": false,
-       "stream": false,
-       "orbital": "TaskOrbital",
-       "targetTrait": "TaskPersistor",
-       "entityId": "",
-       "event": "OPEN",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": true,
-       "transitioned": true,
-       "states": {
-        "TaskPersistor": "open"
-       },
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": []
-      },
-      "key": "dispatch-5"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 5,
-         "status": 200
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "control_the_app_events_channel_still_accepts_a_non_input: events kind (input false) answers 200 transitioned true"
-  },
-  {
-   "id": "inbound-hook-unset-credential-leaves-channel-unchecked",
-   "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"body\": \"{\\\"ok\\\":true,\\\"dispatched\\\":false}\", \"headers\": {\"content-type\": \"application/json\"}, \"status\": 200}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": null}, \"headers\": {\"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
-  },
-  {
-   "id": "inbound-hook-valid-token-is-answered",
-   "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"body\": \"{\\\"ok\\\":true,\\\"dispatched\\\":false}\", \"status\": 200}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": \"s3cret\"}, \"headers\": {\"x-goog-channel-token\": \"s3cret\", \"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
-  },
-  {
-   "id": "inbound-hook-wrong-token-is-400",
-   "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"body\": \"{\\\"error\\\":\\\"bad-token\\\"}\", \"status\": 400}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": \"s3cret\"}, \"headers\": {\"x-goog-channel-token\": \"guess\", \"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
-  },
-  {
-   "id": "inbound-hook-missing-token-is-400",
-   "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"status\": 400}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": \"s3cret\"}, \"headers\": {\"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
-  },
-  {
-   "id": "control-undeclared-hook-name-is-404",
-   "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"body\": \"{\\\"error\\\":\\\"Unknown hook provider: google-calendar\\\"}\", \"status\": 404}, \"fixture\": {\"schema\": \"HooksApp inbound []\"}, \"request\": {\"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
-  },
-  {
-   "id": "control-arm-that-does-not-fire-is-500-inbound-unanswered",
-   "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
-   "steps": [],
-   "note": "pending spec: {\"expected\": {\"body\": \"{\\\"error\\\":\\\"inbound-unanswered\\\"}\", \"status\": 500}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"headers\": {\"x-goog-resource-state\": \"exists\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
-  },
-  {
-   "id": "inbound-event-refused-targeted-events",
-   "entity": {
-    "id": "req-10"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 10,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/CalOrbital/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJldmVudCI6IlBVU0giLCJ0YXJnZXRUcmFpdCI6IlB1c2gifQ==",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 10
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 10
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 10
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "CalOrbital.Push.PUSH",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": false,
-          "orbital": "CalOrbital",
-          "targetTrait": "Push",
-          "entityId": "",
-          "event": "PUSH",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 10,
-      "address": "CalOrbital.Push.PUSH",
-      "arguments": {},
-      "options": {
-       "wire": true,
-       "input": false,
-       "stream": false,
-       "orbital": "CalOrbital",
-       "targetTrait": "Push",
-       "entityId": "",
-       "event": "PUSH",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": false,
-       "transitioned": false,
-       "states": {},
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": [
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 1
+          }
+        },
         {
-         "code": "inbound-only-event",
-         "trait": "Push",
-         "event": "PUSH"
+          "event": "INPUTS_ANSWERED",
+          "payload": {
+            "value": {
+              "inputs": [
+                {
+                  "orbital": "TaskOrbital",
+                  "trait": "TaskPersistor",
+                  "event": "DO_CREATE",
+                  "description": "Create a task",
+                  "payloadSchema": [
+                    {
+                      "name": "title",
+                      "type": "string",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 1,
+                  "status": 200
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "req-1",
+            "requestId": 1,
+            "kind": "inputs-list",
+            "responseHeaders": []
+          }
         }
-       ],
-       "error": "PUSH is inbound only: deliver it through /api/hooks/google-calendar"
+      ],
+      "note": "lists_the_declared_inputs: 200 { success: true, inputs: [{ orbital, trait, event, description, payloadSchema }] }; the body is the json of success+inputs | RESPOND body is bytes and not asserted; intended bodyJson: {\"inputs\": [{\"description\": \"Create a task\", \"event\": \"DO_CREATE\", \"orbital\": \"TaskOrbital\", \"payloadSchema\": [{\"name\": \"title\", \"required\": true, \"type\": \"string\"}], \"trait\": \"TaskPersistor\"}], \"success\": true}"
+    },
+    {
+      "id": "control-orbital-detail-route-still-matches",
+      "skip": "pending: GET /api/orbitals/:orbital (the schema detail route) has no std route; the dispatch atom answers kind none as 404 NOT_FOUND",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"bodyFields\": {\"name\": \"TaskOrbital\"}, \"status\": 200}, \"fixture\": {\"schema\": \"InputsApp\"}, \"request\": {\"method\": \"GET\", \"path\": \"/api/orbitals/TaskOrbital\"}}"
+    },
+    {
+      "id": "dispatches-a-declared-input",
+      "entity": {
+        "id": "req-2"
       },
-      "key": "dispatch-10"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 10,
-         "status": 403
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
-  },
-  {
-   "id": "inbound-event-refused-untargeted-events",
-   "entity": {
-    "id": "req-11"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 11,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/CalOrbital/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJldmVudCI6IlBVU0gifQ==",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 11
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 11
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 11
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "CalOrbital..PUSH",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": false,
-          "orbital": "CalOrbital",
-          "targetTrait": "",
-          "entityId": "",
-          "event": "PUSH",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 11,
-      "address": "CalOrbital..PUSH",
-      "arguments": {},
-      "options": {
-       "wire": true,
-       "input": false,
-       "stream": false,
-       "orbital": "CalOrbital",
-       "targetTrait": "",
-       "entityId": "",
-       "event": "PUSH",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": false,
-       "transitioned": false,
-       "states": {},
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": [
+      "steps": [
         {
-         "code": "inbound-only-event",
-         "trait": "Push",
-         "event": "PUSH"
-        }
-       ],
-       "error": "PUSH is inbound only: deliver it through /api/hooks/google-calendar"
-      },
-      "key": "dispatch-11"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 11,
-         "status": 403
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
-  },
-  {
-   "id": "inbound-event-refused-entity-events",
-   "entity": {
-    "id": "req-12"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 12,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/CalOrbital/traits/Push/entities/e1/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJldmVudCI6IlBVU0gifQ==",
-       "peer": "127.0.0.1:5000"
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 12
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 12
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 12
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "CalOrbital.Push.PUSH",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": false,
-          "orbital": "CalOrbital",
-          "targetTrait": "Push",
-          "entityId": "e1",
-          "event": "PUSH",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 12,
-      "address": "CalOrbital.Push.PUSH",
-      "arguments": {},
-      "options": {
-       "wire": true,
-       "input": false,
-       "stream": false,
-       "orbital": "CalOrbital",
-       "targetTrait": "Push",
-       "entityId": "e1",
-       "event": "PUSH",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": false,
-       "transitioned": false,
-       "states": {},
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": [
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 2,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/TaskOrbital/inputs",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6IkRPX0NSRUFURSIsInBheWxvYWQiOnsidGl0bGUiOiJTaGlwIn19",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
         {
-         "code": "inbound-only-event",
-         "trait": "Push",
-         "event": "PUSH"
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 2
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 2
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 2
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "TaskOrbital.TaskPersistor.DO_CREATE",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": true,
+                    "client": false,
+                    "orbital": "TaskOrbital",
+                    "targetTrait": "TaskPersistor",
+                    "entityId": "",
+                    "event": "DO_CREATE",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 2,
+            "address": "TaskOrbital.TaskPersistor.DO_CREATE",
+            "arguments": {
+              "title": "Ship"
+            },
+            "options": {
+              "wire": true,
+              "input": true,
+              "stream": false,
+              "orbital": "TaskOrbital",
+              "targetTrait": "TaskPersistor",
+              "entityId": "",
+              "event": "DO_CREATE",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": true,
+              "transitioned": true,
+              "states": {
+                "TaskPersistor": "idle"
+              },
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": []
+            },
+            "key": "dispatch-2"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 2,
+                  "status": 200
+                }
+              }
+            ]
+          }
         }
-       ],
-       "error": "PUSH is inbound only: deliver it through /api/hooks/google-calendar"
+      ],
+      "note": "dispatches_a_declared_input: input true in the options, 200 success and transitioned, no rejections"
+    },
+    {
+      "id": "refuses-an-event-that-is-not-a-declared-input",
+      "entity": {
+        "id": "req-3"
       },
-      "key": "dispatch-12"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 12,
-         "status": 403
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 3,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/TaskOrbital/inputs",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6Ik9QRU4ifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 3
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 3
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 3
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "TaskOrbital.TaskPersistor.OPEN",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": true,
+                    "client": false,
+                    "orbital": "TaskOrbital",
+                    "targetTrait": "TaskPersistor",
+                    "entityId": "",
+                    "event": "OPEN",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 3,
+            "address": "TaskOrbital.TaskPersistor.OPEN",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": true,
+              "stream": false,
+              "orbital": "TaskOrbital",
+              "targetTrait": "TaskPersistor",
+              "entityId": "",
+              "event": "OPEN",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": false,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": [
+                {
+                  "code": "not-an-external-input",
+                  "trait": "TaskPersistor",
+                  "event": "OPEN"
+                }
+              ],
+              "error": "TaskPersistor.OPEN is not a declared external input"
+            },
+            "key": "dispatch-3"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 3,
+                  "status": 403
+                }
+              }
+            ]
+          }
         }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/traits/Push/entities/e1/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
-  },
-  {
-   "id": "control-other-events-use-the-event-route",
-   "entity": {
-    "id": "req-13"
-   },
-   "steps": [
-    {
-     "event": "ROUTE_EXTERNAL",
-     "payload": {
-      "requestId": 13,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/CalOrbital/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json"
-       },
-       "body": "eyJldmVudCI6IklOSVQiLCJ0YXJnZXRUcmFpdCI6IlB1c2gifQ==",
-       "peer": "127.0.0.1:5000"
-      }
-     }
+      ],
+      "note": "non-input OPEN on TaskPersistor: 403, body success false, one rejection not-an-external-input carrying trait and event"
     },
     {
-     "event": "DISPATCH_QUEUED",
-     "payload": {
-      "requestId": 13
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_RUN",
-        "payload": {
-         "requestId": 13
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_RUN",
-     "payload": {
-      "requestId": 13
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DISPATCH_PREPARED",
-        "payload": {
-         "address": "CalOrbital.Push.INIT",
-         "options": {
-          "wire": true,
-          "stream": false,
-          "input": false,
-          "orbital": "CalOrbital",
-          "targetTrait": "Push",
-          "entityId": "",
-          "event": "INIT",
-          "traits": null,
-          "mount": [],
-          "route": "",
-          "clientId": "",
-          "locale": "",
-          "delivery": {},
-          "dispatchLog": {},
-          "entityByTrait": {},
-          "framesSince": null,
-          "framesProtocol": null,
-          "unmount": null,
-          "tick": null,
-          "framed": false
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "DISPATCH_PREPARED",
-     "payload": {
-      "requestId": 13,
-      "address": "CalOrbital.Push.INIT",
-      "arguments": {},
-      "options": {
-       "wire": true,
-       "input": false,
-       "stream": false,
-       "orbital": "CalOrbital",
-       "targetTrait": "Push",
-       "entityId": "",
-       "event": "INIT",
-       "framesSince": null,
-       "framed": false
-      }
-     }
-    },
-    {
-     "event": "DISPATCH_ANSWERED",
-     "payload": {
-      "value": {
-       "success": true,
-       "transitioned": false,
-       "states": {},
-       "emittedEvents": [],
-       "clientEffects": [],
-       "rejections": []
+      "id": "refuses-a-declared-input-addressed-to-another-orbital",
+      "entity": {
+        "id": "req-4"
       },
-      "key": "dispatch-13"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RESPOND",
-        "payload": {
-         "requestId": 13,
-         "status": 200
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 4,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/OtherOrbital/inputs",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6IkRPX0NSRUFURSIsInBheWxvYWQiOnsidGl0bGUiOiJTaGlwIn19",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 4
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 4
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 4
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "OtherOrbital.TaskPersistor.DO_CREATE",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": true,
+                    "client": false,
+                    "orbital": "OtherOrbital",
+                    "targetTrait": "TaskPersistor",
+                    "entityId": "",
+                    "event": "DO_CREATE",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 4,
+            "address": "OtherOrbital.TaskPersistor.DO_CREATE",
+            "arguments": {
+              "title": "Ship"
+            },
+            "options": {
+              "wire": true,
+              "input": true,
+              "stream": false,
+              "orbital": "OtherOrbital",
+              "targetTrait": "TaskPersistor",
+              "entityId": "",
+              "event": "DO_CREATE",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": false,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": [
+                {
+                  "code": "not-an-external-input",
+                  "trait": "TaskPersistor",
+                  "event": "DO_CREATE"
+                }
+              ],
+              "error": "TaskPersistor.DO_CREATE is not a declared external input"
+            },
+            "key": "dispatch-4"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 4,
+                  "status": 403
+                }
+              }
+            ]
+          }
         }
-       }
-      ]
-     }
+      ],
+      "note": "input addressed to OtherOrbital: 403, body success false, one rejection not-an-external-input carrying trait and event; the host refuses the other orbital the same way"
+    },
+    {
+      "id": "control-events-channel-accepts-a-non-input",
+      "entity": {
+        "id": "req-5"
+      },
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 5,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/TaskOrbital/events",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJ0YXJnZXRUcmFpdCI6IlRhc2tQZXJzaXN0b3IiLCJldmVudCI6Ik9QRU4ifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 5
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 5
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 5
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "TaskOrbital.TaskPersistor.OPEN",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": false,
+                    "client": true,
+                    "orbital": "TaskOrbital",
+                    "targetTrait": "TaskPersistor",
+                    "entityId": "",
+                    "event": "OPEN",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 5,
+            "address": "TaskOrbital.TaskPersistor.OPEN",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": false,
+              "stream": false,
+              "orbital": "TaskOrbital",
+              "targetTrait": "TaskPersistor",
+              "entityId": "",
+              "event": "OPEN",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": true,
+              "transitioned": true,
+              "states": {
+                "TaskPersistor": "open"
+              },
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": []
+            },
+            "key": "dispatch-5"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 5,
+                  "status": 200
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "control_the_app_events_channel_still_accepts_a_non_input: events kind (input false) answers 200 transitioned true"
+    },
+    {
+      "id": "inbound-hook-unset-credential-leaves-channel-unchecked",
+      "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"body\": \"{\\\"ok\\\":true,\\\"dispatched\\\":false}\", \"headers\": {\"content-type\": \"application/json\"}, \"status\": 200}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": null}, \"headers\": {\"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
+    },
+    {
+      "id": "inbound-hook-valid-token-is-answered",
+      "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"body\": \"{\\\"ok\\\":true,\\\"dispatched\\\":false}\", \"status\": 200}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": \"s3cret\"}, \"headers\": {\"x-goog-channel-token\": \"s3cret\", \"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
+    },
+    {
+      "id": "inbound-hook-wrong-token-is-400",
+      "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"body\": \"{\\\"error\\\":\\\"bad-token\\\"}\", \"status\": 400}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": \"s3cret\"}, \"headers\": {\"x-goog-channel-token\": \"guess\", \"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
+    },
+    {
+      "id": "inbound-hook-missing-token-is-400",
+      "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"status\": 400}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"env\": {\"ORB_TEST_INBOUND_CHANNEL_TOKEN\": \"s3cret\"}, \"headers\": {\"x-goog-resource-state\": \"sync\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
+    },
+    {
+      "id": "control-undeclared-hook-name-is-404",
+      "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"body\": \"{\\\"error\\\":\\\"Unknown hook provider: google-calendar\\\"}\", \"status\": 404}, \"fixture\": {\"schema\": \"HooksApp inbound []\"}, \"request\": {\"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
+    },
+    {
+      "id": "control-arm-that-does-not-fire-is-500-inbound-unanswered",
+      "skip": "pending: each case boots a HooksApp program and checks the host's answer end to end; the atom hands /api/hooks/:name to program/dispatch { inbound } (server-dispatch.replay.goldens.json plays the answers), and replay has no host to deliver it",
+      "steps": [],
+      "note": "pending spec: {\"expected\": {\"body\": \"{\\\"error\\\":\\\"inbound-unanswered\\\"}\", \"status\": 500}, \"fixture\": {\"schema\": \"HooksApp inbound [google-calendar]; orbital CalOrbital trait Push, event PUSH inbound { name google-calendar, answers PUSH_ANSWERED, verifies header x-goog-channel-token against credential env }\"}, \"request\": {\"headers\": {\"x-goog-resource-state\": \"exists\"}, \"method\": \"POST\", \"path\": \"/api/hooks/google-calendar\"}}"
+    },
+    {
+      "id": "inbound-event-refused-targeted-events",
+      "entity": {
+        "id": "req-10"
+      },
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 10,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/CalOrbital/events",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJldmVudCI6IlBVU0giLCJ0YXJnZXRUcmFpdCI6IlB1c2gifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 10
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 10
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 10
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "CalOrbital.Push.PUSH",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": false,
+                    "client": true,
+                    "orbital": "CalOrbital",
+                    "targetTrait": "Push",
+                    "entityId": "",
+                    "event": "PUSH",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 10,
+            "address": "CalOrbital.Push.PUSH",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": false,
+              "stream": false,
+              "orbital": "CalOrbital",
+              "targetTrait": "Push",
+              "entityId": "",
+              "event": "PUSH",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": false,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": [
+                {
+                  "code": "inbound-only-event",
+                  "trait": "Push",
+                  "event": "PUSH"
+                }
+              ],
+              "error": "PUSH is inbound only: deliver it through /api/hooks/google-calendar"
+            },
+            "key": "dispatch-10"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 10,
+                  "status": 403
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
+    },
+    {
+      "id": "inbound-event-refused-untargeted-events",
+      "entity": {
+        "id": "req-11"
+      },
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 11,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/CalOrbital/events",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJldmVudCI6IlBVU0gifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 11
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 11
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 11
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "CalOrbital..PUSH",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": false,
+                    "client": true,
+                    "orbital": "CalOrbital",
+                    "targetTrait": "",
+                    "entityId": "",
+                    "event": "PUSH",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 11,
+            "address": "CalOrbital..PUSH",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": false,
+              "stream": false,
+              "orbital": "CalOrbital",
+              "targetTrait": "",
+              "entityId": "",
+              "event": "PUSH",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": false,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": [
+                {
+                  "code": "inbound-only-event",
+                  "trait": "Push",
+                  "event": "PUSH"
+                }
+              ],
+              "error": "PUSH is inbound only: deliver it through /api/hooks/google-calendar"
+            },
+            "key": "dispatch-11"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 11,
+                  "status": 403
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
+    },
+    {
+      "id": "inbound-event-refused-entity-events",
+      "entity": {
+        "id": "req-12"
+      },
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 12,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/CalOrbital/traits/Push/entities/e1/events",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJldmVudCI6IlBVU0gifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 12
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 12
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 12
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "CalOrbital.Push.PUSH",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": false,
+                    "client": true,
+                    "orbital": "CalOrbital",
+                    "targetTrait": "Push",
+                    "entityId": "e1",
+                    "event": "PUSH",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 12,
+            "address": "CalOrbital.Push.PUSH",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": false,
+              "stream": false,
+              "orbital": "CalOrbital",
+              "targetTrait": "Push",
+              "entityId": "e1",
+              "event": "PUSH",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": false,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": [
+                {
+                  "code": "inbound-only-event",
+                  "trait": "Push",
+                  "event": "PUSH"
+                }
+              ],
+              "error": "PUSH is inbound only: deliver it through /api/hooks/google-calendar"
+            },
+            "key": "dispatch-12"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 12,
+                  "status": 403
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/traits/Push/entities/e1/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
+    },
+    {
+      "id": "control-other-events-use-the-event-route",
+      "entity": {
+        "id": "req-13"
+      },
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 13,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/CalOrbital/events",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJldmVudCI6IklOSVQiLCJ0YXJnZXRUcmFpdCI6IlB1c2gifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 13
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 13
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 13
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "CalOrbital.Push.INIT",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": false,
+                    "client": true,
+                    "orbital": "CalOrbital",
+                    "targetTrait": "Push",
+                    "entityId": "",
+                    "event": "INIT",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framesProtocol": null,
+                    "unmount": null,
+                    "tick": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 13,
+            "address": "CalOrbital.Push.INIT",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": false,
+              "stream": false,
+              "orbital": "CalOrbital",
+              "targetTrait": "Push",
+              "entityId": "",
+              "event": "INIT",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "value": {
+              "success": true,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": []
+            },
+            "key": "dispatch-13"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 13,
+                  "status": 200
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "control_other_events_still_use_the_apps_event_route: not 403"
+    },
+    {
+      "id": "a-client-event-no-client-can-send-is-403",
+      "entity": {
+        "id": "req-10"
+      },
+      "steps": [
+        {
+          "event": "ROUTE_EXTERNAL",
+          "payload": {
+            "requestId": 10,
+            "responseHeaders": [],
+            "request": {
+              "method": "POST",
+              "path": "/api/orbitals/CalOrbital/events",
+              "query": "",
+              "headers": {
+                "content-type": "application/json"
+              },
+              "body": "eyJldmVudCI6IlBVU0giLCJ0YXJnZXRUcmFpdCI6IlB1c2gifQ==",
+              "peer": "127.0.0.1:5000"
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_QUEUED",
+          "payload": {
+            "requestId": 10
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_RUN",
+                "payload": {
+                  "requestId": 10
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_RUN",
+          "payload": {
+            "requestId": 10
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DISPATCH_PREPARED",
+                "payload": {
+                  "address": "CalOrbital.Push.PUSH",
+                  "options": {
+                    "wire": true,
+                    "stream": false,
+                    "input": false,
+                    "client": true,
+                    "orbital": "CalOrbital",
+                    "targetTrait": "Push",
+                    "entityId": "",
+                    "event": "PUSH",
+                    "traits": null,
+                    "mount": [],
+                    "route": "",
+                    "clientId": "",
+                    "locale": "",
+                    "delivery": {},
+                    "dispatchLog": {},
+                    "entityByTrait": {},
+                    "framesSince": null,
+                    "framed": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DISPATCH_PREPARED",
+          "payload": {
+            "requestId": 10,
+            "address": "CalOrbital.Push.PUSH",
+            "arguments": {},
+            "options": {
+              "wire": true,
+              "input": false,
+              "client": true,
+              "stream": false,
+              "orbital": "CalOrbital",
+              "targetTrait": "Push",
+              "entityId": "",
+              "event": "PUSH",
+              "framesSince": null,
+              "framed": false
+            }
+          }
+        },
+        {
+          "event": "DISPATCH_ANSWERED",
+          "payload": {
+            "key": "dispatch-10",
+            "value": {
+              "success": false,
+              "transitioned": false,
+              "states": {},
+              "emittedEvents": [],
+              "clientEffects": [],
+              "rejections": [
+                {
+                  "code": "not-client-sendable",
+                  "trait": "Push",
+                  "event": "PUSH"
+                }
+              ],
+              "error": "Push.PUSH is not an event a client can send: only the program's own cascade delivers it"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 10,
+                  "status": 403
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "an_inbound_event_is_refused_on_the_apps_event_routes (/api/orbitals/CalOrbital/events): 403, rejection inbound-only-event for PUSH, error names /api/hooks/"
     }
-   ],
-   "note": "control_other_events_still_use_the_apps_event_route: not 403"
-  }
- ]
+  ]
 }

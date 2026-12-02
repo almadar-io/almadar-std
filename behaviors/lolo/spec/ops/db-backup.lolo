@@ -1,0 +1,25 @@
+app db-backup-spec [
+  version: "1.0.0",
+  description: "Design contract for a nightly Postgres backup: each database in a list is dumped, gzipped, uploaded under a box, database and day key and expired after a number of days, one database failing never stopping the others, and a backup can be restored into a database."
+]
+
+orbital DbBackupSpec {
+  expects entity DbBackupRun [runtime] {
+    id : string!
+    box : string
+    phase : string
+  }
+  expects trait DbBackup {
+    state ready {
+      BACKUP_RUN -> ready
+      RESTORE -> ready
+    }
+    emits {
+      BACKUP_DONE { database : string!  key : string!  bytes : number! }
+      BACKUP_FAILED { database : string!  error : string! }
+      RESTORE_DONE { database : string!  key : string! }
+      RESTORE_FAILED { database : string!  key : string!  error : string! }
+    }
+  }
+  expects page boot -> DbBackup
+}

@@ -1,5 +1,6 @@
 app std-notification-preferences [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-notification-preferences — per-person notification preference store plus a consultable gate. Owns NotificationPreference rows (one per person + event key: channel override in_app/email/push/slack/sms/webhook, mode instant/digest/off, quiet-hours window 'HH:MM-HH:MM' such as 22:00-07:00). The PreferencesManage trait is standard CRUD over the store (list / create / update / delete, persisted, success/failure cascade arms): a data-grid browse plus ModalRecordModal create/edit forms whose SAVE carries the full row payload (std-list daisy-chain idiom). The PreferenceGate trait is the consult half other notify traits call: emit CHECK_PREFERENCE { personId, eventKey } and the gate fetches the matching row (a row whose eventKey is blank applies to every event) and answers PREFERENCE_RESOLVED { personId, eventKey, channel, mode, suppressed } — suppressed is true only when the row's quietHours window covers the current hour; mode 'digest' rides on the verdict for the caller to defer. Default policy: no matching row — or a failed lookup — resolves fail-open to { channel: in_app, mode: instant, suppressed: false }; the absence of a preference never silences a notification."
 ]
 type RulesLink = { label : string!, href : string! }
@@ -82,7 +83,7 @@ orbital NotificationPreferencesOrbital {
             }, {
               action: CREATE
               icon: plus
-              label: "New preference"
+              label: (i18n/t "newPreference")
               type: button
               variant: primary
             }]
@@ -96,45 +97,45 @@ orbital NotificationPreferencesOrbital {
             emptyTitle: @config.emptyTitle
             entity: ?data
             fields: (if @config.ownOnly [{
-              label: Event
+              label: (i18n/t "event")
               labels: @config.eventLabels
               name: eventKey
               variant: h4
             }, {
-              label: Channel
+              label: (i18n/t "channel")
               labels: @config.channelLabels
               name: channel
               variant: badge
             }, {
-              label: Mode
+              label: (i18n/t "mode")
               labels: @config.modeLabels
               name: mode
               variant: badge
             }, {
-              label: "Quiet hours"
+              label: (i18n/t "quietHours")
               name: quietHours
               variant: caption
             }] [{
-              label: Person
+              label: (i18n/t "person")
               name: personId
               variant: h4
             }, {
-              label: Event
+              label: (i18n/t "event")
               labels: @config.eventLabels
               name: eventKey
               variant: caption
             }, {
-              label: Channel
+              label: (i18n/t "channel")
               labels: @config.channelLabels
               name: channel
               variant: badge
             }, {
-              label: Mode
+              label: (i18n/t "mode")
               labels: @config.modeLabels
               name: mode
               variant: badge
             }, {
-              label: "Quiet hours"
+              label: (i18n/t "quietHours")
               name: quietHours
               variant: caption
             }])
@@ -164,7 +165,7 @@ orbital NotificationPreferencesOrbital {
           }, {
             action: RETRY
             icon: rotate-ccw
-            label: Retry
+            label: (i18n/t "retry")
             type: button
             variant: primary
           }]
@@ -203,7 +204,7 @@ orbital NotificationPreferencesOrbital {
       ;; createdAt/updatedAt ride the payload when the edit prefill carries
       ;; them; the modal idiom cannot stamp @now at submit time.
       DO_CREATE -> browsing when (and @config.ownOnly (not (array/includes @config.channels (object/get ?data channel))))
-        (notify warning "That delivery channel is not available")
+        (notify warning (i18n/t "channelUnavailable"))
       DO_CREATE -> browsing when @config.ownOnly
         (persist create NotificationPreference (object/merge ?data { personId: @user.id }) {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
@@ -213,7 +214,7 @@ orbital NotificationPreferencesOrbital {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
         })
       DO_UPDATE -> browsing when (and @config.ownOnly (not (array/includes @config.channels (object/get ?data channel))))
-        (notify warning "That delivery channel is not available")
+        (notify warning (i18n/t "channelUnavailable"))
       DO_UPDATE -> browsing when @config.ownOnly
         (persist update NotificationPreference (object/merge ?data { personId: @user.id }) {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
@@ -223,7 +224,7 @@ orbital NotificationPreferencesOrbital {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
         })
       PreferenceSaved -> loading
-        (notify success "Notification preference saved")
+        (notify success (i18n/t "preferenceSaved"))
         (set @entity.page 1)
         (fetch NotificationPreference {
           filter: (or (not @config.ownOnly) (= (object/get @entity personId) @user.id))
@@ -232,7 +233,7 @@ orbital NotificationPreferencesOrbital {
           offset: 0
         })
       PreferenceDeleted -> loading
-        (notify info "Notification preference removed")
+        (notify info (i18n/t "preferenceRemoved"))
         (set @entity.page 1)
         (fetch NotificationPreference {
           filter: (or (not @config.ownOnly) (= (object/get @entity personId) @user.id))
@@ -241,7 +242,7 @@ orbital NotificationPreferencesOrbital {
           offset: 0
         })
       PreferenceSaveFailed -> browsing
-        (notify warning "Could not save the notification preference")
+        (notify warning (i18n/t "couldNotSavePreference"))
       REFETCH_PAGE -> loading
         (set @entity.page ?page)
         (fetch NotificationPreference {
@@ -265,7 +266,7 @@ orbital NotificationPreferencesOrbital {
           }, {
             action: RETRY
             icon: rotate-ccw
-            label: Retry
+            label: (i18n/t "retry")
             type: button
             variant: primary
           }]
@@ -436,7 +437,7 @@ orbital NotificationPreferencesOrbital {
         @description "Preference rows fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      title : string = "Notification preferences"
+      title : string = (i18n/t "notificationPreferences")
         @label "Section title"
         @description "Heading shown above the preference list"
         @tier "presentation"
@@ -459,12 +460,12 @@ orbital NotificationPreferencesOrbital {
       itemActions : [ItemAction] = [{
         event: EDIT
         icon: pencil
-        label: Edit
+        label: (i18n/t "edit")
         variant: secondary
       }, {
         event: DELETE
         icon: trash-2
-        label: Delete
+        label: (i18n/t "delete")
         variant: danger
       }]
         @label "Row actions"
@@ -510,7 +511,7 @@ orbital NotificationPreferencesOrbital {
 
     config {
       icon: plus-circle
-      title: "New notification preference"
+      title: (i18n/t "newNotificationPreference")
       fields: (personId eventKey channel mode quietHours)
       mode: create
     }
@@ -551,7 +552,7 @@ orbital NotificationPreferencesOrbital {
 
     config {
       icon: pencil
-      title: "Edit notification preference"
+      title: (i18n/t "editNotificationPreference")
       fields: (personId eventKey channel mode quietHours)
       mode: edit
     }
@@ -727,7 +728,7 @@ orbital NotificationPreferencesOrbital {
                   type: stack
                   direction: vertical
                   gap: sm
-                  children: [{ type: typography, variant: h5, content: @config.pauseTitle }, { type: typography, variant: (if @paused "body" "caption"), content: (if @paused (str/concat @config.pausedUntilLabel " " (time/format @pausedAt "D MMM HH:mm")) @config.pauseHelp) }, { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map (array/concat (if @paused [{ label: @config.resumeLabel, minutes: 0 }] []) @config.pauseOptions) (fn o { type: button, variant: secondary, size: sm, icon: (if (= @o.minutes 0) "bell" "bell-off"), label: @o.label, action: PAUSE, actionPayload: { minutes: @o.minutes } })) }]
+                  children: [{ type: typography, variant: h5, content: @config.pauseTitle }, { type: typography, variant: (if @paused "body" "caption"), content: (if @paused (str/concat @config.pausedUntilLabel " " (time/format-locale @pausedAt "datetime")) @config.pauseHelp) }, { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map (array/concat (if @paused [{ label: @config.resumeLabel, minutes: 0 }] []) @config.pauseOptions) (fn o { type: button, variant: secondary, size: sm, icon: (if (= @o.minutes 0) "bell" "bell-off"), label: @o.label, action: PAUSE, actionPayload: { minutes: @o.minutes } })) }]
                 }]
               }, {
                 type: card
@@ -765,9 +766,9 @@ orbital NotificationPreferencesOrbital {
           emit: { failure: SettingsLoadFailed, success: SettingsRowsLoaded }
         })
       SETTINGS_SAVE_FAILED -> ready
-        (notify error (if (validate/required ?error) (str/concat "Couldn't save your notification settings — " ?error) "Couldn't save your notification settings"))
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSaveSettings") " — " ?error) (i18n/t "couldntSaveSettings")))
       SettingsLoadFailed -> ready
-        (render-ui main { type: error-state, title: "Couldn't load your notification settings", message: (default ?error "") })
+        (render-ui main { type: error-state, title: (i18n/t "couldntLoadSettings"), message: (default ?error "") })
     }
 
     emits {
@@ -815,44 +816,44 @@ orbital NotificationPreferencesOrbital {
         @label "Modules with their own level"
         @description "Each module names the event keys it covers; the settings page lists one level per module."
         @tier "domain"
-      pauseOptions : [PauseOption] = [{ label: "For 1 hour", minutes: 60 }, { label: "For 4 hours", minutes: 240 }, { label: "For 24 hours", minutes: 1440 }]
+      pauseOptions : [PauseOption] = [{ label: (i18n/t "forOneHour"), minutes: 60 }, { label: (i18n/t "forFourHours"), minutes: 240 }, { label: (i18n/t "forTwentyFourHours"), minutes: 1440 }]
         @tier "presentation"
-      settingsTitle : string = "Notifications"
+      settingsTitle : string = (i18n/t "settingsTitle")
         @tier "presentation"
-      levelTitle : string = "Notify me about"
+      levelTitle : string = (i18n/t "levelTitle")
         @tier "presentation"
-      levelHelp : string = "What reaches your notifications inbox and the bell."
+      levelHelp : string = (i18n/t "levelHelp")
         @tier "presentation"
-      levelAllLabel : string = "Everything"
+      levelAllLabel : string = (i18n/t "levelAll")
         @tier "presentation"
-      levelDirectLabel : string = "Only what is addressed to me"
+      levelDirectLabel : string = (i18n/t "levelDirect")
         @tier "presentation"
-      levelNothingLabel : string = "Nothing"
+      levelNothingLabel : string = (i18n/t "levelNothing")
         @tier "presentation"
-      pauseTitle : string = "Pause notifications"
+      pauseTitle : string = (i18n/t "pauseTitle")
         @tier "presentation"
-      pauseHelp : string = "Nothing new reaches you while paused."
+      pauseHelp : string = (i18n/t "pauseHelp")
         @tier "presentation"
-      pausedUntilLabel : string = "Paused until"
+      pausedUntilLabel : string = (i18n/t "pausedUntil")
         @tier "presentation"
-      resumeLabel : string = "Resume now"
+      resumeLabel : string = (i18n/t "resumeNow")
         @tier "presentation"
-      modulesTitle : string = "By module"
+      modulesTitle : string = (i18n/t "modulesTitle")
         @tier "presentation"
-      modulesHelp : string = "Turn a module up, down or off; Default follows your choice above."
+      modulesHelp : string = (i18n/t "modulesHelp")
         @tier "presentation"
-      moduleDefaultLabel : string = "Default"
+      moduleDefaultLabel : string = (i18n/t "moduleDefault")
         @tier "presentation"
-      moduleOffLabel : string = "Off"
+      moduleOffLabel : string = (i18n/t "moduleOff")
         @tier "presentation"
-      rulesLink : RulesLink = { label: "Per-event delivery rules", href: "/notification-preferences" }
+      rulesLink : RulesLink = { label: (i18n/t "perEventRules"), href: "/notification-preferences" }
         @label "Link to the per-event delivery rules"
         @tier "presentation"
       showRules : boolean = true
         @label "Link to the per-event delivery rules?"
         @description "Shows a link to this atom's per-event channel and digest rules page; off for an app that offers only these settings."
         @tier "presentation"
-      savedMessage : string = "Notification settings saved"
+      savedMessage : string = (i18n/t "settingsSaved")
         @tier "presentation"
     }
   }
