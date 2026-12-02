@@ -861,6 +861,275 @@
       ]
     },
     {
+      "id": "a runtime start runs each declared reload in its service after the stack is up",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "reloads": [
+          {
+            "service": "caddy",
+            "argv": [
+              "caddy",
+              "reload",
+              "--config",
+              "/etc/caddy/Caddyfile",
+              "--adapter",
+              "caddyfile"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "20261118"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|context",
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/ctx/",
+                    "deploy@box:/srv/orb/build/"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|context",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|stack",
+                  "argv": [
+                    "-a",
+                    "--exclude",
+                    ".env",
+                    "--",
+                    "/w/stack/",
+                    "deploy@box:/srv/orb/stack/"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|stack",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|build"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|build",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "almadar-central-orb:20261117\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|start",
+                  "cmd": "cd '/srv/orb/stack' && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261118' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d && docker compose exec -T 'caddy' 'caddy' 'reload' '--config' '/etc/caddy/Caddyfile' '--adapter' 'caddyfile'"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: with no reloads the start ends at docker compose up -d",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "20261118"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|context",
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/ctx/",
+                    "deploy@box:/srv/orb/build/"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|context",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|stack",
+                  "argv": [
+                    "-a",
+                    "--exclude",
+                    ".env",
+                    "--",
+                    "/w/stack/",
+                    "deploy@box:/srv/orb/stack/"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|stack",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|build"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|build",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "almadar-central-orb:20261117\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|start",
+                  "cmd": "cd '/srv/orb/stack' && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261118' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
       "id": "an unhealthy runtime goes back to the previous image",
       "config": {
         "host": "deploy@box",
@@ -1414,6 +1683,106 @@
                     "sh",
                     "/w/fleet/shop",
                     "A=1\nB=x=y\n"
+                  ]
+                }
+              },
+              {
+                "event": "FL_SH_RUN",
+                "payload": {
+                  "stage": "blog|f-prep"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an app.env value a plain line cannot carry is written as a JSON string, a plain value stays plain",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_FLEET",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "shop-site",
+                "staticDir": "",
+                "env": {
+                  "A": "1",
+                  "K": "-----BEGIN-----\nAAA\n-----END-----\n",
+                  "Q": "\"q",
+                  "S": " s"
+                },
+                "firestoreDatabase": "shopdb"
+              },
+              {
+                "name": "blog",
+                "program": "lolo/blog.lolo",
+                "site": "",
+                "staticDir": "",
+                "env": {},
+                "firestoreDatabase": ""
+              }
+            ],
+            "only": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DH_FLEET"
+              },
+              {
+                "event": "FL_NEXT"
+              },
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "stageDir": "/w/fleet/shop",
+                  "origin": "https://central.example/apps/shop"
+                }
+              },
+              {
+                "event": "FL_NEXT"
+              },
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "blog"
+                }
+              },
+              {
+                "event": "FL_SH_RUN",
+                "payload": {
+                  "stage": "shop|f-prep",
+                  "argv": [
+                    "-c",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"",
+                    "sh",
+                    "/w/fleet/shop",
+                    "A=1\nK=\"-----BEGIN-----\\nAAA\\n-----END-----\\n\"\nQ=\"\\\"q\"\nS=\" s\"\n"
                   ]
                 }
               },

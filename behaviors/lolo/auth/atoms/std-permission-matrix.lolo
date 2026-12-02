@@ -12,8 +12,6 @@ orbital PermissionMatrixOrbital {
     uses Modal from "std/behaviors/std-modal"
     uses Spinner from "std/behaviors/ui-spinner"
     uses Typography from "std/behaviors/ui-typography"
-    uses Icon from "std/behaviors/ui-icon"
-    uses Divider from "std/behaviors/ui-divider"
     uses Alert from "std/behaviors/ui-alert"
 
     type PermissionGrantLoaded = Event { data : [PermissionGrant], totalCount : number! } "Fired when the permission-grant collection finishes loading"
@@ -87,23 +85,6 @@ orbital PermissionMatrixOrbital {
     }
   }
 
-  trait ShieldCheckIcon = Icon.traits.IconRender -> PermissionGrant {
-    config {
-      name: shield-check
-    }
-  }
-
-  trait PermissionMatrixTitle = Typography.traits.TypographyRender -> PermissionGrant {
-    config {
-      content: (i18n/t "permissionMatrix")
-      variant: h3
-    }
-  }
-
-  trait GrantDivider = Divider.traits.DividerRender -> PermissionGrant {
-    config {}
-  }
-
   trait ErrorAlert = Alert.traits.AlertRender -> PermissionGrant {
     config {
       message: ?error
@@ -139,26 +120,15 @@ orbital PermissionMatrixOrbital {
       PermissionGrantLoaded -> listing
         (render-ui main {
           children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldCheckIcon, @trait.PermissionMatrixTitle]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              action: NEW
-              icon: plus
-              label: @config.newLabel
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }, @trait.GrantDivider, {
+            actions: [{ event: NEW, icon: plus, label: @config.newLabel, variant: primary }]
+            icon: @config.icon
+            title: @config.title
+            type: page-header
+          }, {
             cols: 1
+            emptyDescription: @config.emptyDescription
+            emptyIcon: shield-check
+            emptyTitle: @config.emptyTitle
             entity: ?data
             fields: [{
               label: (i18n/t "role")
@@ -324,6 +294,22 @@ orbital PermissionMatrixOrbital {
     config {}
 
     config {
+      title : string = (i18n/t "permissionMatrix")
+        @label "Page title"
+        @description "The title in the page header."
+        @tier "presentation"
+      icon : icon = shield-check
+        @label "Page icon"
+        @description "The icon beside the page title; match the navigation item that opens this page."
+        @tier "presentation"
+      emptyTitle : string = (i18n/t "noGrantsYet")
+        @label "Empty list title"
+        @description "Title shown when no grant exists yet, naming what is missing."
+        @tier "presentation"
+      emptyDescription : string = (i18n/t "grantsAppearHere")
+        @label "Empty list description"
+        @description "One line under the empty title saying what will appear here and how."
+        @tier "presentation"
       newLabel : string = (i18n/t "newGrant")
         @label "Create button label"
         @description "The label on the button that opens the create form."

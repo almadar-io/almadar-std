@@ -833,9 +833,12 @@ orbital ReviewPinsOrbital {
         (set @entity.programEnv {})
         (os/read-file (str/concat @config.appsDir "/" (str/replace (str/join (array/dropLast (str/split ?path "/") 1) "/") (str/concat @config.appsDir "/") "") "/app.env") { emit: { success: PROGRAM_ENV_READ, failure: PROGRAM_ENV_UNREAD } })
       PROGRAM_ENV_READ -> idle
-        (let ((lines (str/split (default (bytes/to-string ?value.data) "") "\n")))
-          (set @entity.programEnv (object/fromEntries (array/map (array/filter (array/map @lines (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "="))) [(str/trim (default (array/first @parts) "")) (str/join (array/drop @parts 1) "=")]))))))
-        (program/read "" { resolve: true, text: false, path: @entity.programPath } { emit: { success: PROGRAM_FILE_READ, failure: PROGRAM_FILE_FAILED } })
+        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string ?value.data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
+          (if (array/some @entries (fn e (= (array/nth @e 1) null)))
+            (emit REVIEW_REFUSED { title: "This review could not be opened", message: "app.env holds a quoted value that is not a JSON string" })
+            (do
+              (set @entity.programEnv (object/fromEntries @entries))
+              (program/read "" { resolve: true, text: false, path: @entity.programPath } { emit: { success: PROGRAM_FILE_READ, failure: PROGRAM_FILE_FAILED } }))))
       PROGRAM_ENV_UNREAD -> idle when (= (default ?kind "") "not-found")
         (program/read "" { resolve: true, text: false, path: @entity.programPath } { emit: { success: PROGRAM_FILE_READ, failure: PROGRAM_FILE_FAILED } })
       PROGRAM_ENV_UNREAD -> idle when (!= (default ?kind "") "not-found")

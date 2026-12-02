@@ -1393,9 +1393,113 @@
       "effects": [
        {
         "type": "let"
-       },
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a quoted app.env value is a JSON string, so a multi-line secret arrives whole",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_ENV_READ",
+     "from": "serving",
+     "payload": {
+      "data": "S0VZPSItLS0tLUJFR0lOLS0tLS1cbkFBQVxuLS0tLS1FTkQtLS0tLVxuIgpQTEFJTj1hPWIK",
+      "key": "a"
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
        {
-        "type": "program/open"
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "emits": [
+       {
+        "event": "APP_LOAD_FAILED",
+        "payload": {
+         "key": "a",
+         "error": "program/open: `env` names KEY, which the opener holds no grant for"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a quoted app.env value that is not a JSON string fails the load",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_ENV_READ",
+     "from": "serving",
+     "payload": {
+      "data": "S0VZPSJicm9rZW4KUExBSU49YQo=",
+      "key": "a"
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
+      "emits": [
+       {
+        "event": "APP_LOAD_FAILED",
+        "payload": {
+         "key": "a",
+         "error": "app.env holds a quoted value that is not a JSON string"
+        }
        }
       ]
      }

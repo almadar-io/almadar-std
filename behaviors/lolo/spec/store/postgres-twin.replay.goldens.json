@@ -2033,7 +2033,7 @@
    "note": "ROW_FOUND without a row field: select_one returns None"
   },
   {
-   "id": "good-null-cell-is-null-in-the-row",
+   "id": "good-a-null-cell-is-absent-from-the-row",
    "steps": [
     {
      "event": "ROW_READ",
@@ -2103,10 +2103,7 @@
          "key": "k",
          "row": {
           "id": "t2",
-          "title": null,
           "status": "open",
-          "priority": null,
-          "tags": null,
           "createdAt": "2026-03-05T10:00:00.123Z",
           "updatedAt": "2026-03-06T11:00:00.000Z"
          }
@@ -2116,7 +2113,7 @@
      }
     }
    ],
-   "note": "SQL NULL cells are null (cell_value(None)); G-ORB-339: the atom decodes DataRow itself into a local tagged cell, length -1 = null"
+   "note": "A SQL NULL cell is absent from an entity row, as Firestore leaves an unset field absent: the kernel takes an absent field at any declaration and refuses null at a non-nullable one (EXEC-EVAL-10). The goldens runner drops null fields on both sides (G-STD-537), so the absence itself is proven live, not here."
   },
   {
    "id": "bad-read-missing-table-fails-with-the-server-message",
@@ -9539,7 +9536,10 @@
          ]
         }
        }
-      ]
+      ],
+      "entity": {
+       "sock": -1
+      }
      }
     },
     {
@@ -9566,6 +9566,10 @@
       "neverEmits": [
        "STORE_FAILED"
       ]
+     },
+     "entity": {
+      "id": "f",
+      "sock": 3
      }
     },
     {
@@ -9675,6 +9679,10 @@
       "neverEmits": [
        "STORE_FAILED"
       ]
+     },
+     "entity": {
+      "id": "f",
+      "sock": 3
      }
     },
     {
@@ -9746,6 +9754,10 @@
       "neverEmits": [
        "STORE_FAILED"
       ]
+     },
+     "entity": {
+      "id": "f",
+      "sock": 3
      }
     },
     {
@@ -9814,6 +9826,10 @@
       "neverEmits": [
        "STORE_FAILED"
       ]
+     },
+     "entity": {
+      "id": "f",
+      "sock": 3
      }
     },
     {
@@ -9844,7 +9860,7 @@
    "credentials": {
     "POSTGRES_PASSWORD": "secret"
    },
-   "note": "ROWS_SQL on one held session against a real Postgres 16: a parameterised read (jsonb stays text, timestamptz is UTC ISO), the scalar types (null, bool, float, int8 past 2^53 as text, jsonb as text, int[], bytea as base64, numeric as text), an empty result with its column, a text[] bind sent as an array literal, and a server error with its SQLSTATE"
+   "note": "ROWS_SQL on one held session against a real Postgres 16: a parameterised read (jsonb stays text, timestamptz is UTC ISO), the scalar types (null, bool, float, int8 past 2^53 as text, jsonb as text, int[], bytea as base64, numeric as text), an empty result with its column, a text[] bind sent as an array literal, and a server error with its SQLSTATE Each ask closes its session when it is answered, so every later ask here starts from an open socket."
   },
   {
    "id": "a-sent-statement-arms-its-reply-timer",
@@ -10943,6 +10959,30 @@
         "event": "PG_WIRE_SENT",
         "payload": {
          "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"updated_at\" timestamp with time zone",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
          "sql": "CREATE INDEX IF NOT EXISTS \"tickets_title_idx\" ON \"tickets\" (\"title\", \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
          "params": []
         }
@@ -11387,6 +11427,937 @@
      }
     }
    ]
+  },
+  {
+   "id": "good-a-sized-integer-field-gets-a-bigint-column-and-a-sized-float-a-double",
+   "steps": [
+    {
+     "event": "ROWS_ENSURE_INDEXES",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "indexes": [
+       {
+        "fields": [
+         "hours"
+        ]
+       }
+      ],
+      "fields": [
+       {
+        "name": "id",
+        "type": "string"
+       },
+       {
+        "name": "hours",
+        "type": "u32"
+       },
+       {
+        "name": "ratio",
+        "type": "f64"
+       }
+      ]
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "discover",
+         "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+         "params": [
+          {
+           "kind": "text",
+           "text": "tickets"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED",
+       "ROWS_INDEXES_ENSURED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABFQAAABAAAJjb2x1bW5fbmFtZQAAAAAAAAAAAAAT////////AABkYXRhX3R5cGUAAAAAAAAAAAAEE////////wAAQwAAAA1TRUxFQ1QgMABaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "CREATE TABLE IF NOT EXISTS \"tickets\" (\"id\" text PRIMARY KEY)",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgVEFCTEUAWgAAAAVJ",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"hours\" bigint",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"ratio\" double precision",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "good-a-null-stamp-cell-is-absent-not-an-empty-string",
+   "steps": [
+    {
+     "event": "ROW_READ",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "id": "t2"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3,
+      "schema": {
+       "tickets": {
+        "id": "text",
+        "created_at": "other",
+        "updated_at": "other",
+        "title": "text",
+        "status": "text",
+        "priority": "other",
+        "tags": "jsonb"
+       }
+      }
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+         "params": [
+          {
+           "kind": "text",
+           "text": "t2"
+          }
+         ],
+         "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDIAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAD4ABwAAAAJ0Mv////8AAAAWMjAyNi0wMy0wNiAxMTowMDowMCswMP////8AAAAEb3Blbv//////////QwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "ROW_FOUND",
+        "payload": {
+         "key": "k",
+         "row": {
+          "id": "t2",
+          "status": "open",
+          "updatedAt": "2026-03-06T11:00:00.000Z"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "note": "A NULL created_at is absent from the row like every other NULL cell, never an empty string; the stamp normaliser runs on present values only. The runner cannot tell null from absent (G-STD-537)."
+  },
+  {
+   "id": "good-an-entity-declaring-no-stamps-gets-the-stamp-columns-its-index-orders-by",
+   "steps": [
+    {
+     "event": "ROWS_ENSURE_INDEXES",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "indexes": [
+       {
+        "fields": [
+         "title"
+        ]
+       }
+      ],
+      "fields": [
+       {
+        "name": "id",
+        "type": "string"
+       },
+       {
+        "name": "title",
+        "type": "string"
+       }
+      ]
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "discover",
+         "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+         "params": [
+          {
+           "kind": "text",
+           "text": "tickets"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED",
+       "ROWS_INDEXES_ENSURED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABFQAAABAAAJjb2x1bW5fbmFtZQAAAAAAAAAAAAAT////////AABkYXRhX3R5cGUAAAAAAAAAAAAEE////////wAAQwAAAA1TRUxFQ1QgMABaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "CREATE TABLE IF NOT EXISTS \"tickets\" (\"id\" text PRIMARY KEY)",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgVEFCTEUAWgAAAAVJ",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"title\" text",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"created_at\" timestamp with time zone",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"updated_at\" timestamp with time zone",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "CREATE INDEX IF NOT EXISTS \"tickets_title_idx\" ON \"tickets\" (\"title\", \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ROWS_INDEXES_ENSURED",
+        "payload": {
+         "key": "k"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "good-an-answered-read-closes-its-session",
+   "steps": [
+    {
+     "event": "ROW_READ",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "id": "t1"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3,
+      "schema": {
+       "tickets": {
+        "id": "text",
+        "created_at": "other",
+        "updated_at": "other",
+        "title": "text",
+        "status": "text",
+        "priority": "other",
+        "tags": "jsonb"
+       }
+      }
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+         "params": [
+          {
+           "kind": "text",
+           "text": "t1"
+          }
+         ],
+         "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAG4ABwAAAAJ0MQAAAB0yMDI2LTAzLTA1IDEwOjAwOjAwLjEyMzQ1NiswMAAAABYyMDI2LTAzLTA2IDExOjAwOjAwKzAwAAAACUZpeCBsb2dpbgAAAARvcGVuAAAAATMAAAAJWyJhIiwiYiJdQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "terminate",
+         "sql": "",
+         "params": [],
+         "frame": "WAAAAAQ="
+        }
+       },
+       {
+        "event": "ROW_FOUND",
+        "payload": {
+         "key": "k",
+         "row": {
+          "id": "t1",
+          "title": "Fix login",
+          "status": "open",
+          "priority": 3,
+          "tags": [
+           "a",
+           "b"
+          ],
+          "createdAt": "2026-03-05T10:00:00.123Z",
+          "updatedAt": "2026-03-06T11:00:00.000Z"
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ],
+      "entity": {
+       "sock": -1,
+       "closing": 3
+      }
+     }
+    }
+   ],
+   "note": "A frame's ask is never followed by another on the same frame (EXEC-STORE-4: one frame per ask key), so the driver closes the session it opened once the ask is answered."
+  },
+  {
+   "id": "good-an-answered-write-batch-closes-its-session",
+   "steps": [
+    {
+     "event": "ROWS_WRITE",
+     "payload": {
+      "key": "k",
+      "batch": {
+       "ops": [
+        {
+         "kind": "create",
+         "entityType": "Ticket",
+         "data": {
+          "id": "t1",
+          "title": "x"
+         }
+        }
+       ],
+       "onFailure": "stop"
+      }
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3,
+      "schema": {
+       "tickets": {
+        "id": "text",
+        "created_at": "other",
+        "updated_at": "other",
+        "title": "text",
+        "status": "text",
+        "priority": "other",
+        "tags": "jsonb"
+       }
+      }
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "INSERT INTO \"tickets\" (\"id\", \"title\") VALUES ($1, $2) ON CONFLICT (\"id\") DO NOTHING RETURNING *",
+         "params": [
+          {
+           "kind": "text",
+           "text": "t1"
+          },
+          {
+           "kind": "text",
+           "text": "x"
+          }
+         ],
+         "frame": "UAAAAGcASU5TRVJUIElOVE8gInRpY2tldHMiICgiaWQiLCAidGl0bGUiKSBWQUxVRVMgKCQxLCAkMikgT04gQ09ORkxJQ1QgKCJpZCIpIERPIE5PVEhJTkcgUkVUVVJOSU5HICoAAABCAAAAFwAAAAAAAgAAAAJ0MQAAAAF4AABEAAAABlAARQAAAAkAAAAAAFMAAAAE"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAFEABwAAAAJ0MQAAABYyMDI2LTAzLTA1IDEwOjAwOjAwKzAwAAAAFjIwMjYtMDMtMDUgMTA6MDA6MDArMDAAAAABeP///////////////0MAAAAPSU5TRVJUIDAgMQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "terminate",
+         "sql": "",
+         "params": [],
+         "frame": "WAAAAAQ="
+        }
+       },
+       {
+        "event": "ROWS_WRITTEN",
+        "payload": {
+         "key": "k",
+         "outcomes": [
+          {
+           "kind": "created",
+           "row": {
+            "id": "t1",
+            "title": "x",
+            "status": null,
+            "priority": null,
+            "tags": null,
+            "createdAt": "2026-03-05T10:00:00.000Z",
+            "updatedAt": "2026-03-05T10:00:00.000Z"
+           }
+          }
+         ]
+        }
+       }
+      ],
+      "entity": {
+       "sock": -1,
+       "closing": 3
+      }
+     }
+    }
+   ],
+   "note": "The write batch's answer closes the session it opened."
+  },
+  {
+   "id": "good-an-answered-ensure-closes-its-session",
+   "steps": [
+    {
+     "event": "ROWS_ENSURE_INDEXES",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "indexes": [
+       {
+        "fields": [
+         "title"
+        ]
+       }
+      ],
+      "fields": [
+       {
+        "name": "id",
+        "type": "string"
+       },
+       {
+        "name": "title",
+        "type": "string"
+       }
+      ]
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "discover",
+         "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+         "params": [
+          {
+           "kind": "text",
+           "text": "tickets"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED",
+       "ROWS_INDEXES_ENSURED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABFQAAABAAAJjb2x1bW5fbmFtZQAAAAAAAAAAAAAT////////AABkYXRhX3R5cGUAAAAAAAAAAAAEE////////wAAQwAAAA1TRUxFQ1QgMABaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "CREATE TABLE IF NOT EXISTS \"tickets\" (\"id\" text PRIMARY KEY)",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgVEFCTEUAWgAAAAVJ",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"title\" text",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"created_at\" timestamp with time zone",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "ALTER TABLE \"tickets\" ADD COLUMN IF NOT EXISTS \"updated_at\" timestamp with time zone",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "CREATE INDEX IF NOT EXISTS \"tickets_title_idx\" ON \"tickets\" (\"title\", \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
+         "params": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROWS_INDEXES_ENSURED",
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "terminate",
+         "sql": "",
+         "params": [],
+         "frame": "WAAAAAQ="
+        }
+       },
+       {
+        "event": "ROWS_INDEXES_ENSURED",
+        "payload": {
+         "key": "k"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ],
+      "entity": {
+       "sock": -1,
+       "closing": 3
+      }
+     }
+    }
+   ],
+   "note": "The ensure's answer closes the session it opened."
+  },
+  {
+   "id": "control-a-failed-statement-also-closes-its-session",
+   "steps": [
+    {
+     "event": "ROW_READ",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "id": "t1"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sock": 3,
+      "schema": {
+       "tickets": {
+        "id": "text",
+        "created_at": "other",
+        "updated_at": "other",
+        "title": "text",
+        "status": "text",
+        "priority": "other",
+        "tags": "jsonb"
+       }
+      }
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "statement",
+         "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+         "params": [
+          {
+           "kind": "text",
+           "text": "t1"
+          }
+         ],
+         "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "neverEmits": [
+       "STORE_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "PG_RECEIVED",
+     "payload": {
+      "data": "RQAAAD1TRVJST1IAVkVSUk9SAEM0MlAwMQBNcmVsYXRpb24gInRpY2tldHMiIGRvZXMgbm90IGV4aXN0AABaAAAABUk=",
+      "eof": false
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PG_WIRE_SENT",
+        "payload": {
+         "stage": "terminate",
+         "sql": "",
+         "params": [],
+         "frame": "WAAAAAQ="
+        }
+       },
+       {
+        "event": "STORE_FAILED",
+        "payload": {
+         "key": "k",
+         "message": "relation \"tickets\" does not exist"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROW_FOUND"
+      ],
+      "entity": {
+       "sock": -1,
+       "closing": 3
+      }
+     }
+    }
+   ],
+   "note": "A statement the server refuses still ends the ask: the session is closed, not kept."
   }
  ]
 }

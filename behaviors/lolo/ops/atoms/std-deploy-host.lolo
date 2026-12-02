@@ -8,6 +8,7 @@ uses Keyed from "std/behaviors/std-cli-keyed"
 
 type FleetAuthSpec = { issuer : string!, googleClientId : string! }
 type FleetAppSpec = { name : string!, program : string!, site : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string, database : string, clientOrigin : string, auth : FleetAuthSpec? }
+type StackReload = { service : string!, argv : [string]! }
 type FleetResult = { app : string!, version : number!, ok : boolean!, failures : [string]! }
 
 orbital DeployHostOrbital {
@@ -449,6 +450,11 @@ orbital DeployHostOrbital {
         @description "The uid:gid the orb runs as on the server; a runtime deploy makes every ownedDirs folder and hands it to that user before it starts the stack. Empty leaves ownership alone."
         @synonyms "run as user, file owner, uid"
         @tier "infra"
+      reloads : [StackReload] = []
+        @label "Reloads after start"
+        @description "Commands run in a stack service right after a runtime deploy starts the stack (docker compose exec -T <service> <argv>), so a service whose config folder the deploy changed reads it again (Caddy's caddy reload). A failure fails the start and rolls back like a failed start."
+        @synonyms "reload config, caddy reload, post-start"
+        @tier "infra"
       ownedDirs : [string] = []
         @label "Owned folders"
         @description "Folders under root, relative to it, that the server user must own and write (central, apps, data); a folder made later by another user is handed back on each runtime deploy."
@@ -573,7 +579,7 @@ orbital DeployHostOrbital {
 
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|build") (= @payload.exitCode 0))
         (set @entity.prevImage (str/trim @payload.stdout))
-        (emit DH_REMOTE { host: @config.host, stage: "#runtime|start", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && " (if (or (= @config.owner "") (= (array/len @config.ownedDirs) 0)) "" (let ((dirs (str/join (array/map @config.ownedDirs (fn d (str/concat "'../" (str/join (str/split @d "'") "'\\''") "'"))) " "))) (str/concat "mkdir -p " @dirs " && chown -R '" (str/join (str/split @config.owner "'") "'\\''") "' " @dirs " && "))) (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; }" (str/concat "cp -p .env .env.prev && { grep -v -E '^(ORB_IMAGE|" (str/join (object/keys (default @entity.runtimeEnv {})) "|") ")=' .env > .env.next || true; } && printf '%s\\n' " (str/join (array/map (object/keys (default @entity.runtimeEnv {})) (fn k (str/concat "'" @k "=" (object/get (default @entity.runtimeEnv {}) @k) "'"))) " ") " >> .env.next")) " && echo 'ORB_IMAGE=" @entity.image "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d") })
+        (emit DH_REMOTE { host: @config.host, stage: "#runtime|start", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && " (if (or (= @config.owner "") (= (array/len @config.ownedDirs) 0)) "" (let ((dirs (str/join (array/map @config.ownedDirs (fn d (str/concat "'../" (str/join (str/split @d "'") "'\\''") "'"))) " "))) (str/concat "mkdir -p " @dirs " && chown -R '" (str/join (str/split @config.owner "'") "'\\''") "' " @dirs " && "))) (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; }" (str/concat "cp -p .env .env.prev && { grep -v -E '^(ORB_IMAGE|" (str/join (object/keys (default @entity.runtimeEnv {})) "|") ")=' .env > .env.next || true; } && printf '%s\\n' " (str/join (array/map (object/keys (default @entity.runtimeEnv {})) (fn k (str/concat "'" @k "=" (object/get (default @entity.runtimeEnv {}) @k) "'"))) " ") " >> .env.next")) " && echo 'ORB_IMAGE=" @entity.image "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d" (str/join (array/map @config.reloads (fn r (str/concat " && docker compose exec -T '" (str/join (str/split @r.service "'") "'\\''") "' " (str/join (array/map @r.argv (fn a (str/concat "'" (str/join (str/split @a "'") "'\\''") "'"))) " ")))) "")) })
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|start") (= @payload.exitCode 0))
         (emit DH_CURL_RUN { stage: "#runtime|health", argv: ["-fsS", "--max-time", "10", "--retry", "30", "--retry-delay", "2", "--retry-connrefused", "--retry-all-errors", "--", @config.healthUrl] })
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|start") (!= @payload.exitCode 0) (!= @entity.prevImage ""))
@@ -1224,7 +1230,7 @@ orbital DeployHostOrbital {
         (set @entity.pending (+ 1 (if (and (= @payload.site "") (= @payload.authIssuer "")) 0 1) (if (= @payload.firestoreDatabase "") 0 1)))
         (set @entity.failures [])
         (set @entity.version 0)
-        (emit FL_SH_RUN { stage: (str/concat @payload.name "|f-prep"), argv: ["-c", "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"", "sh", @payload.stageDir, (str/join (array/map (object/entries (default @payload.env {})) (fn e (str/concat (array/nth @e 0) "=" (array/nth @e 1) "\n"))) "")] })
+        (emit FL_SH_RUN { stage: (str/concat @payload.name "|f-prep"), argv: ["-c", "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"", "sh", @payload.stageDir, (str/join (array/map (object/entries (default @payload.env {})) (fn e (str/concat (array/nth @e 0) "=" (let ((v (array/nth @e 1))) (if (or (str/includes @v "\n") (str/includes @v "\r") (str/startsWith @v "\"") (!= (str/trim @v) @v)) (json/stringify @v) @v)) "\n"))) "")] })
     }
 
     state preparing {

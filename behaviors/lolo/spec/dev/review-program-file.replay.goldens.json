@@ -155,7 +155,87 @@
             "state": "idle",
             "effects": [
               {
-                "type": "program/read"
+                "type": "let"
+              }
+            ],
+            "emits": [
+              {
+                "event": "REVIEW_REFUSED",
+                "payload": {
+                  "title": "This review could not be opened",
+                  "message": "no substrate host configured for program/read"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a quoted app.env value is a JSON string, so a multi-line secret arrives whole",
+      "steps": [
+        {
+          "event": "PROGRAM_ENV_READ",
+          "payload": {
+            "data": "S0VZPSItLS0tLUJFR0lOLS0tLS1cbkFBQVxuLS0tLS1FTkQtLS0tLVxuIgpQTEFJTj1hPWIK"
+          },
+          "entity": {
+            "id": "f",
+            "programPath": "/srv/orb/apps/project-friday-m1-2/current/app.orb",
+            "programEnv": {}
+          },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "entity": {
+              "programEnv": {
+                "KEY": "-----BEGIN-----\nAAA\n-----END-----\n",
+                "PLAIN": "a=b"
+              }
+            },
+            "emits": [
+              {
+                "event": "REVIEW_REFUSED",
+                "payload": {
+                  "title": "This review could not be opened",
+                  "message": "no substrate host configured for program/read"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a quoted app.env value that is not a JSON string refuses the review",
+      "steps": [
+        {
+          "event": "PROGRAM_ENV_READ",
+          "payload": {
+            "data": "S0VZPSJicm9rZW4KUExBSU49YQo="
+          },
+          "entity": {
+            "id": "f",
+            "programPath": "/srv/orb/apps/project-friday-m1-2/current/app.orb",
+            "programEnv": {}
+          },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REVIEW_REFUSED",
+                "payload": {
+                  "title": "This review could not be opened",
+                  "message": "app.env holds a quoted value that is not a JSON string"
+                }
               }
             ]
           }

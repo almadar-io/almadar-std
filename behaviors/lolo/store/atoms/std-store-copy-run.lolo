@@ -12,6 +12,7 @@ orbital StoreCopyOrbital {
   type CopyShape = string | number | boolean | [CopyShape?] | Map string CopyShape?
   type CopyCell = string | number | boolean | [CopyCell?] | Map string CopyCell?
   type CopyRow = Map string CopyCell?
+  type CopyOutcome = { kind : string?, message : string? }
   type CopyRelation = { cardinality : string? }
   type CopyField = { name : string?, type : string!, intrinsic : boolean?, derived : CopyShape?, relation : CopyRelation? }
   type CopyNearest = { field : string!, dimension : number! }
@@ -45,6 +46,8 @@ orbital StoreCopyOrbital {
     cursor : number = 0
     offset : number = 0
     pageRows : number = 0
+    dropped : [string] @description "The fields this table's source rows carry that the destination program does not declare; they are not copied" = []
+    columns : [CopyColumn] @description "The columns every entity this table shares its collection with declares; a write replaces the whole row, so each copy writes all of them" = []
     reads : number = 0
     writes : number = 0
     fails : number = 0
@@ -131,7 +134,7 @@ orbital StoreCopyOrbital {
         (set @entity.cursor 0)
         (set @entity.lines [])
         (set @entity.bad false)
-        (emit COPY_TABLE_NEXT {})
+        (emit COPY_TABLE_NEXT { cursor: @entity.cursor })
     }
 
     state between {
@@ -144,22 +147,25 @@ orbital StoreCopyOrbital {
         (set @entity.pageRows 0)
         (set @entity.reads 0)
         (set @entity.writes 0)
+        (set @entity.dropped [])
+        (set @entity.columns (array/reduce (array/flatten (array/map (array/filter @entity.tables (fn t (or (= @t.name @entity.table.name) (and (!= @entity.table.collection "") (= @t.collection @entity.table.collection))))) (fn t @t.fields))) [] (fn acc c (if (array/some @acc (fn a (= @a.name @c.name))) @acc (array/append @acc @c)))))
         (set @entity.fails 0)
-        (emit COPY_TABLE_BEGIN {})
+        (emit COPY_TABLE_BEGIN { cursor: @entity.cursor })
       COPY_TABLE_BEGIN -> between when (= @entity.table.source null)
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": " @entity.file " declares no such entity")))
         (set @entity.fails (+ @entity.fails 1))
-        (emit COPY_TABLE_DONE {})
+        (emit COPY_TABLE_DONE { cursor: @entity.cursor })
       COPY_TABLE_BEGIN -> ensuring when (!= @entity.table.source null)
-        (emit PG_ENSURE { key: "ensure", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, fields: @entity.table.fields, indexes: @entity.table.indexes })
+        (emit PG_ENSURE { key: "ensure", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, fields: @entity.columns, indexes: @entity.table.indexes })
       COPY_TABLE_NEXT -> checking when (and (>= @entity.cursor (array/len @entity.tables)) (> (array/len @entity.tables) 0))
         (set @entity.cursor 0)
-        (emit COPY_CHECK_NEXT {})
+        (emit COPY_CHECK_NEXT { cursor: @entity.cursor })
       COPY_TABLE_DONE -> between
+        (set @entity.lines (array/concat @entity.lines (if (= (array/len @entity.dropped) 0) [] [(str/concat @entity.table.name ": not copied, fields the destination program does not declare: " (str/join @entity.dropped ", "))])))
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": read " @entity.reads ", written " @entity.writes ", failed " @entity.fails)))
         (set @entity.bad (or @entity.bad (> @entity.fails 0)))
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit COPY_TABLE_NEXT {})
+        (emit COPY_TABLE_NEXT { cursor: @entity.cursor })
     }
 
     state ensuring {
@@ -169,38 +175,41 @@ orbital StoreCopyOrbital {
       PG_FAILED -> between
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": ensure failed: " @payload.message)))
         (set @entity.fails (+ @entity.fails 1))
-        (emit COPY_TABLE_DONE {})
+        (emit COPY_TABLE_DONE { cursor: @entity.cursor })
     }
 
     state paging {
       INIT -> paging
       FS_PAGE -> between when (= (array/len @payload.rows) 0)
-        (emit COPY_TABLE_DONE {})
+        (emit COPY_TABLE_DONE { cursor: @entity.cursor })
       FS_PAGE -> writing when (> (array/len @payload.rows) 0)
         (set @entity.reads (+ @entity.reads (array/len @payload.rows)))
         (set @entity.pageRows (array/len @payload.rows))
-        (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map @payload.rows (fn r { kind: "upsert", entityType: @entity.table.name, data: @r })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
+        (set @entity.dropped (array/reduce (array/flatten (array/map @payload.rows (fn r (object/keys @r)))) @entity.dropped (fn acc k (if (or (array/includes @acc @k) (array/includes (array/concat ["id", "createdAt", "updatedAt"] (array/map @entity.columns (fn c @c.name))) @k)) @acc (array/append @acc @k)))))
+        (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map @payload.rows (fn r { kind: "upsert", entityType: @entity.table.name, data: (object/pick @r (array/concat ["id", "createdAt", "updatedAt"] (array/map @entity.columns (fn c @c.name)))) })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
       FS_FAILED -> between
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": read failed: " @payload.message)))
         (set @entity.fails (+ @entity.fails 1))
-        (emit COPY_TABLE_DONE {})
+        (emit COPY_TABLE_DONE { cursor: @entity.cursor })
     }
 
     state writing {
       INIT -> writing
       PG_WRITTEN -> between when (< @entity.pageRows @config.pageSize)
         (set @entity.writes (+ @entity.writes (array/len (array/filter @payload.outcomes (fn o (array/includes ["created", "updated"] (object/get @o "kind" "")))))))
-        (set @entity.fails (+ @entity.fails (array/len (array/filter @payload.outcomes (fn o (not (array/includes ["created", "updated"] (object/get @o "kind" ""))))))))
-        (emit COPY_TABLE_DONE {})
+        (set @entity.fails (+ @entity.fails (- @entity.pageRows (array/len (array/filter @payload.outcomes (fn o (array/includes ["created", "updated"] (object/get @o "kind" ""))))))))
+        (set @entity.lines (array/concat @entity.lines (array/map (array/filter @payload.outcomes (fn o (= (object/get @o "kind" "") "failed"))) (fn o (str/concat @entity.table.name ": write failed: " (default @o.message ""))))))
+        (emit COPY_TABLE_DONE { cursor: @entity.cursor })
       PG_WRITTEN -> paging when (>= @entity.pageRows @config.pageSize)
         (set @entity.writes (+ @entity.writes (array/len (array/filter @payload.outcomes (fn o (array/includes ["created", "updated"] (object/get @o "kind" "")))))))
-        (set @entity.fails (+ @entity.fails (array/len (array/filter @payload.outcomes (fn o (not (array/includes ["created", "updated"] (object/get @o "kind" ""))))))))
+        (set @entity.fails (+ @entity.fails (- @entity.pageRows (array/len (array/filter @payload.outcomes (fn o (array/includes ["created", "updated"] (object/get @o "kind" ""))))))))
+        (set @entity.lines (array/concat @entity.lines (array/map (array/filter @payload.outcomes (fn o (= (object/get @o "kind" "") "failed"))) (fn o (str/concat @entity.table.name ": write failed: " (default @o.message ""))))))
         (set @entity.offset (+ @entity.offset @entity.pageRows))
         (emit FS_QUERY { key: "page", entityType: @entity.table.name, collection: (default @entity.table.source ""), projectId: @entity.source.projectId, databaseId: @entity.source.databaseId, root: @entity.source.root, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: @entity.offset, limit: @config.pageSize, total: "exact" } })
       PG_FAILED -> between when (< @entity.pageRows @config.pageSize)
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write failed: " @payload.message)))
         (set @entity.fails (+ @entity.fails @entity.pageRows))
-        (emit COPY_TABLE_DONE {})
+        (emit COPY_TABLE_DONE { cursor: @entity.cursor })
       PG_FAILED -> paging when (>= @entity.pageRows @config.pageSize)
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write failed: " @payload.message)))
         (set @entity.fails (+ @entity.fails @entity.pageRows))
@@ -212,10 +221,10 @@ orbital StoreCopyOrbital {
       INIT -> checking
       COPY_CHECK_NEXT -> checking when (< @entity.cursor (array/len @entity.tables))
         (set @entity.table (default (array/nth @entity.tables @entity.cursor) @entity.table))
-        (emit COPY_CHECK_BEGIN {})
+        (emit COPY_CHECK_BEGIN { cursor: @entity.cursor })
       COPY_CHECK_BEGIN -> checking when (= @entity.table.source null)
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit COPY_CHECK_NEXT {})
+        (emit COPY_CHECK_NEXT { cursor: @entity.cursor })
       COPY_CHECK_BEGIN -> checkFs when (!= @entity.table.source null)
         (emit FS_QUERY { key: "check-fs", entityType: @entity.table.name, collection: (default @entity.table.source ""), projectId: @entity.source.projectId, databaseId: @entity.source.databaseId, root: @entity.source.root, project: "rows", query: { order: { field: "id", direction: "asc" }, offset: 0, limit: @config.sampleSize, total: "exact" } })
       COPY_CHECK_NEXT -> ready when (>= @entity.cursor (array/len @entity.tables))
@@ -232,7 +241,7 @@ orbital StoreCopyOrbital {
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": check failed: firestore: " @payload.message)))
         (set @entity.bad true)
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit COPY_CHECK_NEXT {})
+        (emit COPY_CHECK_NEXT { cursor: @entity.cursor })
     }
 
     state checkPgCount {
@@ -247,7 +256,7 @@ orbital StoreCopyOrbital {
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": check failed: postgres: " @payload.message)))
         (set @entity.bad true)
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit COPY_CHECK_NEXT {})
+        (emit COPY_CHECK_NEXT { cursor: @entity.cursor })
     }
 
     state checkPgRows {
@@ -255,18 +264,20 @@ orbital StoreCopyOrbital {
       PG_PAGE -> checkPgRows
         (emit COPY_COMPARE { rows: @payload.rows })
       COPY_COMPARE -> checking
-        (let ((names (array/map @entity.table.fields (fn c (object/get @c "name"))))
-              (equal (array/len (array/filter @entity.sample (fn s (array/some @payload.rows (fn p (and (= (object/get @p "id") (object/get @s "id")) (object/equals (object/pick @s (array/map @entity.table.fields (fn c (object/get @c "name")))) (object/pick @p (array/map @entity.table.fields (fn c (object/get @c "name")))))))))))))
+        (let ((diffs (array/map @entity.sample (fn s (let ((p (array/find @payload.rows (fn q (= (object/get @q "id") (object/get @s "id")))))) (if (= @p null) [(str/concat "row " (default (as (object/get @s "id") string) "") " absent")] (array/map (array/filter @entity.table.fields (fn c (not (object/equals { v: (let ((sv (object/get @s @c.name))) (let ((st (time/parse (default (as @sv string) "")))) (if (and (array/includes ["instant", "datetime", "timestamp"] @c.type) (not @c.many) (!= @st null)) (time/epoch-ms @st) @sv))) } { v: (let ((pv (object/get @p @c.name))) (let ((pt (time/parse (default (as @pv string) "")))) (if (and (array/includes ["instant", "datetime", "timestamp"] @c.type) (not @c.many) (!= @pt null)) (time/epoch-ms @pt) @pv))) })))) (fn c @c.name))))))))
+          (let ((equal (array/len (array/filter @diffs (fn d (= (array/len @d) 0)))))
+                (named (array/reduce (array/flatten @diffs) [] (fn acc n (if (array/includes @acc @n) @acc (array/append @acc @n))))))
           (do
+            (set @entity.lines (array/concat @entity.lines (if (= (array/len @named) 0) [] [(str/concat @entity.table.name ": sample fields that differ: " (str/join @named ", "))])))
             (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": firestore " @entity.fsTotal ", postgres " @entity.pgTotal ", sample " @equal "/" (array/len @entity.sample) " equal")))
-            (set @entity.bad (or @entity.bad (!= @entity.fsTotal @entity.pgTotal) (!= @equal (array/len @entity.sample))))))
+            (set @entity.bad (or @entity.bad (!= @entity.fsTotal @entity.pgTotal) (!= @equal (array/len @entity.sample)))))))
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit COPY_CHECK_NEXT {})
+        (emit COPY_CHECK_NEXT { cursor: @entity.cursor })
       PG_FAILED -> checking
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": check failed: postgres: " @payload.message)))
         (set @entity.bad true)
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit COPY_CHECK_NEXT {})
+        (emit COPY_CHECK_NEXT { cursor: @entity.cursor })
     }
 
     emits {
@@ -286,19 +297,19 @@ orbital StoreCopyOrbital {
       COPY_READ_FILE {}
         @description "Internal: read the program file."
         @tier "internal"
-      COPY_TABLE_NEXT {}
+      COPY_TABLE_NEXT { cursor : number! }
         @description "Internal: begin the table at the cursor, or the check when every table is copied."
         @tier "internal"
-      COPY_TABLE_BEGIN {}
+      COPY_TABLE_BEGIN { cursor : number! }
         @description "Internal: ensure the Postgres table of the entity at the cursor."
         @tier "internal"
-      COPY_CHECK_BEGIN {}
+      COPY_CHECK_BEGIN { cursor : number! }
         @description "Internal: ask Firestore for the count and sample of the table at the cursor."
         @tier "internal"
-      COPY_TABLE_DONE {}
+      COPY_TABLE_DONE { cursor : number! }
         @description "Internal: the table at the cursor is copied, report it and step on."
         @tier "internal"
-      COPY_CHECK_NEXT {}
+      COPY_CHECK_NEXT { cursor : number! }
         @description "Internal: check the table at the cursor, or answer when every table is checked."
         @tier "internal"
       COPY_COMPARE { rows : [CopyRow]! }
@@ -369,7 +380,7 @@ orbital StoreCopyOrbital {
         @description "The program could not be read or lowered."
       PG_ENSURED { key : string! }
         @description "The Postgres driver's ROWS_INDEXES_ENSURED."
-      PG_WRITTEN { key : string!  outcomes : [CopyRow]! }
+      PG_WRITTEN { key : string!  outcomes : [CopyOutcome]! }
         @description "The Postgres driver's ROWS_WRITTEN."
       PG_PAGE { key : string!  rows : [CopyRow]!  total : number! }
         @description "The Postgres driver's ROWS_PAGE."
