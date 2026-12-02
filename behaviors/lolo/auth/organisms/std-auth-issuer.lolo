@@ -117,7 +117,7 @@ orbital AuthIssuerOrbital {
         (emit ISSUER_ANSWERED { status: 401, body: (json/stringify { error: "wrong-credentials" }) })
       SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (validate/email (str/trim @payload.body.email)))
         (set @entity.seq (+ @entity.seq 1))
-        (emit RUN_SIGN_IN { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
+        (emit RUN_SIGN_IN { key: (str/concat "r" @entity.seq), requestId: @entity.seq, continueUrl: (let ((origin (default (object/get (default @payload.headers {}) "origin") ""))) (if (and (!= @origin "") (array/includes (default (object/get (default (array/find @config.apps (fn a (= @a.id @payload.body.app))) { id: "", origins: [] }) "origins") []) @origin)) (str/concat @origin @config.signInPath) "")), body: @payload.body })
       LINK_SEND_CALLED -> idle when (= @payload.body null)
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "bad-request" }) })
       LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
@@ -201,7 +201,7 @@ orbital AuthIssuerOrbital {
         (set @entity.googleSub "")
         (set @entity.password @payload.body.password)
         (set @entity.attempt "")
-        (set @entity.continueUrl "")
+        (set @entity.continueUrl @payload.continueUrl)
         (fetch AuthAccount { filter: { email: @entity.email }, limit: 1, emit: { success: SIGN_IN_READ, failure: ACCOUNT_FAILED } })
 
       LINK_SEND_RUN -> busy
@@ -349,7 +349,7 @@ orbital AuthIssuerOrbital {
         (emit MAIL_REQUESTED { key: @entity.id, to: @entity.email, subject: (str/concat "Your " @entity.app " sign-in link"), body: (str/concat "Use this link to sign in to " @entity.app ":\n\n" @entity.continueUrl (if (str/includes @entity.continueUrl "?") "&" "?") "authCode=" @payload.token "&email=" (str/encode-uri-component @entity.email) "\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email.") })
         (emit RUN_FINISH { status: 200, body: (json/stringify { sent: true }) })
       CODE_MINTED -> idle when (= @entity.flow "sign-in")
-        (emit MAIL_REQUESTED { key: @entity.id, to: @entity.email, subject: (str/concat "Set a new password for " @entity.app), body: (str/concat "We moved " @entity.app " to a new sign-in. Use this link to set a new password:\n\n" (default (array/first (default (object/get (default (array/find @config.apps (fn a (= @a.id @entity.app))) { id: "", origins: [] }) "origins") [])) "") @config.signInPath "?authCode=" @payload.token "&email=" (str/encode-uri-component @entity.email) "&set=1\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email.") })
+        (emit MAIL_REQUESTED { key: @entity.id, to: @entity.email, subject: (str/concat "Set a new password for " @entity.app), body: (str/concat "We moved " @entity.app " to a new sign-in. Use this link to set a new password:\n\n" @entity.continueUrl "?authCode=" @payload.token "&email=" (str/encode-uri-component @entity.email) "&set=1\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email.") })
         (emit RUN_FINISH { status: 403, body: (json/stringify { error: "password-reset-required" }) })
       CODE_MINT_REFUSED -> idle when (= @entity.flow "link-send")
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
@@ -435,9 +435,11 @@ orbital AuthIssuerOrbital {
       SIGN_IN_READ -> busy when (> (array/len @payload.data) 0)
         (set @entity.attempt (if (= @entity.password "") "" (default (hash/scrypt (str/concat @entity.email ":" (default (object/get (default (array/first @payload.data) { id: "" }) "passwordSalt") "") ":" @entity.password) @config.salt) "")))
         (emit SIGN_IN_ROW { data: @payload.data })
-      SIGN_IN_ROW -> busy when (and (> (array/len @payload.data) 0) (= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordResetRequired") false) true))
+      SIGN_IN_ROW -> busy when (and (> (array/len @payload.data) 0) (= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordResetRequired") false) true) (!= @entity.continueUrl ""))
         (set @entity.uid (default (object/get (default (array/first @payload.data) { id: "" }) "id") ""))
         (emit CODE_MINT { key: @entity.id, fields: [{ name: "email", value: @entity.email }, { name: "purpose", value: "password-set" }, { name: "app", value: @entity.app }], ttlMs: @config.codeMinutes })
+      SIGN_IN_ROW -> idle when (and (> (array/len @payload.data) 0) (= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordResetRequired") false) true) (= @entity.continueUrl ""))
+        (emit RUN_FINISH { status: 400, body: (json/stringify { error: "unknown-origin" }) })
       SIGN_IN_ROW -> idle when (and (> (array/len @payload.data) 0) (!= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordResetRequired") false) true) (or (= @entity.attempt "") (= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordHash") "") "") (!= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordHash") "") @entity.attempt)))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "wrong-credentials" }) })
       SIGN_IN_ROW -> busy when (and (> (array/len @payload.data) 0) (!= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordResetRequired") false) true) (!= @entity.attempt "") (!= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordHash") "") "") (= (default (object/get (default (array/first @payload.data) { id: "" }) "passwordHash") "") @entity.attempt))
@@ -597,6 +599,7 @@ orbital AuthIssuerOrbital {
       RUN_SIGN_IN -> external {
         key : string!
         requestId : number!
+        continueUrl : string!
         body : SignInBody!
       }
         @description "Internal: the request is accepted; its own row carries it from here."
@@ -791,6 +794,7 @@ orbital AuthIssuerOrbital {
       SIGN_IN_RUN {
         key : string!
         requestId : number!
+        continueUrl : string!
         body : SignInBody!
       }
       AuthIssuer.RUN_LINK_SEND -> LINK_SEND_RUN per @payload.key
@@ -878,7 +882,7 @@ orbital AuthIssuerOrbital {
         @tier "policy"
       signInPath : string = "/login"
         @label "Sign-in page path"
-        @description "The path of the apps' sign-in page, which a set-password link opens on the app's first origin."
+        @description "The path of the apps' sign-in page: a set-password link opens it on the origin the sign-in request came from, when the app declares that origin."
         @tier "policy"
       minPasswordLength : number = 6
         @label "Shortest password"
