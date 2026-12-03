@@ -511,7 +511,7 @@ orbital BearerVerifyOrbital {
       X509_PARSED -> certifying when (> (array/len @entity.certQueue) 1)
         (set @entity.certKeys (array/append @entity.certKeys { kty: "RSA", n: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.n }) "+" "-") "/" "_") "=" ""), e: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.e }) "+" "-") "/" "_") "=" ""), kid: (object/get (default (array/first @entity.certQueue) { kid: "" pem: "" }) "kid"), alg: "RS256", use: "sig" }))
         (set @entity.certQueue (array/slice @entity.certQueue 1))
-        (emit X509_PARSE { pem: (object/get (default (array/nth @entity.certQueue 1) { kid: "" pem: "" }) "pem") })
+        (emit X509_PARSE { pem: (object/get (default (array/first @entity.certQueue) { kid: "" pem: "" }) "pem") })
       X509_PARSED -> idle when (= (array/len @entity.certQueue) 1)
         (set @entity.keys (array/append @entity.certKeys { kty: "RSA", n: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.n }) "+" "-") "/" "_") "=" ""), e: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.e }) "+" "-") "/" "_") "=" ""), kid: (object/get (default (array/first @entity.certQueue) { kid: "" pem: "" }) "kid"), alg: "RS256", use: "sig" }))
         (set @entity.certKeys [])
