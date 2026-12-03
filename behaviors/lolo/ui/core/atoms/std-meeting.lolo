@@ -74,7 +74,42 @@ orbital MeetingOrbital {
     busyIds : [string] @intrinsic @description "ids of the people busy during the proposed time" = []
   }
 
-  trait MeetingSchedule -> MeetingDraft [client] {
+  entity MeetingClockData [runtime] {
+    id : string
+  }
+
+  trait MeetingClock -> MeetingClockData [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLOCK_ASK -> idle
+        (let ((day (if (validate/required ?date) ?date (time/format (time/now) "YYYY-MM-DD" "local"))))
+          (let ((noon (time/parse (str/concat @day "T12:00:00Z"))))
+            (when (!= @noon null)
+              (emit CLOCK_ANSWERED { date: @day, offsetMinutes: (time/diff (default (time/parse (str/concat (time/format @noon "YYYY-MM-DDTHH:mm:ss" "local") "Z")) @noon) @noon "minute") }))))
+    }
+
+    emits {
+      CLOCK_ANSWERED -> external {
+        date : string!
+        offsetMinutes : number!
+      }
+        @description "The viewer's clock on a day: the day (today when none was asked) and the minutes it runs ahead of UTC then, read where the viewer is."
+        @tier "internal"
+    }
+
+    listens {
+      CLOCK_ASK {
+        date : string
+      }
+        @description "A day's clock was asked for; blank asks for today."
+        @tier "internal"
+      MeetingSchedule.CLOCK_ASKED -> CLOCK_ASK
+    }
+  }
+
+  trait MeetingSchedule -> MeetingDraft {
     initial: idle
 
     state idle {
@@ -117,10 +152,8 @@ orbital MeetingOrbital {
         (notify success (i18n/t "scheduledToast"))
       SCHEDULE_MEETING -> open
         (set @entity.title "")
-        (set @entity.date (time/format (time/now) "YYYY-MM-DD" "local"))
-        (let ((noon (time/parse (str/concat (time/format (time/now) "YYYY-MM-DD" "local") "T12:00:00Z"))))
-          (when (!= @noon null)
-            (set @entity.offsetMinutes (time/diff (default (time/parse (str/concat (time/format @noon "YYYY-MM-DDTHH:mm:ss" "local") "Z")) @noon) @noon "minute"))))
+        (set @entity.date "")
+        (set @entity.offsetMinutes 0)
         (set @entity.startTime @config.defaultStartTime)
         (set @entity.durationMinutes @config.defaultDurationMinutes)
         (set @entity.attendees [])
@@ -131,8 +164,7 @@ orbital MeetingOrbital {
         (set @entity.lanes [])
         (set @entity.slotCells [])
         (set @entity.busyIds [])
-        (emit DAY_LOAD)
-        (emit AVAILABILITY_ASK)
+        (emit CLOCK_ASKED { date: "" })
         (emit LANES_REFRESH)
     }
 
@@ -170,13 +202,20 @@ orbital MeetingOrbital {
         (set @entity.attendees (array/filter @entity.attendees (fn a (!= @a ?personId))))
         (emit AVAILABILITY_ASK)
         (emit LANES_REFRESH)
-      DATE_CHOSEN -> open
-        (set @entity.date ?value)
-        (let ((noon (time/parse (str/concat ?value "T12:00:00Z"))))
-          (when (!= @noon null)
-            (set @entity.offsetMinutes (time/diff (default (time/parse (str/concat (time/format @noon "YYYY-MM-DDTHH:mm:ss" "local") "Z")) @noon) @noon "minute"))))
+      DATE_CHOSEN -> open when (= ?value "")
+        (set @entity.date "")
         (set @entity.dayMeetings [])
         (set @entity.outsideBusy [])
+        (emit LANES_REFRESH)
+      DATE_CHOSEN -> open
+        (set @entity.date ?value)
+        (set @entity.dayMeetings [])
+        (set @entity.outsideBusy [])
+        (emit CLOCK_ASKED { date: ?value })
+        (emit LANES_REFRESH)
+      CLOCK_ANSWER -> open when (or (= @entity.date "") (= ?date @entity.date))
+        (set @entity.date ?date)
+        (set @entity.offsetMinutes ?offsetMinutes)
         (emit DAY_LOAD)
         (emit AVAILABILITY_ASK)
         (emit LANES_REFRESH)
@@ -284,6 +323,11 @@ orbital MeetingOrbital {
         code : string
       }
       LANES_REFRESH -> internal
+      CLOCK_ASKED -> external {
+        date : string
+      }
+        @description "The form needs the viewer's clock for a day: the day itself (blank asks for today) and how many minutes the viewer's clock runs ahead of UTC on it. MeetingClock answers with CLOCK_ANSWERED."
+        @tier "internal"
       DAY_LOAD -> internal
       AVAILABILITY_ASK -> internal
       MEETING_SCHEDULED -> external {
@@ -332,6 +376,13 @@ orbital MeetingOrbital {
         @description "One person's busy intervals for the open day, answered by the composer. Replaces what was held for that person."
         @synonyms "busy loaded, free busy answer, calendar busy times"
         @tier "domain"
+      CLOCK_ANSWER {
+        date : string!
+        offsetMinutes : number!
+      }
+        @description "The viewer's clock for the day asked: the day and the minutes their clock runs ahead of UTC on it."
+        @tier "internal"
+      MeetingClock.CLOCK_ANSWERED -> CLOCK_ANSWER
       CANCEL
         @description "The form's Cancel button."
         @tier "presentation"
@@ -703,5 +754,5 @@ orbital MeetingOrbital {
     }
   }
 
-  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule
+  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule, MeetingClock
 }
