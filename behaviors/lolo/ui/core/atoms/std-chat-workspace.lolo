@@ -14,6 +14,8 @@ type DirectUnread = { channel : string!, unread : number! }
 orbital ChatWorkspaceOrbital {
   type FeedLoaded = Event { data : [WorkspaceMessage]! } "The open conversation's messages loaded"
   type FeedLoadFailed = Event { error : string, code : string }
+  type FeedRepliesLoaded = Event { data : [WorkspaceMessage]! } "The open conversation's thread replies loaded, to count each message's thread"
+  type FeedRepliesLoadFailed = Event { error : string, code : string }
   type RailMembershipsLoaded = Event { data : [WorkspaceMembership]! }
   type RailPeopleLoaded = Event { data : [WorkspacePerson]! }
   type RailLoadFailed = Event { error : string, code : string }
@@ -49,6 +51,7 @@ orbital ChatWorkspaceOrbital {
     pinned : boolean @description "Whether the message is pinned to the conversation." @synonyms "pin" = false
     reactionSummary : string @description "Roll-up of the message's reactions, such as 👍 2." @synonyms "reactions" = ""
     linkLabel : string @description "Title of the record the message links to." @synonyms "linked record" = ""
+    linkHref : string @description "In-app route of the record the message links to; blank when there is no link." @synonyms "link, linked record route" = ""
     attachmentName : string @description "Name of the file attached to the message." @synonyms "file name, attachment" = ""
     activeChannel : string @intrinsic @description "The conversation open in the workspace." = ""
     activeName : string @intrinsic @description "The open conversation's name as the viewer sees it." = ""
@@ -59,6 +62,9 @@ orbital ChatWorkspaceOrbital {
     tagPool : [ChatTagOption] @intrinsic @description "Everything an @ can name, gathered from the tag sources." = []
     suggestions : [ChatTagOption] @intrinsic @description "What the @ being typed can name, narrowed to the text after it." = []
     searchQuery : string @intrinsic @description "The words being searched for across the conversations." = ""
+    feedRoots : [WorkspaceMessage] @intrinsic @description "The conversation's messages the feed loaded, kept while their thread replies load." = []
+    feedReplies : [WorkspaceMessage] @intrinsic @description "The conversation's thread replies, counted per message in the feed." = []
+    feedRepliesKnown : boolean @intrinsic @description "Whether the thread replies loaded, so the feed counts replies from them." = false
     tags : [ChatTag] @intrinsic @description "The records named with @ in the draft; the ones whose @name is still in the text ride on the message." = []
     draftAttachmentUrl : string @intrinsic @description "The file attached to the draft, sent with the message." = ""
     draftAttachmentName : string @intrinsic @description "The attached file's name, shown on the draft." = ""
@@ -101,6 +107,7 @@ orbital ChatWorkspaceOrbital {
     pickChannel : string @intrinsic @description "The conversation people are being added to." = ""
     pickName : string @intrinsic @description "The name of the conversation people are being added to." = ""
     pickPrivate : boolean @intrinsic @description "Whether the conversation people are being added to is private, so their memberships are marked private." = false
+    pickMemberIds : [string] @intrinsic @description "The ids of the people who already belong to the conversation, so the picker leaves them out." = []
   }
 
   entity WorkspaceChannel [runtime] {
@@ -761,19 +768,34 @@ orbital ChatWorkspaceOrbital {
           emit: { failure: FeedLoadFailed, success: FeedLoaded }
           filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity isReply) false))
         })
-      REFRESH -> idle when (and (validate/required @entity.activeChannel) (= (default ?channel "") @entity.activeChannel))
+      REFRESH -> idle when (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel)))
         (fetch WorkspaceMessage {
           limit: @config.maxMessages
           orderBy: "timestamp:desc"
           emit: { failure: FeedLoadFailed, success: FeedLoaded }
-          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity isReply) false))
+          filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) false))
         })
-      REFRESH -> idle when (not (and (validate/required @entity.activeChannel) (= (default ?channel "") @entity.activeChannel)))
+      REFRESH -> idle when (not (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel))))
       FeedLoaded -> idle
+        (set @entity.feedRoots ?data)
+        (set @entity.feedRepliesKnown false)
+        (fetch WorkspaceMessage {
+          limit: @config.maxMessages
+          emit: { failure: FeedRepliesLoadFailed, success: FeedRepliesLoaded }
+          filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) true))
+        })
+      FeedRepliesLoaded -> idle
+        (set @entity.feedReplies ?data)
+        (set @entity.feedRepliesKnown true)
+        (emit FeedPaint { })
+      FeedRepliesLoadFailed -> idle
+        (set @entity.feedRepliesKnown false)
+        (emit FeedPaint { })
+      FeedPaint -> idle
         (render-ui main {
           type: data-list
           variant: feed
-          entity: ?data
+          entity: (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots)
           pageSize: 0
           sortBy: timestamp
           sortDirection: asc
@@ -785,7 +807,7 @@ orbital ChatWorkspaceOrbital {
           replyCountField: replyCount
           repliersField: repliers
           replyEvent: THREAD_OPEN
-          fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge }, { name: attachmentName, variant: badge }]
+          fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge, hrefField: linkHref }, { name: attachmentName, variant: badge }]
           itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] @config.extraActions)
           emptyIcon: hash
           emptyTitle: @config.emptyTitle
@@ -815,6 +837,18 @@ orbital ChatWorkspaceOrbital {
         code : string
       }
         @tier "internal"
+      FeedRepliesLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      FeedRepliesLoaded -> internal {
+        data : [WorkspaceMessage]!
+      }
+        @tier "internal"
+      FeedPaint -> internal { }
+        @description "Internal: draw the feed from the loaded messages and their thread replies."
+        @tier "internal"
     }
 
     listens {
@@ -828,7 +862,7 @@ orbital ChatWorkspaceOrbital {
         channel : string
         threadRootId : string
       }
-        @description "Reload the open conversation after a write."
+        @description "Reload the open conversation after a write; a channel other than the open one is ignored, and no channel means the open one."
         @synonyms "reload, message saved"
         @tier "domain"
       WorkspaceShell.CONVERSATION_OPENED -> SHOW
@@ -1394,6 +1428,7 @@ orbital ChatWorkspaceOrbital {
               sortBy: memberName
               fields: [{ name: memberName, variant: avatar }, { name: memberName, variant: h4 }]
               itemClickEvent: MEMBER_ROW
+              itemActions: [{ label: @config.removeLabel, event: MEMBER_REMOVE, icon: user-minus, variant: danger, when: (fn row (and @config.canRemove (!= (object/get @row member) @user.id))) }, { label: @config.leaveLabel, event: MEMBER_REMOVE, icon: log-out, when: (fn row (= (object/get @row member) @user.id)) }]
             }]
           }]
         })
@@ -1402,13 +1437,15 @@ orbital ChatWorkspaceOrbital {
         (emit ADD_PEOPLE { channel: @entity.panelChannel, name: @entity.panelName, isPrivate: @entity.panelPrivate })
       MEMBER_ROW -> open
         (emit MEMBER_OPENED { id: (default ?row.member ""), name: (default ?row.memberName "") })
-      REFRESH -> open when (= (default ?channel "") @entity.panelChannel)
+      MEMBER_REMOVE -> open
+        (emit MEMBER_REMOVE_REQUESTED { id: ?row.id, channel: @entity.panelChannel, member: (default ?row.member "") })
+      REFRESH -> open when (or (= (default ?channel "") "") (= (default ?channel "") @entity.panelChannel))
         (fetch WorkspaceMembership {
           limit: @config.maxRows
           emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
-          filter: (= (object/get @entity channel) ?channel)
+          filter: (= (object/get @entity channel) @entity.panelChannel)
         })
-      REFRESH -> open when (!= (default ?channel "") @entity.panelChannel)
+      REFRESH -> open when (and (!= (default ?channel "") "") (!= (default ?channel "") @entity.panelChannel))
       MEMBERS_SHOW -> open
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
@@ -1441,6 +1478,14 @@ orbital ChatWorkspaceOrbital {
         @description "A member was clicked; open the direct message with them."
         @synonyms "message member"
         @tier "presentation"
+      MEMBER_REMOVE_REQUESTED -> external {
+        id : string!
+        channel : string
+        member : string
+      }
+        @description "The viewer asked to remove a member from the open conversation, or to leave it."
+        @synonyms "remove member, leave, kick"
+        @tier "domain"
       MembersLoadFailed -> internal {
         error : string
         code : string
@@ -1463,6 +1508,11 @@ orbital ChatWorkspaceOrbital {
         row : WorkspaceMembership!
       }
         @tier "presentation"
+      MEMBER_REMOVE {
+        id : string!
+        row : WorkspaceMembership!
+      }
+        @tier "presentation"
       REFRESH {
         channel : string
       }
@@ -1481,6 +1531,13 @@ orbital ChatWorkspaceOrbital {
     config {
       membersTitle : string = (i18n/t "members")
         @tier "presentation"
+      removeLabel : string = (i18n/t "removeMember")
+        @tier "presentation"
+      leaveLabel : string = (i18n/t "leaveChannel")
+        @tier "presentation"
+      canRemove : boolean = false
+        @label "Can remove members"
+        @tier "policy"
       addPeopleLabel : string = (i18n/t "addPeople")
         @tier "presentation"
       closeLabel : string = (i18n/t "close")
@@ -1725,15 +1782,29 @@ orbital ChatWorkspaceOrbital {
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
         (set @entity.pickPrivate (default ?isPrivate false))
-        (fetch WorkspacePerson {
+        (fetch WorkspaceMembership {
           limit: @config.maxRows
-          emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
+          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
+          filter: (= (object/get @entity channel) ?channel)
         })
       HIDE -> closed
     }
 
     state open {
       INIT -> open
+      PickMembersLoaded -> open
+        (set @entity.pickMemberIds (array/map ?data (fn m (default @m.member ""))))
+        (fetch WorkspacePerson {
+          limit: @config.maxRows
+          emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
+        })
+      REFRESH -> open when (= (default ?channel "") @entity.pickChannel)
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
+          filter: (= (object/get @entity channel) @entity.pickChannel)
+        })
+      REFRESH -> open when (!= (default ?channel "") @entity.pickChannel)
       PickPeopleLoaded -> open
         (render-ui main {
           type: stack
@@ -1752,7 +1823,7 @@ orbital ChatWorkspaceOrbital {
             variant: compact
             look: borderless
             pageSize: 0
-            entity: (array/filter ?data (fn person (!= @person.id @user.id)))
+            entity: (array/filter ?data (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id)))))
             sortBy: name
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
             itemClickEvent: PERSON_ADD
@@ -1767,9 +1838,10 @@ orbital ChatWorkspaceOrbital {
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
         (set @entity.pickPrivate (default ?isPrivate false))
-        (fetch WorkspacePerson {
+        (fetch WorkspaceMembership {
           limit: @config.maxRows
-          emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
+          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
+          filter: (= (object/get @entity channel) ?channel)
         })
       PickLoadFailed -> open
         (render-ui main {
@@ -1797,6 +1869,10 @@ orbital ChatWorkspaceOrbital {
         code : string
       }
         @tier "internal"
+      PickMembersLoaded -> internal {
+        data : [WorkspaceMembership]!
+      }
+        @tier "internal"
     }
 
     listens {
@@ -1814,6 +1890,11 @@ orbital ChatWorkspaceOrbital {
         row : WorkspacePerson!
       }
         @tier "presentation"
+      REFRESH {
+        channel : string
+      }
+        @description "Reload who can still be added after one was added."
+        @tier "domain"
       MembersPanel.ADD_PEOPLE -> PICK
       ConversationHeader.MEMBERS_OPEN -> HIDE
       ConversationHeader.PINNED_OPEN -> HIDE

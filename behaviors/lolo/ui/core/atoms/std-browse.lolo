@@ -33,6 +33,7 @@ orbital BrowseItemOrbital {
     createdAt : string
     browsePage : number @intrinsic @description "The page the list shows." = 1
     browseTotalCount : number @intrinsic @description "Rows the list's filter matches, across every page." = 0
+    browseTerm : string @intrinsic @description "The search text a relation search is matching, kept for the row's own searchField match." = ""
     browseParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
 
@@ -144,23 +145,24 @@ orbital BrowseItemOrbital {
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm)))))
+          filter: (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower ?searchTerm))))))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
         })
       REFETCH_QUERY -> browsing when (and (validate/required @config.searchRelation) (!= ?searchTerm ""))
+        (set @entity.browseTerm ?searchTerm)
         (fetch @config.relatedEntity {
           limit: @config.maxRows
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemRelatedLoaded }
-          filter: (if (= @config.relatedSearchField null) false (str/includes (default (object/get @entity @config.relatedSearchField) "") ?searchTerm))
+          filter: (if (= @config.relatedSearchField null) false (str/includes (str/lower (default (object/get @entity @config.relatedSearchField) "")) (str/lower ?searchTerm)))
         })
       BrowseItemRelatedLoaded -> browsing
         (set @entity.browsePage 1)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation)))))
+          filter: (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower @entity.browseTerm))) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))))))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -449,7 +451,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       searchField : (field @entity string)? = name
         @label "Which column does the search box match against?"
-        @description "Name the field on this entity the search box's str/includes filter matches against. Declared, never inferred: an entity with no `name` column must set this to a real field (e.g. title, content) or the search box can never match a row. `null` when the entity has no text column: the search box then matches only through searchRelation."
+        @description "Name the field on this entity the search box's str/includes filter matches against, ignoring case. Declared, never inferred: an entity with no `name` column must set this to a real field (e.g. title, content) or the search box can never match a row. `null` when the entity has no text column: the search box then matches only through searchRelation."
         @synonyms "search column, search on field, match field, search key"
         @tier "policy"
       relatedEntity : entity = BrowseItem
@@ -458,7 +460,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       searchRelation : (field @entity (@entity @config.relatedEntity))?
         @label "Search through relation"
-        @description "A relation field of the searched entity. When set, the query matches the related rows' relatedSearchField and the results are the rows pointing at them; unset, searchField on the row itself is matched."
+        @description "A relation field of the searched entity. When set, the search box matches the row's own searchField or the related rows' relatedSearchField, ignoring case, and the results are the rows that match either; unset, searchField on the row itself is matched."
         @tier "presentation"
       relatedSearchField : (field (@entity @config.relatedEntity) string)?
         @label "Related search field"

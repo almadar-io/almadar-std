@@ -483,7 +483,7 @@ orbital NotificationPreferencesOrbital {
         @label "Event labels"
         @description "Display text per event key; a blank key labels the all-events row."
         @tier "presentation"
-      channelLabels : Map string string = {}
+      channelLabels : Map string string = { in_app: (i18n/t "channelInApp"), email: (i18n/t "channelEmail"), push: (i18n/t "channelPush"), slack: (i18n/t "channelSlack"), sms: (i18n/t "channelSms"), webhook: (i18n/t "channelWebhook") }
         @label "Channel labels"
         @description "Display text per channel."
         @tier "presentation"
@@ -704,7 +704,8 @@ orbital NotificationPreferencesOrbital {
       SettingsRowsLoaded -> ready
         (set @entity.settingsRows ?data)
         (let ((gRows (array/filter ?data (fn r (= @r.eventKey "")))))
-          (let ((level (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all")) (paused (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (pausedAt (default (array/first (array/map @gRows (fn r (default @r.pausedUntil @now)))) @now)))
+          (let ((level (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all")) (paused (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (pausedAt (default (array/first (array/map @gRows (fn r (default @r.pausedUntil @now)))) @now)) (quiet (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) "")) (chan (default (array/first (array/map @gRows (fn r (default @r.channel "in_app")))) "in_app")))
+            (let ((qparts (str/split @quiet "-")))
             (render-ui main {
               type: stack
               direction: vertical
@@ -738,18 +739,58 @@ orbital NotificationPreferencesOrbital {
                   type: stack
                   direction: vertical
                   gap: sm
+                  children: [{ type: typography, variant: h5, content: @config.quietTitle }, { type: typography, variant: caption, color: muted, content: @config.quietHelp }, { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: (array/concat [{ type: input, inputType: time, value: (if (validate/required (array/nth @qparts 0)) (array/nth @qparts 0) ""), onChange: QUIET_START_CHOSEN }, { type: input, inputType: time, value: (if (validate/required (array/nth @qparts 1)) (array/nth @qparts 1) ""), onChange: QUIET_END_CHOSEN }] (if (validate/required @quiet) [{ type: button, variant: ghost, size: sm, label: @config.quietOffLabel, action: QUIET_OFF }] [])) }]
+                }]
+              }, {
+                type: card
+                look: flat-bordered
+                padding: md
+                children: [{
+                  type: stack
+                  direction: vertical
+                  gap: sm
+                  children: [{ type: typography, variant: h5, content: @config.channelTitle }, { type: typography, variant: caption, color: muted, content: @config.channelHelp }, { type: input-group, inputType: select, value: @chan, options: (array/map @config.channels (fn c { value: @c, label: (object/get @config.channelLabels @c @c) })), onChange: CHANNEL_CHOSEN }]
+                }]
+              } {
+                type: card
+                look: flat-bordered
+                padding: md
+                children: [{
+                  type: stack
+                  direction: vertical
+                  gap: sm
                   children: (array/concat [{ type: typography, variant: h5, content: @config.modulesTitle }, { type: typography, variant: caption, color: muted, content: @config.modulesHelp }] (array/map @config.modules (fn m (let ((mlevel (default (array/first (array/map (array/filter ?data (fn r (= @r.eventKey (str/concat "module:" @m.key)))) (fn r (default @r.level "default")))) "default"))) { type: stack, direction: horizontal, align: center, justify: between, gap: md, children: [{ type: typography, variant: body, content: @m.label }, { type: input-group, inputType: select, value: (str/concat @m.key "|" @mlevel), options: [{ value: (str/concat @m.key "|default"), label: @config.moduleDefaultLabel }, { value: (str/concat @m.key "|all"), label: @config.levelAllLabel }, { value: (str/concat @m.key "|direct"), label: @config.levelDirectLabel }, { value: (str/concat @m.key "|nothing"), label: @config.moduleOffLabel }], onChange: MODULE_LEVEL_CHOSEN }] }))))
                 }]
               }, { type: stack, direction: horizontal, justify: end, children: (if @config.showRules [{ type: button, variant: ghost, size: sm, icon: sliders-horizontal, label: @config.rulesLink.label, href: @config.rulesLink.href }] []) }]
-            })))
+            }))))
       LEVEL_CHOSEN -> ready
         (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
-          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default ?value "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))) } {
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default ?value "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))), quietHours: (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) ""), channel: (default (array/first (array/map @gRows (fn r (default @r.channel "in_app")))) "in_app") } {
             emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
           }))
       PAUSE -> ready
         (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
-          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (if (= ?minutes 0) null (time/add @now ?minutes "minute")) } {
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (if (= ?minutes 0) null (time/add @now ?minutes "minute")), quietHours: (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) ""), channel: (default (array/first (array/map @gRows (fn r (default @r.channel "in_app")))) "in_app") } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      QUIET_START_CHOSEN -> ready
+        (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))), quietHours: (str/concat (if (validate/required ?value) ?value "22:00") "-" (if (validate/required (array/nth (str/split (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) "") "-") 1)) (array/nth (str/split (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) "") "-") 1) "07:00")), channel: (default (array/first (array/map @gRows (fn r (default @r.channel "in_app")))) "in_app") } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      QUIET_END_CHOSEN -> ready
+        (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))), quietHours: (str/concat (if (validate/required (array/nth (str/split (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) "") "-") 0)) (array/nth (str/split (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) "") "-") 0) "22:00") "-" (if (validate/required ?value) ?value "07:00")), channel: (default (array/first (array/map @gRows (fn r (default @r.channel "in_app")))) "in_app") } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      QUIET_OFF -> ready
+        (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))), quietHours: "", channel: (default (array/first (array/map @gRows (fn r (default @r.channel "in_app")))) "in_app") } {
+            emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
+          }))
+      CHANNEL_CHOSEN -> ready
+        (let ((gRows (array/filter @entity.settingsRows (fn r (= @r.eventKey "")))))
+          (persist upsert NotificationPreference { createdAt: (time/epoch-ms @now), updatedAt: (time/epoch-ms @now), id: (str/concat @user.id ":all"), personId: @user.id, eventKey: "", level: (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"), pausedUntil: (array/first (array/map (array/filter @gRows (fn r (!= @r.pausedUntil null))) (fn r (default @r.pausedUntil @now)))), quietHours: (default (array/first (array/map @gRows (fn r (default @r.quietHours "")))) ""), channel: (default ?value "in_app") } {
             emit: { failure: SETTINGS_SAVE_FAILED, success: SETTINGS_SAVED }
           }))
       MODULE_LEVEL_CHOSEN -> ready when (= (array/len (str/split (default ?value "") "|")) 2)
@@ -803,6 +844,25 @@ orbital NotificationPreferencesOrbital {
       }
         @description "The person picked a module's level (the option value is <module>|<level>)."
         @tier "presentation"
+      QUIET_START_CHOSEN {
+        value : string
+      }
+        @description "The person picked when quiet hours begin."
+        @tier "presentation"
+      QUIET_END_CHOSEN {
+        value : string
+      }
+        @description "The person picked when quiet hours end."
+        @tier "presentation"
+      QUIET_OFF {
+      }
+        @description "The person turned quiet hours off."
+        @tier "presentation"
+      CHANNEL_CHOSEN {
+        value : string
+      }
+        @description "The person picked the channel their notifications are delivered by."
+        @tier "presentation"
       PAUSE {
         minutes : number!
       }
@@ -852,6 +912,23 @@ orbital NotificationPreferencesOrbital {
       showRules : boolean = true
         @label "Link to the per-event delivery rules?"
         @description "Shows a link to this atom's per-event channel and digest rules page; off for an app that offers only these settings."
+        @tier "presentation"
+      channels : [string] = ["in_app", "email", "push", "slack", "sms", "webhook"]
+        @label "Delivery channels offered"
+        @description "The channels the settings page lets a person deliver by."
+        @tier "domain"
+      channelLabels : Map string string = { in_app: (i18n/t "channelInApp"), email: (i18n/t "channelEmail"), push: (i18n/t "channelPush"), slack: (i18n/t "channelSlack"), sms: (i18n/t "channelSms"), webhook: (i18n/t "channelWebhook") }
+        @label "Channel labels"
+        @tier "presentation"
+      quietTitle : string = (i18n/t "quietTitle")
+        @tier "presentation"
+      quietHelp : string = (i18n/t "quietHelp")
+        @tier "presentation"
+      quietOffLabel : string = (i18n/t "quietOffLabel")
+        @tier "presentation"
+      channelTitle : string = (i18n/t "channelTitle")
+        @tier "presentation"
+      channelHelp : string = (i18n/t "channelHelp")
         @tier "presentation"
       savedMessage : string = (i18n/t "settingsSaved")
         @tier "presentation"

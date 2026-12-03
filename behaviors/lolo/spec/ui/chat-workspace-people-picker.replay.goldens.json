@@ -67,7 +67,7 @@
        },
        {
         "type": "fetch",
-        "arg0": "WorkspacePerson"
+        "arg0": "WorkspaceMembership"
        }
       ]
      }
@@ -112,7 +112,7 @@
        },
        {
         "type": "fetch",
-        "arg0": "WorkspacePerson"
+        "arg0": "WorkspaceMembership"
        }
       ]
      }
@@ -229,6 +229,45 @@
        }
       ]
      }
+    }
+   ]
+  },
+  {
+   "id": "the-members-load-then-fetches-the-people-to-pick-from",
+   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
+   "entity": { "id": "x", "pickChannel": "c1" },
+   "steps": [
+    {
+     "from": "open",
+     "event": "PickMembersLoaded",
+     "payload": { "data": [ { "id": "c1:p1", "member": "p1" } ] },
+     "expect": { "state": "open", "entity": { "pickMemberIds": ["p1"] }, "effects": [ { "type": "set" }, { "type": "fetch", "arg0": "WorkspacePerson" } ] }
+    }
+   ]
+  },
+  {
+   "id": "control-the-picker-reload-for-another-channel-fetches-nothing",
+   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
+   "entity": { "id": "x", "pickChannel": "c1" },
+   "steps": [
+    {
+     "from": "open",
+     "event": "REFRESH",
+     "payload": { "channel": "c2" },
+     "expect": { "state": "open", "fired": true, "neverEmits": ["MEMBER_PICKED"] }
+    }
+   ]
+  },
+  {
+   "id": "a-member-added-to-this-channel-reloads-the-picker",
+   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
+   "entity": { "id": "x", "pickChannel": "c1" },
+   "steps": [
+    {
+     "from": "open",
+     "event": "REFRESH",
+     "payload": { "channel": "c1" },
+     "expect": { "state": "open", "effects": [ { "type": "fetch", "arg0": "WorkspaceMembership" } ] }
     }
    ]
   }

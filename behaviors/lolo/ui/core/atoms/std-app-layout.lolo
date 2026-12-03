@@ -8,7 +8,7 @@ type NavItem = { label : string!, href : string!, icon : string, badge : string,
 type ActionOption = { id : string!, label : string!, selected : boolean }
 type ItemAction = { id : string, label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr, options : [ActionOption] }
 type AppLanguage = { code : string!, label : string! }
-type NotificationSpec = { id : string, message : string, variant : string, createdAt : string, read : boolean }
+type NotificationSpec = { id : string, message : string, variant : string, createdAt : string, read : boolean, link : string }
 orbital AppLayoutOrbital {
     type AppLayoutStateLoaded = Event { data : [AppLayoutData]! }
 
@@ -51,6 +51,7 @@ orbital AppLayoutOrbital {
             stickyHeader: @config.stickyHeader
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -94,6 +95,7 @@ orbital AppLayoutOrbital {
             stickyHeader: @config.stickyHeader
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -130,6 +132,7 @@ orbital AppLayoutOrbital {
             stickyHeader: @config.stickyHeader
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -171,6 +174,7 @@ orbital AppLayoutOrbital {
             stickyHeader: @config.stickyHeader
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -207,6 +211,7 @@ orbital AppLayoutOrbital {
             stickyHeader: @config.stickyHeader
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -232,6 +237,14 @@ orbital AppLayoutOrbital {
       NOTIFY_PICKED -> composing when (!= @config.notificationsPath "")
         (emit NOTIFY_CLICK { })
         (navigate (str/concat "/" (str/slice @config.notificationsPath 1)))
+      NOTIFY_ITEM_PICKED -> composing when (!= (default ?link "") "")
+        (emit NOTIFY_CLICK { id: ?id })
+        (navigate (str/concat "/" (str/slice ?link 1)))
+      NOTIFY_ITEM_PICKED -> composing when (and (= (default ?link "") "") (!= @config.notificationsPath ""))
+        (emit NOTIFY_CLICK { id: ?id })
+        (navigate (str/concat "/" (str/slice @config.notificationsPath 1)))
+      NOTIFY_ITEM_PICKED -> composing when (and (= (default ?link "") "") (= @config.notificationsPath ""))
+        (emit NOTIFY_CLICK { id: ?id })
       LANGUAGE_PICKED -> composing
         (locale/set ?id { emit: { success: LOCALE_BOUND, failure: LOCALE_REFUSED } })
         (when (and @config.keepLanguage (validate/required @user.id))
@@ -323,6 +336,13 @@ orbital AppLayoutOrbital {
       }
         @description "The bell was clicked; the layout answers by emitting NOTIFY_CLICK."
         @synonyms "bell clicked, notification picked"
+        @tier "internal"
+      NOTIFY_ITEM_PICKED {
+        id : string
+        link : string
+      }
+        @description "A row in the bell's list was picked; the layout opens its link, or notificationsPath when it has none."
+        @synonyms "notification row picked, open notification"
         @tier "internal"
       AppLayoutStateLoadFailed {
         error : string
@@ -454,6 +474,10 @@ orbital AppLayoutOrbital {
         @tier "presentation"
       notificationClickEvent : event = NOTIFY_PICKED
         @label "Notification click event"
+      notificationItemEvent : event = NOTIFY_ITEM_PICKED
+        @label "Notification row event"
+        @description "Internal event a row in the bell's list fires; the layout opens the row's link (or notificationsPath) and emits NOTIFY_CLICK with its id."
+        @tier "internal"
         @description "Internal event the bell fires on click; the layout answers by emitting NOTIFY_CLICK, which is what a notification panel or any consumer listens to"
         @tier "internal"
       layoutPattern : pattern = dashboard-layout
@@ -549,7 +573,16 @@ orbital AppLayoutOrbital {
           filter: (and (= (object/get @entity recipient) @user.id) (= (object/get @entity read) false))
         })
       UnreadRowsLoaded -> idle
-        (emit UNREAD_COUNTED { items: (array/map ?data (fn row { id: @row.id, message: (default @row.message ""), createdAt: (if (validate/required @row.recordedAt) (time/format @row.recordedAt "YYYY-MM-DDTHH:mm:ss") ""), read: false })) })
+        (emit UNREAD_COUNTED { items: (array/map ?data (fn row { id: @row.id, message: (default @row.message ""), createdAt: (if (validate/required @row.recordedAt) (time/format @row.recordedAt "YYYY-MM-DDTHH:mm:ss") ""), read: false, link: (default @row.link "") })) })
+      NOTIFY_OPENED -> idle when (and @config.enabled (validate/required (default ?id "")))
+        (persist update AppLayoutUnread { id: ?id, read: true } { emit: { success: UnreadRowRead, failure: UnreadLoadFailed } })
+      NOTIFY_OPENED -> idle when (not (and @config.enabled (validate/required (default ?id ""))))
+      UnreadRowRead -> idle
+        (fetch AppLayoutUnread {
+          limit: @config.maxUnread
+          emit: { failure: UnreadLoadFailed, success: UnreadRowsLoaded }
+          filter: (and (= (object/get @entity recipient) @user.id) (= (object/get @entity read) false))
+        })
       UnreadLoadFailed -> idle
         (emit UNREAD_COUNT_FAILED { message: (if (validate/required ?error) (str/concat "Couldn't count the unread notifications — " ?error) "Couldn't count the unread notifications") })
     }
@@ -570,6 +603,9 @@ orbital AppLayoutOrbital {
         data : [AppLayoutUnread]!
       }
         @tier "internal"
+      UnreadRowRead -> internal {
+      }
+        @tier "internal"
       UnreadLoadFailed -> internal {
         error : string
         code : string
@@ -583,6 +619,13 @@ orbital AppLayoutOrbital {
         @description "Count again, after a notification arrived or was read."
         @synonyms "refresh unread, recount"
         @tier "domain"
+      NOTIFY_OPENED {
+        id : string
+      }
+        @description "A row was opened from the bell; it is marked read and the count taken again."
+        @synonyms "notification opened, bell row picked"
+        @tier "domain"
+      AppLayout.NOTIFY_CLICK -> NOTIFY_OPENED
     }
 
     config {

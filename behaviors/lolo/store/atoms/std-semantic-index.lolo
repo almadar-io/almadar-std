@@ -75,9 +75,7 @@ orbital SemanticIndexOrbital {
     semPairItems : [SemanticTextItem] @intrinsic = []
     semQueryVector : [number] @intrinsic
     semVectors : [[number]] @intrinsic = []
-    semCursor : number @intrinsic = 0
     semWritten : number @intrinsic = 0
-    semResolutions : [SemanticResolution] @intrinsic = []
     semPendingId : string @intrinsic = ""
     semReply : string @intrinsic = ""
     semReplyMessage : string @intrinsic = ""
@@ -203,8 +201,6 @@ orbital SemanticIndexOrbital {
         (set @entity.semNodeTypes @config.canonicalTypes)
         (set @entity.semAnyGraph false)
         (set @entity.semAnyType (= (array/len @config.canonicalTypes) 0))
-        (set @entity.semResolutions [])
-        (set @entity.semCursor 0)
         (emit SEMANTIC_PREPARE)
 
       SEMANTIC_SEARCH -> idle when (= (str/len (str/trim ?query)) 0)
@@ -270,8 +266,6 @@ orbital SemanticIndexOrbital {
         (set @entity.semNodeTypes (let ((noSemanticStrings : SemanticStrings [])) (object/get (array/first ?data) nodeTypes @noSemanticStrings)))
         (set @entity.semAnyGraph (object/get (array/first ?data) anyGraph true))
         (set @entity.semAnyType (object/get (array/first ?data) anyType true))
-        (set @entity.semResolutions [])
-        (set @entity.semCursor 0)
         (set @entity.semPendingId (object/get (array/first ?data) id ""))
         (set @entity.semEmbeddings
           (let ((counts (let ((noSemanticCounts : SemanticCounts [])) (object/get (array/first ?data) pieces @noSemanticCounts))))
@@ -395,23 +389,12 @@ orbital SemanticIndexOrbital {
                       (if (>= @c @config.pairFloor) [{ a: (object/get (default (array/nth @entity.semPairItems @i) {}) id ""), b: (object/get (default (if (>= @j 0) (array/nth @entity.semPairItems @j) null) {}) id ""), score: (default @c 0) }] [])))))))))
           }))
 
-      SemanticResume -> working when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") (= (array/len ?embeddings) (array/len @entity.semTexts)))
+      SemanticResume -> idle when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") (= (array/len ?embeddings) (array/len @entity.semTexts)) (array/every ?embeddings (fn v (= (array/len @v) 0))))
+        (emit SEMANTIC_CANONICAL_RESOLVED { resolutions: (array/map @entity.semItems (fn it { id: (object/get @it id ""), adopted: false, matchId: "", matchName: "", score: 0 })), key: @entity.semKey })
+      SemanticResume -> working when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") (= (array/len ?embeddings) (array/len @entity.semTexts)) (array/some ?embeddings (fn v (> (array/len @v) 0))))
         (set @entity.semPhase "canonical")
         (set @entity.semVectors ?embeddings)
-        (emit SEMANTIC_NEXT { index: @entity.semCursor })
-
-      SEMANTIC_NEXT -> idle when (and (= @entity.semPhase "canonical") (>= @entity.semCursor (array/len @entity.semItems)))
-        (emit SEMANTIC_CANONICAL_RESOLVED { resolutions: @entity.semResolutions, key: @entity.semKey })
-      SEMANTIC_NEXT -> working when (and (= @entity.semPhase "canonical") (< @entity.semCursor (array/len @entity.semItems)) (> (array/len (default (if (>= @entity.semCursor 0) (array/nth @entity.semVectors @entity.semCursor) null) [])) 0))
-        (fetch SemanticRow {
-          filter: (and (array/includes (default @entity.semGraphIds []) (object/get @entity graphId)) (or @entity.semAnyType (array/includes (default @entity.semNodeTypes []) (object/get @entity nodeType)))),
-          nearest: { field: "embedding", vector: (default (if (>= @entity.semCursor 0) (array/nth @entity.semVectors @entity.semCursor) null) []), k: @config.canonicalK },
-          emit: { success: SemanticFetched, failure: SemanticStoreFailed }
-        })
-      SEMANTIC_NEXT -> working when (and (= @entity.semPhase "canonical") (< @entity.semCursor (array/len @entity.semItems)) (= (array/len (default (if (>= @entity.semCursor 0) (array/nth @entity.semVectors @entity.semCursor) null) [])) 0))
-        (set @entity.semResolutions (array/concat @entity.semResolutions [{ id: (object/get (default (if (>= @entity.semCursor 0) (array/nth @entity.semItems @entity.semCursor) null) {}) id ""), adopted: false, matchId: "", matchName: "", score: 0 }]))
-        (set @entity.semCursor (+ @entity.semCursor 1))
-        (emit SEMANTIC_NEXT { index: @entity.semCursor })
+        (fetch SemanticRow { filter: (and (array/includes (default @entity.semGraphIds []) (object/get @entity graphId)) (or @entity.semAnyType (array/includes (default @entity.semNodeTypes []) (object/get @entity nodeType)))), limit: @config.canonicalMaxRows, emit: { success: SemanticFetched, failure: SemanticStoreFailed } })
 
       SemanticWritten -> working when (and (= @entity.semPhase "write") (= @entity.semOp "index") (= ?completedCount ?totalCount) (> @config.writeBatchMax 0) (< @entity.semWritten (array/len @entity.semItems)))
         (let ((from @entity.semWritten) (to (math/min (array/len @entity.semItems) (+ @entity.semWritten @config.writeBatchMax))))
@@ -433,18 +416,28 @@ orbital SemanticIndexOrbital {
                 (if (>= @c @entity.semFloor) [{ id: @r.id, graphId: (object/get @r graphId ""), nodeId: (object/get @r nodeId ""), nodeType: (object/get @r nodeType ""), name: (object/get @r name ""), score: (default @c 0) }] []))))))
         })
 
-      SemanticFetched -> working when (and (= @entity.semPhase "canonical") (= @entity.semOp "canonical"))
-        (set @entity.semResolutions
-          (array/concat @entity.semResolutions
-            [(let ((best (array/first ?data)) (rid (object/get (default (if (>= @entity.semCursor 0) (array/nth @entity.semItems @entity.semCursor) null) {}) id "")))
-              (if (== @best null)
-                { id: @rid, adopted: false, matchId: "", matchName: "", score: 0 }
-                (let ((score (array/cosine (object/get @best embedding []) (default (if (>= @entity.semCursor 0) (array/nth @entity.semVectors @entity.semCursor) null) []))))
-                  (if (== @score null)
-                    { id: @rid, adopted: false, matchId: "", matchName: "", score: 0 }
-                    { id: @rid, adopted: (>= @score @config.canonicalThreshold), matchId: (object/get @best id ""), matchName: (object/get @best name ""), score: (default @score 0) }))))]))
-        (set @entity.semCursor (+ @entity.semCursor 1))
-        (emit SEMANTIC_NEXT { index: @entity.semCursor })
+      SemanticFetched -> idle when (and (= @entity.semPhase "canonical") (= @entity.semOp "canonical") (> (default ?totalCount 0) (array/len ?data)))
+        (emit SEMANTIC_FAILED { op: "canonical", key: @entity.semKey, message: (str/concat "the other graphs hold " (default ?totalCount 0) " candidate rows, over the canonicalMaxRows cap of " @config.canonicalMaxRows) })
+      SemanticFetched -> idle when (and (= @entity.semPhase "canonical") (= @entity.semOp "canonical") (<= (default ?totalCount 0) (array/len ?data)))
+        (let ((problem (array/reduce (array/range 0 (array/len @entity.semItems)) "" (fn p i (if (!= @p "") @p
+                (let ((v (default (array/nth @entity.semVectors @i) [])))
+                  (if (= (array/len @v) 0) ""
+                    (if (== (array/cosine @v @v) null) "nearest: the query vector has zero norm"
+                      (let ((bad (array/find ?data (fn r (and (!= @r.embedding null) (!= (array/len (default @r.embedding [])) (array/len @v)))))))
+                        (if (== @bad null) "" (str/concat "nearest: field `embedding` of row `" @bad.id "` has " (array/len (default @bad.embedding [])) " dimensions, the query has " (array/len @v))))))))))))
+          (if (!= @problem "")
+            (emit SEMANTIC_FAILED { op: "canonical", key: @entity.semKey, message: @problem })
+            (emit SEMANTIC_CANONICAL_RESOLVED {
+              key: @entity.semKey,
+              resolutions: (array/map (array/range 0 (array/len @entity.semItems)) (fn i
+                (let ((v (default (array/nth @entity.semVectors @i) [])) (rid (object/get (default (array/nth @entity.semItems @i) {}) id "")))
+                  (if (= (array/len @v) 0) { id: @rid, adopted: false, matchId: "", matchName: "", score: 0 }
+                    (let ((best (array/reduce ?data { id: "", name: "", score: 0, found: false } (fn bst r
+                            (let ((c (array/cosine (default @r.embedding []) @v)))
+                              (if (== @c null) @bst
+                                (if (or (not @bst.found) (> @c @bst.score) (and (= @c @bst.score) (< @r.id @bst.id))) { id: @r.id, name: (default @r.name ""), score: @c, found: true } @bst)))))))
+                      (if @best.found { id: @rid, adopted: (>= @best.score @config.canonicalThreshold), matchId: @best.id, matchName: @best.name, score: @best.score } { id: @rid, adopted: false, matchId: "", matchName: "", score: 0 }))))))
+            })))
 
       SemanticStoreFailed -> idle
         (emit SEMANTIC_FAILED { op: @entity.semOp, key: @entity.semKey, message: ?error })
@@ -523,15 +516,13 @@ orbital SemanticIndexOrbital {
         model : string
       }
       SEMANTIC_PREPARE
-      SEMANTIC_NEXT {
-        index : number
-      }
       SemanticWritten {
         completedCount : number!
         totalCount : number!
       }
       SemanticFetched {
         data : [SemanticRowShape]!
+        totalCount : number
       }
       SemanticStoreFailed {
         error : string
@@ -656,10 +647,10 @@ orbital SemanticIndexOrbital {
         @description "A text pair with a cosine score below this is not reported. The value is the one the provider already applied to true cosine; pending owner approval after measuring on text-embedding-bge-base-en-v1.5."
         @synonyms "similarity floor, path similarity floor"
         @tier "policy"
-      canonicalK : number = 3
-        @label "Canonical candidates"
-        @description "How many nearest rows of the other graphs a canonical lookup reads."
-        @synonyms "neighbours"
+      canonicalMaxRows : number = 20000
+        @label "Canonical candidate cap"
+        @description "The most rows of the other graphs (the canonical node types) a canonical lookup reads in its one read; a request over it fails naming the count."
+        @synonyms "candidate limit, canonical rows"
         @tier "policy"
       canonicalThreshold : number = 0.95
         @label "Canonical adoption threshold"

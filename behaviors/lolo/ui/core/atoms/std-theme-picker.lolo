@@ -4,6 +4,7 @@ app std-theme-picker [
   description: "std-theme-picker — the viewer's theme switcher: a select listing the themes the app offers, the one in effect selected. Picking one runs theme/set where the pick happens, in the viewer's browser, so @currentTheme of every orbital, an orbital's own theme included, becomes that key and the whole app repaints at once; the empty entry (the default label) runs theme/clear and the declared themes apply again. A key the program does not declare (the app's theme, an orbital's theme or the app's themes list) is refused with undeclared-theme and the reason is shown under the select. The kernel holds the pick for the viewer's session. With keep on, it is also kept in the bound ThemePick entity, one row per viewer (id the viewer's @user.id), and bound again when the picker mounts; an importing orbital that wants it kept beyond the session turns keep on and retags the entity, for example [persistent: theme_picks]. Compose ThemePicker once per page, in the slot where the select belongs."
 ]
 type ThemeChoiceOption = { value : string!, label : string! }
+type ThemeFamilyOption = { label : string!, light : string!, dark : string! }
 orbital ThemePickerOrbital {
   entity ThemePick [runtime] {
     id : string! @description "The viewer the pick belongs to: their @user.id."
@@ -33,6 +34,13 @@ orbital ThemePickerOrbital {
         (theme/set ?value { emit: { success: THEME_BOUND, failure: THEME_REFUSED } })
       THEME_PICKED -> idle when (== ?value "")
         (theme/clear { emit: { success: THEME_CLEARED, failure: THEME_REFUSED } })
+      THEME_MODE_TOGGLED -> idle
+        (let ((family (array/find @config.families (fn f (or (== @f.light @entity.current) (== @f.dark @entity.current))))))
+          (if (= @family null)
+            (do
+              (set @entity.problem (str/concat "no theme family holds " @entity.current))
+              (render-ui @config.slot @config.pickerContent))
+            (theme/set (if (== @family.dark @entity.current) @family.light @family.dark) { emit: { success: THEME_BOUND, failure: THEME_REFUSED } })))
       THEME_BOUND -> idle
         (set @entity.current ?theme)
         (set @entity.problem "")
@@ -47,6 +55,9 @@ orbital ThemePickerOrbital {
         (emit THEME_CHOSEN { theme: "" })
       THEME_REFUSED -> idle
         (set @entity.problem (str/concat ?kind ": " ?error))
+        (render-ui @config.slot @config.pickerContent)
+      THEME_SHOWN -> idle
+        (set @entity.current (if (== ?theme "") @currentTheme ?theme))
         (render-ui @config.slot @config.pickerContent)
       PICK_KEPT -> idle
       PICK_UNKEPT -> idle
@@ -63,6 +74,8 @@ orbital ThemePickerOrbital {
     listens {
       THEME_PICKED { value : string! }
         @description "The viewer chose a theme key from the select; empty returns to the declared themes."
+      THEME_MODE_TOGGLED
+        @description "The viewer switched light and dark: the other key of the current theme's family is bound."
       PICKS_READ { data : [ThemePick]!, totalCount : number }
         @description "The kept picks were read."
       PICKS_UNREAD { error : string, code : string }
@@ -73,6 +86,10 @@ orbital ThemePickerOrbital {
         @description "theme/clear returned the session to its declared themes; theme is the one now in effect."
       THEME_REFUSED { error : string!, kind : string! }
         @description "theme/set or theme/clear refused, for example undeclared-theme."
+      *.THEME_APPLIED -> THEME_SHOWN
+      *.THEME_CHOSEN -> THEME_SHOWN
+      THEME_SHOWN { theme : string! }
+        @description "A theme was bound elsewhere (the browser's kept theme, a restored pick, another picker): the select shows it; empty means the declared themes."
       PICK_KEPT { id : string }
         @description "The pick was kept in ThemePick."
       PICK_UNKEPT { error : string, code : string }
@@ -102,18 +119,64 @@ orbital ThemePickerOrbital {
         @label "Default entry"
         @description "The label of the empty entry that returns to the declared themes."
         @tier "presentation"
+      compact : boolean = false
+        @label "Compact"
+        @description "Off: a labelled select of themes, for a settings page. On: a searchable select of families with no visible label (label is its accessible name) and a light/dark button beside it, for a header; the families knob lists what it offers."
+        @synonyms "header theme picker, theme dropdown, toolbar theme switcher"
+        @tier "presentation"
+      families : [ThemeFamilyOption] = []
+        @label "Theme families"
+        @description "With compact on: each family's label and its light and dark registry keys. The select lists the families in the current theme's mode and the button binds the other key of the current family; a family with one mode names the same key twice and hides the button. Every key must be declared as for themes."
+        @synonyms "theme pairs, light and dark themes"
+        @tier "presentation"
+      lightLabel : string = "Switch to light"
+        @label "Light button label"
+        @description "The accessible name of the light/dark button while the theme is dark."
+        @tier "presentation"
+      darkLabel : string = "Switch to dark"
+        @label "Dark button label"
+        @description "The accessible name of the light/dark button while the theme is light."
+        @tier "presentation"
       pickerContent : render-ui = {
         type: stack
         direction: vertical
         gap: xs
         children: [
-          {
-            type: select
-            label: @config.label
-            options: (array/concat [{ value: "", label: @config.defaultLabel }] @config.themes)
-            value: @entity.current
-            action: THEME_PICKED
-          },
+          (if @config.compact
+            {
+              type: stack
+              direction: horizontal
+              gap: xs
+              align: center
+              children: [
+                {
+                  type: select
+                  "aria-label": @config.label
+                  searchable: true
+                  options: (array/map @config.families (fn f { value: (if (array/some @config.families (fn f (and (== @f.dark @entity.current) (!= @f.light @entity.current)))) @f.dark @f.light), label: @f.label }))
+                  value: @entity.current
+                  action: THEME_PICKED
+                },
+                {
+                  type: button
+                  variant: ghost
+                  size: sm
+                  icon: (if (array/some @config.families (fn f (and (== @f.dark @entity.current) (!= @f.light @entity.current)))) "sun" "moon")
+                  label: ""
+                  "aria-label": (if (array/some @config.families (fn f (and (== @f.dark @entity.current) (!= @f.light @entity.current)))) @config.lightLabel @config.darkLabel)
+                  title: (if (array/some @config.families (fn f (and (== @f.dark @entity.current) (!= @f.light @entity.current)))) @config.lightLabel @config.darkLabel)
+                  action: THEME_MODE_TOGGLED
+                  className: (if (array/some @config.families (fn f (and (!= @f.light @f.dark) (or (== @f.light @entity.current) (== @f.dark @entity.current))))) "" "hidden")
+                }
+              ]
+            }
+            {
+              type: select
+              label: @config.label
+              options: (array/concat [{ value: "", label: @config.defaultLabel }] @config.themes)
+              value: @entity.current
+              action: THEME_PICKED
+            }),
           { type: typography, variant: caption, color: error, className: (if (== @entity.problem "") hidden ""), content: @entity.problem }
         ]
       }
@@ -189,6 +252,7 @@ orbital ThemePickerOrbital {
         (emit THEME_RESTORE_FAILED { error: (str/concat "the browser's kept theme could not be read: " (default ?error "")) })
         (emit THEME_LOCAL_MISSING {})
       LOCAL_BOUND -> idle
+        (emit THEME_APPLIED { theme: ?theme })
       LOCAL_REFUSED -> idle
         (emit THEME_RESTORE_FAILED { error: (str/concat ?kind ": " ?error) })
         (emit THEME_LOCAL_MISSING {})
@@ -209,6 +273,9 @@ orbital ThemePickerOrbital {
     emits {
       THEME_RESTORE_FAILED -> external { error : string! }
         @description "The browser's kept theme could not be read, bound or kept; the declared themes stay."
+        @tier "secondary"
+      THEME_APPLIED -> external { theme : string! }
+        @description "The browser's kept theme was bound; a picker on the page shows it."
         @tier "secondary"
       THEME_LOCAL_MISSING -> external {}
         @description "The browser holds no theme it could bind; ThemeRestore reads the server's kept pick."

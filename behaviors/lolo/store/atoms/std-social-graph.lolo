@@ -11,7 +11,7 @@ type SocialPeer = { peerRef : string!, handle : string!, conceptsCompleted : num
 type SocialPeers = [SocialPeer]
 type SocialViewBadge = { id : string!, label : string!, kind : string, active : boolean }
 type SocialViewMessage = { id : string!, fromViewer : boolean, content : string, createdAt : instant, flagged : boolean, moderationReason : string }
-type SocialConnectionRow = { id : string!, callerId : string, peerId : string, participants : [string], originKind : string, originId : string, badges : [SocialBadge], activeBadgeId : string, status : "active" | "archived", lastActivityAt : instant, archivedAt : instant }
+type SocialConnectionRow = { id : string!, callerId : string, peerId : string, participants : [string], originKind : string, originId : string, badges : [SocialBadge], activeBadgeId : string, status : "active" | "archived", lastActivityAt : instant, archivedAt : instant, callerName : string, peerName : string }
 orbital SocialGraphOrbital {
   entity NodePresence [persistent: node_presence] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -53,6 +53,8 @@ orbital SocialGraphOrbital {
     status : "active" | "archived" = active
     lastActivityAt : instant @description "When the last message was sent or the connection opened." @synonyms "last activity"
     archivedAt : instant @description "When the connection archived; absent while active." @synonyms "archived time"
+    callerName : string @description "The opener's shown name on a named connection; empty on an anonymous one." @synonyms "opener name" = ""
+    peerName : string @description "The other member's shown name on a named connection; empty on an anonymous one." @synonyms "peer name" = ""
     reqOp : string @intrinsic = ""
     reqMember : string @intrinsic = ""
     reqConnection : string @intrinsic = ""
@@ -62,6 +64,9 @@ orbital SocialGraphOrbital {
     reqOriginKind : string @intrinsic = ""
     reqOriginId : string @intrinsic = ""
     reqPeerId : string @intrinsic = ""
+    reqMemberName : string @intrinsic = ""
+    reqPeerName : string @intrinsic = ""
+    reqTopic : string @intrinsic = ""
     pendingId : string @intrinsic = ""
     reqLabels : [string] @intrinsic
     reqScore : number @intrinsic = 0
@@ -313,6 +318,23 @@ orbital SocialGraphOrbital {
         (set @entity.reqOriginId ?originId)
         (fetch PeerToken { filter: (= (object/get @entity id) ?peerRef), limit: 1, emit: { success: TokenLoaded, failure: ConnFailed } })
 
+      SOCIAL_OPEN_NAMED -> idle when (= ?memberId ?peerId)
+        (set @entity.reqAskKey (if (= ?askKey null) (str/concat "social-" ?memberId "-" (+ @entity.reqSeq 1)) ?askKey))
+        (set @entity.reqSeq (+ @entity.reqSeq 1))
+        (emit SOCIAL_CONNECTION_REJECTED { reason: "self-connection", askKey: @entity.reqAskKey })
+      SOCIAL_OPEN_NAMED -> loadingNamed when (!= ?memberId ?peerId)
+        (set @entity.reqAskKey (if (= ?askKey null) (str/concat "social-" ?memberId "-" (+ @entity.reqSeq 1)) ?askKey))
+        (set @entity.reqSeq (+ @entity.reqSeq 1))
+        (set @entity.reqMember ?memberId)
+        (set @entity.reqPeerId ?peerId)
+        (set @entity.reqMemberName ?memberName)
+        (set @entity.reqPeerName ?peerName)
+        (set @entity.reqTopic ?topic)
+        (set @entity.reqOriginKind ?originKind)
+        (set @entity.reqOriginId ?originId)
+        (set @entity.reqConnection (str/concat "named-" ?originKind "-" ?originId))
+        (fetch SocialConnection { filter: (= (object/get @entity id) (str/concat "named-" ?originKind "-" ?originId)), limit: 1, emit: { success: NamedLoaded, failure: ConnFailed } })
+
       SOCIAL_VIEW -> loadingConn
         (set @entity.reqAskKey (if (= ?askKey null) (str/concat "social-" ?memberId "-" (+ @entity.reqSeq 1)) ?askKey))
         (set @entity.reqSeq (+ @entity.reqSeq 1))
@@ -390,6 +412,32 @@ orbital SocialGraphOrbital {
         (set @entity.reqPeerId (object/get (array/first ?data) peerId ""))
         (set @entity.pendingId "")
         (emit BadgesReady { labels: [@entity.reqOriginId] })
+      ConnFailed -> idle
+        (emit SOCIAL_CONNECTION_FAILED { error: ?error, askKey: @entity.reqAskKey })
+    }
+
+    state loadingNamed {
+      INIT -> idle
+      NamedLoaded -> saving when (= (array/len ?data) 0)
+        (set @entity.pendingId "")
+        (persist create SocialConnection {
+          id: @entity.reqConnection
+          callerId: @entity.reqMember
+          peerId: @entity.reqPeerId
+          participants: [@entity.reqMember @entity.reqPeerId]
+          originKind: @entity.reqOriginKind
+          originId: @entity.reqOriginId
+          badges: [{ id: "b0", label: @entity.reqTopic, kind: "subtopic" }]
+          activeBadgeId: "b0"
+          status: "active"
+          lastActivityAt: @now
+          callerName: @entity.reqMemberName
+          peerName: @entity.reqPeerName
+        } { emit: { success: ConnCreated, failure: ConnFailed } })
+      NamedLoaded -> idle when (and (> (array/len ?data) 0) (not (and (array/includes (let ((noSocialStrings : SocialStrings [])) (object/get (array/first ?data) participants @noSocialStrings)) @entity.reqMember) (array/includes (let ((noSocialStrings : SocialStrings [])) (object/get (array/first ?data) participants @noSocialStrings)) @entity.reqPeerId))))
+        (emit SOCIAL_CONNECTION_REJECTED { reason: "not-found", askKey: @entity.reqAskKey })
+      NamedLoaded -> saving when (and (> (array/len ?data) 0) (array/includes (let ((noSocialStrings : SocialStrings [])) (object/get (array/first ?data) participants @noSocialStrings)) @entity.reqMember) (array/includes (let ((noSocialStrings : SocialStrings [])) (object/get (array/first ?data) participants @noSocialStrings)) @entity.reqPeerId))
+        (persist update SocialConnection { id: @entity.reqConnection, status: "active", lastActivityAt: @now } { emit: { success: NamedReopened, failure: ConnFailed } })
       ConnFailed -> idle
         (emit SOCIAL_CONNECTION_FAILED { error: ?error, askKey: @entity.reqAskKey })
     }
@@ -502,7 +550,7 @@ orbital SocialGraphOrbital {
             askKey: @entity.reqAskKey
             connectionId: @entity.reqConnection
             status: @entity.scratchStatus
-            peerHandle: (str/concat "peer-" (str/slice (default (hash/sha 256 (if (= (object/get @vconn callerId "") @entity.reqMember) (object/get @vconn peerId "") (object/get @vconn callerId "")) "hex") "") 0 6))
+            peerHandle: (let ((shownName (if (= (object/get @vconn callerId "") @entity.reqMember) (object/get @vconn peerName "") (object/get @vconn callerName "")))) (if (!= @shownName "") @shownName (str/concat "peer-" (str/slice (default (hash/sha 256 (if (= (object/get @vconn callerId "") @entity.reqMember) (object/get @vconn peerId "") (object/get @vconn callerId "")) "hex") "") 0 6))))
             originKind: (object/get @vconn originKind "")
             originLabel: (object/get @vconn originId "")
             badges: (array/map (let ((noSocialBadges : SocialBadges [])) (object/get @vconn badges @noSocialBadges)) (fn b { id: (object/get @b id ""), label: (object/get @b label ""), kind: (object/get @b kind ""), active: (= (object/get @b id "") (object/get @vconn activeBadgeId "")) }))
@@ -520,6 +568,8 @@ orbital SocialGraphOrbital {
       ConnCreated -> idle when (!= @entity.pendingId "")
         (emit SOCIAL_OPENED { connectionId: ?id, askKey: @entity.reqAskKey })
         (persist delete SocialPending @entity.pendingId { emit: { success: PendingDeleted, failure: ConnFailed } })
+      NamedReopened -> idle
+        (emit SOCIAL_OPENED { connectionId: @entity.reqConnection, askKey: @entity.reqAskKey })
       BadgeStored -> idle
         (emit SOCIAL_BADGE_SET { connectionId: @entity.reqConnection, askKey: @entity.reqAskKey })
       MessageCreated -> saving
@@ -635,6 +685,12 @@ orbital SocialGraphOrbital {
         data : [SocialConnectionRow]!
       }
         @tier "internal"
+      NamedLoaded {
+        data : [SocialConnectionRow]!
+      }
+        @tier "internal"
+      NamedReopened
+        @tier "internal"
       ConnArchived
         @tier "internal"
       ConnReady
@@ -679,6 +735,19 @@ orbital SocialGraphOrbital {
         key : CallKey!
         error : string
       }
+      SOCIAL_OPEN_NAMED {
+        askKey : string?
+        memberId : string!
+        peerId : string!
+        memberName : string!
+        peerName : string!
+        topic : string!
+        originKind : string!
+        originId : string!
+      }
+        @description "Open, or reopen, the one named connection between two members the composing program has already paired (a mentor and their student): its id is named-<originKind>-<originId>, so opening again from either side lands in the same thread, and an archived one turns active. Each side sees the other's name rather than a handle. Not a client input: only a trait of the composing program that has checked the pairing sends it."
+        @synonyms "connect to mentor, open named conversation"
+        @tier "domain"
       SOCIAL_VIEW -> input {
         askKey : string?
         memberId : string!
@@ -753,6 +822,10 @@ orbital SocialGraphOrbital {
       ConnLoaded {
         data : [SocialConnectionRow]!
       }
+      NamedLoaded {
+        data : [SocialConnectionRow]!
+      }
+      NamedReopened
       ConnArchived
       ConnReady
       MessagesLoaded {

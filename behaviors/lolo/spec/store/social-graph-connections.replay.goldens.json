@@ -7,10 +7,23 @@
    "steps": [
     {
      "event": "SOCIAL_SEND",
-     "payload": { "memberId": "m1", "connectionId": "c1", "content": " ", "askKey": "m1|s1" },
+     "payload": {
+      "memberId": "m1",
+      "connectionId": "c1",
+      "content": " ",
+      "askKey": "m1|s1"
+     },
      "expect": {
       "state": "idle",
-      "emits": [ { "event": "SOCIAL_CONNECTION_REJECTED", "payload": { "reason": "content-required", "askKey": "m1|s1" } } ]
+      "emits": [
+       {
+        "event": "SOCIAL_CONNECTION_REJECTED",
+        "payload": {
+         "reason": "content-required",
+         "askKey": "m1|s1"
+        }
+       }
+      ]
      }
     }
    ]
@@ -20,39 +33,449 @@
    "steps": [
     {
      "event": "SOCIAL_SEND",
-     "payload": { "memberId": "m1", "connectionId": "c1", "content": " " },
+     "payload": {
+      "memberId": "m1",
+      "connectionId": "c1",
+      "content": " "
+     },
      "expect": {
       "state": "idle",
-      "emits": [ { "event": "SOCIAL_CONNECTION_REJECTED", "payload": { "reason": "content-required", "askKey": "social-m1-1" } } ]
+      "emits": [
+       {
+        "event": "SOCIAL_CONNECTION_REJECTED",
+        "payload": {
+         "reason": "content-required",
+         "askKey": "social-m1-1"
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "a-stored-badge-choice-echoes-the-askers-key",
-   "entity": { "id": "n", "reqConnection": "c1", "reqAskKey": "m1|b1" },
+   "entity": {
+    "id": "n",
+    "reqConnection": "c1",
+    "reqAskKey": "m1|b1"
+   },
    "steps": [
     {
      "from": "saving",
      "event": "BadgeStored",
      "expect": {
       "state": "idle",
-      "emits": [ { "event": "SOCIAL_BADGE_SET", "payload": { "connectionId": "c1", "askKey": "m1|b1" } } ]
+      "emits": [
+       {
+        "event": "SOCIAL_BADGE_SET",
+        "payload": {
+         "connectionId": "c1",
+         "askKey": "m1|b1"
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "a-failed-connection-step-echoes-the-askers-key",
-   "entity": { "id": "n", "reqAskKey": "m1|f1" },
+   "entity": {
+    "id": "n",
+    "reqAskKey": "m1|f1"
+   },
    "steps": [
     {
      "from": "loadingConn",
      "event": "ConnFailed",
-     "payload": { "error": "store down" },
+     "payload": {
+      "error": "store down"
+     },
      "expect": {
       "state": "idle",
-      "emits": [ { "event": "SOCIAL_CONNECTION_FAILED", "payload": { "error": "store down", "askKey": "m1|f1" } } ]
+      "emits": [
+       {
+        "event": "SOCIAL_CONNECTION_FAILED",
+        "payload": {
+         "error": "store down",
+         "askKey": "m1|f1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-named-open-with-no-thread-yet-creates-it-under-the-pairs-id",
+   "entity": {
+    "id": "n",
+    "reqMember": "m1",
+    "reqPeerId": "m2",
+    "reqConnection": "named-enrollment-e1",
+    "reqAskKey": "m1|n1",
+    "reqMemberName": "Haytham",
+    "reqPeerName": "Osama",
+    "reqTopic": "Stage 2",
+    "reqOriginKind": "enrollment",
+    "reqOriginId": "e1"
+   },
+   "steps": [
+    {
+     "from": "loadingNamed",
+     "event": "NamedLoaded",
+     "payload": {
+      "data": []
+     },
+     "expect": {
+      "state": "saving",
+      "emits": []
+     }
+    },
+    {
+     "from": "saving",
+     "event": "ConnCreated",
+     "payload": {
+      "id": "named-enrollment-e1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOCIAL_OPENED",
+        "payload": {
+         "connectionId": "named-enrollment-e1",
+         "askKey": "m1|n1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-named-open-starts-by-reading-the-pairs-thread",
+   "steps": [
+    {
+     "event": "SOCIAL_OPEN_NAMED",
+     "payload": {
+      "memberId": "m1",
+      "peerId": "m2",
+      "memberName": "Haytham",
+      "peerName": "Osama",
+      "topic": "Stage 2",
+      "originKind": "enrollment",
+      "originId": "e1",
+      "askKey": "m1|n1"
+     },
+     "expect": {
+      "state": "loadingNamed",
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "opening-again-reopens-the-same-thread-from-either-side",
+   "entity": {
+    "id": "n",
+    "reqMember": "m1",
+    "reqPeerId": "m2",
+    "reqConnection": "named-enrollment-e1",
+    "reqAskKey": "m1|n1",
+    "reqMemberName": "Haytham",
+    "reqPeerName": "Osama",
+    "reqTopic": "Stage 2",
+    "reqOriginKind": "enrollment",
+    "reqOriginId": "e1"
+   },
+   "steps": [
+    {
+     "from": "loadingNamed",
+     "event": "NamedLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "named-enrollment-e1",
+        "callerId": "m2",
+        "peerId": "m1",
+        "participants": [
+         "m2",
+         "m1"
+        ],
+        "originKind": "enrollment",
+        "originId": "e1",
+        "badges": [
+         {
+          "id": "b0",
+          "label": "Stage 2",
+          "kind": "subtopic"
+         }
+        ],
+        "activeBadgeId": "b0",
+        "status": "archived",
+        "lastActivityAt": "2026-12-01T00:00:00Z",
+        "archivedAt": "2026-12-02T00:00:00Z",
+        "callerName": "Osama",
+        "peerName": "Haytham"
+       }
+      ]
+     },
+     "expect": {
+      "state": "saving",
+      "emits": []
+     }
+    },
+    {
+     "from": "saving",
+     "event": "NamedReopened",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOCIAL_OPENED",
+        "payload": {
+         "connectionId": "named-enrollment-e1",
+         "askKey": "m1|n1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-thread-under-that-id-between-other-members-is-refused",
+   "entity": {
+    "id": "n",
+    "reqMember": "m1",
+    "reqPeerId": "m2",
+    "reqConnection": "named-enrollment-e1",
+    "reqAskKey": "m1|n1",
+    "reqMemberName": "Haytham",
+    "reqPeerName": "Osama",
+    "reqTopic": "Stage 2",
+    "reqOriginKind": "enrollment",
+    "reqOriginId": "e1"
+   },
+   "steps": [
+    {
+     "from": "loadingNamed",
+     "event": "NamedLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "named-enrollment-e1",
+        "callerId": "m3",
+        "peerId": "m2",
+        "participants": [
+         "m3",
+         "m2"
+        ],
+        "originKind": "enrollment",
+        "originId": "e1",
+        "badges": [
+         {
+          "id": "b0",
+          "label": "Stage 2",
+          "kind": "subtopic"
+         }
+        ],
+        "activeBadgeId": "b0",
+        "status": "archived",
+        "lastActivityAt": "2026-12-01T00:00:00Z",
+        "archivedAt": "2026-12-02T00:00:00Z",
+        "callerName": "Haytham",
+        "peerName": "Osama"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOCIAL_CONNECTION_REJECTED",
+        "payload": {
+         "reason": "not-found",
+         "askKey": "m1|n1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-named-open-with-oneself-is-refused",
+   "steps": [
+    {
+     "event": "SOCIAL_OPEN_NAMED",
+     "payload": {
+      "memberId": "m1",
+      "peerId": "m1",
+      "memberName": "Haytham",
+      "peerName": "Osama",
+      "topic": "Stage 2",
+      "originKind": "enrollment",
+      "originId": "e1",
+      "askKey": "m1|n1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOCIAL_CONNECTION_REJECTED",
+        "payload": {
+         "reason": "self-connection",
+         "askKey": "m1|n1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-named-thread-shows-the-other-members-name",
+   "entity": {
+    "id": "n",
+    "reqMember": "m1",
+    "reqConnection": "named-enrollment-e1",
+    "reqAskKey": "m1|v1",
+    "scratchConn": [
+     {
+      "id": "named-enrollment-e1",
+      "callerId": "m1",
+      "peerId": "m2",
+      "participants": [
+       "m1",
+       "m2"
+      ],
+      "originKind": "enrollment",
+      "originId": "e1",
+      "badges": [
+       {
+        "id": "b0",
+        "label": "Stage 2",
+        "kind": "subtopic"
+       }
+      ],
+      "activeBadgeId": "b0",
+      "status": "active",
+      "lastActivityAt": "2026-12-01T00:00:00Z",
+      "archivedAt": "2026-12-02T00:00:00Z",
+      "callerName": "Haytham",
+      "peerName": "Osama"
+     }
+    ],
+    "scratchStatus": "active"
+   },
+   "steps": [
+    {
+     "from": "loadingMessages",
+     "event": "MessagesLoaded",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOCIAL_VIEWED",
+        "payload": {
+         "askKey": "m1|v1",
+         "connectionId": "named-enrollment-e1",
+         "status": "active",
+         "peerHandle": "Osama",
+         "originKind": "enrollment",
+         "originLabel": "e1",
+         "badges": [
+          {
+           "id": "b0",
+           "label": "Stage 2",
+           "kind": "subtopic",
+           "active": true
+          }
+         ],
+         "totalCount": 0,
+         "messages": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-anonymous-thread-still-shows-a-handle",
+   "entity": {
+    "id": "n",
+    "reqMember": "m1",
+    "reqConnection": "named-enrollment-e1",
+    "reqAskKey": "m1|v1",
+    "scratchConn": [
+     {
+      "id": "named-enrollment-e1",
+      "callerId": "m1",
+      "peerId": "m2",
+      "participants": [
+       "m1",
+       "m2"
+      ],
+      "originKind": "enrollment",
+      "originId": "e1",
+      "badges": [
+       {
+        "id": "b0",
+        "label": "Stage 2",
+        "kind": "subtopic"
+       }
+      ],
+      "activeBadgeId": "b0",
+      "status": "active",
+      "lastActivityAt": "2026-12-01T00:00:00Z",
+      "archivedAt": "2026-12-02T00:00:00Z",
+      "callerName": "",
+      "peerName": ""
+     }
+    ],
+    "scratchStatus": "active"
+   },
+   "steps": [
+    {
+     "from": "loadingMessages",
+     "event": "MessagesLoaded",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOCIAL_VIEWED",
+        "payload": {
+         "askKey": "m1|v1",
+         "connectionId": "named-enrollment-e1",
+         "status": "active",
+         "peerHandle": "peer-29c1b2",
+         "originKind": "enrollment",
+         "originLabel": "e1",
+         "badges": [
+          {
+           "id": "b0",
+           "label": "Stage 2",
+           "kind": "subtopic",
+           "active": true
+          }
+         ],
+         "totalCount": 0,
+         "messages": []
+        }
+       }
+      ]
      }
     }
    ]
