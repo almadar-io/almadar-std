@@ -51,6 +51,10 @@ orbital NotifyOnEventOrbital {
     pushToken : string @description "Scratch: the fcm or apns device token of the recipient's subscription." = ""
     queue : [string] @description "Scratch: the recipients still waiting in the current dispatch, sent one after another." @synonyms "pending recipients" = []
     onlyList : [string] @description "Scratch: the people the current event narrows its audience to (the onlyField of its data); empty keeps the whole audience." = []
+    forcedChannel : string @description "Scratch: the channel a gated delivery (CHANNEL_DELIVER) sends through; empty on the event path." = ""
+    deliverLink : string @description "Scratch: the in-app path a gated delivery carries into the email body and the push deep link; empty on the event path." = ""
+    emailTo : string @description "Scratch: the address resolved for the current gated email recipient." = ""
+    pushRest : [SubRow] @description "Scratch: the current recipient's push subscriptions still waiting to be sent, one after another." = []
   }
 
   entity NotificationPreference [persistent: notificationPreferences] {
@@ -280,12 +284,58 @@ orbital NotifyOnEventOrbital {
         (set @entity.severity @config.severity)
         (set @entity.recipient "")
         (set @entity.queue [])
+        (set @entity.forcedChannel "")
+        (set @entity.deliverLink "")
+        (set @entity.emailTo "")
+        (set @entity.pushRest [])
         (set @entity.onlyList (if (= @config.onlyField "") [] (default (as (object/get (default ?data {}) @config.onlyField) NotifyPeople) [])))
         (if (= @config.audience "subscribers") (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_AUDIENCE_LOADED } }) (do (set @entity.queue (array/filter (if (= (array/len @config.recipients) 0) [(if (not (= @config.fallbackRecipient "")) @config.fallbackRecipient @user.id)] @config.recipients) (fn r (and (not (and @config.excludeActor (= @r @user.id))) (or (= (array/len @entity.onlyList) 0) (array/includes @entity.onlyList @r)))))) (emit NOTIFY_NEXT {})))
       NOTIFY_AUDIENCE_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
       NOTIFY_AUDIENCE_LOADED -> idle
         (set @entity.queue (array/unique (array/filter (array/map ?data (fn s (default (object/get @s userId) ""))) (fn r (and (!= @r "") (not (and @config.excludeActor (= @r @user.id))) (or (= (array/len @entity.onlyList) 0) (array/includes @entity.onlyList @r)))))))
+        (emit NOTIFY_NEXT {})
+      CHANNEL_DELIVER -> idle when (and (array/includes ["email", "push"] ?channel) (> (array/len (array/filter (default ?recipients []) (fn r (validate/required @r)))) 0))
+        (set @entity.message ?message)
+        (set @entity.severity (default ?severity "info"))
+        (set @entity.recipient "")
+        (set @entity.forcedChannel ?channel)
+        (set @entity.deliverLink (default ?link ""))
+        (set @entity.emailTo "")
+        (set @entity.pushRest [])
+        (set @entity.queue (array/unique (array/filter ?recipients (fn r (validate/required @r)))))
+        (emit NOTIFY_CHANNEL_NEXT {})
+      NOTIFY_CHANNEL_NEXT -> idle when (> (array/len @entity.queue) 0)
+        (set @entity.recipient (array/first @entity.queue))
+        (set @entity.queue (array/slice @entity.queue 1))
+        (set @entity.channel @entity.forcedChannel)
+        (set @entity.dispatched false)
+        (set @entity.emailTo "")
+        (set @entity.recordedAt @now)
+        (if (array/includes @config.suppressionList @entity.recipient) (emit NOTIFY_SKIPPED {}) (if (= @entity.channel "email") (fetch @config.personEntity { limit: @config.maxPersonRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PERSON_LOADED } }) (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PUSH_SUBS } })))
+      NOTIFY_CHANNEL_NEXT -> idle when (= (array/len @entity.queue) 0)
+      NOTIFY_PERSON_LOADED -> idle when (> ?totalCount (array/len ?data))
+        (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "The person entity has " ?totalCount " rows, over the maxPersonRows cap of " @config.maxPersonRows) })
+      NOTIFY_PERSON_LOADED -> idle
+        (set @entity.emailTo (let ((row (array/first (array/filter ?data (fn p (= (object/get @p id) @entity.recipient)))))) (if (or (= @row null) (= @config.emailField null)) "" (default (object/get @row @config.emailField) ""))))
+        (if (= @entity.emailTo "") (persist create NotificationRecord {
+          channel: @entity.channel
+          dispatched: false
+          error: "no-email-address"
+          message: @entity.message
+          recipient: @entity.recipient
+          recordedAt: @now
+          severity: @entity.severity
+        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (emit EMAIL_SEND {
+          body: (if (= @entity.deliverLink "") @entity.message (str/concat @entity.message "\n" @config.appBaseUrl @entity.deliverLink))
+          subject: (if (= @config.emailSubject "") @entity.message @config.emailSubject)
+          to: @entity.emailTo
+        }))
+      NOTIFY_ADVANCE -> idle when (> (array/len @entity.pushRest) 0)
+        (emit NOTIFY_PUSH_NEXT {})
+      NOTIFY_ADVANCE -> idle when (and (= (array/len @entity.pushRest) 0) (!= @entity.forcedChannel ""))
+        (emit NOTIFY_CHANNEL_NEXT {})
+      NOTIFY_ADVANCE -> idle when (and (= (array/len @entity.pushRest) 0) (= @entity.forcedChannel ""))
         (emit NOTIFY_NEXT {})
       NOTIFY_NEXT -> idle when (> (array/len @entity.queue) 0)
         (set @entity.recipient (array/first @entity.queue))
@@ -310,9 +360,9 @@ orbital NotifyOnEventOrbital {
         })
       NOTIFY_NEXT -> idle when (= (array/len @entity.queue) 0)
       NOTIFY_RECORDED -> idle
-        (emit NOTIFY_NEXT {})
+        (emit NOTIFY_ADVANCE {})
       NOTIFY_SKIPPED -> idle
-        (emit NOTIFY_NEXT {})
+        (emit NOTIFY_ADVANCE {})
       NOTIFY_PREFS_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "NotificationPreference has " ?totalCount " rows, over the maxPreferenceRows cap of " @config.maxPreferenceRows) })
       NOTIFY_PREFS_LOADED -> idle
@@ -379,7 +429,11 @@ orbital NotifyOnEventOrbital {
       NOTIFY_PUSH_SUBS -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
       NOTIFY_PUSH_SUBS -> idle
-        (let ((m (array/first (array/filter ?data (fn s (and (= (object/get @s userId) @entity.recipient) (array/includes ["webpush", "fcm", "apns"] (object/get @s kind)))))))) (do (set @entity.pushKind (if (= @m null) "" (object/get @m kind))) (set @entity.pushToken (if (= @m null) "" (default (object/get @m token) ""))) (set @entity.pushEndpoint (if (= @m null) "" (object/get @m endpoint))) (set @entity.pushP256dh (if (= @m null) "" (object/get @m p256dh))) (set @entity.pushAuth (if (= @m null) "" (object/get @m auth)))))
+        (set @entity.pushRest (array/filter ?data (fn s (and (= (object/get @s userId) @entity.recipient) (array/includes ["webpush", "fcm", "apns"] (object/get @s kind))))))
+        (emit NOTIFY_PUSH_NEXT {})
+      NOTIFY_PUSH_NEXT -> idle
+        (let ((m (array/first @entity.pushRest))) (do (set @entity.pushKind (if (= @m null) "" (object/get @m kind))) (set @entity.pushToken (if (= @m null) "" (default (object/get @m token) ""))) (set @entity.pushEndpoint (if (= @m null) "" (object/get @m endpoint))) (set @entity.pushP256dh (if (= @m null) "" (object/get @m p256dh))) (set @entity.pushAuth (if (= @m null) "" (object/get @m auth)))))
+        (set @entity.pushRest (array/slice @entity.pushRest 1))
         (if (= @entity.pushKind "") (persist create NotificationRecord {
           channel: @entity.channel
           dispatched: false
@@ -392,7 +446,7 @@ orbital NotifyOnEventOrbital {
           token: @entity.pushToken
           title: (if (= @config.pushTitle "") @entity.message @config.pushTitle)
           body: @entity.message
-          url: @config.pushDeepLink
+          url: (if (= @entity.deliverLink "") @config.pushDeepLink @entity.deliverLink)
         }) (if (= @entity.pushKind "apns") (persist create NotificationRecord {
           channel: @entity.channel
           dispatched: false
@@ -405,7 +459,7 @@ orbital NotifyOnEventOrbital {
           subscription: { endpoint: @entity.pushEndpoint, keys: { auth: @entity.pushAuth, p256dh: @entity.pushP256dh } }
           title: (if (= @config.pushTitle "") @entity.message @config.pushTitle)
           body: @entity.message
-          url: @config.pushDeepLink
+          url: (if (= @entity.deliverLink "") @config.pushDeepLink @entity.deliverLink)
           icon: @config.pushIcon
         }))))
       NOTIFY_EMAIL_SENT -> idle
@@ -515,7 +569,7 @@ orbital NotifyOnEventOrbital {
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLookUpPreferencesWithError") " " ?error) (i18n/t "couldntLookUpPreferences")))
       NOTIFY_WRITE_FAILED -> idle
         (notify error (str/concat (i18n/t "couldntRecordWithError") " " (default ?error "")))
-        (emit NOTIFY_NEXT {})
+        (emit NOTIFY_ADVANCE {})
     }
 
     emits {
@@ -552,6 +606,21 @@ orbital NotifyOnEventOrbital {
       NOTIFY_NEXT { }
         @description "Internal: start the next recipient in the queue, or finish when it is empty"
         @tier "internal"
+      NOTIFY_CHANNEL_NEXT { }
+        @description "Internal: start the next recipient of a gated delivery, or finish when the queue is empty"
+        @tier "internal"
+      NOTIFY_PUSH_NEXT { }
+        @description "Internal: send the recipient's next push subscription"
+        @tier "internal"
+      NOTIFY_ADVANCE { }
+        @description "Internal: a recipient's send is settled, so the next push subscription, gated recipient or event recipient starts"
+        @tier "internal"
+      NOTIFY_PERSON_LOADED {
+        data : [@entity @config.personEntity]!
+        totalCount : number!
+      }
+        @description "Person rows loaded for a gated email delivery; the arm reads the recipient's address from emailField"
+        @tier "secondary"
       NOTIFY_RECORDED {
         id : string!
       }
@@ -677,6 +746,21 @@ orbital NotifyOnEventOrbital {
         data : [SubRow]!
         totalCount : number!
       }
+      NOTIFY_PERSON_LOADED {
+        data : [@entity @config.personEntity]!
+        totalCount : number!
+      }
+      CHANNEL_DELIVER {
+        channel : string!
+        recipients : [string]!
+        message : string!
+        severity : string
+        link : string
+        eventKey : string
+      }
+        @description "A notification already cleared by the recipients' settings, to send outside the app through the named channel (email or push), one recipient after another."
+        @synonyms "send externally, email, push, deliver by channel"
+        @tier "domain"
     }
 
     config {
@@ -811,6 +895,26 @@ orbital NotifyOnEventOrbital {
         @label "Audit rows per cap window"
         @description "Most NotificationRecord rows from the last 7 days one dispatch may read to enforce the frequency cap. The window covers every recipient and channel, and a partial count could let a capped recipient through; a window with more rows refuses the dispatch through the lookup-failed record instead."
         @synonyms "cap window limit, audit window cap"
+        @tier "policy"
+      personEntity : entity = NotificationPreference
+        @label "Entity holding people's email addresses"
+        @description "The entity whose rows hold each person's address, matched on id = the recipient; read only by a gated email delivery (CHANNEL_DELIVER). Set it to the app's person entity."
+        @synonyms "people entity, user entity, directory"
+        @tier "domain"
+      emailField : (field (@entity @config.personEntity) string)?
+        @label "Field holding the email address"
+        @description "The field of personEntity read for a gated email delivery; a person with no address records an undispatched audit row (no-email-address)."
+        @synonyms "address field, mail field"
+        @tier "domain"
+      appBaseUrl : string = ""
+        @label "App base URL for links"
+        @description "Prefix put before a gated notification's in-app link (for example https://app.example.com) so the link in the email body is absolute."
+        @synonyms "site url, base url, public url"
+        @tier "domain"
+      maxPersonRows : number = 10000
+        @label "Person rows per lookup"
+        @description "Most personEntity rows one gated email delivery may read. The recipient's row is picked from the whole table in memory, so a partial read could miss the address; a table with more rows refuses the delivery through the lookup-failed record instead."
+        @synonyms "person read limit, directory cap"
         @tier "policy"
       maxSubscriptionRows : number = 10000
         @label "Push subscription rows per lookup"

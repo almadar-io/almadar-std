@@ -1,0 +1,758 @@
+app std-meeting [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-meeting — schedule a meeting with a find-a-time availability view. MeetingSchedule: a Schedule meeting button (or the SCHEDULE_MEETING input) opens a modal form (title, date, start time, duration, attendees, location, notes). Below the attendee picker one lane per person (the signed-in organizer first, then each attendee) spans the chosen day's working hours; busy blocks come from the Meeting rows of those people that day and from busy intervals a composer delivers with AVAILABILITY_BUSY_LOADED (Google free/busy, leave); the proposed slot is highlighted, an 'everyone' row of clickable free slots sets the start time, and a hint says whether everyone is free. Changing the attendees or the day asks AVAILABILITY_ASKED { personIds, dayStart, dayEnd }. Save persists the Meeting with the signed-in user as organizer and emits MEETING_SCHEDULED; MEETING_CANCEL { id } marks a meeting cancelled and emits MEETING_CANCELLED. MeetingCalendar shows the viewer's own meetings (organizer or attendee, not cancelled) by composing std-calendar. Dates and times are the viewer's own clock: the day, the working hours, the lanes and the start time are local, and AVAILABILITY_ASKED and the saved startsAt are instants."
+]
+;; @capabilities "schedule a meeting, find a time, team availability, free busy, meeting scheduler, book a meeting, invite attendees, meeting calendar"
+uses MeetingBase from "std/behaviors/std-calendar"
+type MeetingInstant = instant
+type MeetingInterval = { start : instant!, end : instant!, source : string }
+type MeetingBusyEntry = { personId : string!, start : instant!, end : instant!, source : string }
+type MeetingOption = { value : string!, label : string! }
+type MeetingDayRow = { id : string!, title : string!, startsAt : instant!, durationMinutes : number!, attendees : [string]!, organizerId : string!, status : string! }
+type MeetingLaneBlock = { startMin : number!, endMin : number!, local : boolean!, title : string }
+type MeetingLane = { personId : string!, label : string!, blocks : [MeetingLaneBlock]! }
+type MeetingSlotCell = { startMin : number!, free : boolean! }
+type MeetingPersonRow = Map string string
+orbital MeetingOrbital {
+    type MeetingPeopleLoaded = Event { data : [MeetingPersonRow]!, totalCount : number! } "The people who can be invited loaded"
+
+    type MeetingPeopleFailed = Event { error : string, code : string }
+
+    type MeetingDayLoaded = Event { data : [Meeting]!, totalCount : number! } "The meetings overlapping the chosen day loaded"
+
+    type MeetingDayFailed = Event { error : string, code : string }
+
+    type MeetingSaved = Event { id : string!, title : string, startsAt : instant!, durationMinutes : number, attendees : [string], organizerId : string, location : string } "The new Meeting row was persisted"
+
+    type MeetingCancelSaved = Event { id : string! } "The Meeting row was marked cancelled"
+
+    type MeetingSaveFailed = Event { error : string, code : string }
+
+  entity Meeting [persistent: meetings] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    title : string! @description "what the meeting is about" @synonyms "name, subject, summary, topic"
+    startsAt : instant! @description "when the meeting starts" @synonyms "start, begins, when, date, time"
+    durationMinutes : number @description "meeting length in minutes" @synonyms "duration, length, minutes" = 30
+    attendees : [string] @description "ids of the invited people" @synonyms "invitees, participants, guests, people"
+    organizerId : string! @description "id of the person who scheduled it" @synonyms "organizer, host, owner, created by"
+    location : string @description "room, address or video link" @synonyms "where, room, link, video call, place" = ""
+    notes : string @description "agenda or notes" @synonyms "agenda, description, details" = ""
+    status : "scheduled" | "cancelled" @description "whether the meeting still stands" @synonyms "state" = scheduled
+    externalEventId : string @description "Google Calendar event id this meeting was pushed as; blank = not yet exported. Written by std-calendar-sync, not user-facing." @synonyms "calendar event id, remote id" = ""
+    syncedAt : instant? @description "When this meeting last synced to the calendar; absent = never. Written by std-calendar-sync." @synonyms "last sync, calendar synced"
+  }
+
+  entity MeetingPerson [persistent: meeting_people] {
+    @create none "A placeholder people list: the composing program points personEntity at its own person entity."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    name : string @description "the person's display name" @synonyms "full name, label, display name"
+  }
+
+  entity MeetingDraft [runtime] {
+    id : string
+    title : string @intrinsic = ""
+    date : string @intrinsic @description "the chosen day, YYYY-MM-DD" = ""
+    offsetMinutes : number @intrinsic @description "minutes the viewer's clock runs ahead of UTC on the chosen day" = 0
+    startTime : string @intrinsic @description "the chosen start, HH:mm on the viewer's clock" = ""
+    durationMinutes : number @intrinsic = 30
+    attendees : [string] @intrinsic = []
+    location : string @intrinsic = ""
+    notes : string @intrinsic = ""
+    people : [MeetingOption] @intrinsic @description "the people who can be invited" = []
+    dayMeetings : [MeetingDayRow] @intrinsic @description "Meeting rows overlapping the chosen day" = []
+    outsideBusy : [MeetingBusyEntry] @intrinsic @description "busy intervals delivered from outside for the chosen day" = []
+    lanes : [MeetingLane] @intrinsic @description "one lane per person: the busy blocks in minutes from the day's start" = []
+    windowMinutes : number @intrinsic @description "length of the shown day in minutes" = 0
+    slotCells : [MeetingSlotCell] @intrinsic @description "the everyone row: each slot and whether everyone is free in it" = []
+    proposedStart : number @intrinsic @description "the proposed start in minutes from the day's start" = 0
+    proposedEnd : number @intrinsic @description "the proposed end in minutes from the day's start" = 0
+    proposedValid : boolean @intrinsic @description "whether the date and start time make a real moment" = false
+    busyIds : [string] @intrinsic @description "ids of the people busy during the proposed time" = []
+  }
+
+  entity MeetingClockData [runtime] {
+    id : string
+  }
+
+  trait MeetingClock -> MeetingClockData [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLOCK_ASK -> idle
+        (let ((day (if (validate/required ?date) ?date (time/format (time/now) "YYYY-MM-DD" "local"))))
+          (let ((noon (time/parse (str/concat @day "T12:00:00Z"))))
+            (when (!= @noon null)
+              (emit CLOCK_ANSWERED { date: @day, offsetMinutes: (time/diff (default (time/parse (str/concat (time/format @noon "YYYY-MM-DDTHH:mm:ss" "local") "Z")) @noon) @noon "minute") }))))
+    }
+
+    emits {
+      CLOCK_ANSWERED -> external {
+        date : string!
+        offsetMinutes : number!
+      }
+        @description "The viewer's clock on a day: the day (today when none was asked) and the minutes it runs ahead of UTC then, read where the viewer is."
+        @tier "internal"
+    }
+
+    listens {
+      CLOCK_ASK {
+        date : string
+      }
+        @description "A day's clock was asked for; blank asks for today."
+        @tier "internal"
+      MeetingSchedule.CLOCK_ASKED -> CLOCK_ASK
+    }
+  }
+
+  trait MeetingSchedule -> MeetingDraft {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (fetch MeetingPerson {
+          emit: { failure: MeetingPeopleFailed, success: MeetingPeopleLoaded }
+          limit: @config.maxRows
+        })
+        (if (= @config.buttonLook floating)
+          (render-ui @config.buttonSlot {
+            action: SCHEDULE_MEETING
+            icon: calendar-plus
+            label: (i18n/t "scheduleMeeting")
+            type: floating-action-button
+          })
+          (render-ui @config.buttonSlot {
+            action: SCHEDULE_MEETING
+            icon: calendar-plus
+            label: (i18n/t "scheduleMeeting")
+            type: button
+            variant: primary
+          }))
+      MeetingPeopleFailed -> idle
+        (notify error (i18n/t "peopleFailed"))
+      MeetingPeopleLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit MeetingPeopleFailed { error: (str/concat "People has " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "MEETING_PEOPLE_OVER_CAP" })
+      MeetingPeopleLoaded -> idle
+        (set @entity.people (array/map ?data (fn r { value: (default (object/get @r id) ""), label: (default (object/get @r @config.personLabelField) (default (object/get @r id) "")) })))
+      MEETING_CANCEL -> idle
+        (persist update Meeting { id: ?id, status: cancelled } {
+          emit: { failure: MeetingSaveFailed, success: MeetingCancelSaved }
+        })
+      MeetingCancelSaved -> idle
+        (emit MEETING_CANCELLED { id: ?id })
+        (notify success (i18n/t "cancelledToast"))
+      MeetingSaveFailed -> idle
+        (notify error (i18n/t "saveFailed"))
+      MeetingSaved -> idle
+        (emit MEETING_SCHEDULED { meetingId: ?id, title: ?title, startsAt: ?startsAt, durationMinutes: ?durationMinutes, attendees: ?attendees, organizerId: ?organizerId, location: ?location })
+        (notify success (i18n/t "scheduledToast"))
+      SCHEDULE_MEETING -> open
+        (set @entity.title "")
+        (set @entity.date "")
+        (set @entity.offsetMinutes 0)
+        (set @entity.startTime @config.defaultStartTime)
+        (set @entity.durationMinutes @config.defaultDurationMinutes)
+        (set @entity.attendees [])
+        (set @entity.location "")
+        (set @entity.notes "")
+        (set @entity.dayMeetings [])
+        (set @entity.outsideBusy [])
+        (set @entity.lanes [])
+        (set @entity.slotCells [])
+        (set @entity.busyIds [])
+        (emit CLOCK_ASKED { date: "" })
+        (emit LANES_REFRESH)
+    }
+
+    state open {
+      INIT -> idle
+        (render-ui modal null)
+      CANCEL -> idle
+        (render-ui modal null)
+      CLOSE -> idle
+        (render-ui modal null)
+      MeetingPeopleLoaded -> open
+        (set @entity.people (array/map ?data (fn r { value: (default (object/get @r id) ""), label: (default (object/get @r @config.personLabelField) (default (object/get @r id) "")) })))
+        (emit LANES_REFRESH)
+      TITLE_CHANGED -> open
+        (set @entity.title ?value)
+      LOCATION_CHANGED -> open
+        (set @entity.location ?value)
+      NOTES_CHANGED -> open
+        (set @entity.notes ?value)
+      START_CHOSEN -> open
+        (set @entity.startTime ?value)
+        (emit LANES_REFRESH)
+      DURATION_CHOSEN -> open
+        (set @entity.durationMinutes (default (str/to-number ?value) @config.defaultDurationMinutes))
+        (emit LANES_REFRESH)
+      SLOT_PICKED -> open
+        (let ((total (+ (* @config.dayStartHour 60) ?minute)))
+          (set @entity.startTime (str/concat (str/padStart (str/concat (math/floor (/ @total 60))) 2 "0") ":" (str/padStart (str/concat (math/mod @total 60)) 2 "0"))))
+        (emit LANES_REFRESH)
+      ATTENDEE_ADDED -> open
+        (set @entity.attendees (array/unique (array/append @entity.attendees ?value)))
+        (emit AVAILABILITY_ASK)
+        (emit LANES_REFRESH)
+      ATTENDEE_REMOVED -> open
+        (set @entity.attendees (array/filter @entity.attendees (fn a (!= @a ?personId))))
+        (emit AVAILABILITY_ASK)
+        (emit LANES_REFRESH)
+      DATE_CHOSEN -> open when (= ?value "")
+        (set @entity.date "")
+        (set @entity.dayMeetings [])
+        (set @entity.outsideBusy [])
+        (emit LANES_REFRESH)
+      DATE_CHOSEN -> open
+        (set @entity.date ?value)
+        (set @entity.dayMeetings [])
+        (set @entity.outsideBusy [])
+        (emit CLOCK_ASKED { date: ?value })
+        (emit LANES_REFRESH)
+      CLOCK_ANSWER -> open when (or (= @entity.date "") (= ?date @entity.date))
+        (set @entity.date ?date)
+        (set @entity.offsetMinutes ?offsetMinutes)
+        (emit DAY_LOAD)
+        (emit AVAILABILITY_ASK)
+        (emit LANES_REFRESH)
+      DAY_LOAD -> open
+        (let ((wl (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayStartHour) 2 "0") ":00:00Z"))))
+          (when (!= @wl null)
+           (let ((ws (time/subtract @wl @entity.offsetMinutes "minute")))
+            (fetch Meeting {
+              emit: { failure: MeetingDayFailed, success: MeetingDayLoaded }
+              limit: @config.maxRows
+              filter: (and (time/isBefore (object/get @entity startsAt) (time/add @ws (* (- @config.dayEndHour @config.dayStartHour) 60) "minute")) (time/isAfter (time/add (object/get @entity startsAt) (default (object/get @entity durationMinutes) 0) "minute") @ws))
+            }))))
+      AVAILABILITY_ASK -> open
+        (let ((ds (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayStartHour) 2 "0") ":00:00Z"))))
+          (let ((de (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayEndHour) 2 "0") ":00:00Z"))))
+            (when (and (!= @ds null) (!= @de null))
+              (emit AVAILABILITY_ASKED { personIds: (array/unique (array/concat [@user.id] @entity.attendees)), dayStart: (time/toInstant (time/subtract @ds @entity.offsetMinutes "minute")), dayEnd: (time/toInstant (time/subtract @de @entity.offsetMinutes "minute")) }))))
+      MeetingDayLoaded -> open when (> ?totalCount (array/len ?data))
+        (emit MeetingDayFailed { error: (str/concat "The day has " ?totalCount " meetings, over the maxRows cap of " @config.maxRows), code: "MEETING_DAY_OVER_CAP" })
+      MeetingDayLoaded -> open
+        (set @entity.dayMeetings (array/map ?data (fn m { id: @m.id, title: @m.title, startsAt: @m.startsAt, durationMinutes: (default @m.durationMinutes 0), attendees: (default @m.attendees []), organizerId: @m.organizerId, status: @m.status })))
+        (emit LANES_REFRESH)
+      MeetingDayFailed -> open
+        (notify error (i18n/t "dayFailed"))
+      AVAILABILITY_BUSY_LOADED -> open
+        (set @entity.outsideBusy (array/concat (array/filter @entity.outsideBusy (fn b (!= @b.personId ?personId))) (array/map ?intervals (fn i { personId: ?personId, start: @i.start, end: @i.end, source: (default @i.source "") }))))
+        (emit LANES_REFRESH)
+      LANES_REFRESH -> open
+        (let ((wl (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayStartHour) 2 "0") ":00:00Z"))))
+          (if (= @wl null)
+            (do
+              (set @entity.lanes [])
+              (set @entity.slotCells [])
+              (set @entity.busyIds [])
+              (set @entity.windowMinutes 0)
+              (set @entity.proposedValid false)
+              (render-ui modal @config.formContent))
+            (let ((ws (time/subtract @wl @entity.offsetMinutes "minute")))
+             (let ((W (* (- @config.dayEndHour @config.dayStartHour) 60)))
+              (let ((ps (time/parse (str/concat @entity.date "T" @entity.startTime ":00Z"))))
+                (let ((lanes (array/map (array/unique (array/concat [@user.id] @entity.attendees)) (fn pid { personId: @pid, label: (let ((p (array/find @entity.people (fn q (= @q.value @pid))))) (if (= @p null) @pid @p.label)), blocks: (array/filter (array/concat (array/map (array/filter @entity.dayMeetings (fn m (and (!= @m.status "cancelled") (or (= @m.organizerId @pid) (array/includes @m.attendees @pid))))) (fn m { startMin: (math/clamp (time/diff @m.startsAt @ws "minute") 0 @W), endMin: (math/clamp (+ (time/diff @m.startsAt @ws "minute") @m.durationMinutes) 0 @W), local: true, title: @m.title })) (array/map (array/filter @entity.outsideBusy (fn b (= @b.personId @pid))) (fn b { startMin: (math/clamp (time/diff @b.start @ws "minute") 0 @W), endMin: (math/clamp (time/diff @b.end @ws "minute") 0 @W), local: false, title: @b.source }))) (fn blk (> @blk.endMin @blk.startMin))) }))))
+                  (let ((pStart (if (= @ps null) 0 (time/diff @ps @wl "minute"))))
+                    (let ((pEnd (+ @pStart @entity.durationMinutes)))
+                      (do
+                        (set @entity.windowMinutes @W)
+                        (set @entity.lanes @lanes)
+                        (set @entity.proposedValid (!= @ps null))
+                        (set @entity.proposedStart @pStart)
+                        (set @entity.proposedEnd @pEnd)
+                        (set @entity.slotCells (array/map (array/range 0 (math/ceil (/ @W @config.slotMinutes))) (fn i { startMin: (* @i @config.slotMinutes), free: (not (array/some @lanes (fn l (array/some @l.blocks (fn b (and (< @b.startMin (* (+ @i 1) @config.slotMinutes)) (> @b.endMin (* @i @config.slotMinutes)))))))) })))
+                        (set @entity.busyIds (if (= @ps null) [] (array/map (array/filter @lanes (fn l (array/some @l.blocks (fn b (and (< @b.startMin @pEnd) (> @b.endMin @pStart)))))) (fn l @l.personId))))
+                        (render-ui modal @config.formContent))))))))))
+      SAVE_MEETING -> open when (or (= @entity.title "") (not (time/valid (str/concat @entity.date "T" @entity.startTime ":00Z"))) (<= @entity.durationMinutes 0))
+        (notify error (i18n/t "titleRequired"))
+      SAVE_MEETING -> idle
+        (let ((st (time/parse (str/concat @entity.date "T" @entity.startTime ":00Z"))))
+          (when (!= @st null)
+            (persist create Meeting {
+              title: @entity.title
+              startsAt: (time/toInstant (time/subtract @st @entity.offsetMinutes "minute"))
+              durationMinutes: @entity.durationMinutes
+              attendees: @entity.attendees
+              organizerId: @user.id
+              location: @entity.location
+              notes: @entity.notes
+              status: scheduled
+              externalEventId: ""
+            } {
+              emit: { failure: MeetingSaveFailed, success: MeetingSaved }
+            })))
+        (render-ui modal null)
+    }
+
+    emits {
+      MeetingPeopleLoaded -> internal {
+        data : [MeetingPersonRow]!
+        totalCount : number!
+      }
+      MeetingPeopleFailed -> internal {
+        error : string
+        code : string
+      }
+      MeetingDayLoaded -> internal {
+        data : [Meeting]!
+        totalCount : number!
+      }
+      MeetingDayFailed -> internal {
+        error : string
+        code : string
+      }
+      MeetingSaved -> internal {
+        id : string!
+        title : string
+        startsAt : instant!
+        durationMinutes : number
+        attendees : [string]
+        organizerId : string
+        location : string
+      }
+      MeetingCancelSaved -> internal {
+        id : string!
+      }
+      MeetingSaveFailed -> internal {
+        error : string
+        code : string
+      }
+      LANES_REFRESH -> internal
+      CLOCK_ASKED -> external {
+        date : string
+      }
+        @description "The form needs the viewer's clock for a day: the day itself (blank asks for today) and how many minutes the viewer's clock runs ahead of UTC on it. MeetingClock answers with CLOCK_ANSWERED."
+        @tier "internal"
+      DAY_LOAD -> internal
+      AVAILABILITY_ASK -> internal
+      MEETING_SCHEDULED -> external {
+        meetingId : string!
+        title : string!
+        startsAt : instant!
+        durationMinutes : number!
+        attendees : [string]!
+        organizerId : string!
+        location : string
+      }
+        @description "A meeting was saved. A composer notifies the attendees and pushes it to Google Calendar (std-calendar-sync reads Meeting rows with a blank externalEventId)."
+        @synonyms "meeting created, meeting booked, meeting saved, invite attendees"
+        @tier "domain"
+      MEETING_CANCELLED -> external {
+        id : string!
+      }
+        @description "A meeting was marked cancelled."
+        @synonyms "meeting canceled, meeting called off, meeting removed"
+        @tier "domain"
+      AVAILABILITY_ASKED -> external {
+        personIds : [string]!
+        dayStart : instant!
+        dayEnd : instant!
+      }
+        @description "The people or the day in the open form changed: the composer answers each person's busy intervals for [dayStart, dayEnd) with AVAILABILITY_BUSY_LOADED (Google free/busy, leave)."
+        @synonyms "ask availability, request free busy, who is free, fetch busy times"
+        @tier "domain"
+    }
+
+    listens {
+      SCHEDULE_MEETING
+        @description "Open the schedule-meeting form."
+        @synonyms "new meeting, book meeting, add meeting, open scheduler"
+        @tier "domain"
+      MEETING_CANCEL {
+        id : string!
+      }
+        @description "Mark a meeting cancelled."
+        @synonyms "cancel meeting, call off meeting"
+        @tier "domain"
+      AVAILABILITY_BUSY_LOADED {
+        personId : string!
+        intervals : [MeetingInterval]!
+      }
+        @description "One person's busy intervals for the open day, answered by the composer. Replaces what was held for that person."
+        @synonyms "busy loaded, free busy answer, calendar busy times"
+        @tier "domain"
+      CLOCK_ANSWER {
+        date : string!
+        offsetMinutes : number!
+      }
+        @description "The viewer's clock for the day asked: the day and the minutes their clock runs ahead of UTC on it."
+        @tier "internal"
+      MeetingClock.CLOCK_ANSWERED -> CLOCK_ANSWER
+      CANCEL
+        @description "The form's Cancel button."
+        @tier "presentation"
+      CLOSE
+        @description "The modal was dismissed."
+        @tier "presentation"
+      TITLE_CHANGED {
+        value : string!
+      }
+        @description "The title was typed."
+        @tier "presentation"
+      LOCATION_CHANGED {
+        value : string!
+      }
+        @description "The location was typed."
+        @tier "presentation"
+      NOTES_CHANGED {
+        value : string!
+      }
+        @description "The notes were typed."
+        @tier "presentation"
+      DATE_CHOSEN {
+        value : string!
+      }
+        @description "A day was picked."
+        @tier "presentation"
+      START_CHOSEN {
+        value : string!
+      }
+        @description "A start time was picked."
+        @tier "presentation"
+      DURATION_CHOSEN {
+        value : string!
+      }
+        @description "A duration in minutes was picked."
+        @tier "presentation"
+      ATTENDEE_ADDED {
+        value : string!
+      }
+        @description "A person was picked to invite."
+        @tier "presentation"
+      ATTENDEE_REMOVED {
+        personId : string!
+      }
+        @description "An invited person's chip was clicked to remove them."
+        @tier "presentation"
+      SLOT_PICKED {
+        minute : number!
+      }
+        @description "A free slot in the everyone row was clicked; minute counts from the day's start."
+        @tier "presentation"
+      SAVE_MEETING
+        @description "The form's Schedule button."
+        @tier "presentation"
+    }
+
+    config {
+      personEntity : entity = MeetingPerson
+        @label "Who can be invited?"
+        @description "The entity whose rows are the people offered in the attendee picker. Attendee ids are this entity's ids and match the @user.id of the same person."
+        @synonyms "people entity, attendee entity, team, employees, users"
+        @tier "policy"
+      personLabelField : (field (@entity @config.personEntity) string) = name
+        @label "Which field names a person?"
+        @description "The person entity's field shown for each person in the picker and on the lanes."
+        @synonyms "name field, display name, person label"
+        @tier "presentation"
+      dayStartHour : number = 8
+        @label "Working day starts at (hour, viewer's clock)"
+        @description "First hour of the availability lanes."
+        @synonyms "day start, work start, first hour"
+        @tier "policy"
+      dayEndHour : number = 18
+        @label "Working day ends at (hour, viewer's clock)"
+        @description "End of the availability lanes; a block running past it is cut at this hour."
+        @synonyms "day end, work end, last hour"
+        @tier "policy"
+      slotMinutes : number = 30
+        @label "Slot length in minutes"
+        @description "Width of one clickable slot in the everyone row."
+        @synonyms "slot size, granularity, increment"
+        @tier "policy"
+      defaultStartTime : string = "09:00"
+        @label "Default start time"
+        @description "The start time a new form opens with, HH:mm."
+        @tier "policy"
+      defaultDurationMinutes : number = 30
+        @label "Default duration in minutes"
+        @tier "policy"
+      durationOptions : [number] = [15, 30, 45, 60, 90, 120]
+        @label "Duration choices"
+        @description "Minutes offered in the duration picker."
+        @tier "presentation"
+      maxRows : number = 1000
+        @label "Row cap per read"
+        @description "Most people or day meetings one read may return; a read holding more is refused through its failure event instead of showing part of it."
+        @tier "policy"
+      buttonSlot : slot = floating
+        @label "Where the Schedule meeting button goes"
+        @description "The slot the button paints into. Leave it off the page's main slot unless the page's content owner composes it."
+        @tier "presentation"
+      buttonLook : "floating" | "inline" = floating
+        @label "Button look"
+        @description "A floating action button, or a plain primary button."
+        @tier "presentation"
+      formContent : render-ui = {
+        children: [{
+          align: center
+          children: [{ name: calendar-plus, size: lg, type: icon }, {
+            content: (i18n/t "scheduleMeeting")
+            type: typography
+            variant: h3
+          }]
+          direction: horizontal
+          gap: sm
+          type: stack
+        }, { type: divider }, {
+          label: (i18n/t "titleLabel")
+          onChange: TITLE_CHANGED
+          placeholder: (i18n/t "titlePlaceholder")
+          type: input
+          value: @entity.title
+        }, {
+          align: end
+          children: [{
+            inputType: date
+            label: (i18n/t "dateLabel")
+            onChange: DATE_CHOSEN
+            type: input
+            value: @entity.date
+          }, {
+            inputType: time
+            label: (i18n/t "startLabel")
+            onChange: START_CHOSEN
+            type: input
+            value: @entity.startTime
+          }, {
+            action: DURATION_CHOSEN
+            label: (i18n/t "durationLabel")
+            options: (array/map @config.durationOptions (fn d { value: (str/concat @d), label: (str/concat @d " " (i18n/t "minutesShort")) }))
+            type: select
+            value: (str/concat @entity.durationMinutes)
+          }]
+          direction: horizontal
+          gap: md
+          type: stack
+          wrap: true
+        }, {
+          children: (array/concat [{
+            action: ATTENDEE_ADDED
+            label: (i18n/t "attendeesLabel")
+            options: (array/filter @entity.people (fn p (and (!= @p.value @user.id) (not (array/includes @entity.attendees @p.value)))))
+            placeholder: (i18n/t "attendeesPlaceholder")
+            searchable: true
+            type: select
+            value: ""
+          }] [{
+            children: (array/map @entity.attendees (fn a {
+              action: ATTENDEE_REMOVED
+              icon: x
+              payload: { personId: @a }
+              selected: true
+              text: (let ((p (array/find @entity.people (fn q (= @q.value @a))))) (if (= @p null) @a @p.label))
+              type: choice-button
+            }))
+            direction: horizontal
+            gap: xs
+            type: stack
+            wrap: true
+          }])
+          direction: vertical
+          gap: xs
+          type: stack
+        }, {
+          label: (i18n/t "locationLabel")
+          onChange: LOCATION_CHANGED
+          placeholder: (i18n/t "locationPlaceholder")
+          type: input
+          value: @entity.location
+        }, {
+          label: (i18n/t "notesLabel")
+          onChange: NOTES_CHANGED
+          rows: 3
+          type: textarea
+          value: @entity.notes
+        }, { type: divider }, {
+          content: (i18n/t "availabilityTitle")
+          type: typography
+          variant: h4
+        }, (if (array/some @entity.lanes (fn l true)) {
+          children: (array/concat [{
+            align: center
+            children: [{ className: "shrink-0", style: { width: "8rem" }, type: box }, {
+              children: [{
+                children: (array/map (array/range @config.dayStartHour @config.dayEndHour) (fn h { color: muted, content: (str/padStart (str/concat @h) 2 "0"), type: typography, variant: caption })),
+                cols: (- @config.dayEndHour @config.dayStartHour)
+                gap: none
+                type: simple-grid
+              }]
+              style: { flex: "1 1 0%" }
+              type: box
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }] (array/map @entity.lanes (fn lane {
+            align: center
+            children: [{
+              children: [{ content: (if (= @lane.personId @user.id) (i18n/t "you") @lane.label), truncate: true, type: typography, variant: small }]
+              className: "shrink-0"
+              style: { width: "8rem" }
+              type: box
+            }, {
+              border: true
+              children: (array/concat (if @entity.proposedValid [{
+                bg: accent
+                position: absolute
+                style: { top: 0, bottom: 0, left: (str/concat (math/round (* (/ (math/clamp @entity.proposedStart 0 @entity.windowMinutes) (math/max @entity.windowMinutes 1)) 100) 2) "%"), width: (str/concat (math/round (* (/ (- (math/clamp @entity.proposedEnd 0 @entity.windowMinutes) (math/clamp @entity.proposedStart 0 @entity.windowMinutes)) (math/max @entity.windowMinutes 1)) 100) 2) "%") }
+                type: box
+              }] []) (array/map @lane.blocks (fn blk {
+                bg: (if @blk.local primary secondary)
+                position: absolute
+                rounded: sm
+                style: { top: "2px", bottom: "2px", left: (str/concat (math/round (* (/ @blk.startMin (math/max @entity.windowMinutes 1)) 100) 2) "%"), width: (str/concat (math/round (* (/ (- @blk.endMin @blk.startMin) (math/max @entity.windowMinutes 1)) 100) 2) "%") }
+                type: box
+              })))
+              overflow: hidden
+              position: relative
+              rounded: sm
+              style: { flex: "1 1 0%", height: "1.75rem" }
+              type: box
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          })) [{
+            align: center
+            children: [{
+              children: [{ content: (i18n/t "everyone"), type: typography, variant: small, weight: medium }]
+              className: "shrink-0"
+              style: { width: "8rem" }
+              type: box
+            }, {
+              children: [{
+                children: (array/map @entity.slotCells (fn cell (if @cell.free {
+                  action: SLOT_PICKED
+                  actionPayload: { minute: @cell.startMin }
+                  bg: surface
+                  border: true
+                  style: { height: "1.75rem", cursor: "pointer" }
+                  type: box
+                } {
+                  bg: muted
+                  border: true
+                  style: { height: "1.75rem" }
+                  type: box
+                })))
+                cols: (array/len @entity.slotCells)
+                gap: none
+                type: simple-grid
+              }]
+              style: { flex: "1 1 0%" }
+              type: box
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }])
+          direction: vertical
+          gap: xs
+          type: stack
+        } {
+          children: []
+          gap: none
+          type: stack
+        }), {
+          align: center
+          children: [{
+            children: [{ bg: primary, rounded: sm, style: { width: "0.75rem", height: "0.75rem" }, type: box }, { color: muted, content: (i18n/t "legendMeeting"), type: typography, variant: caption }]
+            direction: horizontal
+            gap: xs
+            type: stack
+          }, {
+            children: [{ bg: secondary, rounded: sm, style: { width: "0.75rem", height: "0.75rem" }, type: box }, { color: muted, content: (i18n/t "legendBusy"), type: typography, variant: caption }]
+            direction: horizontal
+            gap: xs
+            type: stack
+          }, {
+            children: [{ bg: accent, rounded: sm, style: { width: "0.75rem", height: "0.75rem" }, type: box }, { color: muted, content: (i18n/t "legendProposed"), type: typography, variant: caption }]
+            direction: horizontal
+            gap: xs
+            type: stack
+          }, {
+            children: [{ bg: surface, border: true, rounded: sm, style: { width: "0.75rem", height: "0.75rem" }, type: box }, { color: muted, content: (i18n/t "legendFree"), type: typography, variant: caption }]
+            direction: horizontal
+            gap: xs
+            type: stack
+          }]
+          direction: horizontal
+          gap: md
+          type: stack
+          wrap: true
+        }, (if (not @entity.proposedValid) {
+          children: []
+          gap: none
+          type: stack
+        } (if (or (< @entity.proposedStart 0) (> @entity.proposedEnd @entity.windowMinutes)) {
+          message: (i18n/t "outsideHours")
+          type: alert
+          variant: warning
+        } (if (> (array/len @entity.busyIds) 0) {
+          message: (str/concat (i18n/t "busyAt") ": " (str/join (array/map (array/filter @entity.lanes (fn l (array/includes @entity.busyIds @l.personId))) (fn l (if (= @l.personId @user.id) (i18n/t "you") @l.label))) ", "))
+          type: alert
+          variant: warning
+        } {
+          message: (i18n/t "everyoneFree")
+          type: alert
+          variant: success
+        }))), {
+          color: muted
+          content: (i18n/t "pickSlot")
+          type: typography
+          variant: caption
+        }, {
+          children: [{
+            action: CANCEL
+            label: (i18n/t "cancel")
+            type: button
+            variant: ghost
+          }, {
+            action: SAVE_MEETING
+            icon: check
+            label: (i18n/t "save")
+            type: button
+            variant: primary
+          }]
+          direction: horizontal
+          gap: sm
+          justify: end
+          type: stack
+        }]
+        direction: vertical
+        gap: md
+        type: stack
+      }
+        @label "Form content tree"
+        @description "Render-ui SExpr for the schedule form modal: fields, the availability lanes, the everyone row, legend and hint. It reads only the draft entity the trait keeps up to date."
+        @tier "internal"
+    }
+  }
+
+  trait MeetingCalendar = MeetingBase.traits.CalendarEventCalendar -> Meeting {
+    config {
+      searchField: title
+      title: (i18n/t "meetingsTitle")
+      startField: startsAt
+      titleBinding: @item.title
+      timeBinding: @item.startsAt
+      badgeBinding: @item.status
+      descriptionBinding: @item.location
+      fields: [{ name: title, variant: h4 }, { name: startsAt, format: date }, { name: location, variant: caption }]
+      onEventClick: MEETING_OPEN
+      rowWhen: (and (!= @item.status "cancelled") (or (= @item.organizerId @user.id) (array/includes (default @item.attendees []) @user.id)))
+    }
+
+    listens {
+      MeetingSchedule.MEETING_SCHEDULED -> REFETCH_FILTER with { entity: "Meeting", field: "", value: "" }
+      MeetingSchedule.MEETING_CANCELLED -> REFETCH_FILTER with { entity: "Meeting", field: "", value: "" }
+    }
+  }
+
+  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule, MeetingClock
+}

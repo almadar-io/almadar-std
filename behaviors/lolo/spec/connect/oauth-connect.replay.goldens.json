@@ -1,0 +1,110 @@
+{
+ "atom": "connect/atoms/std-oauth-connect.lolo",
+ "trait": "ConnectCard",
+ "cases": [
+  {
+   "id": "connect-asks-for-an-authorization-with-the-scopes-and-callback-knobs",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CONNECT",
+     "expect": {
+      "emits": [
+       {
+        "event": "OAUTH_AUTHORIZE",
+        "payload": {
+         "provider": "google",
+         "scopes": ["https://www.googleapis.com/auth/calendar.freebusy", "openid"],
+         "redirectUri": "https://x.test/settings/connect/callback/{code}/{state}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "scopes": ["https://www.googleapis.com/auth/calendar.freebusy", "openid"],
+    "returnUrl": "https://x.test/settings/connect/callback/{code}/{state}"
+   }
+  },
+  {
+   "id": "the-provider-answer-moves-the-card-to-authorizing",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "AUTH_READY",
+     "payload": { "authUrl": "https://accounts.google.com/o/oauth2/v2/auth?x=1", "state": "s" },
+     "expect": { "state": "authorizing" }
+    }
+   ]
+  },
+  {
+   "id": "disconnected-tells-the-composer",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DISCONNECTED",
+     "payload": { "connected": false, "account": "", "avatarUrl": "", "scope": [], "connectedAt": "" },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "ACCOUNT_DISCONNECTED", "payload": { "provider": "google" } },
+       { "event": "OAUTH_CONNECTION" }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-disconnect-does-not-tell-the-composer",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DISCONNECT_FAILED",
+     "payload": { "code": "x", "message": "m" },
+     "expect": { "state": "ready", "neverEmits": ["ACCOUNT_DISCONNECTED"] }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-start-does-not-leave-ready",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CONNECT_FAILED",
+     "payload": { "code": "NOT_CONFIGURED", "message": "m" },
+     "expect": { "state": "ready", "neverEmits": ["OAUTH_AUTHORIZE"] }
+    }
+   ]
+  },
+  {
+   "id": "the-callback-linked-tells-the-composer",
+   "steps": [
+    {
+     "trait": "ConnectCallback",
+     "from": "connecting",
+     "event": "LINKED",
+     "payload": { "provider": "google", "connected": true, "account": "a@x.com", "avatarUrl": "", "scope": ["openid"], "connectedAt": "t" },
+     "expect": {
+      "state": "done",
+      "emits": [
+       { "event": "ACCOUNT_CONNECTED", "payload": { "provider": "google", "account": "a@x.com", "scope": ["openid"], "connectedAt": "t" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-callback-failure-does-not-tell-the-composer",
+   "steps": [
+    {
+     "trait": "ConnectCallback",
+     "from": "connecting",
+     "event": "LINK_FAILED",
+     "payload": { "code": "AUTH_ERROR", "message": "m" },
+     "expect": { "state": "failed", "neverEmits": ["ACCOUNT_CONNECTED"] }
+    }
+   ]
+  }
+ ]
+}

@@ -1,140 +1,43 @@
 {
  "atom": "connect/atoms/std-notification-preferences.lolo",
  "trait": "DeliveryGate",
- "note": "Slack-style settings gate (Friday 1.2 feedback: notifications too complex): level, module level and pause decide who a notification reaches; every arm is paired with the control that lets it through",
+ "note": "the gate keeps the inbox list as the person's level allows and adds one DELIVER_EXTERNAL per channel (email, push) for allowed people whose global row names that channel and whose quiet-hours window (minute precision, may cross midnight) does not cover now; every positive case is paired with a control",
  "cases": [
   {
-   "id": "level nothing drops the person",
+   "id": "quiet window covering now sends no external but keeps the inbox",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
      "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
      "payload": {
       "data": [
        {
-        "id": "u1:all",
-        "personId": "u1",
+        "id": "p1:all",
+        "personId": "p1",
         "eventKey": "",
-        "level": "nothing",
-        "channel": "in_app",
+        "channel": "email",
         "mode": "instant",
-        "quietHours": "",
-        "createdAt": 0,
-        "updatedAt": 0
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "DELIVER_ALLOWED",
-        "payload": {
-         "recipients": [],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: level all lets the person through",
-   "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
-   },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
-     "event": "GateRowsLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "u1:all",
-        "personId": "u1",
-        "eventKey": "",
+        "quietHours": "22:00-23:00",
         "level": "all",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
         "createdAt": 0,
         "updatedAt": 0
        }
@@ -148,63 +51,965 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [
-          "u1"
+          "p1"
          ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
+         "message": "Budget alert"
         }
        }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
       ]
      }
     }
    ]
   },
   {
-   "id": "control: no settings row lets the person through",
+   "id": "control: window not covering now sends the email externally",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
      "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "08:00-09:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "overnight window covers now before midnight: no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:00-07:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "overnight window covers now after midnight: no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700010000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:00-07:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: overnight window not covering now before midnight sends externally",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "23:00-07:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: overnight window not covering now after midnight sends externally",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700010000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "02:00-07:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "minute precision: the window start minute is inside",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:13-22:14",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: minute precision: the window end minute is outside",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:00-22:13",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "channel in_app sends no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "in_app",
+        "mode": "instant",
+        "quietHours": "08:00-09:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "channel push outside quiet hours sends a push external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "push",
+        "mode": "instant",
+        "quietHours": "",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "push",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "channel push inside quiet hours sends no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "push",
+        "mode": "instant",
+        "quietHours": "22:00-23:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: blank quiet hours with email sends externally",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "start equal to end means no quiet hours",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:00-22:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a malformed window means no quiet hours",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a person with no row gets the inbox and no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
      "payload": {
       "data": []
      },
@@ -216,153 +1021,58 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [
-          "u1"
+          "p1"
          ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
+         "message": "Budget alert"
         }
        }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
       ]
      }
     }
    ]
   },
   {
-   "id": "level direct lets a direct event through",
+   "id": "level nothing keeps a person out of both inbox and external",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
      "event": "GateRowsLoaded",
-     "payload": {
-      "data": [
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
        {
-        "id": "u1:all",
-        "personId": "u1",
-        "eventKey": "",
-        "level": "direct",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
-        "createdAt": 0,
-        "updatedAt": 0
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
        }
       ]
      },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "DELIVER_ALLOWED",
-        "payload": {
-         "recipients": [
-          "u1"
-         ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "level direct drops an event that is not addressed to the person",
-   "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
-   },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Budget at 50%",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "BudgetThreshold"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
-     "event": "GateRowsLoaded",
      "payload": {
       "data": [
        {
-        "id": "u1:all",
-        "personId": "u1",
+        "id": "p1:all",
+        "personId": "p1",
         "eventKey": "",
-        "level": "direct",
-        "channel": "in_app",
+        "channel": "email",
         "mode": "instant",
         "quietHours": "",
+        "level": "nothing",
         "createdAt": 0,
         "updatedAt": 0
        }
@@ -376,171 +1086,56 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [],
-         "message": "Budget at 50%",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "BudgetThreshold"
+         "message": "Budget alert"
         }
        }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
       ]
      }
     }
    ]
   },
   {
-   "id": "a module turned off drops its events even when the overall level is all",
+   "id": "control: level all with email reaches both",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
      "event": "GateRowsLoaded",
-     "payload": {
-      "data": [
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
        {
-        "id": "u1:all",
-        "personId": "u1",
-        "eventKey": "",
-        "level": "all",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
-        "createdAt": 0,
-        "updatedAt": 0
-       },
-       {
-        "id": "u1:module:chat",
-        "personId": "u1",
-        "eventKey": "module:chat",
-        "level": "nothing",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
-        "createdAt": 0,
-        "updatedAt": 0
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
        }
       ]
      },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "DELIVER_ALLOWED",
-        "payload": {
-         "recipients": [],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a module at default follows the overall level",
-   "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
-   },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
-     "event": "GateRowsLoaded",
      "payload": {
       "data": [
        {
-        "id": "u1:all",
-        "personId": "u1",
+        "id": "p1:all",
+        "personId": "p1",
         "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "",
         "level": "all",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
-        "createdAt": 0,
-        "updatedAt": 0
-       },
-       {
-        "id": "u1:module:chat",
-        "personId": "u1",
-        "eventKey": "module:chat",
-        "level": "default",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
         "createdAt": 0,
         "updatedAt": 0
        }
@@ -554,84 +1149,103 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [
-          "u1"
+          "p1"
          ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
         }
        }
-      ]
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
      }
     }
    ]
   },
   {
-   "id": "a module turned up lets its events through when the overall level is nothing",
+   "id": "recipients split by channel and quiet hours, one emit per channel",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
      "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1",
+         "p2",
+         "p3",
+         "p4"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
      "payload": {
       "data": [
        {
-        "id": "u1:all",
-        "personId": "u1",
+        "id": "p1:all",
+        "personId": "p1",
         "eventKey": "",
-        "level": "nothing",
-        "channel": "in_app",
+        "channel": "email",
         "mode": "instant",
         "quietHours": "",
+        "level": "all",
         "createdAt": 0,
         "updatedAt": 0
        },
        {
-        "id": "u1:module:chat",
-        "personId": "u1",
-        "eventKey": "module:chat",
+        "id": "p2:all",
+        "personId": "p2",
+        "eventKey": "",
+        "channel": "push",
+        "mode": "instant",
+        "quietHours": "",
         "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       },
+       {
+        "id": "p3:all",
+        "personId": "p3",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "22:00-23:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       },
+       {
+        "id": "p4:all",
+        "personId": "p4",
+        "eventKey": "",
         "channel": "in_app",
         "mode": "instant",
         "quietHours": "",
+        "level": "all",
         "createdAt": 0,
         "updatedAt": 0
        }
@@ -645,12 +1259,118 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [
-          "u1"
+          "p1",
+          "p2",
+          "p3",
+          "p4"
          ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "push",
+         "recipients": [
+          "p2"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "two queued requests: the first is gated and its external goes out before the next read answers",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       },
+       {
+        "recipients": [
+         "p2"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert",
+         "link": "/budgets",
+         "eventKey": "budget.alert"
         }
        }
       ]
@@ -659,141 +1379,91 @@
    ]
   },
   {
-   "id": "a pause until a future time drops the person",
+   "id": "a failed settings read lets the inbox through and sends no external",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
+     "event": "GateLoadFailed",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
      },
+     "payload": {
+      "error": "down"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a +60 minute offset moves now into the window: no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
      "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
      "payload": {
       "data": [
        {
-        "id": "u1:all",
-        "personId": "u1",
+        "id": "p1:all",
+        "personId": "p1",
         "eventKey": "",
-        "level": "all",
-        "channel": "in_app",
+        "channel": "email",
         "mode": "instant",
-        "quietHours": "",
+        "quietHours": "23:00-23:30",
+        "level": "all",
         "createdAt": 0,
         "updatedAt": 0,
-        "pausedUntil": "2099-01-01T00:00:00Z"
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "DELIVER_ALLOWED",
-        "payload": {
-         "recipients": [],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a pause that ended lets the person through",
-   "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
-   },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
-     "event": "GateRowsLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "u1:all",
-        "personId": "u1",
-        "eventKey": "",
-        "level": "all",
-        "channel": "in_app",
-        "mode": "instant",
-        "quietHours": "",
-        "createdAt": 0,
-        "updatedAt": 0,
-        "pausedUntil": "2000-01-01T00:00:00Z"
+        "utcOffsetMinutes": 60
        }
       ]
      },
@@ -805,73 +1475,130 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [
-          "u1"
+          "p1"
          ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
+         "message": "Budget alert"
         }
        }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
       ]
      }
     }
    ]
   },
   {
-   "id": "another person's row never decides for this person",
+   "id": "control: the same window with offset 0 does not cover now, so it goes externally",
    "config": {
-    "modules": [
-     {
-      "key": "chat",
-      "label": "Chat",
-      "eventKeys": [
-       "chat.mention"
-      ]
-     },
-     {
-      "key": "budgets",
-      "label": "Budgets",
-      "eventKeys": [
-       "BudgetThreshold"
-      ]
-     }
-    ],
-    "directEventKeys": [
-     "chat.mention"
-    ]
+    "directEventKeys": []
    },
-   "entity": {
-    "id": "g",
-    "gateQueue": [
-     {
-      "recipients": [
-       "u1"
-      ],
-      "message": "Ana mentioned you",
-      "severity": "info",
-      "link": "/chat",
-      "eventKey": "chat.mention"
-     }
-    ]
-   },
+   "now": 1700000000000,
    "steps": [
     {
      "from": "reading",
-     "identity": {
-      "id": "u1"
-     },
      "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
      "payload": {
       "data": [
        {
-        "id": "u2:all",
-        "personId": "u2",
+        "id": "p1:all",
+        "personId": "p1",
         "eventKey": "",
-        "level": "nothing",
-        "channel": "in_app",
+        "channel": "email",
         "mode": "instant",
-        "quietHours": "",
+        "quietHours": "23:00-23:30",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "utcOffsetMinutes": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ]
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the same window with no stored offset reads as offset 0",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "23:00-23:30",
+        "level": "all",
         "createdAt": 0,
         "updatedAt": 0
        }
@@ -885,15 +1612,301 @@
         "event": "DELIVER_ALLOWED",
         "payload": {
          "recipients": [
-          "u1"
+          "p1"
          ],
-         "message": "Ana mentioned you",
-         "severity": "info",
-         "link": "/chat",
-         "eventKey": "chat.mention"
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ]
         }
        }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a -60 minute offset moves now into an earlier window: no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
       ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "21:00-21:30",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "utcOffsetMinutes": -60
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the earlier window with offset 0 does not cover now, so it goes externally",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "21:00-21:30",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "utcOffsetMinutes": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ]
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an offset carries now past midnight into an overnight window: no external",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "00:00-06:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "utcOffsetMinutes": 120
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 0
+      },
+      "neverEmits": [
+       "DELIVER_EXTERNAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the overnight window with offset 0 does not cover 22:13, so it goes externally",
+   "config": {
+    "directEventKeys": []
+   },
+   "now": 1700000000000,
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       {
+        "recipients": [
+         "p1"
+        ],
+        "message": "Budget alert",
+        "severity": "warning",
+        "link": "/budgets",
+        "eventKey": "budget.alert"
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1:all",
+        "personId": "p1",
+        "eventKey": "",
+        "channel": "email",
+        "mode": "instant",
+        "quietHours": "00:00-06:00",
+        "level": "all",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "utcOffsetMinutes": 0
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "DELIVER_ALLOWED",
+        "payload": {
+         "recipients": [
+          "p1"
+         ],
+         "message": "Budget alert"
+        }
+       },
+       {
+        "event": "DELIVER_EXTERNAL",
+        "payload": {
+         "channel": "email",
+         "recipients": [
+          "p1"
+         ]
+        }
+       }
+      ],
+      "emitCounts": {
+       "DELIVER_ALLOWED": 1,
+       "DELIVER_EXTERNAL": 1
+      }
      }
     }
    ]

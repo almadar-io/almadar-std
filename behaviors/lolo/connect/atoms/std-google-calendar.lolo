@@ -1,6 +1,6 @@
 app std-google-calendar [
-  version: "1.2.0",
-  description: "std-google-calendar — Google Calendar through the REST API (www.googleapis.com/calendar/v3): list, create, update and delete events, free-busy queries and push-channel watch. Each action is one input event with a typed payload and one result event carrying the provider's result record; an API or transport failure answers on that action's failure event with the error message; an unconfigured service account answers code NOT_CONFIGURED; a 2xx reply whose JSON body cannot be read answers code MALFORMED_REPLY. Push notifications arrive at the inbound hook google-calendar: the CalendarPushInbound trait checks the watch-channel token, acknowledges the sync handshake and emits CAL_REMOTE_CHANGED.",
+  version: "1.3.0",
+  description: "std-google-calendar — Google Calendar through the REST API (www.googleapis.com/calendar/v3): list, create, update and delete events, free-busy queries and push-channel watch. Each action is one input event with a typed payload and one result event carrying the provider's result record; an API or transport failure answers on that action's failure event with the error message; an unconfigured service account answers code NOT_CONFIGURED; a call made as the signed-in viewer with no held Google connection answers code NOT_CONNECTED; a 2xx reply whose JSON body cannot be read answers code MALFORMED_REPLY. The callerScope knob chooses whose Google credential every call rides: the app service account (app, the default) or the signed-in viewer's connected Google account held by the host credential store under the std-oauth connection credential (user); a free-busy query may name several calendars. Push notifications arrive at the inbound hook google-calendar: the CalendarPushInbound trait checks the watch-channel token, acknowledges the sync handshake and emits CAL_REMOTE_CHANGED.",
   egress: ["https://www.googleapis.com"],
   net: { "www.googleapis.com:443": [tcp] },
   inbound: ["google-calendar"]
@@ -18,7 +18,9 @@ type CalendarEventRecord = { id : string, summary : string, description : string
 type CalendarCreatedReply = { id : string, status : string, htmlLink : string }
 type CalendarPatchedReply = { id : string, status : string }
 type CalendarBusySlot = { start : string, end : string }
-type CalendarFreeBusyCalendar = { busy : [CalendarBusySlot] }
+type CalendarFreeBusyError = { domain : string, reason : string }
+type CalendarFreeBusyCalendar = { busy : [CalendarBusySlot], errors : [CalendarFreeBusyError] }
+type CalendarBusyCalendar = { id : string, busy : [CalendarBusySlot], error : string }
 type CalendarFreeBusyReply = { calendars : Map string CalendarFreeBusyCalendar }
 type CalendarWatchReply = { id : string, resourceId : string, expiration : string }
 type CalendarApiErrorItem = { message : string, domain : string }
@@ -26,6 +28,19 @@ type CalendarApiError = { code : number, message : string, errors : [CalendarApi
 type CalendarErrorReply = { error : CalendarApiError }
 type CalendarErrorStringReply = { error : string }
 orbital CalendarOrbital {
+  config {
+    callerScope : "app" | "user" = "app"
+      @label "Whose Google credential"
+      @description "app calls Google with the app service account: its access token is minted once from the service account when the store holds none. user calls Google as the signed-in person with the Google account they connected through std-oauth, held for the viewer by the host credential store: nothing is minted, a call with no held connection fails with code NOT_CONNECTED, and the store refreshes an expired viewer token when the call resolves it. Set callerCredential to the credential std-oauth holds the tokens under."
+      @synonyms "service account or viewer, per user calendar, connected google account"
+      @tier "domain"
+    callerCredential : secret = "GOOGLE_CALENDAR_ACCESS_TOKEN"
+      @label "Credential the calls carry"
+      @description "Name of the host credential the Authorization header carries: the minted service-account token under callerScope app (the tokenCache name), the connection std-oauth holds under its credential knob (OAUTH_CONNECTION by default) under callerScope user."
+      @synonyms "access token name, connection credential"
+      @tier "infra"
+  }
+
   entity CalendarRequest [runtime] {
     id : string!
     method : string = ""
@@ -49,9 +64,10 @@ orbital CalendarOrbital {
       port: 443
       tls: true
       serverName: "www.googleapis.com"
-      credential: "GOOGLE_CALENDAR_ACCESS_TOKEN"
+      credential: @config.callerCredential
       credentialHeader: "authorization"
       credentialPrefix: "Bearer "
+      credentialScope: @config.callerScope
     }
     listens {
       CalendarKeyed.KEYED_SEND -> HTTP_SEND per @payload.key
@@ -108,7 +124,7 @@ orbital CalendarOrbital {
       CALENDAR_DELETE_EVENT -> idle
         (emit CALENDAR_READY { key: (str/concat "delete:" @payload.eventId), method: "DELETE", target: (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events/" (str/encode-uri-component @payload.eventId)), body: "", retry: true })
       CALENDAR_FREE_BUSY -> idle
-        (emit CALENDAR_READY { key: (str/concat "freeBusy:" (default @payload.calendarId @config.calendarId)), method: "POST", target: "/calendar/v3/freeBusy", body: (json/stringify { timeMin: @payload.timeMin, timeMax: @payload.timeMax, items: [{ id: (default @payload.calendarId @config.calendarId) }] }), retry: false })
+        (let ((ids (if (> (array/len (default @payload.calendarIds [])) 0) (default @payload.calendarIds []) [(default @payload.calendarId @config.calendarId)]))) (emit CALENDAR_READY { key: (str/concat "freeBusy:" (str/join @ids ",")), method: "POST", target: "/calendar/v3/freeBusy", body: (json/stringify { timeMin: @payload.timeMin, timeMax: @payload.timeMax, items: (array/map @ids (fn i { id: @i })) }), retry: false }))
       CALENDAR_WATCH -> idle
         (emit CALENDAR_READY { key: (str/concat "watch:" @payload.channelId), method: "POST", target: (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events/watch"), body: (str/concat "{" (str/join (array/filter [(str/concat "\"id\":" (json/stringify @payload.channelId)) (str/concat "\"type\":" "\"web_hook\"") (str/concat "\"address\":" (json/stringify @payload.address)) (if (!= (default @payload.ttlSeconds 0) 0) (str/concat "\"params\":{\"ttl\":" (json/stringify (str/concat (default @payload.ttlSeconds 0))) "}") "")] (fn p (!= @p ""))) ",") "}"), retry: false })
       CALENDAR_STOP_WATCH -> idle
@@ -120,7 +136,7 @@ orbital CalendarOrbital {
         code : string
         message : string!
       }
-        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_READY {
@@ -174,10 +190,11 @@ orbital CalendarOrbital {
         @synonyms "delete event, remove calendar event, cancel event"
       CALENDAR_FREE_BUSY -> input {
         calendarId : string?
+        calendarIds : [string]?
         timeMin : string!
         timeMax : string!
       }
-        @description "Query busy time blocks on a calendar within a window."
+        @description "Query busy time blocks within a window on one calendar (calendarId, defaulting to the calendarId knob) or on several at once (calendarIds, which takes precedence; a colleague in the same Google Workspace is named by email)."
         @synonyms "free busy, availability, busy slots"
       CALENDAR_WATCH -> input {
         calendarId : string?
@@ -205,6 +222,13 @@ orbital CalendarOrbital {
   }
 
   trait CalendarCall -> CalendarRequest [optimistic] {
+    config {
+      caller : "app" | "user" = @config.callerScope
+        @label "Whose Google credential"
+        @description "The callerScope forward: user fails a call with no held viewer connection as NOT_CONNECTED and never mints the service-account token."
+        @tier "infra"
+    }
+
     initial: idle
 
     state idle {
@@ -245,7 +269,7 @@ orbital CalendarOrbital {
         (emit CALENDAR_EVENT_DELETED { id: (str/slice @payload.key 7), deleted: true })
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (str/startsWith @payload.key "freeBusy:"))
-        (let ((r (json/parse @payload.body CalendarFreeBusyReply))) (if (= @r null) (emit CALENDAR_FREE_BUSY_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a free-busy result" }) (emit CALENDAR_FREE_BUSY_RESULT { busy: (array/map (object/get (object/get (object/get @r calendars {}) (str/slice @payload.key 9) {}) busy []) (fn s { start: (default (object/get @s start "") ""), end: (default (object/get @s end "") "") })) })))
+        (let ((r (json/parse @payload.body CalendarFreeBusyReply))) (if (= @r null) (emit CALENDAR_FREE_BUSY_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a free-busy result" }) (let ((cals (array/map (object/entries (object/get @r calendars {})) (fn e { id: (array/nth @e 0), busy: (array/map (object/get (array/nth @e 1) busy []) (fn s { start: (default (object/get @s start "") ""), end: (default (object/get @s end "") "") })), error: (let ((errs (object/get (array/nth @e 1) errors []))) (if (> (array/len @errs) 0) (default (object/get (array/first @errs) reason "") "") "")) })))) (emit CALENDAR_FREE_BUSY_RESULT { busy: (array/flatten (array/map @cals (fn c (object/get @c busy [])))), calendars: @cals }))))
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (str/startsWith @payload.key "watch:"))
         (let ((r (json/parse @payload.body CalendarWatchReply))) (if (= @r null) (emit CALENDAR_WATCH_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a watch channel" }) (emit CALENDAR_WATCHED { channelId: (let ((rid (object/get @r id ""))) (if (!= @rid "") @rid (str/slice @payload.key 6))), resourceId: (object/get @r resourceId ""), expiration: (object/get @r expiration "") })))
@@ -293,12 +317,35 @@ orbital CalendarOrbital {
         (emit CALENDAR_RETRY_FAILED { key: (as @payload.key CallKey), error: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
       CALENDAR_REPLIED -> idle when (and (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600))) (str/startsWith @payload.key "delete:"))
         (emit CALENDAR_RETRY_FAILED { key: (as @payload.key CallKey), error: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
-      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @entity.mintTried false) (!= @config.subject ""))
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @entity.mintTried false) (!= @config.subject "") (= @config.caller "app"))
         (set @entity.mintTried true)
         (credential-connect { credential: @config.tokenCache, scope: app, tokenEndpoint: @config.tokenUrl, grant: "jwt-bearer", signingKey: @config.serviceAccount, subject: @config.subject, audience: @config.tokenUrl, ttlSeconds: 3600, scopes: (str/split @config.scope " ") } { emit: { success: CALENDAR_CONNECTED, failure: CALENDAR_CONNECT_FAILED } })
-      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @entity.mintTried false) (= @config.subject ""))
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @entity.mintTried false) (= @config.subject "") (= @config.caller "app"))
         (set @entity.mintTried true)
         (credential-connect { credential: @config.tokenCache, scope: app, tokenEndpoint: @config.tokenUrl, grant: "jwt-bearer", signingKey: @config.serviceAccount, audience: @config.tokenUrl, ttlSeconds: 3600, scopes: (str/split @config.scope " ") } { emit: { success: CALENDAR_CONNECTED, failure: CALENDAR_CONNECT_FAILED } })
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (= @payload.key "list"))
+        (emit CALENDAR_RETRY_CANCEL { key: (as @entity.id CallKey) })
+        (emit CALENDAR_LIST_EVENTS_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (= @payload.key "create"))
+        (emit CALENDAR_CREATE_EVENT_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (= @payload.key "update"))
+        (emit CALENDAR_UPDATE_EVENT_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (str/startsWith @payload.key "delete:"))
+        (emit CALENDAR_RETRY_CANCEL { key: (as @entity.id CallKey) })
+        (emit CALENDAR_DELETE_EVENT_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (str/startsWith @payload.key "freeBusy:"))
+        (emit CALENDAR_FREE_BUSY_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (str/startsWith @payload.key "watch:"))
+        (emit CALENDAR_WATCH_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @config.caller "user") (= @payload.key "stopWatch"))
+        (emit CALENDAR_STOP_WATCH_FAILED { code: "NOT_CONNECTED", message: "Google Calendar is not connected for the signed-in person: connect their Google account first." })
+        (emit CALENDAR_CLEAR {})
       CALENDAR_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @entity.mintTried true) (= @payload.key "list"))
         (emit CALENDAR_RETRY_CANCEL { key: (as @entity.id CallKey) })
         (emit CALENDAR_LIST_EVENTS_FAILED { code: "NOT_CONFIGURED", message: "Integration not configured: calendar. Set GOOGLE_CALENDAR_SA_KEY / GOOGLE_CALENDAR_SUBJECT / GOOGLE_CALENDAR_ID / GOOGLE_CALENDAR_CHANNEL_TOKEN." })
@@ -466,8 +513,9 @@ orbital CalendarOrbital {
         @tier "primary"
       CALENDAR_FREE_BUSY_RESULT -> external {
         busy : [CalendarBusySlot]!
+        calendars : [CalendarBusyCalendar]!
       }
-        @description "Busy time blocks of the queried calendar within the window."
+        @description "Busy time blocks within the window: busy is every queried calendar's blocks together, calendars is each calendar's own blocks by id, with error the provider's reason (for example notFound) when that calendar could not be read."
         @synonyms "busy slots, availability result"
         @tier "primary"
       CALENDAR_WATCHED -> external {
@@ -488,49 +536,49 @@ orbital CalendarOrbital {
         code : string
         message : string!
       }
-        @description "Failure of listing events: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of listing events: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_CREATE_EVENT_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_UPDATE_EVENT_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of updating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of updating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_DELETE_EVENT_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of deleting an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of deleting an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_FREE_BUSY_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of the free-busy query: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of the free-busy query: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_WATCH_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of registering a watch channel: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of registering a watch channel: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_STOP_WATCH_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of stopping a watch channel: the API error message, or the transport error; code is blank, NOT_CONFIGURED or MALFORMED_REPLY."
+        @description "Failure of stopping a watch channel: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_HTTP_SEND {

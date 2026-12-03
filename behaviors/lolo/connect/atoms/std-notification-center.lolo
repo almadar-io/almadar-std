@@ -81,10 +81,11 @@ orbital NotificationCenterOrbital {
         (browser/push-subscribe { emit: { failure: PUSH_SUBSCRIBE_FAILED, success: PUSH_SUBSCRIBED } })
       PUSH_SUBSCRIBED -> idle
         (set @entity.lastError "")
-        (persist create PushSubscription {
+        (persist upsert PushSubscription {
           auth: (default ?auth "")
           createdAt: (time/epoch-ms @now)
           endpoint: (default ?endpoint "")
+          id: (str/concat @user.id ":" (default (hash/sha 256 (str/concat ?kind "|" (default ?endpoint "") "|" (default ?token "")) "hex") ""))
           kind: ?kind
           p256dh: (default ?p256dh "")
           token: (default ?token "")

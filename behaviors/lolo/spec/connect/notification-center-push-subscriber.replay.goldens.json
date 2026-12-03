@@ -1,0 +1,193 @@
+{
+ "atom": "connect/atoms/std-notification-center.lolo",
+ "trait": "PushSubscriber",
+ "note": "a subscription row's id is derived from the owner and the endpoint, so subscribing again from the same device writes the same row",
+ "cases": [
+  {
+   "id": "subscribing twice with the same endpoint writes one row id",
+   "config": {},
+   "steps": [
+    {
+     "from": "idle",
+     "identity": {
+      "id": "u1"
+     },
+     "event": "PUSH_SUBSCRIBED",
+     "payload": {
+      "kind": "webpush",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/aaa",
+      "p256dh": "k",
+      "auth": "s"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PUSH_SAVED",
+        "payload": {
+         "id": "u1:34cbf872f240c3e7075993d42f20040b713a0ea795c7e9479dae1d80b77f2f94"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SAVE_FAILED"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "identity": {
+      "id": "u1"
+     },
+     "event": "PUSH_SUBSCRIBED",
+     "payload": {
+      "kind": "webpush",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/aaa",
+      "p256dh": "k",
+      "auth": "s"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PUSH_SAVED",
+        "payload": {
+         "id": "u1:34cbf872f240c3e7075993d42f20040b713a0ea795c7e9479dae1d80b77f2f94"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SAVE_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: two endpoints write two row ids",
+   "config": {},
+   "steps": [
+    {
+     "from": "idle",
+     "identity": {
+      "id": "u1"
+     },
+     "event": "PUSH_SUBSCRIBED",
+     "payload": {
+      "kind": "webpush",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/aaa",
+      "p256dh": "k",
+      "auth": "s"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PUSH_SAVED",
+        "payload": {
+         "id": "u1:34cbf872f240c3e7075993d42f20040b713a0ea795c7e9479dae1d80b77f2f94"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SAVE_FAILED"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "identity": {
+      "id": "u1"
+     },
+     "event": "PUSH_SUBSCRIBED",
+     "payload": {
+      "kind": "webpush",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/bbb",
+      "p256dh": "k",
+      "auth": "s"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PUSH_SAVED",
+        "payload": {
+         "id": "u1:99cfc222d7b385a245840f9dca942cab4f706f9a288645ad835e83cc5afc0866"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SAVE_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: another person on the same endpoint gets their own row",
+   "config": {},
+   "steps": [
+    {
+     "from": "idle",
+     "identity": {
+      "id": "u1"
+     },
+     "event": "PUSH_SUBSCRIBED",
+     "payload": {
+      "kind": "webpush",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/aaa",
+      "p256dh": "k",
+      "auth": "s"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PUSH_SAVED",
+        "payload": {
+         "id": "u1:34cbf872f240c3e7075993d42f20040b713a0ea795c7e9479dae1d80b77f2f94"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SAVE_FAILED"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "identity": {
+      "id": "u2"
+     },
+     "event": "PUSH_SUBSCRIBED",
+     "payload": {
+      "kind": "webpush",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/aaa",
+      "p256dh": "k",
+      "auth": "s"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PUSH_SAVED",
+        "payload": {
+         "id": "u2:34cbf872f240c3e7075993d42f20040b713a0ea795c7e9479dae1d80b77f2f94"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SAVE_FAILED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

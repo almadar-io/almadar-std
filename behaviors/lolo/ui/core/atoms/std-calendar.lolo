@@ -109,7 +109,7 @@ orbital CalendarEventOrbital {
           emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (let ((t (as (default (object/get @entity @config.startField) "") CalendarInstant))) (and (!= @t null) (time/isAfter @t (if (= ?value week) (time/subtract (time/now) 1 week) (if (= ?value "3months") (time/subtract (time/now) 3 month) (if (= ?value year) (time/subtract (time/now) 1 year) (time/subtract (time/now) 1 month))))))))
+          filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (let ((t (as (object/get @entity @config.startField) CalendarInstant))) (and (validate/required @t) (time/isAfter @t (if (= ?value week) (time/subtract (time/now) 1 week) (if (= ?value "3months") (time/subtract (time/now) 3 month) (if (= ?value year) (time/subtract (time/now) 1 year) (time/subtract (time/now) 1 month))))))))
         })
       CALENDAR_PREV_WEEK -> loading
         (set @entity.weekAnchor (if (= @entity.weekAnchor null) (time/now) (time/subtract @entity.weekAnchor 1 week)))
@@ -258,6 +258,11 @@ orbital CalendarEventOrbital {
         @label "Which field ties these rows to the page's record?"
         @description "For a related view on a detail page (a project's tasks, a client's events): name the field that holds the parent record's id. The view then loads and refetches only rows whose that field equals the page's :id. Left blank it is not scoped, which is the default. A scoped view refreshes through REFETCH_FILTER with an empty value, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
         @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab view"
+        @tier "policy"
+      rowWhen : SExpr = true
+        @label "Which rows does the calendar show?"
+        @description "A condition evaluated for each loaded row with the row bound as @item (e.g. (!= @item.status \"cancelled\")). Rows where it is false are left out of the month grid, the upcoming list, the agenda and the week timeline, while search and filters keep working over the rest. Default true keeps every row."
+        @synonyms "row filter, row predicate, show only, hide rows, visible when"
         @tier "policy"
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
@@ -422,7 +427,7 @@ orbital CalendarEventOrbital {
           gap: none
           type: stack
         }), { type: divider }, {
-          events: ?data
+          events: (array/filter ?data (fn item @config.rowWhen))
           onEventClick: @config.onEventClick
           renderItem: (fn item {
             content: @config.titleBinding
@@ -437,7 +442,7 @@ orbital CalendarEventOrbital {
           type: typography
           variant: h4
         }, {
-          entity: ?data
+          entity: (array/filter ?data (fn item @config.rowWhen))
           fields: @config.fields
           itemActions: (array/filter @config.agendaItemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
           look: @config.tableLook
@@ -505,7 +510,7 @@ orbital CalendarEventOrbital {
           gap: none
           type: stack
         }), { type: divider }, {
-          entity: ?data
+          entity: (array/filter ?data (fn item @config.rowWhen))
           fields: []
           gap: md
           groupBy: @config.agendaGroupBy
@@ -662,7 +667,7 @@ orbital CalendarEventOrbital {
         }), { type: divider }, {
           className: w-full
           dayWindow: 7
-          events: ?data
+          events: (array/filter ?data (fn item @config.rowWhen))
           onEventClick: @config.onEventClick
           renderItem: (fn item {
             content: @config.titleBinding

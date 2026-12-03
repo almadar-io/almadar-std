@@ -1,0 +1,2316 @@
+{
+ "atom": "ui/core/atoms/std-meeting.lolo",
+ "trait": "MeetingSchedule",
+ "note": "std-meeting's MeetingSchedule: the draft, the availability lanes (Meeting rows of the picked people that day plus busy intervals answered from outside), the everyone row, the proposed-time hint, the asks (AVAILABILITY_ASKED) and the outputs (MEETING_SCHEDULED, MEETING_CANCELLED); every positive case is paired with a control. All times are UTC, the working day is the default 08:00-18:00.",
+ "cases": [
+  {
+   "id": "schedule-saves-the-meeting-with-the-viewer-as-organizer",
+   "note": "SAVE_MEETING persists a Meeting whose organizerId is the signed-in user, never a form field",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SAVE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEETING_SCHEDULED",
+        "payload": {
+         "meetingId": "Meeting-1",
+         "title": "Review",
+         "startsAt": "2026-12-05T09:00:00.000Z",
+         "durationMinutes": 60,
+         "attendees": [
+          "u2"
+         ],
+         "organizerId": "u1",
+         "location": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-form-without-a-title-saves-nothing",
+   "note": "control: an empty title is refused, the form stays open and nothing is persisted",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SAVE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "effects": [
+       {
+        "type": "render-ui"
+       }
+      ],
+      "neverEmits": [
+       "MeetingSaved",
+       "MEETING_SCHEDULED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-form-with-no-date-saves-nothing",
+   "note": "control: an unreadable date is refused too",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SAVE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "effects": [
+       {
+        "type": "render-ui"
+       }
+      ],
+      "neverEmits": [
+       "MeetingSaved",
+       "MEETING_SCHEDULED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-saved-meeting-emits-meeting-scheduled-for-the-composer",
+   "note": "the persist success carries the row; MEETING_SCHEDULED names the organizer and the attendees",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingSaved",
+     "payload": {
+      "id": "m1",
+      "title": "Review",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [
+       "u2"
+      ],
+      "organizerId": "u1",
+      "location": "Room 4"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEETING_SCHEDULED",
+        "payload": {
+         "meetingId": "m1",
+         "title": "Review",
+         "startsAt": "2026-12-05T09:00:00.000Z",
+         "durationMinutes": 60,
+         "attendees": [
+          "u2"
+         ],
+         "organizerId": "u1",
+         "location": "Room 4"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-save-schedules-nothing",
+   "note": "control: a refused write tells the composer nothing",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingSaveFailed",
+     "payload": {
+      "error": "denied",
+      "code": "denied"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "MEETING_SCHEDULED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cancel-marks-the-meeting-cancelled",
+   "note": "MEETING_CANCEL writes status cancelled for the id",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEETING_CANCEL",
+     "payload": {
+      "id": "m1"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "Meeting"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-saved-cancel-emits-meeting-cancelled",
+   "note": "the write answer is announced",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingCancelSaved",
+     "payload": {
+      "id": "m1"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEETING_CANCELLED",
+        "payload": {
+         "id": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-cancel-announces-nothing",
+   "note": "control",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingSaveFailed",
+     "payload": {
+      "error": "x"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "MEETING_CANCELLED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cancelled-meetings-leave-the-availability-lanes",
+   "note": "a cancelled Meeting of the attendee is not drawn; the scheduled one is",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     },
+     {
+      "id": "m2",
+      "title": "Sync",
+      "startsAt": "2026-12-05T11:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [
+       "u1"
+      ],
+      "organizerId": "u2",
+      "status": "cancelled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "windowMinutes": 600,
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": [
+          {
+           "startMin": 60,
+           "endMin": 120,
+           "local": true,
+           "title": "Sync"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-scheduled-meeting-is-drawn-in-both-lanes",
+   "note": "control: the same row left scheduled shows in the attendee lane and in the organizer lane (viewer attends it)",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     },
+     {
+      "id": "m2",
+      "title": "Retro",
+      "startsAt": "2026-12-05T11:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [
+       "u1"
+      ],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": [
+          {
+           "startMin": 180,
+           "endMin": 240,
+           "local": true,
+           "title": "Retro"
+          }
+         ]
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": [
+          {
+           "startMin": 60,
+           "endMin": 120,
+           "local": true,
+           "title": "Sync"
+          },
+          {
+           "startMin": 180,
+           "endMin": 240,
+           "local": true,
+           "title": "Retro"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-meeting-of-someone-not-picked-is-not-drawn",
+   "note": "control: a meeting of a person who is neither organizer nor attendee is on no lane",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m9",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u3",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": []
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "busy-from-outside-lands-in-the-persons-lane",
+   "note": "AVAILABILITY_BUSY_LOADED for u2 draws a block in u2's lane only, minutes from 08:00",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "AVAILABILITY_BUSY_LOADED",
+     "payload": {
+      "personId": "u2",
+      "intervals": [
+       {
+        "start": "2026-12-05T13:00:00.000Z",
+        "end": "2026-12-05T14:30:00.000Z",
+        "source": "google"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "outsideBusy": [
+        {
+         "personId": "u2",
+         "start": "2026-12-05T13:00:00.000Z",
+         "end": "2026-12-05T14:30:00.000Z",
+         "source": "google"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": [
+          {
+           "startMin": 300,
+           "endMin": 390,
+           "local": false,
+           "title": "google"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-busy-for-a-person-not-picked-draws-nothing",
+   "note": "control: busy for u3, who is not an attendee, appears in no lane",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [
+     {
+      "personId": "u3",
+      "start": "2026-12-05T13:00:00.000Z",
+      "end": "2026-12-05T14:30:00.000Z",
+      "source": "google"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": []
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-new-answer-replaces-that-persons-intervals",
+   "note": "a second answer for u2 replaces the first and leaves u3's held intervals",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [
+     {
+      "personId": "u2",
+      "start": "2026-12-05T13:00:00.000Z",
+      "end": "2026-12-05T14:00:00.000Z",
+      "source": "google"
+     },
+     {
+      "personId": "u3",
+      "start": "2026-12-05T10:00:00.000Z",
+      "end": "2026-12-05T11:00:00.000Z",
+      "source": "leave"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "AVAILABILITY_BUSY_LOADED",
+     "payload": {
+      "personId": "u2",
+      "intervals": [
+       {
+        "start": "2026-12-05T15:00:00.000Z",
+        "end": "2026-12-05T16:00:00.000Z",
+        "source": "google"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "outsideBusy": [
+        {
+         "personId": "u3",
+         "start": "2026-12-05T10:00:00.000Z",
+         "end": "2026-12-05T11:00:00.000Z",
+         "source": "leave"
+        },
+        {
+         "personId": "u2",
+         "start": "2026-12-05T15:00:00.000Z",
+         "end": "2026-12-05T16:00:00.000Z",
+         "source": "google"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-answer-clears-that-persons-busy",
+   "note": "an empty interval list removes the person's earlier intervals",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [
+     {
+      "personId": "u2",
+      "start": "2026-12-05T13:00:00.000Z",
+      "end": "2026-12-05T14:00:00.000Z",
+      "source": "google"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "AVAILABILITY_BUSY_LOADED",
+     "payload": {
+      "personId": "u2",
+      "intervals": []
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "outsideBusy": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-meeting-crossing-the-day-end-is-cut-at-the-end",
+   "note": "17:30 for 60 minutes in an 08:00-18:00 day draws 570..600, not past the lane",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T17:30:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": [
+          {
+           "startMin": 570,
+           "endMin": 600,
+           "local": true,
+           "title": "Sync"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-meeting-crossing-the-day-start-is-cut-at-the-start",
+   "note": "07:30 for 60 minutes draws 0..30",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T07:30:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": [
+          {
+           "startMin": 0,
+           "endMin": 30,
+           "local": true,
+           "title": "Sync"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-meeting-after-the-day-end-draws-nothing",
+   "note": "control: 19:00 is wholly outside the lane",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T19:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": []
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-meeting-ending-exactly-at-the-day-end-keeps-its-full-length",
+   "note": "control: 17:00 for 60 minutes ends at 600 exactly",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T17:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Bor",
+         "blocks": [
+          {
+           "startMin": 540,
+           "endMin": 600,
+           "local": true,
+           "title": "Sync"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-attendees-leaves-only-the-organizers-lane",
+   "note": "empty attendee list: one lane, the viewer's",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u1",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": [
+          {
+           "startMin": 60,
+           "endMin": 120,
+           "local": true,
+           "title": "Sync"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unreadable-date-clears-the-lanes",
+   "note": "edge: a cleared date input leaves no lanes and no proposal",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "lanes": [
+     {
+      "personId": "u1",
+      "label": "Ana",
+      "blocks": []
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "lanes": [],
+       "slotCells": [],
+       "busyIds": [],
+       "proposedValid": false,
+       "windowMinutes": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-proposed-time-names-who-is-busy",
+   "note": "09:30 for 60 minutes overlaps u2's 09:00 meeting",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:30",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "proposedValid": true,
+       "proposedStart": 90,
+       "proposedEnd": 150,
+       "busyIds": [
+        "u2"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-free-proposed-time-names-nobody",
+   "note": "control: 10:00 starts when u2's meeting ends, so everyone is free",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "10:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "proposedStart": 120,
+       "proposedEnd": 180,
+       "busyIds": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-everyone-row-marks-busy-slots",
+   "note": "slots of 30 minutes: 09:00-10:00 is two busy slots among the 20",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [
+     {
+      "id": "m1",
+      "title": "Sync",
+      "startsAt": "2026-12-05T09:00:00.000Z",
+      "durationMinutes": 60,
+      "attendees": [],
+      "organizerId": "u2",
+      "status": "scheduled"
+     }
+    ],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "slotCells": [
+        {
+         "startMin": 0,
+         "free": true
+        },
+        {
+         "startMin": 30,
+         "free": true
+        },
+        {
+         "startMin": 60,
+         "free": false
+        },
+        {
+         "startMin": 90,
+         "free": false
+        },
+        {
+         "startMin": 120,
+         "free": true
+        },
+        {
+         "startMin": 150,
+         "free": true
+        },
+        {
+         "startMin": 180,
+         "free": true
+        },
+        {
+         "startMin": 210,
+         "free": true
+        },
+        {
+         "startMin": 240,
+         "free": true
+        },
+        {
+         "startMin": 270,
+         "free": true
+        },
+        {
+         "startMin": 300,
+         "free": true
+        },
+        {
+         "startMin": 330,
+         "free": true
+        },
+        {
+         "startMin": 360,
+         "free": true
+        },
+        {
+         "startMin": 390,
+         "free": true
+        },
+        {
+         "startMin": 420,
+         "free": true
+        },
+        {
+         "startMin": 450,
+         "free": true
+        },
+        {
+         "startMin": 480,
+         "free": true
+        },
+        {
+         "startMin": 510,
+         "free": true
+        },
+        {
+         "startMin": 540,
+         "free": true
+        },
+        {
+         "startMin": 570,
+         "free": true
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "clicking-a-free-slot-sets-the-start-time",
+   "note": "minute 90 from 08:00 is 09:30",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SLOT_PICKED",
+     "payload": {
+      "minute": 90
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "startTime": "09:30"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-first-slot-sets-the-day-start",
+   "note": "control: minute 0 is the day's first hour",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SLOT_PICKED",
+     "payload": {
+      "minute": 0
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "startTime": "08:00"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "adding-an-attendee-asks-availability-for-everyone-picked",
+   "note": "ATTENDEE_ADDED asks for the organizer and every attendee over the day's working hours",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ATTENDEE_ADDED",
+     "payload": {
+      "value": "u2"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "attendees": [
+        "u2"
+       ]
+      },
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED",
+        "payload": {
+         "personIds": [
+          "u1",
+          "u2"
+         ],
+         "dayStart": "2026-12-05T08:00:00.000Z",
+         "dayEnd": "2026-12-05T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "removing-the-last-attendee-asks-for-the-organizer-alone",
+   "note": "edge: no attendees left; the ask names only the viewer",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ATTENDEE_REMOVED",
+     "payload": {
+      "personId": "u2"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "attendees": []
+      },
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED",
+        "payload": {
+         "personIds": [
+          "u1"
+         ],
+         "dayStart": "2026-12-05T08:00:00.000Z",
+         "dayEnd": "2026-12-05T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "choosing-another-day-asks-again-for-that-day",
+   "note": "DATE_CHOSEN asks for the new day and clears what the old day held",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [
+     {
+      "personId": "u2",
+      "start": "2026-12-05T13:00:00.000Z",
+      "end": "2026-12-05T14:00:00.000Z",
+      "source": "google"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "DATE_CHOSEN",
+     "payload": {
+      "value": "2026-12-07"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "date": "2026-12-07",
+       "outsideBusy": [],
+       "dayMeetings": []
+      },
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED",
+        "payload": {
+         "personIds": [
+          "u1",
+          "u2"
+         ],
+         "dayStart": "2026-12-07T08:00:00.000Z",
+         "dayEnd": "2026-12-07T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-typing-a-title-asks-nothing",
+   "note": "control: a text field never asks availability",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "TITLE_CHANGED",
+     "payload": {
+      "value": "Plan"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "title": "Plan"
+      },
+      "neverEmits": [
+       "AVAILABILITY_ASKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-changing-the-start-asks-nothing",
+   "note": "control: the start time is on the same day; no new ask",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "START_CHOSEN",
+     "payload": {
+      "value": "10:00"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "startTime": "10:00"
+      },
+      "neverEmits": [
+       "AVAILABILITY_ASKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-unreadable-day-asks-nothing",
+   "note": "control: a cleared date has no day to ask for",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "DATE_CHOSEN",
+     "payload": {
+      "value": ""
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "date": ""
+      },
+      "neverEmits": [
+       "AVAILABILITY_ASKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "opening-the-form-asks-for-the-organizer-and-starts-empty",
+   "note": "SCHEDULE_MEETING resets the draft and asks for the organizer alone",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "old",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SCHEDULE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "title": "",
+       "attendees": [],
+       "startTime": "09:00",
+       "durationMinutes": 30
+      },
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-busy-answers-while-the-form-is-closed-change-nothing",
+   "note": "control: a late AVAILABILITY_BUSY_LOADED with the form closed keeps the state",
+   "config": {},
+   "entity": {
+    "id": "d",
+    "title": "Review",
+    "date": "2026-12-05",
+    "startTime": "09:00",
+    "durationMinutes": 60,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Bor"
+     },
+     {
+      "value": "u3",
+      "label": "Cene"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "AVAILABILITY_BUSY_LOADED",
+     "payload": {
+      "personId": "u2",
+      "intervals": []
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    }
+   ]
+  }
+ ]
+}

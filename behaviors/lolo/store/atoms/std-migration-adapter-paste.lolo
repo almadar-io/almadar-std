@@ -10,6 +10,7 @@ orbital MigrationAdapterPasteOrbital {
 
   entity MigrationAdapterPasteRun [runtime] {
     id : string!
+    askKey : string = ""
   }
 
   trait MigrationAdapterPaste -> MigrationAdapterPasteRun [client] {
@@ -19,7 +20,9 @@ orbital MigrationAdapterPasteOrbital {
       INIT -> idle
 
       MIGRATION_EXTRACT -> idle when (= ?adapter "paste")
-        (emit MIGRATION_EXTRACTED {
+
+        (set @entity.askKey (default ?askKey ""))
+        (emit MIGRATION_EXTRACTED { askKey: @entity.askKey,
           units: (array/map (array/filter ?documents (fn d (!= (str/trim (object/get @d raw)) "")))
             (fn d { ref: (str/concat "doc:" (object/get @d ref)), kind: root, title: (object/get @d ref), content: (object/get @d raw), parentRef: null, source: "paste", span: null,
               metadata: { lineCount: (array/len (str/split (object/get @d raw) "\n")) } })),
@@ -30,6 +33,7 @@ orbital MigrationAdapterPasteOrbital {
 
     emits {
       MIGRATION_EXTRACTED -> external {
+        askKey : string!
         units : [ExtractedUnit]!
         skipped : [ImportSkip]!
       }
@@ -40,6 +44,7 @@ orbital MigrationAdapterPasteOrbital {
 
     listens {
       MIGRATION_EXTRACT -> input {
+        askKey : string?
         adapter : string!
         documents : [ImportRawDocument]!
       }

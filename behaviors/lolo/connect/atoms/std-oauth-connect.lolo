@@ -1,0 +1,490 @@
+app std-oauth-connect [
+  version: "1.0.0",
+  description: "std-oauth-connect — the connect page of one OAuth provider over std-oauth, subject-agnostic: a status card (the connected account, avatar, granted scopes, when it was connected) with Connect and Disconnect, the authorization step that opens the provider, and the callback page that finishes the connection when the provider returns. The card and the callback emit ACCOUNT_CONNECTED and ACCOUNT_DISCONNECTED, which a composer hears. The tokens stay with the host credential store, held for the signed-in viewer under the connection credential; nothing here ever holds one. Provider, scopes, client id, callback address, credential names and every label are knobs.",
+  locales: [en, ar, sl],
+  egress: ["https://accounts.google.com", "https://oauth2.googleapis.com", "https://openidconnect.googleapis.com", "https://github.com", "https://api.github.com"],
+  net: { "accounts.google.com:443": [tcp], "openidconnect.googleapis.com:443": [tcp], "oauth2.googleapis.com:443": [tcp], "api.github.com:443": [tcp] }
+]
+;; Consumers: `orbital GoogleCalendarConnect = Connect.orbitals.OAuthConnectOrbital { config { oauthProvider: google, publicClientId: "<id>", callbackUrl: "https://<host>/settings/connect/callback/{code}/{state}", requestedScopes: [...] } }`; the host maps the provider's ?code&state redirect onto the callback page's path parameters.
+
+orbital OAuthConnectOrbital {
+  uses OAuth from "std/behaviors/std-oauth"
+
+  entity ConnectView [runtime] {
+    id : string!
+    connected : boolean @description "Whether the person's account at the provider is connected." = false
+    account : string @description "The connected account name." = ""
+    avatarUrl : string @description "The connected account's avatar." = ""
+    scopes : [string] @description "The scopes the person granted." = []
+    connectedAt : string @description "When the account was connected, as a timestamp; empty when not connected." = ""
+    authUrl : string @description "The provider's authorization address, ready to open." = ""
+  }
+
+  config {
+    oauthProvider : "google" | "github" = "google"
+      @label "OAuth provider"
+      @description "The provider the page connects: google or github."
+      @synonyms "identity provider, sign-in provider"
+      @tier "infra"
+    publicClientId : string = ""
+      @label "OAuth client id"
+      @description "The public client id of the OAuth app, written into the authorization address; the clientIdCredential and clientSecretCredential credentials hold the same id and its secret for the host credential store."
+      @synonyms "client id"
+      @tier "infra"
+    clientIdCredential : secret = "OAUTH_CLIENT_ID"
+      @label "Client id credential"
+      @description "Name of the credential holding the OAuth client id, read by the host credential store at the exchange."
+      @synonyms "client id credential"
+      @tier "infra"
+    clientSecretCredential : secret = "OAUTH_CLIENT_SECRET"
+      @label "Client secret credential"
+      @description "Name of the credential holding the OAuth client secret, read by the host credential store at the exchange."
+      @synonyms "client secret credential"
+      @tier "infra"
+    connectionCredential : secret = "OAUTH_CONNECTION"
+      @label "Connection credential"
+      @description "Name of the credential the host credential store keeps the signed-in person's tokens under; a program that calls the provider as that person names the same credential."
+      @synonyms "token slot, connection credential"
+      @tier "infra"
+    callbackUrl : string = ""
+      @label "Callback address"
+      @description "The absolute address the provider returns to after authorization; it must open the callback page, /settings/connect/callback/:code/:state, and be registered on the OAuth app."
+      @synonyms "redirect uri, callback url"
+      @tier "infra"
+    requestedScopes : [string] = []
+      @label "Scopes"
+      @description "The scopes the authorization asks for, for example the Google Calendar event and free-busy scopes plus openid and email."
+      @synonyms "oauth scopes, permissions"
+      @tier "domain"
+    userinfoHost : string = "openidconnect.googleapis.com"
+      @label "Userinfo host"
+      @description "The host that answers the account lookup after the connection: openidconnect.googleapis.com for google, api.github.com for github."
+      @synonyms "userinfo origin"
+      @tier "infra"
+    providerLabel : string = ""
+      @label "Provider name"
+      @description "The name shown on the card, for example Google Calendar."
+      @synonyms "card title, provider title"
+      @tier "presentation"
+    description : string = ""
+      @label "Connect description"
+      @description "The sentence on the card that says what connecting the account is for."
+      @synonyms "card description, connect text"
+      @tier "presentation"
+    providerIcon : string = "link"
+      @label "Provider icon"
+      @description "The icon on the Connect button."
+      @synonyms "connect icon"
+      @tier "presentation"
+    manageUrl : string = ""
+      @label "Manage address"
+      @description "Where the person reviews or removes the app's access at the provider; empty shows no manage button."
+      @synonyms "manage access url"
+      @tier "presentation"
+    returnPath : string = "/settings/connect"
+      @label "Connect page path"
+      @description "The connect page the callback page returns to once the connection is made."
+      @synonyms "return path, back path"
+      @tier "presentation"
+  }
+
+  trait ConnectDiscoveryFrame = OAuth.traits.OAuthDiscoveryHttpFrame {
+    listens {
+      ConnectDiscoveryHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait ConnectDiscoveryHttp = OAuth.traits.OAuthDiscoveryHttp {
+    listens {
+      ConnectOAuth.OAUTH_HTTP_SEND -> HTTP_SEND when (= ?key "discovery")
+      ConnectTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "discovery")
+      ConnectDiscoveryFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      ConnectDiscoveryFrame.FRAME_DRAINED -> HC_DRAINED
+      ConnectDiscoveryFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait ConnectUserFrame = OAuth.traits.OAuthUserinfoHttpFrame {
+    listens {
+      ConnectUserHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait ConnectUserHttp = OAuth.traits.OAuthUserinfoHttp {
+    config {
+      host: @config.userinfoHost
+      serverName: @config.userinfoHost
+      credential: @config.connectionCredential
+    }
+    listens {
+      ConnectOAuth.OAUTH_HTTP_SEND -> HTTP_SEND when (= ?key "userinfo")
+      ConnectTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "userinfo")
+      ConnectUserFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      ConnectUserFrame.FRAME_DRAINED -> HC_DRAINED
+      ConnectUserFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait ConnectTimeout = OAuth.traits.OAuthTimeout {
+    listens {
+      ConnectOAuth.OAUTH_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      ConnectDiscoveryHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
+      ConnectDiscoveryHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
+      ConnectUserHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
+      ConnectUserHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
+    }
+  }
+
+  trait ConnectOAuth = OAuth.traits.OAuthClient {
+    config {
+      provider: @config.oauthProvider
+      authClientId: @config.publicClientId
+      clientId: @config.clientIdCredential
+      clientSecret: @config.clientSecretCredential
+      credential: @config.connectionCredential
+      userinfoOrigin: (str/concat "https://" @config.userinfoHost)
+    }
+    listens {
+      ConnectCard.OAUTH_CONNECTION -> OAUTH_CONNECTION
+      ConnectCard.OAUTH_AUTHORIZE -> OAUTH_AUTHORIZE
+      ConnectCard.OAUTH_DISCONNECT -> OAUTH_DISCONNECT
+      ConnectCallback.OAUTH_CONNECT -> OAUTH_CONNECT
+      OAUTH_HTTP_REPLIED {
+        key : string!
+        status : number!
+        body : string!
+      }
+      OAUTH_STEP_FAILED {
+        error : string
+        kind : string
+      }
+      ConnectDiscoveryHttp.HTTP_REPLIED -> OAUTH_HTTP_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      ConnectDiscoveryHttp.HTTP_FAILED -> OAUTH_STEP_FAILED with { error: ?error, kind: ?kind }
+      ConnectUserHttp.HTTP_REPLIED -> OAUTH_HTTP_REPLIED with { key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") }
+      ConnectUserHttp.HTTP_FAILED -> OAUTH_STEP_FAILED with { error: ?error, kind: ?kind }
+      ConnectTimeout.TIMED_OUT -> OAUTH_STEP_FAILED with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout" }
+    }
+  }
+
+  trait ConnectCard -> ConnectView [client] {
+    config {
+      providerKey : string = @config.oauthProvider
+        @label "Provider key"
+        @description "The provider every action of the card names."
+        @tier "infra"
+      returnUrl : string = @config.callbackUrl
+        @label "Callback address"
+        @description "The address the provider returns to after authorization."
+        @tier "infra"
+      scopes : [string] = @config.requestedScopes
+        @label "Scopes"
+        @description "The scopes the authorization asks for."
+        @tier "domain"
+      heading : string = @config.providerLabel
+        @label "Provider name"
+        @description "The name shown on the card."
+        @tier "presentation"
+      blurb : string = @config.description
+        @label "Connect description"
+        @description "What connecting the account is for."
+        @tier "presentation"
+      icon : string = @config.providerIcon
+        @label "Provider icon"
+        @description "The icon on the Connect button."
+        @tier "presentation"
+      manageLink : string = @config.manageUrl
+        @label "Manage address"
+        @description "Where the person reviews the app's access at the provider; empty shows no button."
+        @tier "presentation"
+    }
+
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: skeleton, variant: form, rows: 3 }
+        ] })
+      CONNECTION_LOADED -> ready
+        (set @entity.connected ?connected)
+        (set @entity.account ?account)
+        (set @entity.avatarUrl ?avatarUrl)
+        (set @entity.scopes ?scope)
+        (set @entity.connectedAt ?connectedAt)
+        (emit CONNECT_SHOWN {})
+      CONNECT_LOAD_FAILED -> failed
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }
+        ] })
+    }
+
+    state ready {
+      INIT -> loading
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+      CONNECTION_LOADED -> ready
+        (set @entity.connected ?connected)
+        (set @entity.account ?account)
+        (set @entity.avatarUrl ?avatarUrl)
+        (set @entity.scopes ?scope)
+        (set @entity.connectedAt ?connectedAt)
+        (emit CONNECT_SHOWN {})
+      CONNECT_SHOWN -> ready
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          (if @entity.connected
+            { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [
+              { type: stack, direction: horizontal, gap: md, align: center, children: [
+                { type: avatar, src: @entity.avatarUrl, name: @entity.account, size: lg },
+                { type: stack, direction: vertical, gap: xs, children: [
+                  { type: stack, direction: horizontal, gap: sm, align: center, children: [
+                    { type: typography, content: @entity.account, variant: h3 },
+                    { type: badge, label: (i18n/t "connected"), variant: success }
+                  ] },
+                  { type: stack, direction: horizontal, gap: xs, children: [
+                    { type: typography, content: (i18n/t "connectedOn"), variant: caption, color: muted },
+                    { type: typography, content: @entity.connectedAt, format: datetime, variant: caption, color: muted }
+                  ] }
+                ] }
+              ] },
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, content: (i18n/t "grantedScopes"), variant: caption, color: muted, weight: semibold },
+                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.scopes (fn s { type: badge, label: @s, variant: neutral })) }
+              ] },
+              { type: stack, direction: horizontal, gap: sm, children: [
+                { type: button, label: (i18n/t "disconnect"), variant: secondary, icon: unlink, action: DISCONNECT },
+                (if (!= @config.manageLink "") { type: button, label: (i18n/t "manage"), variant: ghost, icon: external-link, href: @config.manageLink } null)
+              ] }
+            ] }] }
+            { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, content: @config.heading, variant: h3 },
+                { type: typography, content: @config.blurb, variant: body, color: muted }
+              ] },
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, content: (i18n/t "scopesRequested"), variant: caption, color: muted, weight: semibold },
+                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @config.scopes (fn s { type: badge, label: @s, variant: neutral })) }
+              ] },
+              { type: stack, direction: horizontal, gap: sm, children: [
+                { type: button, label: (i18n/t "connect"), variant: primary, icon: @config.icon, action: CONNECT }
+              ] }
+            ] }] })
+        ] })
+      CONNECT -> ready
+        (emit OAUTH_AUTHORIZE { provider: @config.providerKey, scopes: @config.scopes, redirectUri: @config.returnUrl, subject: @user.id })
+      AUTH_READY -> authorizing
+        (set @entity.authUrl ?authUrl)
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [
+            { type: typography, content: (i18n/t "authorizeHint"), variant: body },
+            { type: stack, direction: horizontal, gap: sm, children: [
+              { type: button, label: (i18n/t "continue"), variant: primary, icon: @config.icon, href: @entity.authUrl },
+              { type: button, label: (i18n/t "cancel"), variant: ghost, action: CANCEL_CONNECT }
+            ] }
+          ] }] }
+        ] })
+      CONNECT_FAILED -> ready
+        (notify error (i18n/t "connectError"))
+      DISCONNECT -> ready
+        (emit OAUTH_DISCONNECT { provider: @config.providerKey })
+      DISCONNECTED -> ready
+        (notify success (i18n/t "disconnected"))
+        (emit ACCOUNT_DISCONNECTED { provider: @config.providerKey })
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+      DISCONNECT_FAILED -> ready
+        (notify error (i18n/t "disconnectError"))
+      CONNECT_LOAD_FAILED -> failed
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }
+        ] })
+    }
+
+    state authorizing {
+      INIT -> loading
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+      CANCEL_CONNECT -> loading
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+    }
+
+    state failed {
+      INIT -> loading
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+      RETRY -> loading
+        (emit OAUTH_CONNECTION { provider: @config.providerKey })
+    }
+
+    emits {
+      CONNECT_SHOWN
+      ACCOUNT_DISCONNECTED -> external {
+        provider : string!
+      }
+        @description "The signed-in person disconnected their account at the provider; the held tokens are forgotten."
+        @synonyms "account disconnected, provider unlinked"
+        @tier "primary"
+      OAUTH_CONNECTION -> external {
+        provider : string!
+      }
+        @description "Ask the OAuth client for the signed-in person's connection to the provider."
+        @tier "internal"
+      OAUTH_AUTHORIZE -> external {
+        provider : string!
+        scopes : [string]!
+        redirectUri : string!
+        subject : string
+      }
+        @description "Ask the OAuth client to start an authorization bound to the signed-in person."
+        @tier "internal"
+      OAUTH_DISCONNECT -> external {
+        provider : string!
+      }
+        @description "Ask the OAuth client to drop the signed-in person's connection."
+        @tier "internal"
+    }
+
+    listens {
+      ConnectOAuth.OAUTH_CONNECTION_RESULT -> CONNECTION_LOADED
+      ConnectOAuth.OAUTH_CONNECTION_ERROR -> CONNECT_LOAD_FAILED
+      ConnectOAuth.OAUTH_AUTHORIZED -> AUTH_READY
+      ConnectOAuth.OAUTH_AUTHORIZE_ERROR -> CONNECT_FAILED
+      ConnectOAuth.OAUTH_DISCONNECTED -> DISCONNECTED
+      ConnectOAuth.OAUTH_DISCONNECT_ERROR -> DISCONNECT_FAILED
+      CONNECT
+      DISCONNECT
+      CANCEL_CONNECT
+      RETRY
+      CONNECTION_LOADED {
+        connected : boolean
+        account : string
+        avatarUrl : string
+        scope : [string]
+        connectedAt : string
+      }
+      CONNECT_LOAD_FAILED {
+        code : string
+        message : string
+      }
+      AUTH_READY {
+        authUrl : string
+        state : string
+      }
+      CONNECT_FAILED {
+        code : string
+        message : string
+      }
+      DISCONNECTED {
+        connected : boolean
+        account : string
+        avatarUrl : string
+        scope : [string]
+        connectedAt : string
+      }
+      DISCONNECT_FAILED {
+        code : string
+        message : string
+      }
+    }
+  }
+
+  trait ConnectCallback -> ConnectView [client] {
+    config {
+      providerKey : string = @config.oauthProvider
+        @label "Provider key"
+        @description "The provider the callback completes."
+        @tier "infra"
+      backPath : string = @config.returnPath
+        @label "Connect page path"
+        @description "The connect page this trait returns to."
+        @tier "presentation"
+      heading : string = @config.providerLabel
+        @label "Provider name"
+        @description "The name shown on the callback page."
+        @tier "presentation"
+    }
+
+    initial: connecting
+
+    state connecting {
+      INIT -> connecting
+        (emit OAUTH_CONNECT { provider: @config.providerKey, code: ?code, state: ?state })
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: typography, content: (i18n/t "connecting"), variant: body, color: muted },
+          { type: skeleton, variant: form, rows: 2 }
+        ] })
+      LINKED -> done
+        (notify success (i18n/t "connectedSuccess"))
+        (emit ACCOUNT_CONNECTED { provider: ?provider, account: ?account, avatarUrl: ?avatarUrl, scope: ?scope, connectedAt: ?connectedAt })
+        (navigate @config.backPath)
+      LINK_FAILED -> failed
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "connectionFailed") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "back"), action: BACK, variant: secondary, size: sm }] }] }
+        ] })
+    }
+
+    state done {
+      INIT -> done
+    }
+
+    state failed {
+      INIT -> connecting
+        (emit OAUTH_CONNECT { provider: @config.providerKey, code: ?code, state: ?state })
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @config.heading, variant: h4 },
+          { type: typography, content: (i18n/t "connecting"), variant: body, color: muted },
+          { type: skeleton, variant: form, rows: 2 }
+        ] })
+      BACK -> failed
+        (navigate @config.backPath)
+    }
+
+    emits {
+      ACCOUNT_CONNECTED -> external {
+        provider : string!
+        account : string!
+        avatarUrl : string!
+        scope : [string]
+        connectedAt : string!
+      }
+        @description "The signed-in person's account at the provider is connected; the tokens are held by the host credential store and are never in this payload."
+        @synonyms "account connected, provider linked"
+        @tier "primary"
+      OAUTH_CONNECT -> external {
+        provider : string!
+        code : string!
+        state : string!
+      }
+        @description "Ask the OAuth client to complete the authorization for the signed-in person."
+        @tier "internal"
+    }
+
+    listens {
+      ConnectOAuth.OAUTH_CONNECTED -> LINKED
+      ConnectOAuth.OAUTH_CONNECT_ERROR -> LINK_FAILED
+      INIT {
+        code : string!
+        state : string!
+      }
+      BACK
+      LINKED {
+        provider : string
+        connected : boolean
+        account : string
+        avatarUrl : string
+        scope : [string]
+        connectedAt : string
+      }
+      LINK_FAILED {
+        code : string
+        message : string
+      }
+    }
+  }
+
+  page "/settings/connect" as ConnectPage -> ConnectCard, ConnectOAuth, ConnectDiscoveryHttp, ConnectDiscoveryFrame, ConnectUserHttp, ConnectUserFrame, ConnectTimeout
+  page "/settings/connect/callback/:code/:state" as ConnectCallbackPage -> ConnectCallback, ConnectOAuth, ConnectDiscoveryHttp, ConnectDiscoveryFrame, ConnectUserHttp, ConnectUserFrame, ConnectTimeout
+}
