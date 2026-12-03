@@ -283,25 +283,25 @@ orbital ChromeOrbital {
         (set @entity.stage "rp-profile")
         (os/realpath @config.profileDir { emit: { success: CHROME_PATH_RESOLVED, failure: CHROME_HOST_FAILED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-profile") (!= @config.preferences ""))
-        (set @entity.profilePath @payload.path)
+        (set @entity.profilePath @payload.value.path)
         (set @entity.stage "write-prefs")
         (os/write-file @config.preferencesFile (bytes/from-string @config.preferences) { emit: { success: CHROME_FILE_WROTE, failure: CHROME_HOST_FAILED } })
       CHROME_FILE_WROTE -> starting when (= @entity.stage "write-prefs")
         (set @entity.stage "mk-download")
         (os/mkdir @config.downloadDir true { emit: { success: CHROME_DIR_MADE, failure: CHROME_HOST_FAILED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-profile") (= @config.preferences ""))
-        (set @entity.profilePath @payload.path)
+        (set @entity.profilePath @payload.value.path)
         (set @entity.stage "mk-download")
         (os/mkdir @config.downloadDir true { emit: { success: CHROME_DIR_MADE, failure: CHROME_HOST_FAILED } })
       CHROME_DIR_MADE -> starting when (= @entity.stage "mk-download")
         (set @entity.stage "rp-download")
         (os/realpath @config.downloadDir { emit: { success: CHROME_PATH_RESOLVED, failure: CHROME_HOST_FAILED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-download") (!= @config.profileLockFile.path ""))
-        (set @entity.downloadPath @payload.path)
+        (set @entity.downloadPath @payload.value.path)
         (set @entity.stage "unlock")
         (os/remove @config.profileLockFile { emit: { success: CHROME_UNLOCKED, failure: CHROME_UNLOCKED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-download") (= @config.profileLockFile.path ""))
-        (set @entity.downloadPath @payload.path)
+        (set @entity.downloadPath @payload.value.path)
         (set @entity.stage "unlock")
         (emit CHROME_UNLOCKED {})
       CHROME_UNLOCKED -> starting when (= @entity.stage "unlock")
@@ -684,10 +684,10 @@ orbital ChromeOrbital {
             (if (or (= @r null) (= @b null)) (emit PAGE_FAILED { key: @entity.callerKey error: "Printing answered an unexpected shape" code: "bad-reply" }) (emit PAGE_PDF_PRINTED { key: @entity.callerKey pdf: @b }))))
       CHROME_FILE_READ -> busy when (= @entity.stage "inject-read")
         (set @entity.stage "inject")
-        (emit CDP_COMMAND { key: "inject" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (bytes/to-string @payload.data) }) })
+        (emit CDP_COMMAND { key: "inject" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (bytes/to-string @payload.value.data) }) })
       CHROME_FILE_READ -> busy when (= @entity.stage "preload-read")
         (set @entity.stage "preload")
-        (emit CDP_COMMAND { key: "preload" method: "Page.addScriptToEvaluateOnNewDocument" sessionId: @entity.sessionId paramsJson: (json/stringify { source: (bytes/to-string @payload.data) }) })
+        (emit CDP_COMMAND { key: "preload" method: "Page.addScriptToEvaluateOnNewDocument" sessionId: @entity.sessionId paramsJson: (json/stringify { source: (bytes/to-string @payload.value.data) }) })
       CHROME_REPLY -> ready when (= @payload.key "inject")
         (let ((r (json/parse @payload.frame InjectReply)))
           (if (= @r null) (emit PAGE_FAILED { key: @entity.callerKey error: "Runtime.evaluate answered an unexpected shape" code: "bad-reply" }) (if (!= @r.result.exceptionDetails null) (emit PAGE_FAILED { key: @entity.callerKey error: (default (default @r.result.exceptionDetails.exception.description @r.result.exceptionDetails.exception.value) @r.result.exceptionDetails.text) code: "script-error" }) (emit PAGE_INJECTED { key: @entity.callerKey }))))
@@ -917,7 +917,7 @@ orbital ChromeOrbital {
         @description "Internal: os/mkdir answered."
         @tier "internal"
       CHROME_PATH_RESOLVED -> internal {
-        path : string!
+        value : { path : string! }!
       }
         @description "Internal: os/realpath answered."
         @tier "internal"
@@ -928,7 +928,7 @@ orbital ChromeOrbital {
         @description "Internal: the profile's stale SingletonLock was removed, or there was none (a lock left by a Chrome that died, say in a replaced container, makes the next launch refuse the profile)."
         @tier "internal"
       CHROME_FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: os/read-file answered."
         @tier "internal"

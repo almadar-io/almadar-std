@@ -72,7 +72,7 @@ orbital HttpClientOrbital {
         @tier "infra"
       pool : string = ""
         @label "Connection pool"
-        @description "The kv store kept sockets go back to, shared by every row of the program: an answered socket the reply allows keeping is put there under its origin, and a call to the same origin on any row takes one (kv/scan for the first, kv/delete to take it, which only one call wins) instead of connecting; a call that finds none or loses the take connects fresh, and a taken socket that turns out stale retries on a fresh connection as an idle one does. Empty keeps an answered socket idle on the row instead. The program grants the store (kv: { <name>: [read, write] }); the host keeps kv in memory, so a socket id never outlives the process."
+        @description "The kv store kept sockets go back to, shared by every row of the program: an answered socket the reply allows keeping is put there under its origin, and a call to the same origin on any row takes one (kv/scan for the first, kv/delete to take it, which only one call wins) instead of connecting; a call that loses the take scans again (another call took a socket, so the pool shrank) and one that finds none connects fresh, so the pool never holds more sockets than calls once ran at the same time, and a taken socket that turns out stale retries on a fresh connection as an idle one does. Empty keeps an answered socket idle on the row instead. The program grants the store (kv: { <name>: [read, write] }); the host keeps kv in memory, so a socket id never outlives the process."
         @tier "infra"
       poolUses : number = 32
         @label "Calls per pooled socket"
@@ -209,16 +209,16 @@ orbital HttpClientOrbital {
         (set @entity.uses 0)
       HTTP_CANCEL -> ready
       HC_CONNECTED -> ready
-        (os/close @payload.sock { key: "close" emit: { success: HC_CLOSED, failure: HC_CLOSED } })
+        (os/close @payload.value.sock { key: "close" emit: { success: HC_CLOSED, failure: HC_CLOSED } })
       HC_SENT -> ready
       HC_READ -> ready
       HC_IO_FAILED -> ready
       HC_POOL_LISTED -> ready
       HC_POOL_FAILED -> ready
-      HC_POOL_TAKEN -> ready when (and @payload.existed (>= @entity.lease 0))
+      HC_POOL_TAKEN -> ready when (and @payload.value.existed (>= @entity.lease 0))
         (os/close @entity.lease { key: "close" emit: { success: HC_CLOSED, failure: HC_CLOSED } })
         (set @entity.lease -1)
-      HC_POOL_TAKEN -> ready when (not (and @payload.existed (>= @entity.lease 0)))
+      HC_POOL_TAKEN -> ready when (not (and @payload.value.existed (>= @entity.lease 0)))
       HC_POOLED -> ready
         (set @entity.parked -1)
         (set @entity.key "")
@@ -711,32 +711,32 @@ orbital HttpClientOrbital {
         (set @entity.uses 0)
       HTTP_CANCEL -> connecting when (!= @payload.key @entity.key)
       HC_CONNECTED -> sending when (not @entity.credUse)
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock @entity.request { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock @entity.request { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "none") (= @config.credentialScope "app"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "none") (= @config.credentialScope "user"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "base64") (= @config.credentialScope "app"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, encode: "base64" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, encode: "base64" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "base64") (= @config.credentialScope "user"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user", encode: "base64" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user", encode: "base64" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "uri") (= @config.credentialScope "app"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, encode: "uri" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, encode: "uri" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "uri") (= @config.credentialScope "user"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user", encode: "uri" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user", encode: "uri" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "form") (= @config.credentialScope "app"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, encode: "form" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, encode: "form" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_CONNECTED -> sending when (and @entity.credUse (= @entity.credEnc "form") (= @config.credentialScope "user"))
-        (set @entity.sock @payload.sock)
-        (os/send @payload.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user", encode: "form" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
+        (set @entity.sock @payload.value.sock)
+        (os/send @payload.value.sock [{ bytes: @entity.head, credential: @config.credential, scope: "user", encode: "form" }, { bytes: @entity.request, credential: "" }] { key: "send" emit: { success: HC_SENT, failure: HC_IO_FAILED } })
       HC_IO_FAILED -> ready
         (emit HTTP_FAILED { key: @entity.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
         (set @entity.key "")
@@ -759,43 +759,31 @@ orbital HttpClientOrbital {
         (set @entity.keep false)
         (set @entity.headOnly false)
         (set @entity.uses 0)
-      HC_POOL_LISTED -> connecting when (> (array/len @payload.entries) 0)
-        (set @entity.lease (object/get (default (as (object/get (array/first @payload.entries) "value") HttpPooled) { sock: -1, uses: 0 }) "sock"))
-        (set @entity.uses (object/get (default (as (object/get (array/first @payload.entries) "value") HttpPooled) { sock: -1, uses: 0 }) "uses"))
-        (kv/delete @config.pool (default (object/get (array/first @payload.entries) "key") "") { emit: { success: HC_POOL_TAKEN, failure: HC_POOL_FAILED } })
-      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.entries) 0) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) (not @config.tls)))
+      HC_POOL_LISTED -> connecting when (> (array/len @payload.value.entries) 0)
+        (set @entity.lease (object/get (default (as (object/get (array/first @payload.value.entries) "value") HttpPooled) { sock: -1, uses: 0 }) "sock"))
+        (set @entity.uses (object/get (default (as (object/get (array/first @payload.value.entries) "value") HttpPooled) { sock: -1, uses: 0 }) "uses"))
+        (kv/delete @config.pool (default (object/get (array/first @payload.value.entries) "key") "") { emit: { success: HC_POOL_TAKEN, failure: HC_POOL_FAILED } })
+      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.value.entries) 0) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) (not @config.tls)))
         (set @entity.lease -1)
         (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.entries) 0) (and (and @config.dynamicHost (!= @entity.hostText "")) (not @config.tls)))
+      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.value.entries) 0) (and (and @config.dynamicHost (!= @entity.hostText "")) (not @config.tls)))
         (set @entity.lease -1)
         (os/tcp-connect @entity.hostText @config.port { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.entries) 0) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) @config.tls))
+      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.value.entries) 0) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) @config.tls))
         (set @entity.lease -1)
         (os/tcp-connect @config.host @config.port { serverName: (if (validate/string @config.host) @config.serverName @entity.hostText), alpn: @config.alpn } { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.entries) 0) (and (and @config.dynamicHost (!= @entity.hostText "")) @config.tls))
+      HC_POOL_LISTED -> connecting when (and (= (array/len @payload.value.entries) 0) (and (and @config.dynamicHost (!= @entity.hostText "")) @config.tls))
         (set @entity.lease -1)
         (os/tcp-connect @entity.hostText @config.port { serverName: @entity.hostText, alpn: @config.alpn } { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> sending when @payload.existed
+      HC_POOL_TAKEN -> sending when @payload.value.existed
         (set @entity.sock @entity.lease)
         (set @entity.lease -1)
         (set @entity.reused true)
         (emit HC_BUILT { head: @entity.head, request: @entity.request })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.existed) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) (not @config.tls)))
+      HC_POOL_TAKEN -> connecting when (not @payload.value.existed)
         (set @entity.lease -1)
         (set @entity.uses 0)
-        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.existed) (and (and @config.dynamicHost (!= @entity.hostText "")) (not @config.tls)))
-        (set @entity.lease -1)
-        (set @entity.uses 0)
-        (os/tcp-connect @entity.hostText @config.port { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.existed) (and (not (and @config.dynamicHost (!= @entity.hostText ""))) @config.tls))
-        (set @entity.lease -1)
-        (set @entity.uses 0)
-        (os/tcp-connect @config.host @config.port { serverName: (if (validate/string @config.host) @config.serverName @entity.hostText), alpn: @config.alpn } { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
-      HC_POOL_TAKEN -> connecting when (and (not @payload.existed) (and (and @config.dynamicHost (!= @entity.hostText "")) @config.tls))
-        (set @entity.lease -1)
-        (set @entity.uses 0)
-        (os/tcp-connect @entity.hostText @config.port { serverName: @entity.hostText, alpn: @config.alpn } { key: "connect" emit: { success: HC_CONNECTED, failure: HC_IO_FAILED } })
+        (kv/scan @config.pool (str/concat (if @config.tls "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @config.port "/") 1 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
       HC_POOL_FAILED -> ready
         (set @entity.lease -1)
         (emit HTTP_FAILED { key: @entity.key, error: (str/concat "the connection pool cannot be read: " (default @payload.error "")), kind: "io" })
@@ -945,8 +933,8 @@ orbital HttpClientOrbital {
         (emit HTTP_FAILED { key: @entity.key, error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
 
       HC_READ -> reading
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
-        (set @entity.eof @payload.eof)
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
+        (set @entity.eof @payload.value.eof)
         (emit HC_ADVANCE { n: (+ @entity.total (bytes/length @entity.buf)) })
 
       HC_WANT -> reading when (not @entity.eof)
@@ -1232,19 +1220,17 @@ orbital HttpClientOrbital {
         @description "Internal: the unframed stream bytes, for the framer."
         @tier "internal"
       HC_CONNECTED {
-        sock : number!
-        alpn : string
+        value : { sock : number!  alpn : string }!
       }
         @description "Internal: the os/tcp-connect answer."
         @tier "internal"
       HC_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: the request was written."
         @tier "internal"
       HC_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/recv answer."
         @tier "internal"
@@ -1259,7 +1245,7 @@ orbital HttpClientOrbital {
         @description "Internal: the socket was closed."
         @tier "internal"
       HC_POOL_TAKEN {
-        existed : boolean!
+        value : { existed : boolean! }!
       }
         @description "Internal: the kv/delete answer; existed means this call took the socket."
         @tier "internal"
@@ -1298,15 +1284,13 @@ orbital HttpClientOrbital {
         host : string
       }
       HC_CONNECTED {
-        sock : number!
-        alpn : string
+        value : { sock : number!  alpn : string }!
       }
       HC_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
       HC_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
       HC_IO_FAILED {
         error : string
@@ -1315,10 +1299,10 @@ orbital HttpClientOrbital {
       HC_CLOSED {
       }
       HC_POOL_LISTED {
-        entries : [{ key : string!, value : a }]!
+        value : { entries : [{ key : string!, value : a }]! }!
       }
       HC_POOL_TAKEN {
-        existed : boolean!
+        value : { existed : boolean! }!
       }
       HC_POOL_FAILED {
         error : string

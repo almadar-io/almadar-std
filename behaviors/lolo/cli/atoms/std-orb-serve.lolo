@@ -195,14 +195,14 @@ orbital OrbServeOrbital {
       INIT -> homing
       SERVE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
-      SERVE_HOME -> idle when (= @payload.value "")
+      SERVE_HOME -> idle when (= @payload.value.value "")
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: "Error: HOME is not set; orb serve writes the resolved app under ~/.almadar/serve" })
-      SERVE_HOME -> making when (!= @payload.value "")
-        (set @entity.home @payload.value)
+      SERVE_HOME -> making when (!= @payload.value.value "")
+        (set @entity.home @payload.value.value)
         (set @entity.serveKey (str/concat (str/replaceAll @entity.path "/" "_") ".web"))
-        (set @entity.out (os/path-join @payload.value ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".orb")))
+        (set @entity.out (os/path-join @payload.value.value ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".orb")))
         (set @entity.serverName (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo"))
-        (set @entity.serverPath (os/path-join @payload.value ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo")))
+        (set @entity.serverPath (os/path-join @payload.value.value ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo")))
         (os/mkdir "~/.almadar/serve" true { key: "servedir" emit: { success: SERVE_DIR, failure: SERVE_DIR_FAILED } })
     }
 
@@ -218,30 +218,30 @@ orbital OrbServeOrbital {
       INIT -> reading
       SERVE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
-      SERVE_APP_READ -> idle when (= (default (object/get (object/get @payload.result "program") "name") "") "")
+      SERVE_APP_READ -> idle when (= (default (object/get (object/get @payload.value "program") "name") "") "")
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: "Error: the program to serve names no app" })
-      SERVE_APP_READ -> idle when (and (!= (default (object/get (object/get @payload.result "program") "name") "") "") (array/some (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))) @entity.flagged)
-        (emit SERVE_ANSWERED { status: 400, body: "", stderr: (str/concat "Error: " (default (object/get (object/get @payload.result "program") "name") "") " declares its own http endpoint, so its host, port and client folder are set in the program; drop --port, --host and --client-dir") })
-      SERVE_APP_READ -> idle when (and (!= (default (object/get (object/get @payload.result "program") "name") "") "") (array/some (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))) (not @entity.flagged))
-        (set @entity.appName (default (object/get (object/get @payload.result "program") "name") ""))
-        (set @entity.out @payload.result.programPath)
-        (set @entity.app (object/get @payload.result "program"))
-        (set @entity.declaredDir (default (let ((so (array/find (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (let ((c (object/get @so "config" null))) (if (= @c null) "" (let ((k (object/get @c "clientDir" null))) (if (= @k null) "" (object/get @k "default" ""))))))) ""))
-        (set @entity.declaredAnchor (default (let ((so (array/find (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (let ((c (object/get @so "config" null))) (if (= @c null) "" (let ((k (object/get @c "clientAnchor" null))) (if (= @k null) "" (object/get @k "default" ""))))))) ""))
+      SERVE_APP_READ -> idle when (and (!= (default (object/get (object/get @payload.value "program") "name") "") "") (array/some (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))) @entity.flagged)
+        (emit SERVE_ANSWERED { status: 400, body: "", stderr: (str/concat "Error: " (default (object/get (object/get @payload.value "program") "name") "") " declares its own http endpoint, so its host, port and client folder are set in the program; drop --port, --host and --client-dir") })
+      SERVE_APP_READ -> idle when (and (!= (default (object/get (object/get @payload.value "program") "name") "") "") (array/some (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))) (not @entity.flagged))
+        (set @entity.appName (default (object/get (object/get @payload.value "program") "name") ""))
+        (set @entity.out @payload.value.programPath)
+        (set @entity.app (object/get @payload.value "program"))
+        (set @entity.declaredDir (default (let ((so (array/find (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (let ((c (object/get @so "config" null))) (if (= @c null) "" (let ((k (object/get @c "clientDir" null))) (if (= @k null) "" (object/get @k "default" ""))))))) ""))
+        (set @entity.declaredAnchor (default (let ((so (array/find (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (let ((c (object/get @so "config" null))) (if (= @c null) "" (let ((k (object/get @c "clientAnchor" null))) (if (= @k null) "" (object/get @k "default" ""))))))) ""))
         (set @entity.prepare (and (= @entity.declaredAnchor "home") (str/startsWith @entity.declaredDir ".almadar/serve/") (str/endsWith @entity.declaredDir "/web-client") (> (str/len @entity.declaredDir) 26) (not (str/includes (str/slice @entity.declaredDir 15 (- (str/len @entity.declaredDir) 11)) "/"))))
         (set @entity.serveKey (if @entity.prepare (str/slice @entity.declaredDir 15 (- (str/len @entity.declaredDir) 11)) @entity.serveKey))
         (set @entity.serveDir (if @entity.prepare (os/path-join @entity.home ".almadar/serve" @entity.serveKey) ""))
         (set @entity.rel (if @entity.prepare @entity.declaredDir @entity.rel))
-        (emit SERVE_DECLARED_READY { program: (object/get @payload.result "program"), serverOrbital: (let ((so (array/find (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (object/get @so "name"))), appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: (or @entity.hasClient @entity.prepare), path: @entity.out, prepare: @entity.prepare, serveKey: @entity.serveKey, serveDir: @entity.serveDir, cwd: @entity.cwd, source: @entity.path })
-      SERVE_APP_READ -> writing when (and (and (!= (default (object/get (object/get @payload.result "program") "name") "") "") (not (array/some (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) @entity.hasClient)
-        (set @entity.appName (default (object/get (object/get @payload.result "program") "name") ""))
-        (set @entity.out @payload.result.programPath)
-        (set @entity.app (object/get @payload.result "program"))
+        (emit SERVE_DECLARED_READY { program: (object/get @payload.value "program"), serverOrbital: (let ((so (array/find (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (object/get @so "name"))), appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: (or @entity.hasClient @entity.prepare), path: @entity.out, prepare: @entity.prepare, serveKey: @entity.serveKey, serveDir: @entity.serveDir, cwd: @entity.cwd, source: @entity.path })
+      SERVE_APP_READ -> writing when (and (and (!= (default (object/get (object/get @payload.value "program") "name") "") "") (not (array/some (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) @entity.hasClient)
+        (set @entity.appName (default (object/get (object/get @payload.value "program") "name") ""))
+        (set @entity.out @payload.value.programPath)
+        (set @entity.app (object/get @payload.value "program"))
         (emit SERVE_WRITE_SERVER { })
-      SERVE_APP_READ -> writing when (and (and (!= (default (object/get (object/get @payload.result "program") "name") "") "") (not (array/some (object/get @payload.result.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (not @entity.hasClient))
-        (set @entity.appName (default (object/get (object/get @payload.result "program") "name") ""))
-        (set @entity.out @payload.result.programPath)
-        (set @entity.app (object/get @payload.result "program"))
+      SERVE_APP_READ -> writing when (and (and (!= (default (object/get (object/get @payload.value "program") "name") "") "") (not (array/some (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (not @entity.hasClient))
+        (set @entity.appName (default (object/get (object/get @payload.value "program") "name") ""))
+        (set @entity.out @payload.value.programPath)
+        (set @entity.app (object/get @payload.value "program"))
         (set @entity.rel (str/concat ".almadar/serve/" @entity.serveKey "/web-client"))
         (set @entity.serveDir (os/path-join @entity.home ".almadar/serve" @entity.serveKey))
         (set @entity.hasClient true)
@@ -279,10 +279,10 @@ orbital OrbServeOrbital {
       SERVE_SERVER_WRITTEN -> resolving
         (program/read "" { resolve: true path: @entity.serverPath } { key: "server" emit: { success: SERVE_SERVER_READ, failure: SERVE_REFUSED } })
       SERVE_SERVER_READ -> resolving
-        (set @entity.serverOrbitals (object/get (object/get @payload.result "program") "orbitals" []))
+        (set @entity.serverOrbitals (object/get (object/get @payload.value "program") "orbitals" []))
         (behavior/resolve { behavior: "std/behaviors/std-http-server" } {} { key: "serverHeader" emit: { success: SERVE_SERVER_RESOLVED, failure: SERVE_REFUSED } })
       SERVE_SERVER_RESOLVED -> idle
-        (emit SERVE_COMPOSE_READY { programs: [@entity.app, (object/set @payload.result "orbitals" @entity.serverOrbitals)], appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: @entity.hasClient, path: @entity.out, prepare: @entity.prepare, cwd: @entity.cwd, source: @entity.path, serveKey: @entity.serveKey, serveDir: @entity.serveDir })
+        (emit SERVE_COMPOSE_READY { programs: [@entity.app, (object/set @payload.value "orbitals" @entity.serverOrbitals)], appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: @entity.hasClient, path: @entity.out, prepare: @entity.prepare, cwd: @entity.cwd, source: @entity.path, serveKey: @entity.serveKey, serveDir: @entity.serveDir })
     }
 
     emits {
@@ -300,7 +300,7 @@ orbital OrbServeOrbital {
         @description "The app could not be read or the server could not be resolved."
         @tier "internal"
       SERVE_HOME {
-        value : string!
+        value : { value : string! }!
       }
         @description "os/getenv: the HOME directory."
         @tier "internal"
@@ -314,7 +314,7 @@ orbital OrbServeOrbital {
         @description "os/mkdir: the serve directory could not be created."
         @tier "internal"
       SERVE_APP_READ {
-        result : ServeAppRead!
+        value : ServeAppRead!
       }
         @description "program/read: the resolved app."
         @tier "internal"
@@ -331,16 +331,16 @@ orbital OrbServeOrbital {
       }
         @description "The .lolo that composes std-mock-page-seed as MockData, seeding each routed page on its first visit: non-empty only when mock is on and the resolved app declares no MockSeedMark store (it does not already compose std-mock-seed)."
         @tier "internal"
-      SERVE_SERVER_WRITTEN { bytes : number }
+      SERVE_SERVER_WRITTEN { value : { bytes : number }! }
         @description "os/write-file: the server program, std-http-server imported with the serve options as its call-site config, is written."
         @tier "internal"
       SERVE_SERVER_READ {
-        result : ServeApp!
+        value : ServeApp!
       }
         @description "program/read: the written server program resolved, its orbital configured with the serve options."
         @tier "internal"
       SERVE_SERVER_RESOLVED {
-        result : ServeProgram!
+        value : ServeProgram!
       }
         @description "behavior/resolve: std-http-server, whose header (grants, environment, egress) the served server keeps around the configured orbital."
         @tier "internal"

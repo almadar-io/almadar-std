@@ -301,13 +301,13 @@ orbital OrbReleaseOrbital {
 
     state running {
       INIT -> running
-      REL_LIST_READ -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) null)
+      REL_LIST_READ -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) null)
         (emit RELEASE_ANSWERED { status: 500, body: "", stderr: "Error: orb release: release.json is not { entries: [{ repo, package, file, tag, registry }], gates: [{ name, covers, steps }] }" })
-      REL_LIST_READ -> ready when (and (!= (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) null) (> (array/len (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o)))))) 0))
-        (emit RELEASE_ANSWERED { status: 400, body: "", stderr: (str/concat "error: --only names " (str/join (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o))))) ", ") ", which is not a package in release.json\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'.") })
-      REL_LIST_READ -> running when (and (!= (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) null) (= (array/len (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o)))))) 0))
-        (set @entity.entries (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "entries") []))
-        (set @entity.gates (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "gates") []))
+      REL_LIST_READ -> ready when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) null) (> (array/len (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o)))))) 0))
+        (emit RELEASE_ANSWERED { status: 400, body: "", stderr: (str/concat "error: --only names " (str/join (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o))))) ", ") ", which is not a package in release.json\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'.") })
+      REL_LIST_READ -> running when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) null) (= (array/len (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o)))))) 0))
+        (set @entity.entries (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) "entries") []))
+        (set @entity.gates (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") ReleaseSet) "gates") []))
         (emit REL_ENTRY { })
 
       REL_ENTRY -> ready when (and @entity.planning (>= @entity.cursor (array/len @entity.entries)) @entity.langMajor (not @entity.langBumped))
@@ -374,13 +374,13 @@ orbital OrbReleaseOrbital {
         (os/read-file { anchor: "cwd" path: (os/path-join (object/get @entity.cur "repo") (object/get @entity.cur "file")) } { key: "version-file", emit: { success: REL_FILE_READ, failure: REL_FAILED } })
 
       REL_FILE_READ -> running when (str/endsWith @entity.file "Cargo.toml")
-        (set @entity.text (default (bytes/to-string @payload.data) ""))
-        (set @entity.vhead (if (str/includes (default (bytes/to-string @payload.data) "") "[workspace.package]\nversion = \"") "[workspace.package]\nversion = \"" "[package]\nversion = \""))
-        (set @entity.version (default (array/nth (str/split (default (array/nth (str/split (default (bytes/to-string @payload.data) "") @entity.vhead) 1) "") "\"") 0) ""))
+        (set @entity.text (default (bytes/to-string @payload.value.data) ""))
+        (set @entity.vhead (if (str/includes (default (bytes/to-string @payload.value.data) "") "[workspace.package]\nversion = \"") "[workspace.package]\nversion = \"" "[package]\nversion = \""))
+        (set @entity.version (default (array/nth (str/split (default (array/nth (str/split (default (bytes/to-string @payload.value.data) "") @entity.vhead) 1) "") "\"") 0) ""))
         (emit REL_PARSED { })
       REL_FILE_READ -> running when (not (str/endsWith @entity.file "Cargo.toml"))
-        (set @entity.text (default (bytes/to-string @payload.data) ""))
-        (set @entity.pkg (json/parse (default (bytes/to-string @payload.data) "") PkgFile))
+        (set @entity.text (default (bytes/to-string @payload.value.data) ""))
+        (set @entity.pkg (json/parse (default (bytes/to-string @payload.value.data) "") PkgFile))
         (emit REL_PARSED { })
       REL_PARSED -> running when (and (str/endsWith @entity.file "Cargo.toml") (!= @entity.version ""))
         (emit REL_CHECK { })
@@ -503,11 +503,11 @@ orbital OrbReleaseOrbital {
         (os/read-file { anchor: "cwd" path: (os/path-join @entity.repo (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "")) } { key: "pin", emit: { success: REL_PIN_READ, failure: REL_FAILED } })
       REL_PIN_NEXT -> running when (>= @entity.pinAt (array/len (default (object/get @entity.cur "pins") [])))
         (emit REL_ROWN { })
-      REL_PIN_READ -> running when (= (json/parse (default (bytes/to-string @payload.data) "") PkgFile) null)
+      REL_PIN_READ -> running when (= (json/parse (default (bytes/to-string @payload.value.data) "") PkgFile) null)
         (emit REL_FAIL { why: (str/concat (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "") " in pins is not a readable package.json") })
-      REL_PIN_READ -> running when (!= (json/parse (default (bytes/to-string @payload.data) "") PkgFile) null)
-        (set @entity.pinText (default (bytes/to-string @payload.data) ""))
-        (set @entity.pinRewrites (let ((p (json/parse (default (bytes/to-string @payload.data) "") PkgFile))) (array/map (array/filter (array/map (array/concat (array/concat (object/entries (default (object/get @p "dependencies") {})) (object/entries (default (object/get @p "devDependencies") {}))) (array/concat (object/entries (default (object/get @p "peerDependencies") {})) (object/entries (default (object/get @p "optionalDependencies") {})))) (fn e { dep: (default (array/nth @e 0) ""), range: (default (array/nth @e 1) "") })) (fn d (and (str/startsWith (object/get @d "dep") (quote "@almadar")) (object/has @entity.news (object/get @d "dep")) (!= (object/get @d "range") (str/concat "^" (default (object/get @entity.news (object/get @d "dep")) "")))))) (fn d { dep: (object/get @d "dep"), old: (object/get @d "range"), new: (str/concat "^" (default (object/get @entity.news (object/get @d "dep")) "")) }))))
+      REL_PIN_READ -> running when (!= (json/parse (default (bytes/to-string @payload.value.data) "") PkgFile) null)
+        (set @entity.pinText (default (bytes/to-string @payload.value.data) ""))
+        (set @entity.pinRewrites (let ((p (json/parse (default (bytes/to-string @payload.value.data) "") PkgFile))) (array/map (array/filter (array/map (array/concat (array/concat (object/entries (default (object/get @p "dependencies") {})) (object/entries (default (object/get @p "devDependencies") {}))) (array/concat (object/entries (default (object/get @p "peerDependencies") {})) (object/entries (default (object/get @p "optionalDependencies") {})))) (fn e { dep: (default (array/nth @e 0) ""), range: (default (array/nth @e 1) "") })) (fn d (and (str/startsWith (object/get @d "dep") (quote "@almadar")) (object/has @entity.news (object/get @d "dep")) (!= (object/get @d "range") (str/concat "^" (default (object/get @entity.news (object/get @d "dep")) "")))))) (fn d { dep: (object/get @d "dep"), old: (object/get @d "range"), new: (str/concat "^" (default (object/get @entity.news (object/get @d "dep")) "")) }))))
         (emit REL_PIN_DECIDE { })
       REL_PIN_DECIDE -> running when (and (not @entity.planning) @entity.publish (= @entity.mode "release") (> (array/len @entity.pinRewrites) 0))
         (set @entity.lines (array/concat @entity.lines (array/map @entity.pinRewrites (fn r (str/concat "     " (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "") ": " (object/get @r "dep") " " (object/get @r "old") " -> " (object/get @r "new"))))))
@@ -549,13 +549,13 @@ orbital OrbReleaseOrbital {
       REL_WRITTEN -> running when (not (str/endsWith @entity.file "Cargo.toml"))
         (set @entity.ships (array/append @entity.ships { entry: @entity.cur, target: @entity.target, mode: @entity.mode, lock: (> (array/len @entity.rewrites) 0), cargoLock: false, pins: @entity.pinWrites }))
         (emit REL_STEPS_START { phase: "build" })
-      REL_CARGO_LOCK_EXISTS -> running when @payload.ok
+      REL_CARGO_LOCK_EXISTS -> running when @payload.value.ok
         (os/read-file { anchor: "cwd" path: (os/path-join @entity.repo (os/path-dir @entity.file) "Cargo.lock") } { key: "cargo-lock", emit: { success: REL_CARGO_LOCK_READ, failure: REL_FAILED } })
-      REL_CARGO_LOCK_EXISTS -> running when (not @payload.ok)
+      REL_CARGO_LOCK_EXISTS -> running when (not @payload.value.ok)
         (set @entity.ships (array/append @entity.ships { entry: @entity.cur, target: @entity.target, mode: @entity.mode, lock: false, cargoLock: false, pins: @entity.pinWrites }))
         (emit REL_STEPS_START { phase: "build" })
       REL_CARGO_LOCK_READ -> running
-        (set @entity.restores (array/append @entity.restores { path: (os/path-join @entity.repo (os/path-dir @entity.file) "Cargo.lock"), text: (default (bytes/to-string @payload.data) "") }))
+        (set @entity.restores (array/append @entity.restores { path: (os/path-join @entity.repo (os/path-dir @entity.file) "Cargo.lock"), text: (default (bytes/to-string @payload.value.data) "") }))
         (set @entity.ships (array/append @entity.ships { entry: @entity.cur, target: @entity.target, mode: @entity.mode, lock: false, cargoLock: true, pins: @entity.pinWrites }))
         (emit REL_STEPS_START { phase: "build" })
 
@@ -582,7 +582,7 @@ orbital OrbReleaseOrbital {
         (set @entity.shipCargoLock @payload.cargoLock)
         (os/read-file { anchor: "cwd" path: (os/path-join @entity.repo (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml") } { key: "pin-lock", emit: { success: REL_PIN_LOCK_READ, failure: REL_FAILED } })
       REL_PIN_LOCK_READ -> running
-        (set @entity.restores (array/append @entity.restores { path: (os/path-join @entity.repo (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml"), text: (default (bytes/to-string @payload.data) "") }))
+        (set @entity.restores (array/append @entity.restores { path: (os/path-join @entity.repo (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml"), text: (default (bytes/to-string @payload.value.data) "") }))
         (emit REL_PNPM_RUN { stage: "pinlock", argv: ["-C" (os/path-join @entity.root @entity.repo (default (object/get @entity.cur "pinLock") "")) "install" "--lockfile-only" "--ignore-scripts"] })
       REL_SHIP_STEP -> running when (and (not (and (= @entity.mode "release") (> (array/len @entity.pinWrites) 0) (!= (default (object/get @entity.cur "pinLock") "") "") (not @entity.pinLocked))) (= @entity.mode "release") @payload.lock)
         (os/exists { anchor: "cwd" path: (os/path-join @entity.repo (os/path-dir @entity.file) "pnpm-lock.yaml") } { key: "lock", emit: { success: REL_LOCK_EXISTS, failure: REL_FAILED } })
@@ -592,9 +592,9 @@ orbital OrbReleaseOrbital {
         (emit REL_GIT_STEP { requestId: "add", cwd: (os/path-join @entity.root @entity.repo), op: "add", args: (array/concat [@entity.file] (array/concat @entity.pinWrites (if @entity.pinLocked [(os/path-join (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml")] []))) })
       REL_SHIP_STEP -> running when (= @entity.mode "pending")
         (emit REL_GIT_STEP { requestId: "tag", cwd: (os/path-join @entity.root @entity.repo), op: "tag", args: [(str/concat @entity.tagPrefix @entity.target)] })
-      REL_LOCK_EXISTS -> running when @payload.ok
+      REL_LOCK_EXISTS -> running when @payload.value.ok
         (emit REL_PNPM_RUN { stage: "lock", argv: ["-C" (os/path-join @entity.root @entity.repo (os/path-dir @entity.file)) "install" "--lockfile-only" "--ignore-scripts" "--ignore-workspace"] })
-      REL_LOCK_EXISTS -> running when (not @payload.ok)
+      REL_LOCK_EXISTS -> running when (not @payload.value.ok)
         (emit REL_GIT_STEP { requestId: "add", cwd: (os/path-join @entity.root @entity.repo), op: "add", args: (array/concat [@entity.file] (array/concat @entity.pinWrites (if @entity.pinLocked [(os/path-join (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml")] []))) })
       REL_PNPM_DONE -> running when (and (= @payload.stage "pinlock") (= @payload.exitCode 0))
         (set @entity.pinLocked true)
@@ -765,37 +765,37 @@ orbital OrbReleaseOrbital {
         @description "Internal: refresh the lockfile of a package whose ranges changed."
         @tier "internal"
       REL_LIST_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: release.json."
         @tier "internal"
       REL_FILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the entry's version file."
         @tier "internal"
       REL_WRITTEN {
-        bytes : number
+        value : { bytes : number }!
       }
         @description "os/write-file: the version file is written."
         @tier "internal"
       REL_LOCK_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "os/exists: whether the package has a pnpm lockfile."
         @tier "internal"
       REL_CARGO_LOCK_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "os/exists: whether a Cargo.lock sits beside the written Cargo.toml."
         @tier "internal"
       REL_CARGO_LOCK_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the Cargo.lock beside the written Cargo.toml, kept to put back if the run stops."
         @tier "internal"
       REL_RESTORED {
-        bytes : number
+        value : { bytes : number }!
       }
         @description "os/write-file: a file this run wrote is put back."
         @tier "internal"
@@ -845,7 +845,7 @@ orbital OrbReleaseOrbital {
         @description "Internal: take the entry's next pins file, or go on once every one was read."
         @tier "internal"
       REL_PIN_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: a pins package.json of the entry."
         @tier "internal"
@@ -853,12 +853,12 @@ orbital OrbReleaseOrbital {
         @description "Internal: list the pins file's stale @almadar ranges, and write them when the entry is released in the build pass."
         @tier "internal"
       REL_PIN_WRITTEN {
-        bytes : number
+        value : { bytes : number }!
       }
         @description "os/write-file: the pins file carries the release's ranges."
         @tier "internal"
       REL_PIN_LOCK_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the pinLock lockfile, kept to put back if the run stops before the commit."
         @tier "internal"

@@ -122,21 +122,21 @@ orbital OrbUpdateNoticeOrbital {
       INIT -> gating
       UN_GATE -> gating
         (os/getenv "ORB_NO_UPDATE_CHECK" { key: "noupd" emit: { success: UN_ENV_NOUPD, failure: UN_ENV_FAILED } })
-      UN_ENV_NOUPD -> gating when (!= @payload.value null)
+      UN_ENV_NOUPD -> gating when (!= @payload.value.value null)
         (set @entity.quiet true)
         (os/getenv "CI" { key: "ci" emit: { success: UN_ENV_CI, failure: UN_ENV_FAILED } })
-      UN_ENV_NOUPD -> gating when (= @payload.value null)
+      UN_ENV_NOUPD -> gating when (= @payload.value.value null)
         (os/getenv "CI" { key: "ci" emit: { success: UN_ENV_CI, failure: UN_ENV_FAILED } })
-      UN_ENV_CI -> gating when (!= @payload.value null)
+      UN_ENV_CI -> gating when (!= @payload.value.value null)
         (set @entity.quiet true)
         (os/isatty 2 { key: "tty" emit: { success: UN_TTY, failure: UN_ENV_FAILED } })
-      UN_ENV_CI -> gating when (= @payload.value null)
+      UN_ENV_CI -> gating when (= @payload.value.value null)
         (os/isatty 2 { key: "tty" emit: { success: UN_TTY, failure: UN_ENV_FAILED } })
       UN_ENV_FAILED -> ready
         (emit UPDATE_NOTICE_ANSWERED { status: 200, body: "", stderr: "" })
-      UN_TTY -> ready when (not @payload.ok)
+      UN_TTY -> ready when (not @payload.value.ok)
         (emit UPDATE_NOTICE_ANSWERED { status: 200, body: "", stderr: "" })
-      UN_TTY -> reading when @payload.ok
+      UN_TTY -> reading when @payload.value.ok
         (emit UN_RECORD_READ { })
     }
 
@@ -170,11 +170,11 @@ orbital OrbUpdateNoticeOrbital {
 
     state scanning {
       INIT -> scanning
-      UN_MANIFEST_READ -> scanning when (!= (json/parse (default (bytes/to-string @payload.data) "") NoticeManifest) null)
-        (set @entity.deps (array/map (array/filter (object/entries (object/get (json/parse (default (bytes/to-string @payload.data) "") NoticeManifest) "dependencies" {})) (fn t (str/startsWith (array/nth @t 0) (quote "@almadar/")))) (fn t { name: (array/nth @t 0), range: (array/nth @t 1), store: "global", installed: "" })))
+      UN_MANIFEST_READ -> scanning when (!= (json/parse (default (bytes/to-string @payload.value.data) "") NoticeManifest) null)
+        (set @entity.deps (array/map (array/filter (object/entries (object/get (json/parse (default (bytes/to-string @payload.value.data) "") NoticeManifest) "dependencies" {})) (fn t (str/startsWith (array/nth @t 0) (quote "@almadar/")))) (fn t { name: (array/nth @t 0), range: (array/nth @t 1), store: "global", installed: "" })))
         (set @entity.cursor 0)
         (emit UN_NEXT { })
-      UN_MANIFEST_READ -> scanning when (= (json/parse (default (bytes/to-string @payload.data) "") NoticeManifest) null)
+      UN_MANIFEST_READ -> scanning when (= (json/parse (default (bytes/to-string @payload.value.data) "") NoticeManifest) null)
         (emit UN_END_PHASE { })
       UN_MANIFEST_ABSENT -> scanning
         (emit UN_END_PHASE { })
@@ -185,12 +185,12 @@ orbital OrbUpdateNoticeOrbital {
         (set @entity.deps [])
         (set @entity.cursor 0)
         (os/read-file { anchor: "cwd" path: "orb.lock.json" } { key: "lock" emit: { success: UN_LOCK_READ, failure: UN_LOCK_ABSENT } })
-      UN_LOCK_READ -> scanning when (!= (json/parse (default (bytes/to-string @payload.data) "") NoticeLock) null)
-        (set @entity.deps (array/map (object/get (json/parse (default (bytes/to-string @payload.data) "") NoticeLock) "packages") (fn e { name: (object/get @e "name"), range: ">=0.0.0", store: "project", installed: (object/get @e "version") })))
-        (set @entity.hasProject (> (array/len (object/get (json/parse (default (bytes/to-string @payload.data) "") NoticeLock) "packages")) 0))
+      UN_LOCK_READ -> scanning when (!= (json/parse (default (bytes/to-string @payload.value.data) "") NoticeLock) null)
+        (set @entity.deps (array/map (object/get (json/parse (default (bytes/to-string @payload.value.data) "") NoticeLock) "packages") (fn e { name: (object/get @e "name"), range: ">=0.0.0", store: "project", installed: (object/get @e "version") })))
+        (set @entity.hasProject (> (array/len (object/get (json/parse (default (bytes/to-string @payload.value.data) "") NoticeLock) "packages")) 0))
         (set @entity.cursor 0)
         (emit UN_NEXT { })
-      UN_LOCK_READ -> scanning when (= (json/parse (default (bytes/to-string @payload.data) "") NoticeLock) null)
+      UN_LOCK_READ -> scanning when (= (json/parse (default (bytes/to-string @payload.value.data) "") NoticeLock) null)
         (set @entity.deps [])
         (emit UN_NEXT { })
       UN_LOCK_ABSENT -> scanning
@@ -211,14 +211,14 @@ orbital OrbUpdateNoticeOrbital {
       UN_PKG_ABSENT -> scanning
         (set @entity.cursor (+ @entity.cursor 1))
         (emit UN_NEXT { })
-      UN_PKG_READ -> scanning when (not (validate/required (json/parse (default (bytes/to-string @payload.data) "") NoticeInstalled)))
+      UN_PKG_READ -> scanning when (not (validate/required (json/parse (default (bytes/to-string @payload.value.data) "") NoticeInstalled)))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit UN_NEXT { })
-      UN_PKG_READ -> scanning when (and (validate/required (json/parse (default (bytes/to-string @payload.data) "") NoticeInstalled)) (not (validate/required (array/nth @entity.deps @entity.cursor))))
+      UN_PKG_READ -> scanning when (and (validate/required (json/parse (default (bytes/to-string @payload.value.data) "") NoticeInstalled)) (not (validate/required (array/nth @entity.deps @entity.cursor))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit UN_NEXT { })
-      UN_PKG_READ -> looking when (and (validate/required (json/parse (default (bytes/to-string @payload.data) "") NoticeInstalled)) (validate/required (array/nth @entity.deps @entity.cursor)))
-        (set @entity.installed (object/get (json/parse (default (bytes/to-string @payload.data) "") NoticeInstalled) "version"))
+      UN_PKG_READ -> looking when (and (validate/required (json/parse (default (bytes/to-string @payload.value.data) "") NoticeInstalled)) (validate/required (array/nth @entity.deps @entity.cursor)))
+        (set @entity.installed (object/get (json/parse (default (bytes/to-string @payload.value.data) "") NoticeInstalled) "version"))
         (emit UN_ASK { requestId: (str/concat @entity.cursor), name: (object/get (array/nth @entity.deps @entity.cursor) "name"), tag: "latest" })
     }
 
@@ -316,16 +316,16 @@ orbital OrbUpdateNoticeOrbital {
       UN_CMP { requestId : string!  a : string!  b : string! }
         @description "Internal: ask std-semver to order the candidate against the installed version."
         @tier "internal"
-      UN_ENV_NOUPD { value : string? }
+      UN_ENV_NOUPD { value : { value : string? }! }
         @description "Internal: ORB_NO_UPDATE_CHECK."
         @tier "internal"
-      UN_ENV_CI { value : string? }
+      UN_ENV_CI { value : { value : string? }! }
         @description "Internal: CI."
         @tier "internal"
       UN_ENV_FAILED { error : string  kind : string }
         @description "Internal: an environment read was denied."
         @tier "internal"
-      UN_TTY { ok : boolean! }
+      UN_TTY { value : { ok : boolean! }! }
         @description "Internal: whether stderr is a terminal."
         @tier "internal"
       UN_RECORD_READ { }
@@ -334,13 +334,13 @@ orbital OrbUpdateNoticeOrbital {
       UN_RECORD_WRITE { checkedAt : number!  available : [[string]]!  urgent : [[string]]! }
         @description "Internal: ask the update record owner to write the cache."
         @tier "internal"
-      UN_MANIFEST_READ { data : bytes! }
+      UN_MANIFEST_READ { value : { data : bytes! }! }
         @description "Internal: the user store manifest."
         @tier "internal"
       UN_MANIFEST_ABSENT { error : string  kind : string }
         @description "Internal: no manifest."
         @tier "internal"
-      UN_PKG_READ { data : bytes! }
+      UN_PKG_READ { value : { data : bytes! }! }
         @description "Internal: an installed package's manifest."
         @tier "internal"
       UN_PKG_ABSENT { error : string  kind : string }
@@ -349,7 +349,7 @@ orbital OrbUpdateNoticeOrbital {
       UN_END_PHASE { }
         @description "Internal: the current store's packages are all judged; go to the next store or to the urgent updates."
         @tier "internal"
-      UN_LOCK_READ { data : bytes! }
+      UN_LOCK_READ { value : { data : bytes! }! }
         @description "Internal: the working directory's orb.lock.json."
         @tier "internal"
       UN_LOCK_ABSENT { error : string  kind : string }

@@ -162,10 +162,10 @@ orbital PushOrbital {
         (set @entity.heldUrl (default @payload.url ""))
         (set @entity.heldIcon (default @payload.icon ""))
         (os/getenv "VAPID_PUBLIC_KEY" { emit: { success: VAPID_READ, failure: VAPID_UNREAD } })
-      VAPID_READ -> idle when (= (default ?value "") "")
+      VAPID_READ -> idle when (= (default ?value.value "") "")
         (emit PUSH_SEND_FAILED { message: "No key set vapidDetails.publicKey" })
-      VAPID_READ -> idle when (!= (default ?value "") "")
-        (set @entity.vapidKey ?value)
+      VAPID_READ -> idle when (!= (default ?value.value "") "")
+        (set @entity.vapidKey ?value.value)
         (emit PUSH_SEND_READY { subscription: { endpoint: @entity.heldEndpoint, keys: { p256dh: @entity.heldP256dh, auth: @entity.heldAuth } }, title: @entity.heldTitle, body: @entity.heldBody, url: @entity.heldUrl, icon: @entity.heldIcon })
       VAPID_UNREAD -> idle
         (emit PUSH_SEND_FAILED { message: (str/concat "VAPID_PUBLIC_KEY could not be read: " (default ?error "")) })
@@ -296,7 +296,7 @@ orbital PushOrbital {
         @description "Internal: the send with the server's VAPID public key read, ready for its checks."
         @tier "internal"
       VAPID_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: VAPID_PUBLIC_KEY was read from the server environment."
         @tier "internal"

@@ -38,7 +38,7 @@ orbital GpuComputeOrbital {
     state opening {
       INIT -> opening
       GPU_DEVICE -> ready
-        (set @entity.device @payload.device)
+        (set @entity.device @payload.value.device)
         (emit GPU_OPENED {})
       GPU_FAILED -> failed
         (set @entity.errorText @payload.error)
@@ -65,7 +65,7 @@ orbital GpuComputeOrbital {
     state creatingA {
       INIT -> creatingA
       GPU_BUFFER -> creatingB when (not (= @entity.device null))
-        (set @entity.bufA @payload.buffer)
+        (set @entity.bufA @payload.value.buffer)
         (gpu/buffer-create @entity.device { size: @entity.size, usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
@@ -80,7 +80,7 @@ orbital GpuComputeOrbital {
     state creatingB {
       INIT -> creatingB
       GPU_BUFFER -> creatingOut when (not (= @entity.device null))
-        (set @entity.bufB @payload.buffer)
+        (set @entity.bufB @payload.value.buffer)
         (gpu/buffer-create @entity.device { size: @entity.size, usage: @config.outputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
@@ -95,7 +95,7 @@ orbital GpuComputeOrbital {
     state creatingOut {
       INIT -> creatingOut
       GPU_BUFFER -> shading when (not (= @entity.device null))
-        (set @entity.bufOut @payload.buffer)
+        (set @entity.bufOut @payload.value.buffer)
         (gpu/shader-create @entity.device @config.wgsl { key: "gpu-shader", emit: { success: GPU_SHADER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
@@ -110,8 +110,8 @@ orbital GpuComputeOrbital {
     state shading {
       INIT -> shading
       GPU_SHADER -> pipelining when (not (= @entity.device null))
-        (set @entity.shader @payload.shader)
-        (gpu/pipeline-create @entity.device { kind: "compute", shader: @payload.shader, entry: @config.entry } { key: "gpu-pipeline", emit: { success: GPU_PIPELINE, failure: GPU_FAILED } })
+        (set @entity.shader @payload.value.shader)
+        (gpu/pipeline-create @entity.device { kind: "compute", shader: @payload.value.shader, entry: @config.entry } { key: "gpu-pipeline", emit: { success: GPU_PIPELINE, failure: GPU_FAILED } })
       GPU_SHADER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
         (set @entity.errorKind "closed")
@@ -125,8 +125,8 @@ orbital GpuComputeOrbital {
     state pipelining {
       INIT -> pipelining
       GPU_PIPELINE -> binding when (and (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
-        (set @entity.pipeline @payload.pipeline)
-        (gpu/bind-group-create @payload.pipeline 0 [{ binding: 0, buffer: @entity.bufA }, { binding: 1, buffer: @entity.bufB }, { binding: 2, buffer: @entity.bufOut }] { key: "gpu-bind", emit: { success: GPU_BINDGROUP, failure: GPU_FAILED } })
+        (set @entity.pipeline @payload.value.pipeline)
+        (gpu/bind-group-create @payload.value.pipeline 0 [{ binding: 0, buffer: @entity.bufA }, { binding: 1, buffer: @entity.bufB }, { binding: 2, buffer: @entity.bufOut }] { key: "gpu-bind", emit: { success: GPU_BINDGROUP, failure: GPU_FAILED } })
       GPU_PIPELINE -> failed when (not (and (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null))))
         (set @entity.errorText "the job holds no buffers")
         (set @entity.errorKind "closed")
@@ -140,8 +140,8 @@ orbital GpuComputeOrbital {
     state binding {
       INIT -> binding
       GPU_BINDGROUP -> submitting when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
-        (set @entity.bindGroup @payload.bindGroup)
-        (gpu/submit @entity.device (array/concat [{ write: { buffer: @entity.bufA, data: @entity.inputA } }, { write: { buffer: @entity.bufB, data: @entity.inputB } }, { compute: { pipeline: @entity.pipeline, bindGroups: [@payload.bindGroup], dispatch: @config.workgroups } }] (if @config.readback [{ read: { buffer: @entity.bufOut } }] [])) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        (set @entity.bindGroup @payload.value.bindGroup)
+        (gpu/submit @entity.device (array/concat [{ write: { buffer: @entity.bufA, data: @entity.inputA } }, { write: { buffer: @entity.bufB, data: @entity.inputB } }, { compute: { pipeline: @entity.pipeline, bindGroups: [@payload.value.bindGroup], dispatch: @config.workgroups } }] (if @config.readback [{ read: { buffer: @entity.bufOut } }] [])) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
       GPU_BINDGROUP -> failed when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null))))
         (set @entity.errorText "the job holds no device, pipeline or buffers")
         (set @entity.errorKind "closed")
@@ -157,7 +157,7 @@ orbital GpuComputeOrbital {
       GPU_SUBMITTED -> done when (and (not @config.readback) (not (= @entity.bufOut null)))
         (emit GPU_STEPPED { buffer: @entity.bufOut })
       GPU_SUBMITTED -> done when @config.readback
-        (let ((out (array/first @payload.reads))) (if (= @out null) (do (set @entity.errorText "the job's read answered no bytes") (set @entity.errorKind "io") (emit GPU_ERROR { error: "the job's read answered no bytes", kind: "io" })) (do (set @entity.resultBytes (bytes/length @out)) (emit GPU_RESULT { data: @out }))))
+        (let ((out (array/first @payload.value.reads))) (if (= @out null) (do (set @entity.errorText "the job's read answered no bytes") (set @entity.errorKind "io") (emit GPU_ERROR { error: "the job's read answered no bytes", kind: "io" })) (do (set @entity.resultBytes (bytes/length @out)) (emit GPU_RESULT { data: @out }))))
       GPU_FAILED -> failed
         (set @entity.errorText @payload.error)
         (set @entity.errorKind @payload.kind)
@@ -184,7 +184,7 @@ orbital GpuComputeOrbital {
       GPU_SUBMITTED -> done when (and (not @config.readback) (not (= @entity.bufOut null)))
         (emit GPU_STEPPED { buffer: @entity.bufOut })
       GPU_SUBMITTED -> done when @config.readback
-        (let ((out (array/first @payload.reads))) (if (= @out null) (do (set @entity.errorText "the step's read answered no bytes") (set @entity.errorKind "io") (emit GPU_ERROR { error: "the step's read answered no bytes", kind: "io" })) (do (set @entity.resultBytes (bytes/length @out)) (emit GPU_RESULT { data: @out }))))
+        (let ((out (array/first @payload.value.reads))) (if (= @out null) (do (set @entity.errorText "the step's read answered no bytes") (set @entity.errorKind "io") (emit GPU_ERROR { error: "the step's read answered no bytes", kind: "io" })) (do (set @entity.resultBytes (bytes/length @out)) (emit GPU_RESULT { data: @out }))))
       GPU_FAILED -> failed
         (set @entity.errorText @payload.error)
         (set @entity.errorKind @payload.kind)
@@ -254,22 +254,22 @@ orbital GpuComputeOrbital {
         @description "Every handle was released and the device closed."
       GPU_ERROR -> external { error : string! kind : string! }
         @description "A gpu call failed or was refused; kind is the kernel's answer (denied, invalid, closed, lost)."
-      GPU_DEVICE { device : GpuDevice! }
+      GPU_DEVICE { value : { device : GpuDevice! }! }
         @description "Internal: the device opened."
         @tier "internal"
-      GPU_BUFFER { buffer : GpuBuffer! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
         @description "Internal: a buffer was created."
         @tier "internal"
-      GPU_SHADER { shader : GpuShader! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
         @description "Internal: the shader module was created."
         @tier "internal"
-      GPU_PIPELINE { pipeline : GpuPipeline! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
         @description "Internal: the compute pipeline was created."
         @tier "internal"
-      GPU_BINDGROUP { bindGroup : GpuBindGroup! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
         @description "Internal: the bind group was created."
         @tier "internal"
-      GPU_SUBMITTED { reads : [bytes]! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
         @description "Internal: the job finished on the queue; reads holds the output buffer's bytes."
         @tier "internal"
       GPU_RELEASE_NEXT {}
@@ -295,12 +295,12 @@ orbital GpuComputeOrbital {
         @description "After GPU_RUN: one job that, for each params blob in order, writes it at offset 0 of input b and runs the dispatch, then reads the output back; the buffers keep their contents between steps."
       GPU_CLOSE {}
         @description "Release every handle and close the device."
-      GPU_DEVICE { device : GpuDevice! }
-      GPU_BUFFER { buffer : GpuBuffer! }
-      GPU_SHADER { shader : GpuShader! }
-      GPU_PIPELINE { pipeline : GpuPipeline! }
-      GPU_BINDGROUP { bindGroup : GpuBindGroup! }
-      GPU_SUBMITTED { reads : [bytes]! }
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
       GPU_RELEASE_NEXT {}
       GPU_RELEASED {}
       GPU_DEVICE_CLOSED {}

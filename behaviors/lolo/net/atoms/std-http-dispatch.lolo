@@ -6,14 +6,14 @@ uses Spec from "almadar-std/server-dispatch"
 type DispatchHeader = { name : string!, value : string! }
 type DispatchHttpRequest = { method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, peer : string! }
 type DispatchJson = string | number | boolean | [DispatchJson?] | Map string DispatchJson?
-type DispatchBody = { event : string, targetTrait : string, entityId : string, payload : DispatchJson, clientId : string, locale : string, traits : [DispatchJson], mount : [DispatchJson], route : string, delivery : DispatchJson, dispatchLog : DispatchJson, entityByTrait : DispatchJson, framesSince : number }
+type DispatchBody = { event : string, targetTrait : string, entityId : string, payload : DispatchJson, clientId : string, locale : string, traits : [DispatchJson], mount : [DispatchJson], route : string, delivery : DispatchJson, dispatchLog : DispatchJson, entityByTrait : DispatchJson, framesSince : number, framesProtocol : number, unmount : [string], tick : string }
 type DispatchRejection = { code : string, trait : string, event : string, error : string }
 type DispatchWire = { items : [DispatchJson], success : boolean, transitioned : boolean, states : Map string string, emittedEvents : [DispatchJson], clientEffectsByTrait : [DispatchJson], rejections : [DispatchRejection], guardFailed : string, error : string, framed : bytes }
 type DispatchRowsBody = { ref : DispatchJson!, clientId : string }
 type DispatchRows = { rows : [DispatchJson]!, total : number! }
 type DispatchInputs = { inputs : [DispatchJson] }
 type DispatchFailure = { code : string, status : number }
-type DispatchOptions = { wire : boolean!, stream : boolean!, input : boolean!, client : boolean!, orbital : string!, targetTrait : string!, entityId : string!, event : string!, traits : [DispatchJson]?, mount : [DispatchJson], route : string, clientId : string, locale : string, delivery : DispatchJson, dispatchLog : DispatchJson, entityByTrait : DispatchJson, framesSince : number?, framed : boolean? }
+type DispatchOptions = { wire : boolean!, stream : boolean!, input : boolean!, client : boolean!, orbital : string!, targetTrait : string!, entityId : string!, event : string!, traits : [DispatchJson]?, mount : [DispatchJson], route : string, clientId : string, locale : string, delivery : DispatchJson, dispatchLog : DispatchJson, entityByTrait : DispatchJson, framesSince : number?, framesProtocol : number?, unmount : [string]?, tick : string?, framed : boolean? }
 type ServerErrorBody = { error : string!, code : string! }
 type HookAnswer = { status : number!, body : string! }
 
@@ -25,7 +25,7 @@ orbital HttpDispatchOrbital {
   entity DispatchRequest [runtime] {
     id : string!
     requestId : number @description "The request id this row serves; 0 while the row is free." = 0
-    kind : string @description "The route the request resolved to (events, entity-events, inputs, inputs-list, resolve-rows, hook, trace or none); empty while the row is free." = ""
+    kind : string @description "The route the request resolved to (events, entity-events, inputs, inputs-list, resolve-rows, hook, trace, register or none); empty while the row is free." = ""
     orbital : string @description "The orbital the route names." = ""
     traitName : string @description "The trait an entity-events route names." = ""
     entityId : string @description "The entity an entity-events route names." = ""
@@ -63,6 +63,10 @@ orbital HttpDispatchOrbital {
         @label "Trace steps"
         @description "How many of the host's most recent dispatch steps GET /api/trace answers; the host keeps 200."
         @tier "infra"
+      topology : "stateful" | "stateless" = "stateful"
+        @label "Topology"
+        @description "Whether this server holds the circuit state (stateful) or each request carries it (stateless); POST /api/orbitals/register answers it so a client knows whether to carry state."
+        @tier "infra"
       requireSignIn : boolean = false
         @label "Require sign-in"
         @description "When on, a dispatch route needs a verified bearer (401 UNAUTHORIZED otherwise); hooks are outside the guard."
@@ -75,7 +79,7 @@ orbital HttpDispatchOrbital {
       ROUTE_EXTERNAL -> serving when (or (str/startsWith @payload.request.path @config.dispatchPrefix) (str/startsWith @payload.request.path @config.hooksPrefix) (= @payload.request.path (str/concat @config.apiPrefix "/trace")))
         (let ((parts (str/split (str/slice @payload.request.path (str/len @config.apiPrefix)) "/")))
           (let ((n (array/len @parts)) (m (str/upper @payload.request.method)))
-            (let ((kind (if (and (= @m "POST") (= @n 4) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "events")) "events" (if (and (= @m "POST") (= @n 8) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "traits") (= (array/nth @parts 5) "entities") (= (array/nth @parts 7) "events")) "entity-events" (if (and (= @m "POST") (= @n 4) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "inputs")) "inputs" (if (and (= @m "GET") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "inputs")) "inputs-list" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "resolve-rows")) "resolve-rows" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "hooks")) "hook" (if (and (= @m "GET") (= @n 2) (= (array/nth @parts 1) "trace")) "trace" "none"))))))))  )
+            (let ((kind (if (and (= @m "POST") (= @n 4) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "events")) "events" (if (and (= @m "POST") (= @n 8) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "traits") (= (array/nth @parts 5) "entities") (= (array/nth @parts 7) "events")) "entity-events" (if (and (= @m "POST") (= @n 4) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 3) "inputs")) "inputs" (if (and (= @m "GET") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "inputs")) "inputs-list" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "resolve-rows")) "resolve-rows" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "hooks")) "hook" (if (and (= @m "GET") (= @n 2) (= (array/nth @parts 1) "trace")) "trace" (if (and (= @m "POST") (= @n 3) (= (array/nth @parts 1) "orbitals") (= (array/nth @parts 2) "register")) "register" "none")))))))))  )
               (do
                 (set @entity.requestId @payload.requestId)
                 (set @entity.kind @kind)
@@ -107,13 +111,17 @@ orbital HttpDispatchOrbital {
             (program/dispatch { inbound: @entity.hookName, body: (bytes/to-string @entity.body), headers: @h } { key: @entity.hookKey, emit: { success: HOOK_ANSWERED, failure: HOOK_FAILED } })))
 
       HOOK_ANSWERED -> serving when (and (!= @entity.hookKey "") (= @entity.hookKey @payload.key))
-        (emit RESPOND { requestId: @entity.requestId, status: @payload.result.status, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string @payload.result.body) })
+        (emit RESPOND { requestId: @entity.requestId, status: @payload.value.status, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string @payload.value.body) })
         (emit DISPATCH_DONE {})
       HOOK_FAILED -> serving when (and (!= @entity.hookKey "") (= @entity.hookKey @payload.key))
         (emit RESPOND { requestId: @entity.requestId, status: 500, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: @payload.error, code: "HOOK_DELIVERY_FAILED" })) })
         (emit DISPATCH_DONE {})
 
-      ROUTE_DISPATCH -> serving when (and (!= @payload.kind "none") (!= @payload.kind "hook"))
+      ROUTE_DISPATCH -> serving when (and (= @payload.kind "register") (= @entity.kind "register"))
+        (emit RESPOND { requestId: @payload.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { topology: @config.topology })) })
+        (emit DISPATCH_DONE {})
+
+      ROUTE_DISPATCH -> serving when (and (!= @payload.kind "none") (!= @payload.kind "hook") (!= @payload.kind "register"))
         (emit BEARER_VERIFY { requestId: @payload.requestId, authorization: @entity.authorization, clientId: (let ((raw (bytes/to-string @entity.body))) (if (== @raw null) "" (object/get (default (json/parse @raw DispatchBody) {}) "clientId" ""))) })
 
       IDENTITY_BOUND -> serving when (and (!= @entity.kind "") (= @entity.requestId (default @payload.requestId 0)))
@@ -172,7 +180,10 @@ orbital HttpDispatchOrbital {
                   delivery: (object/get @b "delivery" {}),
                   dispatchLog: (object/get @b "dispatchLog" {}),
                   entityByTrait: (object/get @b "entityByTrait" {}),
-                  framesSince: (object/get @b "framesSince" null)
+                  framesSince: (object/get @b "framesSince" null),
+                  framesProtocol: (object/get @b "framesProtocol" null),
+                  unmount: (object/get @b "unmount" null),
+                  tick: (object/get @b "tick" null)
                 }
               })))))
 
@@ -206,7 +217,7 @@ orbital HttpDispatchOrbital {
         (program/resolve-rows (json/parse @payload.reference DispatchJson) { clientId: (default @payload.clientId "") } { key: @entity.dispatchKey, emit: { success: ROWS_ANSWERED, failure: ROWS_FAILED } })
 
       ROWS_ANSWERED -> serving when (and (= @entity.kind "resolve-rows") (= @entity.dispatchKey @payload.key))
-        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.result)) })
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.value)) })
         (emit DISPATCH_DONE {})
 
       ROWS_FAILED -> serving when (and (= @entity.kind "resolve-rows") (= @entity.dispatchKey @payload.key))
@@ -215,21 +226,21 @@ orbital HttpDispatchOrbital {
         (emit DISPATCH_DONE {})
 
       TRACE_ANSWERED -> serving when (= @entity.kind "trace")
-        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.result)) })
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.value)) })
         (emit DISPATCH_DONE {})
 
       INPUTS_ANSWERED -> serving when (= @entity.kind "inputs-list")
-        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { success: true, inputs: @payload.result.inputs })) })
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/append @entity.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { success: true, inputs: @payload.value.inputs })) })
         (emit DISPATCH_DONE {})
 
       DISPATCH_ANSWERED -> serving when (and (!= (default @payload.key "") "") (= @entity.dispatchKey @payload.key) (not @entity.stream))
-        (emit RESPOND { requestId: @entity.requestId, status: (if (array/some (default @payload.result.rejections []) (fn r (or (= @r.code "not-an-external-input") (= @r.code "inbound-only-event") (= @r.code "not-client-sendable")))) 403 200), headers: (array/append @entity.responseHeaders { name: "content-type", value: (if (!= @payload.result.framed null) "application/vnd.almadar.framed" "application/json") }), body: (if (!= @payload.result.framed null) @payload.result.framed (bytes/from-string (json/stringify @payload.result))) })
+        (emit RESPOND { requestId: @entity.requestId, status: (if (array/some (default @payload.value.rejections []) (fn r (or (= @r.code "not-an-external-input") (= @r.code "inbound-only-event") (= @r.code "not-client-sendable")))) 403 200), headers: (array/append @entity.responseHeaders { name: "content-type", value: (if (!= @payload.value.framed null) "application/vnd.almadar.framed" "application/json") }), body: (if (!= @payload.value.framed null) @payload.value.framed (bytes/from-string (json/stringify @payload.value))) })
         (emit DISPATCH_DONE {})
 
       DISPATCH_ANSWERED -> serving when (and (!= (default @payload.key "") "") (= @entity.dispatchKey @payload.key) @entity.stream)
-        (if (!= @payload.result.items null)
+        (if (!= @payload.value.items null)
           (do
-            (set @entity.frames (array/map @payload.result.items (fn item (json/stringify @item))))
+            (set @entity.frames (array/map @payload.value.items (fn item (json/stringify @item))))
             (set @entity.frameIdx 0)
             (set @entity.framing true)
             (emit SSE_OPEN { requestId: @entity.requestId, headers: @entity.responseHeaders })
@@ -287,7 +298,7 @@ orbital HttpDispatchOrbital {
     emits {
       ROWS_ANSWERED -> internal {
         key : string!
-        result : DispatchRows!
+        value : DispatchRows!
       }
       ROWS_FAILED -> internal {
         key : string!
@@ -351,15 +362,15 @@ orbital HttpDispatchOrbital {
         options : DispatchOptions!
       }
       DISPATCH_ANSWERED -> internal {
-        result : DispatchWire!
+        value : DispatchWire!
         key : string
       }
       INPUTS_ANSWERED -> internal {
-        result : DispatchInputs!
+        value : DispatchInputs!
         key : string
       }
       TRACE_ANSWERED -> internal {
-        result : [DispatchJson]!
+        value : [DispatchJson]!
         key : string
       }
       DISPATCH_FAILED -> internal {
@@ -372,7 +383,7 @@ orbital HttpDispatchOrbital {
         key : string
       }
       HOOK_ANSWERED -> internal {
-        result : HookAnswer!
+        value : HookAnswer!
         key : string!
       }
       HOOK_FAILED -> internal {

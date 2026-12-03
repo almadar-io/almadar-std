@@ -252,13 +252,13 @@ orbital BehaviorCatalogOrbital {
         (set @entity.topicPackage ?package)
         (set @entity.topic ?topic)
       LISTED -> ready
-        (set @entity.entries ?result)
-        (set @entity.rows (array/map (array/filter ?result (fn e (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
+        (set @entity.entries ?value)
+        (set @entity.rows (array/map (array/filter ?value (fn e (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (set @entity.topics (array/map (array/unique (array/map ?result (fn e { package: @e.package, topic: @e.topic }))) (fn t { package: @t.package, topic: @t.topic, count: (array/count ?result (fn e (and (= @e.package @t.package) (= @e.topic @t.topic)))) })))
+        (set @entity.topics (array/map (array/unique (array/map ?value (fn e { package: @e.package, topic: @e.topic }))) (fn t { package: @t.package, topic: @t.topic, count: (array/count ?value (fn e (and (= @e.package @t.package) (= @e.topic @t.topic)))) })))
         (emit CATALOG_TOPICS { topics: @entity.topics })
-        (when @config.prefetch (emit CATALOG_TREE { data: (array/map ?result (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
+        (when @config.prefetch (emit CATALOG_TREE { data: (array/map ?value (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
         (emit CATALOG_SHOWN {})
       LIST_FAILED -> failed
         (set @entity.error ?error)
@@ -337,14 +337,14 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
-      SEARCH_LISTED -> ready when (> (array/len (array/filter ?result (fn e (not (object/has (default @e.vectors {}) description))))) 0)
+      SEARCH_LISTED -> ready when (> (array/len (array/filter ?value (fn e (not (object/has (default @e.vectors {}) description))))) 0)
         (set @entity.error "The listed behaviors carry no embedding vectors: a plain behavior/catalog listing has none, and a search needs rows from std-catalog-vectors")
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
         (render-ui toast { type: alert, variant: error, message: (i18n/t "searchNoVectors") })
         (emit CATALOG_SHOWN {})
-      SEARCH_LISTED -> searching when (= (array/len (array/filter ?result (fn e (not (object/has (default @e.vectors {}) description))))) 0)
-        (set @entity.searchHits ?result)
+      SEARCH_LISTED -> searching when (= (array/len (array/filter ?value (fn e (not (object/has (default @e.vectors {}) description))))) 0)
+        (set @entity.searchHits ?value)
         (emit LLM_EMBED { texts: (array/prepend [] @entity.query) })
       SEARCH_LIST_FAILED -> ready
         (set @entity.error ?error)
@@ -401,7 +401,7 @@ orbital BehaviorCatalogOrbital {
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       DESCRIBED -> ready
-        (set @entity.knobs (object/get ?result knobs []))
+        (set @entity.knobs (object/get ?value knobs []))
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
         (emit CATALOG_SHOWN {})
@@ -469,13 +469,13 @@ orbital BehaviorCatalogOrbital {
         @synonyms "catalog topics, behavior categories, topic counts"
         @tier "primary"
       LISTED {
-        result : [BehaviorCatalogHit]!
+        value : [BehaviorCatalogHit]!
       }
       LIST_FAILED {
         error : string!
       }
       SEARCH_LISTED {
-        result : [BehaviorCatalogHit]!
+        value : [BehaviorCatalogHit]!
       }
         @description "behavior/catalog with vectors over the search's folder."
         @tier "internal"
@@ -489,7 +489,7 @@ orbital BehaviorCatalogOrbital {
         @description "Ask std-llm to embed the search query."
         @tier "internal"
       DESCRIBED {
-        result : BehaviorCatalogDescription!
+        value : BehaviorCatalogDescription!
       }
       DESCRIBE_FAILED {
         error : string!

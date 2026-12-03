@@ -63,7 +63,7 @@ orbital LaunchpadUpdatesOrbital {
       UPDATES_RESTART -> ready
         (os/pid { key: "self", emit: { success: UPDATES_PID, failure: UPDATES_RESTART_FAILED } })
       UPDATES_PID -> ready
-        (os/kill ?pid "TERM" { key: "restart", emit: { success: UPDATES_RESTARTING, failure: UPDATES_RESTART_FAILED } })
+        (os/kill ?value.pid "TERM" { key: "restart", emit: { success: UPDATES_RESTARTING, failure: UPDATES_RESTART_FAILED } })
       UPDATES_CLI_FAILED -> ready
         (set @entity.running false)
         (emit UPDATES_RUN_FAILED { store: ?stage, error: (str/concat "orb could not be run: " ?error " (" ?code ")") })
@@ -125,7 +125,7 @@ orbital LaunchpadUpdatesOrbital {
       UPDATES_RESTART { }
         @description "Exit the launchpad process cleanly."
       UPDATES_PID {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "os/pid's success."
       UPDATES_LOAD { }

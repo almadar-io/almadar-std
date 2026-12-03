@@ -336,7 +336,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV1 -> env2
-        (set @entity.envDir (default @payload.value ""))
+        (set @entity.envDir (default @payload.value.value ""))
         (os/getenv "HOME" { emit: { success: ENV2, failure: ENVF } })
     }
 
@@ -345,7 +345,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV2 -> env3
-        (set @entity.envHome (default @payload.value ""))
+        (set @entity.envHome (default @payload.value.value ""))
         (os/getenv "EMBEDDING_PROVIDER" { emit: { success: ENV3, failure: ENVF } })
     }
 
@@ -354,7 +354,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV3 -> env4
-        (set @entity.envProv (default @payload.value ""))
+        (set @entity.envProv (default @payload.value.value ""))
         (os/getenv "EMBEDDING_API_KEY" { emit: { success: ENV4, failure: ENVF } })
     }
 
@@ -363,7 +363,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV4 -> env5
-        (set @entity.envKey (default @payload.value ""))
+        (set @entity.envKey (default @payload.value.value ""))
         (os/getenv "OPENAI_API_KEY" { emit: { success: ENV5, failure: ENVF } })
     }
 
@@ -372,7 +372,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV5 -> env6
-        (set @entity.envOpenai (default @payload.value ""))
+        (set @entity.envOpenai (default @payload.value.value ""))
         (os/getenv "OPEN_ROUTER_API_KEY" { emit: { success: ENV6, failure: ENVF } })
     }
 
@@ -381,7 +381,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV6 -> env7
-        (set @entity.envRouter (default @payload.value ""))
+        (set @entity.envRouter (default @payload.value.value ""))
         (os/getenv "EMBEDDING_MODEL" { emit: { success: ENV7, failure: ENVF } })
     }
 
@@ -390,7 +390,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV7 -> env8
-        (set @entity.envModel (default @payload.value ""))
+        (set @entity.envModel (default @payload.value.value ""))
         (os/getenv "LMSTUDIO_EMBEDDING_MODEL" { emit: { success: ENV8, failure: ENVF } })
     }
 
@@ -399,7 +399,7 @@ orbital OrbVectorsOrbital {
       ENVF -> ready
         (emit VECTORS_CMD_ANSWERED { status: 500, body: (str/concat "cannot read the environment: " @payload.error) })
       ENV8 -> running
-        (set @entity.envLmModel (default @payload.value ""))
+        (set @entity.envLmModel (default @payload.value.value ""))
         (set @entity.userDir (if (!= @entity.envDir "") @entity.envDir (str/concat @entity.envHome "/.almadar/vectors")))
         (set @entity.userAnchor (if (!= @entity.envDir "") "env" "home"))
         (set @entity.providerKind (if (== (if (!= @entity.envProv "") @entity.envProv "openrouter") "openai") (if (!= @entity.envKey "") "openai-shared" (if (!= @entity.envOpenai "") "openai-own" "")) (if (== (if (!= @entity.envProv "") @entity.envProv "openrouter") "openrouter") (if (!= @entity.envKey "") "openrouter-shared" (if (!= @entity.envRouter "") "openrouter-own" "")) "lmstudio")))
@@ -454,28 +454,28 @@ orbital OrbVectorsOrbital {
       }
         @tier "secondary"
       ENV1 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV2 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV3 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV4 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV5 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV6 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV7 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENV8 -> internal {
-        value : string
+        value : { value : string }!
       }
       ENVF -> internal {
         error : string!

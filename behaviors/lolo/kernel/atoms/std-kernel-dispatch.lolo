@@ -1,12 +1,12 @@
 app std-kernel-dispatch [
   version: "0.1.0",
   kernel: { "guest": [step] },
-  description: "std-kernel-dispatch — the .lolo kernel's dispatch (P-044): a program's worklist run in .lolo over kernel/step, beside the native kernel and never replacing it. KERNEL_LOAD { program } takes a resolved program (what program/read { resolve } answers), opens it as a guest that only steps (program/open), reads its transition rows and delivery facts from std-machine, and answers KERNEL_OPENED { initial } with each trait's initial state, or KERNEL_FAILED { error }. KERNEL_MOUNT { route } mounts a page: the traits the page at that path lists and those they embed (std-machine mounts; route boot mounts the boot pages) that handle INIT from their current state get INIT in that order as one dispatch (EXEC-SEED-4), and a delivery to a seed whose INIT has not run yet is held and queued again behind it (EXEC-SEED-2). KERNEL_DISPATCH { trait, event, payload } runs one dispatch from that trait; an event other than INIT, LOAD and $MOUNT also runs on each trait that embeds it, innermost first (std-machine hosts, EXEC-SEED-3), and every one of those steps runs before any own emit or listener they queue, own emits first; a listen that would hand the event back to one of those traits as itself is skipped. Both answer KERNEL_DISPATCHED { outcomes, emitted, collapsed, cut } and keep each trait's state and frame. A step that reorders the worklist (kernel/queue-front, kernel/queue-back) answers its directives (kernel/step's queue), and the kernel moves every queued delivery of each named event to the front or the back, in written order, after that step's own emits and listeners are queued; the steps of a dispatch's own scopes hold theirs until the last of them has run and the main queue forms (EXEC-QUEUE-2, EXEC-METAL-5). A dispatch is one fold of at most 2000 deliveries; the queue left after them is reported as cut, never dropped silently. Each delivery is one step, its own round of the kernel's KERNEL_NEXT loop: kernel/step on a guest the kernel only dry-runs, kernel/commit on an attached guest, a leg or \"self\" (a refused step ends the run with KERNEL_FAILED and the reason). the step's own emits that its trait handles from its new state go to the front in written order, and every listener of each emit, and of a dispatch's own seed event, goes to the back (EXEC-QUEUE-2), a listener hearing an emit when its route's source as written matches (any, or the emitting trait in the source orbital, EXEC-QUEUE-6 and 7), in declaration order; a listen's when, per and with run in the guest through kernel/step's delivery (EXEC-QUEUE-3); a delivery whose trait, event, from state, payload and frame were already processed in the dispatch is skipped and reported as collapsed, except a completion (the reply or failure an effect's declared route fired), which is never skipped, and a delivery its listen's guard held back is not counted as processed (EXEC-QUEUE-4). Each outcome is { trait, event, from, to, fired, owner, crossing }, as a native guest dispatch reports it: owner is the trait's owner class from the guest's owners fact (program/inputs { owners }, EXEC-CONC-10) and crossing says the step ran on an owner other than the one its dispatch's first step ran on (a session's traits are one owner, a row is its own, a shared trait its own). A listen with a per key steps the row it names (EXEC-STEP-1a): the row is made on first use from the trait's initial state and its INIT runs on it first, and its state and frame are kept apart from the trait's own. A guest with no host answers its asks in place, as a native dispatch into it does. KERNEL_TICK { ticks: [{ trait, tick, rows }] } runs ticks the host's clock found due, each as its own run, once per row the host named (program/tick answers them: every row of the trait's entity, once on no row for an empty [runtime] entity; a keyed trait's state held per row, another's on the trait; EXEC-TICK-5); a tick outside its states, or whose guard fails, runs nothing. Not yet carried: a hosted guest's asks, distribution, callsite capture (a mount seed that waits for its composer's paint)."
+  description: "std-kernel-dispatch — the .lolo kernel's dispatch (P-044): a program's worklist run in .lolo over kernel/step, beside the native kernel and never replacing it. KERNEL_LOAD { program } takes a resolved program (what program/read { resolve } answers), opens it as a guest that only steps (program/open), reads its transition rows and delivery facts from std-machine, and answers KERNEL_OPENED { initial } with each trait's initial state, or KERNEL_FAILED { error }. KERNEL_MOUNT { route } mounts a page: the traits the page at that path lists and those they embed (std-machine mounts; route boot mounts the boot pages) that handle INIT from their current state get INIT in that order as one dispatch (EXEC-SEED-4), and a delivery to a seed whose INIT has not run yet is held and queued again behind it (EXEC-SEED-2). KERNEL_DISPATCH { trait, event, payload } runs one dispatch from that trait; an event other than INIT, LOAD and $MOUNT also runs on each trait that embeds it, innermost first (std-machine hosts, EXEC-SEED-3), and every one of those steps runs before any own emit or listener they queue, own emits first; a listen that would hand the event back to one of those traits as itself is skipped. Both answer KERNEL_DISPATCHED { outcomes, emitted, collapsed, cut } and keep each trait's state and frame. A step that reorders the worklist (kernel/queue-front, kernel/queue-back) answers its directives (kernel/step's queue), and the kernel moves every queued delivery of each named event to the front or the back, in written order, after that step's own emits and listeners are queued; the steps of a dispatch's own scopes hold theirs until the last of them has run and the main queue forms (EXEC-QUEUE-2, EXEC-METAL-5). A dispatch is one fold of at most 2000 deliveries; the queue left after them is reported as cut, never dropped silently. Each delivery is one step, its own round of the kernel's KERNEL_NEXT loop: kernel/step on a guest the kernel only dry-runs, kernel/commit on an attached guest, keyed, so the guest steps off the kernel's own turn and its answer arrives as KERNEL_STEPPED (a session's step names its session, so it commits to that session's instance in the guest), a leg or \"self\" (a refused step ends the run with KERNEL_FAILED and the reason). the step's own emits that its trait handles from its new state go to the front in written order, and every listener of each emit, and of a dispatch's own seed event, goes to the back (EXEC-QUEUE-2), a listener hearing an emit when its route's source as written matches (any, or the emitting trait in the source orbital, EXEC-QUEUE-6 and 7), in declaration order; a listen's when, per and with run in the guest through kernel/step's delivery (EXEC-QUEUE-3); a delivery whose trait, event, from state, payload and frame were already processed in the dispatch is skipped and reported as collapsed, except a completion (the reply or failure an effect's declared route fired), which is never skipped, and a delivery its listen's guard held back is not counted as processed (EXEC-QUEUE-4). Each outcome is { trait, event, from, to, fired, owner, crossing }, as a native guest dispatch reports it: owner is the trait's owner class from the guest's owners fact (program/inputs { owners }, EXEC-CONC-10) and crossing says the step ran on an owner other than the one its run's first step ran on (each tick of a pass is a run of its own) (a session's traits are one owner, a row is its own, a shared trait its own). A listen with a per key steps the row it names (EXEC-STEP-1a): the row is made on first use from the trait's initial state and its INIT runs on it first, and its state and frame are kept apart from the trait's own. A guest with no host answers its asks in place, as a native dispatch into it does. KERNEL_TICK { ticks: [{ trait, tick, rows }] } runs ticks the host's clock found due, each as its own run, once per row the host named (program/tick answers them: every row of the trait's entity, once on no row for an empty [runtime] entity; a keyed trait's state held per row, another's on the trait; EXEC-TICK-5); a tick outside its states, or whose guard fails, runs nothing. A run may carry a session and an asker (KERNEL_DISPATCH, KERNEL_MOUNT, KERNEL_MOUNT_SEEDS, a tick, a leg), and every delivery it queues inherits them: a session-class trait steps that session's own instance (state and frame under <session>::<slot>, ownerId session:<id>), any other trait its one instance; a keyed row a session's delivery reaches is that session's own (<session>::<trait>#<row>) unless its trait is mounted only on boot pages. A delivery a session's run makes to a trait mounted only on boot pages waits until the run's own deliveries have run and then runs in the program session; what that reaches of the other traits runs after it in the asking session, each phase with its own visits (EXEC-DIST-9). KERNEL_SESSION_END { session } between runs drops what the session owned and the mail waiting for it, and answers KERNEL_SESSION_ENDED; a tick or completion naming an ended session runs nothing, and a mount naming it revives it. A keyed, routed ask a step leaves unanswered (in kernel/step's effects, with no completion carrying its key among the step's emits) is held by its owner (a keyed row <trait>#<row>, else session:<id>, else program; EXEC-CONC-1); KERNEL_COMPLETE { key, outcome, payload, session } answers it as a completion message to that owner, and a session's end drops its held asks. A dispatch or completion that arrives while a run is in flight, or whose owner already has mail, waits in that owner's mail (KERNEL_QUEUED) and never touches the run; KERNEL_SCHEDULE { owners } runs mail between runs, each named owner's first message in the order given, or every message in arrival order when none is given (the canonical schedule), and answers KERNEL_SCHEDULED. One run is in flight at a time, so an asking dispatch has always ended before mail is chosen. A step's call-site repaints (what kernel/step answers as repaints: each composed child's lifecycle arm, run by the guest under the composing payload right after the step, EXEC-RENDER-8) are its outcomes right after the step's own and before anything the step queued, and their paints are the step's. A delivery that crosses to another owner is a send (owner rulings 2026-12-01): it stays on the sender's worklist, so the run's loop budget (runLeft, the per-dispatch cap) counts across sends, and it carries the sender's session, asker, the dispatch's instant (now), locale and theme, which every delivery of a run inherits: a run reads the locale and theme it started with, and a step that answers a locale or theme (its own locale/set or theme/set) changes them for the run's later steps. A send whose receiving owner's mail already holds mailBound messages is refused: it is not queued, it is counted (sendsRefused) and its sender hears DELIVERY_REJECTED with reason mailbox-full through its declared listens (EXEC-QUEUE-9; the native mailbox bound is 65,536, this kernel's is mailBound, 1000). A delivery from another trait that reaches an instance with no transition for its event in its state is postponed for that instance (postponed, per instance slot, in arrival order, messagesPostponed) and re-offered, in arrival order, behind what the step queued once that instance changes state; past postponedBound (64) the oldest is dropped and counted (messagesPostponedDropped); a session's end drops its instances' postponed deliveries; a viewer's or host's own dispatch, a trait's own emit, a completion and a lifecycle event are never postponed (EXEC-QUEUE-12). Not yet carried: distribution, a call-site child's mount seed that waits for its composer's paint."
 ]
 ;; @capabilities "lolo kernel, dispatch worklist, kernel step fold, parallel kernel"
 
 type KFrame = { row : SExpr? }
-type KItem = { trait : string!, event : string!, payload : SExpr, at : number!, seed : boolean!, row : string!, completion : boolean!, src : string!, run : string?, runRow : string?, seen : SExpr }
+type KItem = { trait : string!, event : string!, payload : SExpr, at : number!, seed : boolean!, row : string!, completion : boolean!, src : string!, run : string?, runRow : string?, seen : SExpr, session : string?, asker : string?, fresh : boolean?, viewer : string?, tier : number?, request : boolean?, route : string?, now : number?, locale : string?, theme : string? }
 type KCollapsed = { trait : string!, event : string!, payload : SExpr }
 type KSettledRun = { run : string!, trait : string!, event : string!, payload : SExpr, entityId : string! }
 type KSettled = { runs : [KSettledRun]! }
@@ -36,27 +36,39 @@ type KPaint = { slot : string!, trait : string!, orbital : string?, embedded : b
 type KSeed = { trait : string!, event : string! }
 type KHeldProgram = { orbitals : [orbital] }
 type KLoloOpen = { guest : string!, seeds : [KSeed]!, route : string? }
-type KLegRun = { kind : "targeted" | "mount" | "discover" | "completion" | "tick", trait : string?, event : string?, payload : SExpr?, entityId : string!, seeds : [KSeed]?, route : string?, traits : [string]?, failure : string?, key : string?, tick : string?, rows : [string]? }
+type KLegRun = { kind : "targeted" | "mount" | "discover" | "completion" | "tick", trait : string?, event : string?, payload : SExpr?, entityId : string!, seeds : [KSeed]?, route : string?, traits : [string]?, failure : string?, key : string?, tick : string?, rows : [string]?, session : string?, asker : string? }
 type KOpenAnswer = { guest : string!, outcomes : [KNativeOutcome]! }
 type KRun = { q : [KItem]!, states : Map string string!, frames : Map string KFrame!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, seen : [string]!, pending : [string]!, later : [KItem]!, scopes : [string]!, refused : string!, next : [KItem]!, nextPending : [string]!, held : [KItem]!, paints : [KPaint]!, navs : [KNav]!, directives : [KDirective]! }
 type KStepEmit = { event : string!, payload : SExpr?, completion : boolean?, seen : SExpr? }
-type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean? }
-type KTickRan = { trait : string!, tick : string!, rows : [string]! }
-type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]! }
-type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean? }
-type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit] }
-type KNativeOpen = { guest : string!, states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit] }
+type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean?, session : string?, now : number | string, request : boolean?, route : string?, mount : [KSeed]?, end : boolean? }
+type KTickRan = { trait : string!, tick : string!, rows : [string]!, session : string?, asker : string? }
+type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]!, rendered : [KPaint] }
+type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean?, ownerId : string?, session : string? }
+type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], rendered : [KPaint] }
+type KNativeOpen = { guest : string!, states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], rendered : [KPaint] }
 type KNativeEmit = { event : string!, payload : SExpr? }
-type KRowOut = { trait : string!, row : string!, entity : SExpr? }
-type KNativeRow = { trait : string!, entityId : string!, state : string!, entity : SExpr? }
+type KRowOut = { trait : string!, row : string!, entity : SExpr?, session : string? }
+type KNativeRow = { trait : string!, entityId : string!, state : string!, entity : SExpr?, session : string? }
 type KNativeState = { orbital : string!, traits : [KNativeRow]! }
 type KNativeReflect = { state : KNativeState! }
-type KCompare = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeStates : Map string string!, loloStates : Map string string!, nativeOutcomes : [KNativeOutcome]!, loloOutcomes : [KOutcome]!, nativeEmitted : [KNativeEmit]!, loloEmitted : [KEmit]!, nativeRows : [KNativeRow]!, loloRows : [KRowOut]!, nativeRefused : string!, loloRefused : string! }
-type KStep = { fired : boolean!, to : string!, before : SExpr?, entity : SExpr?, emits : [KStepEmit]!, delivered : boolean!, key : string?, keyRequired : boolean?, rejected : string?, deliveryRejected : SExpr?, quiet : boolean?, rendered : [KPaint]?, navigations : [KNav]?, failure : string?, queue : [KDirective]? }
+type KCompare = { step : number!, trait : string!, event : string!, equal : boolean!, differs : [string]!, nativeStates : Map string string!, loloStates : Map string string!, nativeOutcomes : [KNativeOutcome]!, loloOutcomes : [KOutcome]!, nativeEmitted : [KNativeEmit]!, loloEmitted : [KEmit]!, nativeRows : [KNativeRow]!, loloRows : [KRowOut]!, nativeRefused : string!, loloRefused : string!, nativeRefusal : KRefusal?, loloRefusal : KRefusal?, nativeRendered : [KPaint]?, loloRendered : [KPaint]? }
+type KRefusal = { code : string!, status : number, trait : string!, event : string! }
+type KRepaint = { trait : string!, event : string!, from : string!, to : string!, fired : boolean! }
+type KStep = { fired : boolean!, to : string!, before : SExpr?, entity : SExpr?, emits : [KStepEmit]!, delivered : boolean!, key : string?, keyRequired : boolean?, rejected : string?, deliveryRejected : SExpr?, quiet : boolean?, rendered : [KPaint]?, navigations : [KNav]?, failure : string?, queue : [KDirective]?, effects : [SExpr]?, refusal : KRefusal?, repaints : [KRepaint]?, locale : string?, theme : string? }
 type KDirective = { event : string!, front : boolean! }
 type KAskAt = { at : number! }
-type KStepAsk = { trait : string!, from : string, event : string, payload : SExpr, entity : SExpr, entityId : string, entry : boolean, delivery : KAskAt, mount : KMountAsk, emitter : string, tick : string, leg : string, run : string }
+type KStepAsk = { trait : string!, from : string, event : string, payload : SExpr, entity : SExpr, entityId : string, entry : boolean, delivery : KAskAt, mount : KMountAsk, emitter : string, tick : string, leg : string, run : string, session : string, facts : boolean }
+type KStepFacts = { trait : string! }
+type KStepped = { step : SExpr? }
 type KAsk = { wait : boolean!, request : KStepAsk!, acc : KRun! }
+type KAskRoutes = { success : string?, failure : string?, cancelled : string?, on_message : string? }
+type KAskEffect = { type : string!, key : string?, emit : KAskRoutes? }
+type KKeyed = { key : string? }
+type KHeldAsk = { key : string!, owner : string!, trait : string!, row : string!, session : string?, asker : string?, success : string?, failure : string?, cancelled : string?, message : string?, run : number! }
+type KMail = { seq : number!, owner : string!, kind : "dispatch" | "completion", key : string?, asked : number?, items : [KItem]! }
+type KPoint = { owner : string!, kind : "deliver" | "completion" | "unit" | "rest"!, trait : string?, event : string?, key : string?, unit : boolean? }
+type KOpen = { id : number!, owner : string!, kind : "dispatch" | "completion", key : string?, run : KRun!, left : number! }
+type KRanMail = { owner : string!, kind : "dispatch" | "completion", key : string?, outcomes : [KOutcome]! }
 
 orbital KernelDispatchOrbital {
   uses Machine from "std/behaviors/std-machine"
@@ -77,7 +89,9 @@ orbital KernelDispatchOrbital {
     frames : Map string KFrame! = {}
     last : KRun = { q: [], states: {}, frames: {}, outcomes: [], emitted: [], collapsed: [], seen: [], pending: [], later: [], scopes: [], refused: "", next: [], nextPending: [], held: [], paints: [], navs: [], directives: [] }
     runLeft : number! = 0
+    runBase : number! @description "Where the run in hand's outcomes begin in last.outcomes: a tick pass runs each tick as its own run, so crossing is measured from that run's first outcome (EXEC-CONC-10)." = 0
     hosts : [KHost]! = []
+    wide : [string]! @description "The traits mounted only on boot pages: one program-wide instance, stepped in the program session whichever session reached it (EXEC-DIST-9)." = []
     shares : Map string KShare! = {}
     leg : string! = ""
     legSettle : boolean! @description "A mount leg's $MOUNT work is still to settle on its host before its first seed (EXEC-SEED-7)." = false
@@ -86,8 +100,35 @@ orbital KernelDispatchOrbital {
     legEvent : string! = ""
     legFallback : string! = ""
     legKey : string! = ""
+    legSession : string! = ""
+    legAsker : string! = ""
+    ended : [string]! @description "Sessions that ended (KERNEL_SESSION_END): a tick or completion naming one is dropped." = []
+    live : [string]! @description "Client sessions a request set up (a mount, or a lone INIT, LOAD or $MOUNT): any other request to a session is refused SESSION_ENDED (EXEC-DIST-9)." = []
+    ending : [string]! @description "Sessions whose end was asked for while a run was in flight or a run of theirs was open: each ends once no run holds it (EXEC-DIST-9)." = []
     attached : boolean! = false
     browser : [string]! = []
+    asks : [KHeldAsk]! @description "Keyed, routed asks a step left unanswered, each held by its owner until KERNEL_COMPLETE answers it (EXEC-CONC-1)." = []
+    mail : [KMail]! @description "Messages waiting for their owner, in arrival order: one that arrived mid-run, or behind its owner's earlier mail." = []
+    mailSeq : number! = 0
+    sendsRefused : number! @description "Sends to another owner a full mail refused, each heard by its sender as DELIVERY_REJECTED mailbox-full (EXEC-QUEUE-9)." = 0
+    postponed : Map string [KItem]! @description "Deliveries between traits that reached an instance with no transition for their event in its state, held per instance slot in arrival order and re-offered after the instance's next state change (EXEC-QUEUE-12)." = {}
+    messagesPostponed : number! = 0
+    messagesPostponedDropped : number! @description "Postponed deliveries dropped, oldest first, past postponedBound." = 0
+    scheduling : boolean! = false
+    canonical : boolean! = false
+    plan : [string]! = []
+    ran : [KRanMail]! = []
+    missed : [string]! = []
+    mailOwner : string! = ""
+    mailKind : "dispatch" | "completion" = "dispatch"
+    mailKey : string? = null
+    open : [KOpen]! @description "Runs a schedule left open between units, one per owner, each with its worklist, visit set and outcomes so far." = []
+    points : [KPoint]! = []
+    byPoint : boolean! = false
+    unitStop : boolean! = false
+    current : number? @description "The id of a resumed open run in hand; null when the run in hand is the latest started." = null
+    refusal : KRefusal? @description "The refused keyed delivery that stopped the run in hand, as kernel/step answered its reason (code, trait, event), apart from the envelope id its text names." = null
+    stepped : [KStepped]! @description "With stepFacts, the answer of each delivered step of the run in hand, in run order." = []
   }
 
   trait KernelMachine = Machine.traits.Machine {
@@ -104,6 +145,22 @@ orbital KernelDispatchOrbital {
       hostedGuests : boolean = true
         @label "Hosted guests"
         @description "Whether this kernel may run a hosted guest (program/open or KERNEL_ATTACH of a guest handle). A kernel composed to step only its own program (guest \"self\", std-kernel-client in a browser) turns it off, so it never asks a guest's owners or settles a guest's leg."
+        @tier "infra"
+      stepFacts : boolean = false
+        @label "Step facts"
+        @description "Whether each step asks kernel/step for the facts a client's leg planner decides from (facts: true) and KERNEL_DISPATCHED carries every delivered step's answer, in run order, as steps. std-kernel-client's ClientKernel turns it on."
+        @tier "infra"
+      mailBound : number = 1000
+        @label "Mail per owner"
+        @description "The most messages one owner's mail holds; one more is refused naming the owner, and a send to an owner at the bound is refused back to its sender as DELIVERY_REJECTED mailbox-full. The native kernel's bound is 65,536."
+        @tier "infra"
+      postponedBound : number = 64
+        @label "Postponed per instance"
+        @description "The most deliveries one instance holds postponed; one more drops the oldest, counted in messagesPostponedDropped."
+        @tier "infra"
+      askBound : number = 1000
+        @label "Held asks"
+        @description "The most keyed asks the kernel holds at once; a step that would hold more is refused naming its owner and key."
         @tier "infra"
     }
 
@@ -128,6 +185,12 @@ orbital KernelDispatchOrbital {
       KERNEL_LEG -> idle
         (emit KERNEL_FAILED { error: "no program is open" })
       KERNEL_FRAMES_READ -> idle
+        (emit KERNEL_FAILED { error: "no program is open" })
+      KERNEL_SESSION_END -> idle
+        (emit KERNEL_FAILED { error: "no program is open" })
+      KERNEL_COMPLETE -> idle
+        (emit KERNEL_FAILED { error: "no program is open" })
+      KERNEL_SCHEDULE -> idle
         (emit KERNEL_FAILED { error: "no program is open" })
     }
 
@@ -160,7 +223,7 @@ orbital KernelDispatchOrbital {
           (program/inputs { owners: true, guest: ?result.guest } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } })
           (program/inputs { owners: true } { emit: { success: KERNEL_OWNERS, failure: KERNEL_OPEN_FAILED } }))
       KERNEL_OWNERS -> reading
-        (set @entity.owners (object/fromEntries (array/map ?result.owners.traits (fn t [@t.trait @t.owner]))))
+        (set @entity.owners (object/fromEntries (array/map ?value.owners.traits (fn t [@t.trait @t.owner]))))
         (set @entity.got (+ @entity.got 1))
         (emit KERNEL_CHECK { })
       KERNEL_ROWS -> reading
@@ -171,6 +234,8 @@ orbital KernelDispatchOrbital {
         (set @entity.routes ?routes)
         (set @entity.mounts ?mounts)
         (set @entity.hosts ?hosts)
+        (set @entity.wide (array/filter (array/unique (array/flatten (array/map (array/filter ?mounts (fn m (= @m.protocol "boot"))) (fn m (array/concat @m.listed @m.embedded)))))
+          (fn t (not (array/some ?mounts (fn m (and (!= @m.protocol "boot") (array/includes (array/concat @m.listed @m.embedded) @t))))))))
         (set @entity.got (+ @entity.got 1))
         (emit KERNEL_CHECK { })
       KERNEL_CHECK -> reading when (< @entity.got 4)
@@ -186,16 +251,31 @@ orbital KernelDispatchOrbital {
       INIT -> ready
       KERNEL_LOAD -> reading
         (set @entity.frames {})
+        (set @entity.ended [])
+        (set @entity.live [])
+        (set @entity.ending [])
+        (set @entity.asks [])
+        (set @entity.mail [])
+        (set @entity.postponed {})
+        (set @entity.open [])
         (set @entity.attached false)
         (set @entity.browser [])
         (if (= ?route null) (emit KERNEL_READ { result: { program: ?program } }) (emit KERNEL_READ { result: { program: ?program, route: ?route } }))
       KERNEL_ATTACH -> reading
         (set @entity.frames {})
+        (set @entity.ended [])
+        (set @entity.live [])
+        (set @entity.ending [])
+        (set @entity.asks [])
+        (set @entity.mail [])
+        (set @entity.postponed {})
+        (set @entity.open [])
         (set @entity.attached true)
         (set @entity.browser (default ?browser []))
         (emit KERNEL_READ { result: { program: ?program, guest: ?guest } })
       KERNEL_MOUNT -> ready
         (set @entity.runs (+ @entity.runs 1))
+        (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
         (let ((seeds : [string] (array/filter
                 (array/unique (array/concat
                   (if (or (= ?route "boot") ?boot) @entity.bootSeeds [])
@@ -205,24 +285,29 @@ orbital KernelDispatchOrbital {
           (emit KERNEL_RUN {
             items: (if (= ?route "boot") []
                      (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "$MOUNT") (= (object/get @rt "sourceKind") "any"))))
-                       (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: ?route }, seen: { route: ?route }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "" }))),
-            next: (array/map @seeds (fn n { trait: @n, event: (default (array/find ["INIT", "LOAD", "$MOUNT"] (fn ev (array/some @entity.rows (fn r (and (= (object/get @r "trait") @n) (= (object/get @r "event") @ev) (= (object/get @r "from") (object/get @entity.states @n ""))))))) "INIT"), payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })),
+                       (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: ?route }, seen: { route: ?route }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }))),
+            next: (array/map @seeds (fn n { trait: @n, event: (default (array/find ["INIT", "LOAD", "$MOUNT"] (fn ev (array/some @entity.rows (fn r (and (= (object/get @r "trait") @n) (= (object/get @r "event") @ev) (= (object/get @r "from") (object/get @entity.states @n ""))))))) "INIT"), payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker })),
             pending: @seeds }))
       KERNEL_MOUNT_SEEDS -> ready
         (set @entity.runs (+ @entity.runs 1))
+        (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
+        (when (and (default ?request false) (!= (default ?session "") "")) (set @entity.live (array/unique (array/append @entity.live (default ?session "")))))
         (emit KERNEL_RUN {
           items: (if (= (default ?route "") "") []
                    (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "$MOUNT") (= (object/get @rt "sourceKind") "any"))))
-                     (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: (default ?route "") }, seen: { route: (default ?route "") }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "" }))),
-          next: (array/map ?seeds (fn n { trait: @n.trait, event: @n.event, payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })),
+                     (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: (default ?route "") }, seen: { route: (default ?route "") }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }))),
+          next: (array/map ?seeds (fn n (if (default ?request false) { trait: @n.trait, event: @n.event, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker, request: true, route: (default ?route "") } { trait: @n.trait, event: @n.event, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }))),
           pending: (array/map ?seeds (fn n @n.trait)) })
       KERNEL_TICK -> ready
         (set @entity.runs (+ @entity.runs 1))
         (emit KERNEL_RUN { items: [], pending: [],
           next: (array/flatten (array/map ?ticks (fn t
-                  (array/map @t.rows (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "" }))))) })
+                  (array/concat
+                    (array/map (array/take @t.rows 1) (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session, asker: @t.asker, fresh: true }))
+                    (array/map (array/drop @t.rows 1) (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session, asker: @t.asker })))))) })
       KERNEL_LEG -> ready
         (set @entity.runs (+ @entity.runs 1))
+        (when (= ?run.kind "mount") (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?run.session ""))))))
         (set @entity.leg ?leg)
         (set @entity.legSettle (and (= ?run.kind "mount") (!= (default ?run.route "") "")))
         (set @entity.legRow ?run.entityId)
@@ -230,83 +315,279 @@ orbital KernelDispatchOrbital {
         (set @entity.legEvent (default ?run.event ""))
         (set @entity.legFallback (if (= ?run.kind "completion") (default ?run.failure "") ""))
         (set @entity.legKey (default ?run.key ""))
+        (set @entity.legSession (default ?run.session ""))
+        (set @entity.legAsker (default ?run.asker ""))
         (set @entity.states (object/merge @entity.states ?states))
         (emit KERNEL_RUN {
           items: (if (= ?run.kind "mount")
                    (if (= (default ?run.route "") "") []
                      (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "$MOUNT") (= (object/get @rt "sourceKind") "any"))))
-                       (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: (default ?run.route "") }, seen: { route: (default ?run.route "") }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "" })))
+                       (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: (default ?run.route "") }, seen: { route: (default ?run.route "") }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?run.session, asker: ?run.asker })))
                  (if (= ?run.kind "completion")
-                   [{ trait: (default ?run.trait ""), event: (default ?run.event ""), payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: true, row: "", completion: true, src: "" }]
+                   [{ trait: (default ?run.trait ""), event: (default ?run.event ""), payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: true, row: "", completion: true, src: "", session: ?run.session, asker: ?run.asker }]
                  (if (= ?run.kind "targeted")
                    (array/map (array/concat [(default ?run.trait "")] (if (array/includes ["INIT", "LOAD", "$MOUNT"] (default ?run.event "")) [] (object/get (default (array/find @entity.hosts (fn h (= @h.trait (default ?run.trait "")))) { trait: (default ?run.trait ""), chain: [] }) "chain")))
-                     (fn n { trait: @n, event: (default ?run.event ""), payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: true, row: "", completion: false, src: "" }))
+                     (fn n { trait: @n, event: (default ?run.event ""), payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: true, row: "", completion: false, src: "", session: ?run.session, asker: ?run.asker }))
                    (array/map (default ?run.traits [])
-                     (fn n { trait: @n, event: (default ?run.event ""), payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: true, row: "", completion: false, src: "" }))))),
-          next: (if (= ?run.kind "mount") (array/map (default ?run.seeds []) (fn n { trait: @n.trait, event: @n.event, payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: false, row: "", completion: false, src: "" }))
-                  (if (= ?run.kind "tick") (array/map (default ?run.rows []) (fn row { trait: (default ?run.trait ""), event: (default ?run.tick ""), payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "" })) [])),
+                     (fn n { trait: @n, event: (default ?run.event ""), payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: true, row: "", completion: false, src: "", session: ?run.session, asker: ?run.asker }))))),
+          next: (if (= ?run.kind "mount") (array/map (default ?run.seeds []) (fn n { trait: @n.trait, event: @n.event, payload: (default ?run.payload {}), seen: (default ?run.payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?run.session, asker: ?run.asker }))
+                  (if (= ?run.kind "tick") (array/map (default ?run.rows []) (fn row { trait: (default ?run.trait ""), event: (default ?run.tick ""), payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: ?run.session, asker: ?run.asker })) [])),
           pending: (if (= ?run.kind "mount") (array/map (default ?run.seeds []) (fn n @n.trait)) []) })
-      KERNEL_DISPATCH -> ready
+      KERNEL_DISPATCH -> ready when (and (default ?request false) (!= (default ?session "") "") (not (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (or (not (array/includes @entity.live (default ?session ""))) (array/includes @entity.ending (default ?session ""))))
+        (let ((refusal : KRefusal { code: "SESSION_ENDED", status: 409, trait: ?trait, event: ?event }))
+          (emit KERNEL_DISPATCHED { states: @entity.states, outcomes: [], emitted: [], collapsed: [], cut: false,
+            refused: (str/concat "SESSION_ENDED: session " (default ?session "") (if (or (array/includes @entity.ending (default ?session "")) (array/includes @entity.ended (default ?session ""))) " ended: mount again with the frames the client holds" " was never mounted here: mount first")),
+            refusal: @refusal, rendered: [], navigations: [] }))
+      KERNEL_DISPATCH -> ready when (and (not (and (default ?request false) (!= (default ?session "") "") (not (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (or (not (array/includes @entity.live (default ?session ""))) (array/includes @entity.ending (default ?session ""))))) (not (or (or @entity.scheduling (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)))) (array/some @entity.mail (fn m (= @m.owner (if (= (default ?session "") "") "program" (str/concat "session:" (default ?session "")))))) (array/some @entity.open (fn o (= @o.owner (if (= (default ?session "") "") "program" (str/concat "session:" (default ?session "")))))))))
         (set @entity.runs (+ @entity.runs 1))
+        (when (and (default ?request false) (!= (default ?session "") "") (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (do (set @entity.live (array/unique (array/append @entity.live (default ?session "")))) (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))))
         (emit KERNEL_RUN { next: [], items: (array/map (array/concat [?trait] (if (array/includes ["INIT", "LOAD", "$MOUNT"] ?event) [] (object/get (default (array/find @entity.hosts (fn h (= @h.trait ?trait))) { trait: ?trait, chain: [] }) "chain")))
-                                   (fn n { trait: @n, event: ?event, payload: ?payload, seen: ?payload, at: -1, seed: true, row: "", completion: false, src: "" })), pending: [] })
+                                   (fn n (object/merge (if (default ?request false) { trait: @n, event: ?event, payload: ?payload, seen: ?payload, at: -1, seed: true, row: "", completion: false, src: "", session: ?session, asker: ?asker, request: true, route: (default ?route "") } { trait: @n, event: ?event, payload: ?payload, seen: ?payload, at: -1, seed: true, row: "", completion: false, src: "", session: ?session, asker: ?asker }) (object/merge (object/merge (if (= (default ?now null) null) {} { now: ?now }) (if (= (default ?locale "") "") {} { locale: ?locale })) (if (= (default ?theme "") "") {} { theme: ?theme }))))), pending: [] })
+      KERNEL_DISPATCH -> ready when (and (not (and (default ?request false) (!= (default ?session "") "") (not (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (or (not (array/includes @entity.live (default ?session ""))) (array/includes @entity.ending (default ?session ""))))) (or (or @entity.scheduling (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)))) (array/some @entity.mail (fn m (= @m.owner (if (= (default ?session "") "") "program" (str/concat "session:" (default ?session "")))))) (array/some @entity.open (fn o (= @o.owner (if (= (default ?session "") "") "program" (str/concat "session:" (default ?session ""))))))))
+        (when (and (default ?request false) (!= (default ?session "") "") (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (do (set @entity.live (array/unique (array/append @entity.live (default ?session "")))) (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))))
+        (let ((owner : string (if (= (default ?session "") "") "program" (str/concat "session:" (default ?session "")))))
+          (if (>= (array/len (array/filter @entity.mail (fn m (= @m.owner @owner)))) @config.mailBound)
+            (emit KERNEL_FAILED { error: (str/concat "the mail of " @owner " is full (" @config.mailBound " messages): the message is refused") })
+          (do
+            (set @entity.mail (array/append @entity.mail { seq: @entity.mailSeq, owner: @owner, kind: "dispatch",
+              items: (array/map (array/concat [?trait] (if (array/includes ["INIT", "LOAD", "$MOUNT"] ?event) [] (object/get (default (array/find @entity.hosts (fn h (= @h.trait ?trait))) { trait: ?trait, chain: [] }) "chain")))
+                       (fn n (object/merge (if (default ?request false) { trait: @n, event: ?event, payload: ?payload, seen: ?payload, at: -1, seed: true, row: "", completion: false, src: "", session: ?session, asker: ?asker, request: true, route: (default ?route "") } { trait: @n, event: ?event, payload: ?payload, seen: ?payload, at: -1, seed: true, row: "", completion: false, src: "", session: ?session, asker: ?asker }) (object/merge (object/merge (if (= (default ?now null) null) {} { now: ?now }) (if (= (default ?locale "") "") {} { locale: ?locale })) (if (= (default ?theme "") "") {} { theme: ?theme }))))) }))
+            (emit KERNEL_QUEUED { owner: @owner, kind: "dispatch", seq: @entity.mailSeq })
+            (set @entity.mailSeq (+ @entity.mailSeq 1)))))
+      KERNEL_COMPLETE -> ready when (and (!= (default ?session "") "") (array/includes @entity.ended (default ?session "")))
+      KERNEL_COMPLETE -> ready when (and (not (and (!= (default ?session "") "") (array/includes @entity.ended (default ?session ""))))
+                                         (!= (array/len (array/filter @entity.asks (fn a (and (= @a.key ?key) (= (default @a.session "") (default ?session "")))))) 1))
+        (emit KERNEL_FAILED { error: (if (= (array/len (array/filter @entity.asks (fn a (and (= @a.key ?key) (= (default @a.session "") (default ?session "")))))) 0)
+                                       (str/concat "no held ask has key " ?key ": it was never asked, or is already completed")
+                                       (str/concat "key " ?key " is held by more than one row of its session")) })
+      KERNEL_COMPLETE -> ready when (and (not (and (!= (default ?session "") "") (array/includes @entity.ended (default ?session ""))))
+                                         (= (array/len (array/filter @entity.asks (fn a (and (= @a.key ?key) (= (default @a.session "") (default ?session "")))))) 1))
+        (let ((a : KHeldAsk (default (array/find @entity.asks (fn a (and (= @a.key ?key) (= (default @a.session "") (default ?session ""))))) { key: "", owner: "", trait: "", row: "", run: 0 })))
+         (let ((route : string (default (if (= ?outcome "success") @a.success (if (= ?outcome "failure") @a.failure (if (= ?outcome "cancelled") @a.cancelled @a.message))) "")))
+          (let ((items : [KItem] (if (= @route "") [] [{ trait: @a.trait, event: @route, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: true, row: @a.row, completion: true, src: "", session: @a.session, asker: @a.asker }])))
+          (let ((waits : boolean (or (or (or @entity.scheduling (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)))) (array/some @entity.mail (fn m (= @m.owner @a.owner))) (array/some @entity.open (fn o (= @o.owner @a.owner)))) (array/some @entity.open (fn o (= @o.id @a.run))))))
+           (if (and @waits (>= (array/len (array/filter @entity.mail (fn m (= @m.owner @a.owner)))) @config.mailBound))
+            (emit KERNEL_FAILED { error: (str/concat "the mail of " @a.owner " is full (" @config.mailBound " messages): the message is refused") })
+           (do
+            (when (!= ?outcome "message")
+              (set @entity.asks (array/filter @entity.asks (fn x (not (and (= @x.key ?key) (= (default @x.session "") (default ?session ""))))))))
+            (if @waits
+              (do
+                (set @entity.mail (array/append @entity.mail (object/merge { seq: @entity.mailSeq, owner: @a.owner, kind: "completion", key: ?key, items: @items }
+                  (if (or (array/some @entity.open (fn o (= @o.id @a.run))) (and @entity.scheduling (= (default @entity.current @entity.runs) @a.run))) { asked: @a.run } {}))))
+                (emit KERNEL_QUEUED { owner: @a.owner, kind: "completion", seq: @entity.mailSeq, key: ?key })
+                (set @entity.mailSeq (+ @entity.mailSeq 1)))
+              (do
+                (set @entity.runs (+ @entity.runs 1))
+                (emit KERNEL_RUN { items: @items, next: [], pending: [] })))))))))
+      KERNEL_SCHEDULE -> ready when (or @entity.scheduling (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0))))
+        (emit KERNEL_FAILED { error: "a schedule runs only between runs: a run is in flight" })
+      KERNEL_SCHEDULE -> ready when (not (or @entity.scheduling (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)))))
+        (set @entity.scheduling true)
+        (set @entity.canonical (and (= ?owners null) (= ?points null)))
+        (set @entity.byPoint (!= ?points null))
+        (set @entity.points (default ?points []))
+        (set @entity.plan (default ?owners []))
+        (set @entity.ran [])
+        (set @entity.missed [])
+        (emit KERNEL_SCHEDULE_NEXT { left: (+ (array/len @entity.plan) (array/len @entity.mail)) })
+      KERNEL_SCHEDULE_NEXT -> ready when (not @entity.byPoint)
+        (let ((who : string (if @entity.canonical (object/get (default (array/find @entity.mail (fn x (and (not (and (= @x.kind "completion") (array/some @entity.open (fn o (= @o.id (default @x.asked -1)))))) (not (array/some @entity.open (fn o (= @o.owner @x.owner))))))) { seq: -1, owner: "", kind: "dispatch", items: [] }) "owner") (default (array/first @entity.plan) ""))))
+         (let ((m : KMail (default (array/find @entity.mail (fn x (and (= @x.owner @who) (and (not (and (= @x.kind "completion") (array/some @entity.open (fn o (= @o.id (default @x.asked -1)))))) (not (array/some @entity.open (fn o (= @o.owner @x.owner)))))))) { seq: -1, owner: "", kind: "dispatch", items: [] })))
+          (if (= @who "")
+            (do
+              (set @entity.scheduling false)
+              (emit KERNEL_SCHEDULED { ran: @entity.ran, missed: @entity.missed, mail: (array/unique (array/map @entity.mail (fn x @x.owner))), open: (array/map @entity.open (fn x @x.owner)) }))
+            (if (< @m.seq 0)
+              (do
+                (set @entity.plan (array/drop @entity.plan 1))
+                (set @entity.missed (array/append @entity.missed @who))
+                (emit KERNEL_SCHEDULE_NEXT { left: (+ (array/len @entity.plan) (array/len @entity.mail)) }))
+              (do
+                (set @entity.plan (array/drop @entity.plan 1))
+                (set @entity.mail (array/filter @entity.mail (fn x (!= @x.seq @m.seq))))
+                (set @entity.mailOwner @who)
+                (set @entity.mailKind @m.kind)
+                (set @entity.mailKey @m.key)
+                (set @entity.unitStop false)
+                (set @entity.runs (+ @entity.runs 1))
+                (emit KERNEL_RUN { items: @m.items, next: [], pending: [] }))))))
+      KERNEL_SCHEDULE_NEXT -> ready when @entity.byPoint
+        (let ((p : KPoint (default (array/first @entity.points) { owner: "", kind: "rest" })))
+         (let ((o : KOpen (default (array/find @entity.open (fn x (= @x.owner @p.owner))) { id: -1, owner: "", kind: "dispatch", run: { q: [], states: {}, frames: {}, outcomes: [], emitted: [], collapsed: [], seen: [], pending: [], later: [], scopes: [], refused: "", next: [], nextPending: [], held: [], paints: [], navs: [], directives: [] }, left: 0 }))
+               (m : KMail (default (array/find @entity.mail (fn x (and (= @x.owner @p.owner) (and (not (and (= @x.kind "completion") (array/some @entity.open (fn o (= @o.id (default @x.asked -1)))))) (not (array/some @entity.open (fn o (= @o.owner @x.owner)))))))) { seq: -1, owner: "", kind: "dispatch", items: [] })))
+          (let ((first : KItem (default (array/first @m.items) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
+           (let ((ok : boolean (if (array/includes ["unit", "rest"] @p.kind) (>= @o.id 0)
+                                 (and (< @o.id 0) (>= @m.seq 0)
+                                      (if (= @p.kind "completion")
+                                        (and (= @m.kind "completion") (= (default @m.key "") (default @p.key "")))
+                                        (and (= @m.kind "dispatch") (= @first.trait (default @p.trait "")) (= @first.event (default @p.event ""))))))))
+            (if (= @p.owner "")
+              (do
+                (set @entity.scheduling false)
+                (set @entity.byPoint false)
+                (set @entity.unitStop false)
+                (emit KERNEL_SCHEDULED { ran: @entity.ran, missed: @entity.missed, mail: (array/unique (array/map @entity.mail (fn x @x.owner))), open: (array/map @entity.open (fn x @x.owner)) }))
+              (if (not @ok)
+                (do
+                  (set @entity.scheduling false)
+                  (set @entity.byPoint false)
+                  (set @entity.unitStop false)
+                  (set @entity.points [])
+                  (emit KERNEL_FAILED { error: (str/concat "schedule entry " @p.owner " " @p.kind
+                                                  (if (= @p.kind "completion") (str/concat " " (default @p.key "")) (if (= @p.kind "deliver") (str/concat " " (default @p.trait "") "." (default @p.event "")) ""))
+                                                  " is not runnable; runnable for " @p.owner ": "
+                                                  (if (>= @o.id 0) "its open run (unit or rest)" (if (< @m.seq 0) "nothing" (if (= @m.kind "completion") (str/concat "completion " (default @m.key "")) (str/concat "deliver " @first.trait "." @first.event))))) }))
+                (if (array/includes ["unit", "rest"] @p.kind)
+                  (do
+                    (set @entity.points (array/drop @entity.points 1))
+                    (set @entity.open (array/filter @entity.open (fn x (!= @x.id @o.id))))
+                    (set @entity.last (object/set (object/set @o.run "states" @entity.states) "frames" @entity.frames))
+                    (set @entity.runLeft @o.left)
+                    (set @entity.runBase 0)
+                    (set @entity.current @o.id)
+                    (set @entity.mailOwner @o.owner)
+                    (set @entity.mailKind @o.kind)
+                    (set @entity.mailKey @o.key)
+                    (set @entity.unitStop (= @p.kind "unit"))
+                    (emit KERNEL_NEXT { left: @entity.runLeft }))
+                  (do
+                    (set @entity.points (array/drop @entity.points 1))
+                    (set @entity.mail (array/filter @entity.mail (fn x (!= @x.seq @m.seq))))
+                    (set @entity.mailOwner @p.owner)
+                    (set @entity.mailKind @m.kind)
+                    (set @entity.mailKey @m.key)
+                    (set @entity.unitStop (default @p.unit false))
+                    (set @entity.runs (+ @entity.runs 1))
+                    (emit KERNEL_RUN { items: @m.items, next: [], pending: [] })))))))))
+      KERNEL_PARK -> ready when (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0)))
+        (emit KERNEL_NEXT { left: @entity.runLeft })
+      KERNEL_PARK -> ready when (not (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))))
+        (set @entity.states @entity.last.states)
+        (set @entity.frames @entity.last.frames)
+        (set @entity.open (array/append @entity.open { id: (default @entity.current @entity.runs), owner: @entity.mailOwner, kind: @entity.mailKind, key: @entity.mailKey, run: @entity.last, left: @entity.runLeft }))
+        (set @entity.last { q: [], states: {}, frames: {}, outcomes: [], emitted: [], collapsed: [], seen: [], pending: [], later: [], scopes: [], refused: "", next: [], nextPending: [], held: [], paints: [], navs: [], directives: [] })
+        (set @entity.runLeft 0)
+        (set @entity.unitStop false)
+        (emit KERNEL_SCHEDULE_NEXT { left: (+ (array/len @entity.points) (array/len @entity.open)) })
       KERNEL_FRAMES_READ -> ready
         (emit KERNEL_FRAMES { rows: (array/flatten (array/map (object/keys @entity.states) (fn slot
-          (let ((parts : [string] (str/split @slot "#")))
+          (let ((sp : [string] (str/split @slot "::")))
+           (let ((sess : string (if (> (array/len @sp) 1) (default (array/first @sp) "") ""))
+                 (parts : [string] (str/split (if (> (array/len @sp) 1) (str/join (array/drop @sp 1) "::") @slot) "#")))
            (let ((t : string (default (array/first @parts) ""))
                  (r : string (str/join (array/drop @parts 1) "#")))
             (let ((share : KShare (object/get @entity.shares @t { key: "", intrinsic: [] })))
              (let ((fslot : string (if (= @share.key "") @slot (if (= @r "") @share.key (str/concat @share.key "#" @r))))
                    (oslot : string (str/concat "own::" @slot)))
-              (if (object/has @entity.frames @fslot)
-                [{ trait: @t, row: @r, entity: (if (or (= @share.key "") (= (array/len @share.intrinsic) 0))
-                                                 (object/get (object/get @entity.frames @fslot { row: {} }) "row")
-                                                 (object/merge (default (as (object/get (object/get @entity.frames @fslot { row: {} }) "row") KRowMap) {}) (default (as (object/get (object/get @entity.frames @oslot { row: {} }) "row") KRowMap) {}))) }]
-                [])))))))) })
+              ;; a [shared] frame is every bound trait's, but only a trait that has stepped holds an instance (EXEC-CONC-7 guest step frames)
+              (if (and (object/has @entity.frames @fslot) (or (= @share.key "") (object/has @entity.frames @oslot)))
+               (let ((row : SExpr (if (or (= @share.key "") (= (array/len @share.intrinsic) 0))
+                                    (object/get (object/get @entity.frames @fslot { row: {} }) "row")
+                                    (object/merge (default (as (object/get (object/get @entity.frames @fslot { row: {} }) "row") KRowMap) {}) (default (as (object/get (object/get @entity.frames @oslot { row: {} }) "row") KRowMap) {})))))
+                (if (= @sess "") [{ trait: @t, row: @r, entity: @row }] [{ trait: @t, row: @r, entity: @row, session: @sess }]))
+                []))))))))) })
+      KERNEL_SESSION_END -> ready when (and (!= ?session "") (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" ?session))))))
+        (let ((owned : [string] (array/filter (object/keys @entity.states) (fn k (str/startsWith @k (str/concat ?session "::")))))
+              (framed : [string] (array/filter (object/keys @entity.frames) (fn k (or (str/startsWith @k (str/concat ?session "::")) (str/startsWith @k (str/concat "own::" ?session "::")))))))
+          (do
+            ;; EXEC-DIST-9: a mount request that arrived while the end was pending survives it: the end runs, then the mount revives the session
+            (let ((mounts : [KMail] (array/filter @entity.mail (fn m (let ((f : KItem (default (array/first @m.items) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
+                                      (and (= @m.owner (str/concat "session:" ?session)) (= @m.kind "dispatch") (default @f.request false) (array/includes ["INIT", "LOAD", "$MOUNT"] @f.event)))))))
+              (do
+                (set @entity.ended (if (> (array/len @mounts) 0) @entity.ended (array/unique (array/concat @entity.ended [?session]))))
+                (set @entity.live (if (> (array/len @mounts) 0) @entity.live (array/filter @entity.live (fn e (!= @e ?session)))))
+                (set @entity.mail (array/filter @entity.mail (fn m (or (!= @m.owner (str/concat "session:" ?session)) (array/some @mounts (fn k (= @k.seq @m.seq)))))))))
+            (set @entity.ending (array/filter @entity.ending (fn e (!= @e ?session))))
+            (set @entity.states (object/omit @entity.states @owned))
+            (set @entity.frames (object/omit @entity.frames @framed))
+            (set @entity.asks (array/filter @entity.asks (fn a (!= (default @a.session "") ?session))))
+            (set @entity.postponed (object/omit @entity.postponed (array/filter (object/keys @entity.postponed) (fn k (str/startsWith @k (str/concat ?session "::"))))))
+            (emit KERNEL_SESSION_ENDED { session: ?session, dropped: (array/unique (array/concat @owned @framed)) })
+            (when (> (array/len @entity.ending) 0) (emit KERNEL_ENDS_DUE { }))))
+      KERNEL_SESSION_END -> ready when (= ?session "")
+        (emit KERNEL_FAILED { error: "a session end names no session" })
+      ;; EXEC-DIST-9: an end asked for while a run is in flight, or while a run of the session is open, waits for it; the session's mail is dropped and its requests refused from now on
+      KERNEL_SESSION_END -> ready when (and (!= ?session "") (not (and (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" ?session))))))))
+        (set @entity.ending (array/unique (array/append @entity.ending ?session)))
+        (set @entity.mail (array/filter @entity.mail (fn m (!= @m.owner (str/concat "session:" ?session)))))
+        (emit KERNEL_SESSION_ENDING { session: ?session })
+      KERNEL_ENDS_DUE -> ready when (and (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (array/some @entity.ending (fn e (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" @e))))))))
+        (emit KERNEL_SESSION_END { session: (default (array/find @entity.ending (fn e (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" @e))))))) "") })
+      KERNEL_ENDS_DUE -> ready when (not (and (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (array/some @entity.ending (fn e (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" @e)))))))))
       KERNEL_RUN -> ready
         (set @entity.last { q: ?items, states: @entity.states, frames: @entity.frames, outcomes: [], emitted: [], collapsed: [], seen: [], pending: (if (= (array/len ?next) 0) ?pending []), later: [], scopes: (array/map (array/filter ?items (fn x @x.seed)) (fn x @x.trait)), refused: "", next: ?next, nextPending: ?pending, held: [], paints: [], navs: [], directives: [] })
         (set @entity.runLeft 2000)
+        (set @entity.runBase 0)
+        (set @entity.current null)
+        (set @entity.refusal null)
+        (set @entity.stepped [])
         (emit KERNEL_NEXT { left: @entity.runLeft })
       KERNEL_NEXT -> ready when (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0)))
         (set @entity.states @entity.last.states)
         (set @entity.frames @entity.last.frames)
         (if (and (!= @entity.legFallback "") (!= @entity.last.refused ""))
           (do
-            (emit KERNEL_RUN { next: [], pending: [], items: [{ trait: @entity.legTrait, event: @entity.legFallback, payload: { error: (str/concat @entity.legEvent " was refused: " @entity.last.refused), kind: "invalid", key: @entity.legKey }, seen: {}, at: -1, seed: true, row: "", completion: true, src: "" }] })
+            (emit KERNEL_RUN { next: [], pending: [], items: [(object/merge { trait: @entity.legTrait, event: @entity.legFallback, payload: { error: (str/concat @entity.legEvent " was refused: " @entity.last.refused), kind: "invalid", key: @entity.legKey }, seen: {}, at: -1, seed: true, row: "", completion: true, src: "" } (if (= @entity.legSession "") {} { session: @entity.legSession, asker: @entity.legAsker }))] })
             (set @entity.legFallback ""))
           (do
             (set @entity.leg "")
             (set @entity.legSettle false)
             (set @entity.legRow "")
             (set @entity.legFallback "")
-            (emit KERNEL_DISPATCHED { states: (let ((held : Map string string @entity.states)) (array/reduce @entity.last.outcomes @held (fn (acc o) (object/set @acc @o.trait @o.to)))), outcomes: @entity.last.outcomes, emitted: @entity.last.emitted, collapsed: @entity.last.collapsed, cut: (> (+ (array/len @entity.last.q) (array/len @entity.last.later)) 0), refused: @entity.last.refused, rendered: @entity.last.paints, navigations: @entity.last.navs })))
+            (if @config.stepFacts
+              (emit KERNEL_DISPATCHED { states: (let ((held : Map string string @entity.states)) (array/reduce @entity.last.outcomes @held (fn (acc o) (if (str/startsWith @o.ownerId "session:") @acc (object/set @acc @o.trait @o.to))))), outcomes: @entity.last.outcomes, emitted: @entity.last.emitted, collapsed: @entity.last.collapsed, cut: (> (+ (array/len @entity.last.q) (array/len @entity.last.later)) 0), refused: @entity.last.refused, refusal: @entity.refusal, rendered: @entity.last.paints, navigations: @entity.last.navs, steps: (array/map @entity.stepped (fn s @s.step)) })
+              (emit KERNEL_DISPATCHED { states: (let ((held : Map string string @entity.states)) (array/reduce @entity.last.outcomes @held (fn (acc o) (if (str/startsWith @o.ownerId "session:") @acc (object/set @acc @o.trait @o.to))))), outcomes: @entity.last.outcomes, emitted: @entity.last.emitted, collapsed: @entity.last.collapsed, cut: (> (+ (array/len @entity.last.q) (array/len @entity.last.later)) 0), refused: @entity.last.refused, refusal: @entity.refusal, rendered: @entity.last.paints, navigations: @entity.last.navs }))
+            (when (> (array/len @entity.ending) 0) (emit KERNEL_ENDS_DUE { }))
+            (when @entity.scheduling
+              (do
+                (set @entity.ran (array/append @entity.ran { owner: @entity.mailOwner, kind: @entity.mailKind, key: @entity.mailKey, outcomes: @entity.last.outcomes }))
+                (emit KERNEL_SCHEDULE_NEXT { left: (+ (array/len @entity.plan) (array/len @entity.mail)) })))))
       KERNEL_NEXT -> ready when (and @config.hostedGuests (> @entity.runLeft 0) (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) @entity.legSettle (!= @entity.leg ""))
         (program/dispatch "" {} { guest: @entity.guest, lolo: "settle", leg: @entity.leg } { emit: { success: KERNEL_SETTLED, failure: KERNEL_SETTLE_FAILED } })
-      KERNEL_SETTLED -> ready when (= (array/len (object/get (default (as ?result KSettled) { runs: [] }) "runs")) 0)
+      KERNEL_SETTLED -> ready when (= (array/len (object/get (default (as ?value KSettled) { runs: [] }) "runs")) 0)
         (set @entity.legSettle false)
         (emit KERNEL_NEXT { left: @entity.runLeft })
-      KERNEL_SETTLED -> ready when (> (array/len (object/get (default (as ?result KSettled) { runs: [] }) "runs")) 0)
-        (let ((settled : KSettled (default (as ?result KSettled) { runs: [] })))
-          (set @entity.last (object/set @entity.last "q" (array/map @settled.runs (fn r { trait: @r.trait, event: @r.event, payload: (default @r.payload {}), seen: (default @r.payload {}), at: -1, seed: false, row: "", completion: true, src: "", run: @r.run, runRow: @r.entityId })))))
+      KERNEL_SETTLED -> ready when (> (array/len (object/get (default (as ?value KSettled) { runs: [] }) "runs")) 0)
+        (let ((settled : KSettled (default (as ?value KSettled) { runs: [] })))
+          (set @entity.last (object/set @entity.last "q" (array/map @settled.runs (fn r (object/merge { trait: @r.trait, event: @r.event, payload: (default @r.payload {}), seen: (default @r.payload {}), at: -1, seed: false, row: "", completion: true, src: "", run: @r.run, runRow: @r.entityId } (if (= @entity.legSession "") {} { session: @entity.legSession, asker: @entity.legAsker })))))))
         (emit KERNEL_NEXT { left: @entity.runLeft })
       KERNEL_SETTLE_FAILED -> ready
+        (set @entity.runLeft 0)
         (set @entity.legSettle false)
         (set @entity.leg "")
         (set @entity.legRow "")
+        (set @entity.scheduling false)
         (emit KERNEL_FAILED { error: (str/concat "The leg's $MOUNT work could not settle: " (default ?error "")) })
       KERNEL_NEXT -> ready when (and (> @entity.runLeft 0) (or (> (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0)) (not (and @config.hostedGuests (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) @entity.legSettle (!= @entity.leg ""))))
         (set @entity.runLeft (- @entity.runLeft 1))
+        (let ((head : KItem (default (array/first @entity.last.next) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
+          (when (and (= (array/len @entity.last.q) 0) (> (array/len @entity.last.next) 0) (default @head.fresh false))
+            (set @entity.runBase (array/len @entity.last.outcomes))))
         (let ((acc : KRun @entity.last))
+         (let ((h : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
+          (let ((ht : number (default @h.tier 0))
+                (low : number (array/reduce @acc.q (default @h.tier 0) (fn (m x) (if (< (default @x.tier 0) @m) (default @x.tier 0) @m))))
+                (nh : KItem (default (array/first @acc.next) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
          (let ((ask : KAsk
+                ;; EXEC-DIST-9: a viewer's delivery to a program-wide trait waits for the viewer's own deliveries, then runs in the program session; what that reaches of the viewer's traits runs after it, in the viewer's session, each phase with its own visits
+                (if (< @low @ht)
+                  { wait: false, request: { trait: "" }, acc: (object/set @acc "q" (array/concat (array/filter @acc.q (fn x (= (default @x.tier 0) @low))) (array/filter @acc.q (fn x (!= (default @x.tier 0) @low))))) }
+                (if (and (> @ht 0) (> (array/len @acc.next) 0) (not (default @nh.fresh false)))
+                  { wait: false, request: { trait: "" }, acc: { q: (array/concat (array/take @acc.next 1) @acc.q), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: [], pending: (array/concat @acc.pending @acc.nextPending), later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: (array/drop @acc.next 1), nextPending: [], held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } }
+                (if (and (> (array/len @acc.q) 0) (>= @h.at 0) (not @h.completion) (!= (default @h.session "") "") (array/includes @entity.wide @h.trait))
+                  { wait: false, request: { trait: "" }, acc: (object/set @acc "q" (array/append (array/drop @acc.q 1) (object/merge @h { session: "", viewer: (default @h.session ""), tier: (+ @ht 1) }))) }
+                (if (and (> (array/len @acc.q) 0) (>= @h.at 0) (not @h.completion) (= (default @h.session "") "") (!= (default @h.viewer "") "") (not (array/includes @entity.wide @h.trait)))
+                  { wait: false, request: { trait: "" }, acc: (object/set @acc "q" (array/append (array/drop @acc.q 1) (object/merge @h { session: (default @h.viewer ""), tier: (+ @ht 1) }))) }
                 (if (and (= (array/len @acc.q) 0) (> (array/len @acc.next) 0))
                   { wait: false, request: { trait: "" }, acc: { q: (array/take @acc.next 1), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: [], pending: (array/concat @acc.pending @acc.nextPending), later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: (array/drop @acc.next 1), nextPending: [], held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } }
                 (if (= (array/len @acc.q) 0)
                   { wait: false, request: { trait: "" }, acc: { q: @acc.q, states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } }
                   (let ((it : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" }))
                         (rest : [KItem] (array/drop @acc.q 1)))
-                    (if (and (>= @it.at 0) (array/includes @entity.browser @it.trait)) { wait: false, request: { trait: "" }, acc: { q: @rest, states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } } (if (and (array/includes @acc.pending @it.trait) (not (and (< @it.at 0) (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
+                    (if (or (and (>= @it.at 0) (array/includes @entity.browser @it.trait)) (and (or (= @it.at -2) @it.completion) (array/includes @entity.ended (default @it.session "")))) { wait: false, request: { trait: "" }, acc: { q: @rest, states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } } (if (and (array/includes @acc.pending @it.trait) (not (and (< @it.at 0) (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
                       { wait: false, request: { trait: "" }, acc: { q: @rest, states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: (array/concat @acc.held [@it]), paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } }
-                      (let ((slot : string (if (or (= @it.row "") (and (= @it.at -2) (not (array/some @entity.routes (fn rt (and (= @rt.trait @it.trait) @rt.keyed)))))) @it.trait (str/concat @it.trait "#" @it.row))))
+                      (let ((slot : string (str/concat (if (and (!= (default @it.session "") "") (or (= (object/get @entity.owners @it.trait "session") "session") (and (!= @it.row "") (not (array/includes @entity.wide @it.trait))))) (str/concat (default @it.session "") "::") "") (if (or (= @it.row "") (and (= @it.at -2) (not (array/some @entity.routes (fn rt (and (= @rt.trait @it.trait) @rt.keyed)))))) @it.trait (str/concat @it.trait "#" @it.row)))))
                        (let ((from : string (object/get @acc.states @slot (object/get @entity.initial @it.trait "")))
                             (entry : boolean (and @it.seed (= @it.trait (default (array/first @acc.scopes) ""))))
                             (share : KShare (object/get @entity.shares @it.trait { key: "", intrinsic: [] })))
@@ -316,10 +597,10 @@ orbital KernelDispatchOrbital {
                              (frame : SExpr (if (or (= @share.key "") (= (array/len @share.intrinsic) 0))
                                               (object/get (object/get @acc.frames @fslot { row: {} }) "row")
                                               (object/merge (default (as (object/get (object/get @acc.frames @fslot { row: {} }) "row") KRowMap) {}) (default (as (object/get (object/get @acc.frames @oslot { row: {} }) "row") KRowMap) {})))))
-                        (if (and (not @it.completion) (not (and (>= @it.at 0) (= @it.row "") (array/some @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at) @rt.keyed))))) (array/includes @acc.seen (if @framed (value/key [@slot @it.event @from @it.payload @frame]) (value/key [@slot @it.event @from @it.payload "!unframed"]))))
+                        (if (and (not @it.completion) (not (and (>= @it.at 0) (= @it.row "") (array/some @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at) @rt.keyed))))) (array/includes @acc.seen (if @framed (value/key [(if (> (default @it.tier 0) 0) (str/concat @slot "~" (default @it.tier 0)) @slot) @it.event @from @it.payload @frame]) (value/key [(if (> (default @it.tier 0) 0) (str/concat @slot "~" (default @it.tier 0)) @slot) @it.event @from @it.payload "!unframed"]))))
                           (let ((flush : boolean (and @it.seed (not (array/some @rest (fn x @x.seed))))))
                             { wait: false, request: { trait: "" }, acc: { q: (let ((q0 : [KItem] (if @flush (array/concat @rest @acc.later) @rest)) (ds : [KDirective] (if @flush @acc.directives []))) (array/reduce @ds @q0 (fn (moved d) (if @d.front (array/concat (array/filter @moved (fn x (= @x.event @d.event))) (array/filter @moved (fn x (!= @x.event @d.event)))) (array/concat (array/filter @moved (fn x (!= @x.event @d.event))) (array/filter @moved (fn x (= @x.event @d.event)))))))), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: (array/concat @acc.collapsed [{ trait: @it.trait, event: @it.event, payload: (default @it.seen {}) }]), seen: @acc.seen, pending: @acc.pending, later: (if @flush [] @acc.later), scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: (if @flush [] @acc.directives) } })
-                          { wait: true, request: (object/merge (if (= @it.at -2) (if @framed (if (= @it.row "") { trait: @it.trait, from: @from, tick: @it.event, entity: @frame } { trait: @it.trait, from: @from, tick: @it.event, entity: @frame, entityId: @it.row }) (if (= @it.row "") { trait: @it.trait, from: @from, tick: @it.event } { trait: @it.trait, from: @from, tick: @it.event, entityId: @it.row })) (if @framed
+                          { wait: true, request: (object/merge (object/merge (if (= @it.at -2) (if @framed (if (= @it.row "") { trait: @it.trait, from: @from, tick: @it.event, entity: @frame } { trait: @it.trait, from: @from, tick: @it.event, entity: @frame, entityId: @it.row }) (if (= @it.row "") { trait: @it.trait, from: @from, tick: @it.event } { trait: @it.trait, from: @from, tick: @it.event, entityId: @it.row })) (if @framed
                                                   (if (< @it.at 0)
                                                     (if (= @it.row "")
                                                       { trait: @it.trait, from: @from, event: @it.event, payload: @it.payload, entity: @frame, entry: @entry }
@@ -341,77 +622,100 @@ orbital KernelDispatchOrbital {
                                                         { trait: @it.trait, from: @from, delivery: { at: @it.at }, mount: { route: (object/get (default (as @it.payload KMountAsk) { route: "" }) "route") }, entityId: @it.row })
                                                       (if (= @it.row "")
                                                         { trait: @it.trait, from: @from, delivery: { at: @it.at }, emitter: @it.src, payload: @it.payload }
-                                                        { trait: @it.trait, from: @from, delivery: { at: @it.at }, emitter: @it.src, payload: @it.payload, entityId: @it.row }))))) (if (= @entity.leg "") {} (if (!= (default @it.run "") "") { leg: @entity.leg, run: (default @it.run ""), entityId: (default @it.runRow "") } (if (= @it.row "") { leg: @entity.leg, entityId: @entity.legRow } { leg: @entity.leg })))), acc: @acc }))))))))))))
+                                                        { trait: @it.trait, from: @from, delivery: { at: @it.at }, emitter: @it.src, payload: @it.payload, entityId: @it.row }))))) (if (= @entity.leg "") {} (if (!= (default @it.run "") "") { leg: @entity.leg, run: (default @it.run ""), entityId: (default @it.runRow "") } (if (= @it.row "") { leg: @entity.leg, entityId: @entity.legRow } { leg: @entity.leg })))) (object/merge (object/merge (if (= (default @it.now null) null) {} { now: @it.now }) (if (= (default @it.locale "") "") {} { locale: @it.locale })) (if (= (default @it.theme "") "") {} { theme: @it.theme }))), acc: @acc }))))))))))))))))
           (if @ask.wait
             (if (or @entity.attached (!= @entity.leg ""))
-              (kernel/commit @entity.guest @ask.request { emit: { success: KERNEL_STEPPED, failure: KERNEL_STEP_REFUSED } })
-              (emit KERNEL_STEPPED { step: (kernel/step @entity.guest @ask.request) }))
+              (let ((head : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
+                (if (and (= @entity.leg "") (!= (default @head.session "") "") (or (= (object/get @entity.owners @head.trait "session") "session") (and (!= @head.row "") (not (array/includes @entity.wide @head.trait)))))
+                  (kernel/commit @entity.guest (object/merge (object/merge (object/merge @ask.request { session: (default @head.session "") })
+                                                 (if (default @head.request false) (if (= (default @head.route "") "") { request: true } { request: true, route: (default @head.route "") }) {}))
+                                                 (if @config.stepFacts { facts: true } {}))
+                    { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_STEPPED, failure: KERNEL_STEP_REFUSED } })
+                  (kernel/commit @entity.guest (object/merge @ask.request (if @config.stepFacts { facts: true } {})) { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_STEPPED, failure: KERNEL_STEP_REFUSED } })))
+              (emit KERNEL_STEPPED { value: { step: (kernel/step @entity.guest (object/merge @ask.request (if @config.stepFacts { facts: true } {}))) } }))
             (do
               (set @entity.last @ask.acc)
-              (emit KERNEL_NEXT { left: @entity.runLeft })))))
+              (if (and @entity.unitStop (> (array/len @acc.q) 0)) (emit KERNEL_PARK { left: @entity.runLeft }) (emit KERNEL_NEXT { left: @entity.runLeft }))))))))
       KERNEL_STEP_REFUSED -> ready
+        (set @entity.runLeft 0)
         (set @entity.states @entity.last.states)
         (set @entity.frames @entity.last.frames)
         (set @entity.leg "")
         (set @entity.legRow "")
         (set @entity.legFallback "")
+        (set @entity.scheduling false)
         (emit KERNEL_FAILED { error: (str/concat "A step was refused: " ?error) })
       KERNEL_STEPPED -> ready
         (let ((acc : KRun @entity.last)
-              (r : KStep (default (as ?step KStep) { fired: false, to: "!kernel/step answer did not fit KStep", before: {}, entity: {}, emits: [], delivered: true, key: "", keyRequired: false })))
+              (r : KStep (default (as ?value.step KStep) { fired: false, to: "!kernel/step answer did not fit KStep", before: {}, entity: {}, emits: [], delivered: true, key: "", keyRequired: false })))
          (if (and (not @r.delivered) (!= (default @r.failure "") ""))
           (do
+           (set @entity.runLeft 0)
            (set @entity.states @entity.last.states)
            (set @entity.frames @entity.last.frames)
            (set @entity.leg "")
            (set @entity.legRow "")
            (set @entity.legFallback "")
+           (set @entity.scheduling false)
            (emit KERNEL_FAILED { error: (str/concat "A step was refused: " (default @r.failure "")) }))
          (let ((it : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" }))
                (rest : [KItem] (array/drop @acc.q 1)))
-                      (let ((slot : string (if (or (= @it.row "") (and (= @it.at -2) (not (array/some @entity.routes (fn rt (and (= @rt.trait @it.trait) @rt.keyed)))))) @it.trait (str/concat @it.trait "#" @it.row))))
+                      (let ((slot : string (str/concat (if (and (!= (default @it.session "") "") (or (= (object/get @entity.owners @it.trait "session") "session") (and (!= @it.row "") (not (array/includes @entity.wide @it.trait))))) (str/concat (default @it.session "") "::") "") (if (or (= @it.row "") (and (= @it.at -2) (not (array/some @entity.routes (fn rt (and (= @rt.trait @it.trait) @rt.keyed)))))) @it.trait (str/concat @it.trait "#" @it.row)))))
                        (let ((from : string (object/get @acc.states @slot (object/get @entity.initial @it.trait "")))
                             (entry : boolean (and @it.seed (= @it.trait (default (array/first @acc.scopes) ""))))
                             (share : KShare (object/get @entity.shares @it.trait { key: "", intrinsic: [] })))
                        (let ((fslot : string (if (= @share.key "") @slot (if (= @it.row "") @share.key (str/concat @share.key "#" @it.row))))
                              (oslot : string (str/concat "own::" @slot)))
                        (let ((orbital : string (object/get @entity.orbitals @it.trait "")))
+                        (let ((sender : string (if (and (= (object/get @entity.owners @it.trait "session") "row") (!= @it.row "")) (str/concat @it.trait "#" @it.row) (if (or (= (default @it.session "") "") (= (object/get @entity.owners @it.trait "session") "shared") (array/includes @entity.wide @it.trait)) "program" (str/concat "session:" (default @it.session "")))))
+                              (rowsHere : boolean (array/some @entity.rows (fn w (and (= (object/get @w "trait") @it.trait) (= (object/get @w "from") @from) (= (object/get @w "event") @it.event))))))
+                        (let ((routed : [KItem] (array/concat (array/map (array/filter @entity.routes (fn rt (and @it.seed (= (object/get @rt "event") @it.event)
+                                                                                           (or (!= (object/get @rt "trigger") @it.event) (not (array/includes @acc.scopes (object/get @rt "trait"))))
+                                                                                           (or (= (object/get @rt "sourceKind") "any")
+                                                                                               (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
+                                           (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @it.payload {}), seen: (default @it.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) })) (array/flatten (array/map @r.emits (fn e
+                                         (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") @e.event)
+                                                                                           (or (= (object/get @rt "sourceKind") "any")
+                                                                                               (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
+                                           (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @e.payload {}), seen: (default @e.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: (default @e.completion false), src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))))))
+                        (let ((refusedSends : [KItem] (array/filter @routed (fn x (let ((to : string (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session "")))))) (and (!= @to @sender) (>= (array/len (array/filter @entity.mail (fn m (= @m.owner @to)))) @config.mailBound))))))
+                              (keptSends : [KItem] (array/filter @routed (fn x (let ((to : string (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session "")))))) (or (= @to @sender) (< (array/len (array/filter @entity.mail (fn m (= @m.owner @to)))) @config.mailBound)))))))
+                        (let ((refuseFan : [KItem]
+                                (array/flatten (array/map @refusedSends (fn x
+                                  (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "DELIVERY_REJECTED")
+                                                                                    (or (= (object/get @rt "sourceKind") "any")
+                                                                                        (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
+                                    (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: { reason: "mailbox-full", to: { trait: @x.trait, orbital: (object/get @entity.orbitals @x.trait "") }, event: @x.event }, seen: { reason: "mailbox-full", to: { trait: @x.trait, orbital: (object/get @entity.orbitals @x.trait "") }, event: @x.event }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))))
+                              (postpone : boolean (and @r.delivered (not @r.fired) (not (default @r.keyRequired false)) (= (default @r.rejected "") "") (not @rowsHere) (>= @it.at 0) (not @it.completion) (!= @it.src "") (!= @it.src @it.trait) (not (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
+                              (held : [KItem] (object/get @entity.postponed @slot []))
+                              (sentOn : boolean (and (not (default @r.keyRequired false)) (= (default @r.rejected "") ""))))
+                        (let ((released : [KItem] (if (and @r.delivered @r.fired (!= @from @r.to) (not (default @r.keyRequired false))) @held [])))
                         (let ((after : KRun (array/reduce [@r] @acc (fn (acc r)
                             (if (default @r.keyRequired false)
                               (let ((row : string (default @r.key ""))
-                                    (fresh : boolean (not (object/has @acc.states (str/concat @it.trait "#" (default @r.key ""))))))
+                                    (fresh : boolean (not (object/has @acc.states (str/concat (if (and (!= (default @it.session "") "") (or (= (object/get @entity.owners @it.trait "session") "session") (not (array/includes @entity.wide @it.trait)))) (str/concat (default @it.session "") "::") "") @it.trait "#" (default @r.key ""))))))
                                 { q: (array/concat
-                                       (if (and @fresh (array/some @entity.rows (fn w (and (= (object/get @w "trait") @it.trait) (= (object/get @w "event") "INIT") (= (object/get @w "from") (object/get @entity.initial @it.trait ""))))))
-                                         [{ trait: @it.trait, event: "INIT", payload: {}, seen: {}, at: -1, seed: false, row: @row, completion: false, src: "" }]
+                                       ;; a fresh row runs INIT first whether or not its trait handles it there, as the native kernel's row_init does
+                                       (if @fresh
+                                         [{ trait: @it.trait, event: "INIT", payload: {}, seen: {}, at: -1, seed: false, row: @row, completion: false, src: "", session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }]
                                          [])
-                                       [{ trait: @it.trait, event: @it.event, payload: @it.payload, seen: @it.seen, at: @it.at, seed: false, row: @row, completion: @it.completion, src: @it.src }]
+                                       [{ trait: @it.trait, event: @it.event, payload: @it.payload, seen: @it.seen, at: @it.at, seed: false, row: @row, completion: @it.completion, src: @it.src, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }]
                                        @rest),
-                                  states: (if @fresh (object/set @acc.states (str/concat @it.trait "#" @row) (object/get @entity.initial @it.trait "")) @acc.states),
+                                  states: (if @fresh (object/set @acc.states (str/concat (if (and (!= (default @it.session "") "") (or (= (object/get @entity.owners @it.trait "session") "session") (not (array/includes @entity.wide @it.trait)))) (str/concat (default @it.session "") "::") "") @it.trait "#" @row) (object/get @entity.initial @it.trait "")) @acc.states),
                                   frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, collapsed: @acc.collapsed, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives })
                               (let ((heard : [KStepEmit] @r.emits)
                                     (more : boolean (and @it.seed (array/some @rest (fn x @x.seed)))))
                                (let ((own : [KItem] (array/map (array/filter @r.emits (fn e (array/some @entity.rows (fn w (and (= (object/get @w "trait") @it.trait) (= (object/get @w "from") @r.to) (= (object/get @w "event") @e.event))))))
-                                                      (fn e { trait: @it.trait, event: @e.event, payload: (default @e.payload {}), seen: (default @e.seen {}), at: -1, seed: false, row: @it.row, completion: (default @e.completion false), src: "" })))
-                                     (seedFan : [KItem]
-                                         (array/map (array/filter @entity.routes (fn rt (and @it.seed (= (object/get @rt "event") @it.event)
-                                                                                           (or (!= (object/get @rt "trigger") @it.event) (not (array/includes @acc.scopes (object/get @rt "trait"))))
-                                                                                           (or (= (object/get @rt "sourceKind") "any")
-                                                                                               (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
-                                           (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @it.payload {}), seen: (default @it.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.trait })))
-                                     (emitFan : [KItem]
-                                       (array/flatten (array/map @heard (fn e
-                                         (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") @e.event)
-                                                                                           (or (= (object/get @rt "sourceKind") "any")
-                                                                                               (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
-                                           (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @e.payload {}), seen: (default @e.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: (default @e.completion false), src: @it.trait })))))))
+                                                      (fn e { trait: @it.trait, event: @e.event, payload: (default @e.payload {}), seen: (default @e.seen {}), at: -1, seed: false, row: @it.row, completion: (default @e.completion false), src: "", session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) })))
+                                     )
                                (let ((lifecycle : boolean (and (< @it.at 0) (array/includes @acc.pending @it.trait) (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
                                (let ((rejectFan : [KItem]
                                        (array/map (array/filter @entity.routes (fn rt (and (!= (default @r.deliveryRejected null) null) (= (object/get @rt "event") "DELIVERY_REJECTED")
                                                                                          (or (= (object/get @rt "sourceKind") "any")
                                                                                              (and (= (object/get @rt "sourceTrait") @it.src) (= (object/get @rt "sourceOrbital") (object/get @entity.orbitals @it.src "")))))))
-                                         (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @r.deliveryRejected {}), seen: (default @r.deliveryRejected {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.src }))))
-                               (let ((fanned : [KItem] (array/concat (if @lifecycle (array/filter @acc.held (fn h (= @h.trait @it.trait))) []) @seedFan @emitFan @rejectFan)))
-                               (let ((dropRow : boolean (and (default @r.quiet false) (!= @it.row "")
+                                         (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @r.deliveryRejected {}), seen: (default @r.deliveryRejected {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.src, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))
+                               (let ((fanned : [KItem] (array/concat (if @lifecycle (array/filter @acc.held (fn h (= @h.trait @it.trait))) []) @released @keptSends @rejectFan @refuseFan)))
+                               (let ((dropRow : boolean (and (default @r.quiet false) (!= @it.row "") (not @postpone) (= (array/len @held) 0)
                                                              (not (array/some (array/concat @own @rest @fanned @acc.later @acc.held) (fn x (and (= @x.trait @it.trait) (= @x.row @it.row))))))))
                                 { q: (let ((q0 : [KItem] (if (!= (default @r.rejected "") "") []
                                        (if @it.seed
@@ -425,24 +729,52 @@ orbital KernelDispatchOrbital {
                                   held: (if @lifecycle (array/filter @acc.held (fn h (!= @h.trait @it.trait))) @acc.held),
                                   states: (if @dropRow (object/omit @acc.states [@slot]) (if @r.delivered (object/set @acc.states @slot @r.to) @acc.states)),
                                   frames: (if @dropRow (object/omit @acc.frames [@fslot @oslot]) (if @r.delivered
-                                              (if (= (default @r.entity null) null) @acc.frames (if (or (= @share.key "") (= (array/len @share.intrinsic) 0))
+                                              (if (= (default @r.entity null) null) @acc.frames (if (= @share.key "")
                                                 (object/set @acc.frames @fslot { row: @r.entity })
                                                 (object/set (object/set @acc.frames @fslot { row: (object/omit (default (as @r.entity KRowMap) {}) @share.intrinsic) }) @oslot { row: (object/pick (default (as @r.entity KRowMap) {}) @share.intrinsic) })))
                                             @acc.frames)),
                                   outcomes: (if @r.delivered (array/concat @acc.outcomes [{ trait: @it.trait, event: (if (= @it.at -2) "" (if (= @it.event "$MOUNT") (object/get (default (array/find @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at)))) { orbital: "", trait: "", at: -1, trigger: "", event: "", sourceKind: "any", sourceOrbital: "", sourceTrait: "", keyed: false, guarded: false, mapped: false }) "trigger") @it.event)), from: @from, to: @r.to, fired: @r.fired,
                                     owner: (object/get @entity.owners @it.trait "session"),
-                                    ownerId: (if (= (object/get @entity.owners @it.trait "session") "session") "session" (if (= (object/get @entity.owners @it.trait "session") "row") @slot @it.trait)),
-                                    crossing: (and (> (array/len @acc.outcomes) 0) (!= (object/get (array/first @acc.outcomes) "ownerId" "") (if (= (object/get @entity.owners @it.trait "session") "session") "session" (if (= (object/get @entity.owners @it.trait "session") "row") @slot @it.trait)))) }]) @acc.outcomes),
+                                    ownerId: (if (= (object/get @entity.owners @it.trait "session") "session") (if (= (default @it.session "") "") "session" (str/concat "session:" (default @it.session ""))) (if (= (object/get @entity.owners @it.trait "session") "row") (if (= @it.row "") @it.trait (str/concat @it.trait "#" @it.row)) @it.trait)),
+                                    crossing: (and (> (array/len @acc.outcomes) @entity.runBase) (!= (object/get (default (array/nth @acc.outcomes @entity.runBase) { trait: "", event: "", from: "", to: "", fired: false, owner: "", crossing: false, ownerId: "" }) "ownerId" "") (if (= (object/get @entity.owners @it.trait "session") "session") (if (= (default @it.session "") "") "session" (str/concat "session:" (default @it.session ""))) (if (= (object/get @entity.owners @it.trait "session") "row") (if (= @it.row "") @it.trait (str/concat @it.trait "#" @it.row)) @it.trait)))) }]
+                                    ;; EXEC-RENDER-8: the call-site repaints run right after the step, before anything it queued
+                                    (array/map (default @r.repaints []) (fn p
+                                      (let ((cls : string (object/get @entity.owners @p.trait "session"))
+                                            (sid : string (if (= (default @it.session "") "") "session" (str/concat "session:" (default @it.session "")))))
+                                       (let ((pid : string (if (= @cls "session") @sid (if (= @cls "row") (if (= @it.row "") @p.trait (str/concat @p.trait "#" @it.row)) @p.trait)))
+                                             (base : string (if (> (array/len @acc.outcomes) @entity.runBase)
+                                                              (object/get (default (array/nth @acc.outcomes @entity.runBase) { trait: "", event: "", from: "", to: "", fired: false, owner: "", crossing: false, ownerId: "" }) "ownerId" "")
+                                                              (if (= (object/get @entity.owners @it.trait "session") "session") @sid (if (= (object/get @entity.owners @it.trait "session") "row") (if (= @it.row "") @it.trait (str/concat @it.trait "#" @it.row)) @it.trait)))))
+                                        { trait: @p.trait, event: @p.event, from: @p.from, to: @p.to, fired: @p.fired, owner: @cls, ownerId: @pid, crossing: (!= @base @pid) })))))
+                                    @acc.outcomes),
                                   emitted: (array/concat @acc.emitted (array/map @r.emits (fn e { trait: @it.trait, event: @e.event, payload: (default @e.seen {}) }))),
                                   paints: (array/concat @acc.paints (default @r.rendered [])),
                                   navs: (array/concat @acc.navs (default @r.navigations [])),
                                   collapsed: @acc.collapsed,
-                                  seen: (if (and @r.delivered (not @it.completion)) (array/concat @acc.seen [(value/key [@slot @it.event @from @it.payload (default @r.before {})])] (if (object/has @acc.frames @fslot) [] [(value/key [@slot @it.event @from @it.payload "!unframed"])])) @acc.seen),
+                                  seen: (if (and @r.delivered (not @it.completion)) (array/concat @acc.seen [(value/key [(if (> (default @it.tier 0) 0) (str/concat @slot "~" (default @it.tier 0)) @slot) @it.event @from @it.payload (default @r.before {})])] (if (object/has @acc.frames @fslot) [] [(value/key [(if (> (default @it.tier 0) 0) (str/concat @slot "~" (default @it.tier 0)) @slot) @it.event @from @it.payload "!unframed"])])) @acc.seen),
                                   pending: (array/filter @acc.pending (fn p (or (!= @p @it.trait) (not (and (< @it.at 0) (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event)))))) })))))))
                           ))))
                          (do
                           (set @entity.last @after)
-                          (emit KERNEL_NEXT { left: @entity.runLeft }))))))))))
+                          (when @sentOn (set @entity.sendsRefused (+ @entity.sendsRefused (array/len @refusedSends))))
+                          (set @entity.postponed (let ((base : Map string [KItem] (if (> (array/len @released) 0) (object/omit @entity.postponed [@slot]) @entity.postponed)))
+                            (if @postpone (object/set @base @slot (array/append (if (>= (array/len @held) @config.postponedBound) (array/drop @held 1) @held) @it)) @base)))
+                          (when @postpone (do (set @entity.messagesPostponed (+ @entity.messagesPostponed 1)) (when (>= (array/len @held) @config.postponedBound) (set @entity.messagesPostponedDropped (+ @entity.messagesPostponedDropped 1)))))
+                          (when (and @config.stepFacts @r.delivered (!= (as ?value.step KStepFacts) null)) (set @entity.stepped (array/append @entity.stepped { step: ?value.step })))
+                          (when (!= (default @r.rejected "") "") (set @entity.refusal @r.refusal))
+                          (let ((fresh : [KHeldAsk] (if (not (and @r.delivered (not (default @r.keyRequired false)))) []
+                              (array/map (array/filter (array/map (default @r.effects []) (fn e (default (as @e KAskEffect) { type: "", key: "" })))
+                                           (fn e (and (array/includes ["call-service", "os", "random-bytes"] @e.type) (!= (default @e.key "") "") (!= @e.emit null)
+                                                      (not (array/some @r.emits (fn x (and (default @x.completion false) (= (object/get (default (as @x.payload KKeyed) { key: "" }) "key") @e.key))))))))
+                                (fn e (let ((rt : KAskRoutes (default @e.emit { })))
+                                  { key: (default @e.key ""), owner: (if (and (= (object/get @entity.owners @it.trait "session") "row") (!= @it.row "")) (str/concat @it.trait "#" @it.row) (if (= (default @it.session "") "") "program" (str/concat "session:" (default @it.session "")))),
+                                    trait: @it.trait, row: @it.row, session: @it.session, asker: @it.asker, success: @rt.success, failure: @rt.failure, cancelled: @rt.cancelled, message: @rt.on_message, run: (default @entity.current @entity.runs) }))))))
+                           (if (> (+ (array/len @entity.asks) (array/len @fresh)) @config.askBound)
+                             (let ((f : KHeldAsk (default (array/first @fresh) { key: "", owner: "", trait: "", row: "", run: 0 })))
+                               (emit KERNEL_STEP_REFUSED { error: (str/concat "the held asks are full (" @config.askBound "): " @f.owner " cannot hold " @f.key), kind: "invalid" }))
+                             (do
+                               (set @entity.asks (array/concat @entity.asks @fresh))
+                               (if @entity.unitStop (emit KERNEL_PARK { left: @entity.runLeft }) (emit KERNEL_NEXT { left: @entity.runLeft })))))))))))))))))))
     }
 
     emits {
@@ -451,7 +783,7 @@ orbital KernelDispatchOrbital {
       KERNEL_FACTS_READ -> internal { program : SExpr! }
       KERNEL_RUN -> internal { items : [KItem]!, next : [KItem]!, pending : [string]! }
       KERNEL_NEXT -> internal { left : number! }
-      KERNEL_STEPPED -> internal { step : SExpr! }
+      KERNEL_STEPPED -> internal { value : { step : SExpr! }! }
       KERNEL_STEP_REFUSED -> internal { error : string!, kind : string! }
       KERNEL_READ -> internal { result : KReadAnswer! }
       KERNEL_CHECK -> internal { }
@@ -465,40 +797,63 @@ orbital KernelDispatchOrbital {
       KERNEL_FAILED -> external { error : string! }
         @description "The program could not be read, opened or read as a machine."
         @tier "domain"
-      KERNEL_DISPATCHED -> external { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, rendered : [KPaint]!, navigations : [KNav]! }
-        @description "One dispatch ran: every delivery considered in order, what was emitted, what was collapsed, whether the cap cut it, and the refusal that stopped it (empty when none): an entry payload that breaks its declared event, or an emit that breaks its emitter's declaration."
+      KERNEL_SCHEDULE_NEXT -> internal { left : number! }
+      KERNEL_PARK -> internal { left : number! }
+      KERNEL_QUEUED -> external { owner : string!, kind : "dispatch" | "completion", seq : number!, key : string? }
+        @description "A message waits in its owner's mail (a run was in flight, or the owner had earlier mail): owner is session:<id>, a keyed row <trait>#<row>, or program; seq is its arrival number."
+        @tier "domain"
+      KERNEL_SCHEDULED -> external { ran : [KRanMail]!, missed : [string]!, mail : [string]!, open : [string]! }
+        @description "A schedule ran: each run it ended, in order, with its owner and outcomes, the owners it named that had no runnable mail, the owners that still have mail, and the owners whose runs it left open."
+        @tier "domain"
+      KERNEL_SESSION_END -> internal { session : string! }
+      KERNEL_ENDS_DUE -> internal { }
+      KERNEL_SESSION_ENDING -> external { session : string! }
+        @description "A session's end was asked for while a run was in flight or a run of the session was open: its mail is dropped and its requests are refused from now on, and it ends (KERNEL_SESSION_ENDED) once no run holds it."
+        @tier "domain"
+      KERNEL_SESSION_ENDED -> external { session : string!, dropped : [string]! }
+        @description "A session ended: the state and frame slots it owned (each <session>::<slot>) are dropped, and a later tick or completion naming it runs nothing."
+        @tier "domain"
+      KERNEL_DISPATCHED -> external { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, refusal : KRefusal?, rendered : [KPaint]!, navigations : [KNav]!, steps : [SExpr]? }
+        @description "One dispatch ran: every delivery considered in order, what was emitted, what was collapsed, whether the cap cut it, and the refusal that stopped it (empty when none): an entry payload that breaks its declared event, an emit that breaks its emitter's declaration, or a keyed delivery whose per key is not a non-empty string, whose reason refusal also gives as data (code, trait, event), apart from the envelope id the text names. With stepFacts, steps is each delivered step's kernel/step { facts: true } answer, in run order."
         @tier "domain"
     }
 
     listens {
       KERNEL_LOAD -> input { program : SExpr!, route : string? }
         @description "Load a resolved program (.orb IR, as program/read { resolve } answers it) on the .lolo kernel. route is the route its guest opens on (program/open { route }), so the boot seeds the kernel reads from that open are the ones a native open on the same route runs; absent, the guest opens as program/open does with no route (the [initial] page, else the first route page)."
-      KERNEL_MOUNT -> input { route : string!, boot : boolean! }
+      KERNEL_MOUNT -> input { route : string!, boot : boolean!, session : string?, asker : string? }
         @description "Mount a page by its path, or boot for the boot pages; boot true mounts the boot pages in the same batch, as opening a program on a route does."
-      KERNEL_DISPATCH -> input { trait : string!, event : string!, payload : SExpr? }
-        @description "Dispatch one event to a trait."
+      KERNEL_DISPATCH -> input { trait : string!, event : string!, payload : SExpr?, session : string?, asker : string?, request : boolean?, route : string?, now : number?, locale : string?, theme : string? }
+        @description "Dispatch one event to a trait. session and asker are the run's context, inherited by every delivery it queues, as are now (the dispatch's instant), locale and theme, each read once at the run's start: a session-class trait (owners fact) steps that session's own instance, its state and frame held under <session>::<slot> and its outcome's ownerId session:<id>; any other trait is the one instance whatever the session. request true makes it the client's request for session (EXEC-DIST-9): an INIT, LOAD or $MOUNT sets the session up or revives it, any other event to a session no request set up, or that ended or is ending, is refused SESSION_ENDED (KERNEL_DISPATCHED with that refusal, nothing run); a session-class lifecycle step of a request runs with the payload the host's request runs with, the params of route or, with none, of the page the session opened (EXEC-DIST-18, kernel/commit { request, route })."
       KERNEL_ATTACH -> input { program : SExpr!, guest : string!, browser : [string]? }
         @description "Adopt a hosted guest already opened with program/open { mount: false } for the .lolo kernel to run: read its program as KERNEL_LOAD does, without opening another; from then on every step commits (kernel/commit), so the guest keeps what the kernel runs. browser names the traits the guest's viewer runs (program/open's browserRuns): no listener delivery goes to them on this kernel, as a split guest's own kernel leaves them to the browser (EXEC-ENDPOINT-3a)."
-      KERNEL_MOUNT_SEEDS -> input { route : string, seeds : [KSeed]! }
-        @description "Run a mount the guest's open named (program/open { mount: false } answers its seeds and route): the route's $MOUNT deliveries first, then each seed's lifecycle event in order, one at a time."
+      KERNEL_MOUNT_SEEDS -> input { route : string, seeds : [KSeed]!, session : string?, asker : string?, payload : SExpr?, request : boolean? }
+        @description "Run a mount the guest's open named (program/open { mount: false } answers its seeds and route): the route's $MOUNT deliveries first, then each seed's lifecycle event in order, one at a time, with payload. request true makes it the client's mount request for session: it sets the session up or revives it (an empty one too), and its session-class seeds run with route's params (EXEC-DIST-18)."
       KERNEL_LEG -> input { guest : string!, leg : string!, run : KLegRun!, states : Map string string! }
         @description "Run a split guest's server leg (what program/dispatch { lolo: \"begin\" } answered for the attached guest): its states first, then the run as KERNEL_DISPATCH (targeted), KERNEL_MOUNT_SEEDS (mount), one seed per trait (discover), or a completion the guest's host held (completion: its route event as a seed that is never collapsed; a run its kernel refuses, by the payload or by an emit, runs the completion's failure route instead with { error, kind: invalid, key }, EXEC-QUEUE-10), or a tick the guest's host held (tick: one run per row its begin named, as KERNEL_TICK runs one), every step committed into the leg (kernel/commit { leg }); answers KERNEL_DISPATCHED, and program/dispatch { lolo: \"finish\", leg } answers the leg."
       KERNEL_TICK -> input { ticks : [KTickRan]! }
         @description "Run ticks: each named tick of its trait, in order, each as its own run, once per row the host named in rows (an empty id runs on no row); a keyed trait's state is held per row, another's on the trait; the host's clock decides which ticks are due (EXEC-TICK-5)."
-      KERNEL_FRAMES_READ -> input { }
-        @description "Answer KERNEL_FRAMES: the rows the .lolo kernel holds."
+      KERNEL_FRAMES_READ -> input { step : number? }
+        @description "Answer KERNEL_FRAMES: the rows the .lolo kernel holds (a session's instance names its session). step names the asker's read, so a second read in one dispatch with nothing stepped between is its own delivery (EXEC-QUEUE-4)."
+      KERNEL_SESSION_END -> input { session : string! }
+        @description "End a session: drop every state and frame slot it owned, its held asks and its mail, and record it as ended, so a tick or completion that names it afterwards runs nothing and a request to it is refused; answers KERNEL_SESSION_ENDED. Asked for while a run is in flight or a run of the session is open, it answers KERNEL_SESSION_ENDING, drops the session's mail and refuses its requests at once, and ends once no run holds it (EXEC-DIST-9)."
+      KERNEL_COMPLETE -> input { key : string!, outcome : "success" | "failure" | "cancelled" | "message", payload : SExpr?, session : string? }
+        @description "A host answers the held ask key of session (none: the program session): its route for outcome becomes a completion message to the ask's owner carrying payload as the host gave it, run at once between runs when that owner has no mail, else queued (KERNEL_QUEUED). The ask is retired unless outcome is message. A key not held fails naming it; a session that ended drops the answer."
+      KERNEL_SCHEDULE -> input { owners : [string]?, points : [KPoint]? }
+        @description "Run waiting mail between runs: for each owner in owners, in order, that owner's first message (Erlang's receive order per owner); with no owners, every message in arrival order (the canonical schedule). With points, each entry names the owner and the message as the native kernel records it: deliver (trait, event) or completion (key) starts that owner's next runnable message, to its end or, with unit, for one unit, leaving its run open; unit advances the owner's open run one unit and rest runs it to its end. A message is runnable when its owner has no open run and it is the owner's first message that is not a completion whose asking run is still open (Erlang's selective receive); an entry that names anything else fails naming the entry and what was runnable, and the schedule stops. Each run answers KERNEL_DISPATCHED when it ends; KERNEL_SCHEDULED closes the schedule."
       KERNEL_READ { result : KReadAnswer! }
       KERNEL_GUEST { result : KOpenAnswer! }
-      KERNEL_OWNERS { result : KOwnersAnswer! }
+      KERNEL_OWNERS { value : KOwnersAnswer! }
       KERNEL_OPEN_FAILED { error : string }
       KERNEL_ROWS { rows : [KRow]! }
       KERNEL_FACTS { routes : [KRoute]!, mounts : [KMount]!, hosts : [KHost]! }
       KERNEL_MACHINE_UNREAD { }
-      KERNEL_SETTLED { result : SExpr }
+      KERNEL_SETTLED { value : SExpr }
       KERNEL_SETTLE_FAILED { error : string }
       KernelParity.KERNEL_ATTACH -> KERNEL_ATTACH
       KernelParity.KERNEL_MOUNT_SEEDS -> KERNEL_MOUNT_SEEDS
       KernelParity.KERNEL_DISPATCH -> KERNEL_DISPATCH
+      KernelParity.KERNEL_SESSION_END -> KERNEL_SESSION_END
       KernelParity.KERNEL_TICK -> KERNEL_TICK
       KernelParity.KERNEL_FRAMES_READ -> KERNEL_FRAMES_READ
       KernelMachine.MACHINE_ANSWERED -> KERNEL_ROWS
@@ -519,7 +874,7 @@ orbital KernelDispatchOrbital {
       KERNEL_OPEN_ASK -> ready when (!= ?route null)
         (program/open ?program { route: ?route } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
       KERNEL_OPENER_OPENED -> ready
-        (emit KERNEL_OPENER_GUEST { result: ?result })
+        (emit KERNEL_OPENER_GUEST { result: ?value })
       KERNEL_OPENER_REFUSED -> ready
         (emit KERNEL_OPENER_FAILED { error: (default ?error "the program could not be opened") })
     }
@@ -538,7 +893,7 @@ orbital KernelDispatchOrbital {
         route : string?
       }
       KERNEL_OPENER_OPENED {
-        result : KOpenAnswer!
+        value : KOpenAnswer!
       }
       KERNEL_OPENER_REFUSED {
         error : string
@@ -551,6 +906,8 @@ orbital KernelDispatchOrbital {
     id : string!
     native : string! = ""
     route : string! = ""
+    budget : number! @description "The unit step budget both guests run on (PARITY_RUN stepBudget); 0: the host's." = 0
+    served : boolean! @description "The native guest is opened served (PARITY_RUN serve, program/open { serve: true }, test-only)." = false
     program : KHeldProgram?
     loloSeeds : [KSeed]! = []
     loloRoute : string! = ""
@@ -559,15 +916,23 @@ orbital KernelDispatchOrbital {
     judging : number! @description "The step being judged: -1 the mount, else the script step." = -1
     orbitals : [string]! = []
     orbitalAt : number! = 0
+    sessions : [string]! @description "The client sessions the script names, in first-named order: each judge reads the native rows of every one of them." = []
+    sessionAt : number! @description "The session whose native rows are being read: -1 the program session, else its index in sessions." = -1
     nativeStates : Map string string! = {}
     nativeOutcomes : [KNativeOutcome]! = []
     nativeEmitted : [KNativeEmit]! = []
+    nativeRendered : [KPaint]! = []
     nativeRows : [KNativeRow]! = []
+    lolo : string! @description "The guest the .lolo kernel steps (attached): its own rows in each named session are read after each step." = ""
+    guestRows : [KNativeRow]! @description "The rows the .lolo kernel's guest holds in each named session, as the guest reads them (program/inputs { state, session })." = []
     nativeRefused : string! = ""
+    nativeRefusal : KRefusal? @description "The reason a native dispatch answered for a refused keyed delivery (its first error: code, trait, event)." = null
     loloStates : Map string string! = {}
     loloOutcomes : [KOutcome]! = []
     loloEmitted : [KEmit]! = []
+    loloRendered : [KPaint]! = []
     loloRefused : string! = ""
+    loloRefusal : KRefusal? = null
     results : [KCompare]! = []
   }
 
@@ -579,30 +944,44 @@ orbital KernelDispatchOrbital {
       PARITY_RUN -> opening
         (set @entity.route (default ?route ""))
         (set @entity.script ?script)
+        (set @entity.sessions (array/unique (array/filter (array/map ?script (fn s (default @s.session ""))) (fn n (!= @n "")))))
         (set @entity.at 0)
         (set @entity.results [])
         (set @entity.orbitals (array/map (object/get (default (as ?program KProgram) { orbitals: [] }) "orbitals") (fn o (object/get @o "name"))))
         (set @entity.program (as ?program KHeldProgram))
-        (if (= ?route null)
-          (program/open ?program { drawSeed: "parity" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-          (program/open ?program { route: ?route, drawSeed: "parity" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
+        (set @entity.budget (default ?stepBudget 0))
+        (set @entity.served (= ?serve true))
+        (if (= (default ?stepBudget 0) 0)
+          (if (= ?route null)
+            (program/open ?program { drawSeed: "parity", serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
+          (if (= ?route null)
+            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })))
     }
 
     state opening {
       INIT -> opening
       PARITY_NATIVE_OPENED -> opening
-        (set @entity.native ?result.guest)
-        (set @entity.nativeStates ?result.states)
-        (set @entity.nativeOutcomes ?result.outcomes)
-        (set @entity.nativeEmitted (default ?result.emitted []))
+        (set @entity.native ?value.guest)
+        (set @entity.nativeStates ?value.states)
+        (set @entity.nativeOutcomes ?value.outcomes)
+        (set @entity.nativeEmitted (default ?value.emitted []))
+        (set @entity.nativeRendered (default ?value.rendered []))
         (set @entity.nativeRefused "")
-        (if (= @entity.route "")
-          (program/open @entity.program { mount: false, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
-          (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
+        (set @entity.nativeRefusal null)
+        (if (= @entity.budget 0)
+          (if (= @entity.route "")
+            (program/open @entity.program { mount: false, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
+          (if (= @entity.route "")
+            (program/open @entity.program { mount: false, drawSeed: "parity", stepBudget: @entity.budget } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", stepBudget: @entity.budget } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })))
       PARITY_LOLO_OPENED -> opening
-        (set @entity.loloSeeds ?result.seeds)
-        (set @entity.loloRoute (default ?result.route ""))
-        (emit KERNEL_ATTACH { program: (default @entity.program { orbitals: [] }), guest: ?result.guest, browser: [] })
+        (set @entity.loloSeeds ?value.seeds)
+        (set @entity.loloRoute (default ?value.route ""))
+        (set @entity.lolo ?value.guest)
+        (emit KERNEL_ATTACH { program: (default @entity.program { orbitals: [] }), guest: ?value.guest, browser: [] })
       PARITY_LOADED -> mounting
         (emit KERNEL_MOUNT_SEEDS { route: @entity.loloRoute, seeds: @entity.loloSeeds })
       PARITY_FAILED_IN -> idle
@@ -616,46 +995,94 @@ orbital KernelDispatchOrbital {
         (set @entity.loloStates ?states)
         (set @entity.loloOutcomes ?outcomes)
         (set @entity.loloEmitted ?emitted)
+        (set @entity.loloRendered ?rendered)
         (set @entity.loloRefused ?refused)
+        (set @entity.loloRefusal ?refusal)
         (set @entity.nativeRows [])
+        (set @entity.guestRows [])
         (set @entity.orbitalAt 0)
+        (set @entity.sessionAt -1)
         (emit PARITY_ROWS_NEXT { })
     }
 
     state judging {
       INIT -> judging
-      PARITY_ROWS_NEXT -> judging when (and (= @entity.nativeRefused "") (< @entity.orbitalAt (array/len @entity.orbitals)))
+      PARITY_ROWS_NEXT -> judging when (and (= @entity.nativeRefused "") (< @entity.orbitalAt (array/len @entity.orbitals)) (< @entity.sessionAt 0))
         (program/inputs { state: (default (array/nth @entity.orbitals @entity.orbitalAt) ""), frames: true, guest: @entity.native, emit: { success: PARITY_NATIVE_ROWS, failure: PARITY_FAILED_IN } })
-      PARITY_NATIVE_ROWS -> judging
-        (set @entity.nativeRows (array/concat @entity.nativeRows (object/get (object/get (default (as ?result KNativeReflect) { state: { orbital: "", traits: [] } }) "state") "traits")))
-        (set @entity.orbitalAt (+ @entity.orbitalAt 1))
+      PARITY_ROWS_NEXT -> judging when (and (= @entity.nativeRefused "") (< @entity.orbitalAt (array/len @entity.orbitals)) (>= @entity.sessionAt 0))
+        (program/inputs { state: (default (array/nth @entity.orbitals @entity.orbitalAt) ""), frames: true, guest: @entity.native, session: (default (array/nth @entity.sessions @entity.sessionAt) ""), emit: { success: PARITY_NATIVE_ROWS, failure: PARITY_FAILED_IN } })
+      PARITY_NATIVE_ROWS -> judging when (>= @entity.sessionAt 0)
+        (let ((read : string (default (array/nth @entity.sessions @entity.sessionAt) "")))
+          (do
+            (set @entity.nativeRows (array/concat @entity.nativeRows (array/map (object/get (object/get (default (as ?value KNativeReflect) { state: { orbital: "", traits: [] } }) "state") "traits")
+              (fn x { trait: @x.trait, entityId: @x.entityId, state: @x.state, entity: @x.entity, session: @read }))))
+            (program/inputs { state: (default (array/nth @entity.orbitals @entity.orbitalAt) ""), frames: true, guest: @entity.lolo, session: @read, emit: { success: PARITY_GUEST_ROWS, failure: PARITY_FAILED_IN } })))
+      PARITY_GUEST_ROWS -> judging
+        (let ((read : string (default (array/nth @entity.sessions @entity.sessionAt) "")))
+          (set @entity.guestRows (array/concat @entity.guestRows (array/map (object/get (object/get (default (as ?value KNativeReflect) { state: { orbital: "", traits: [] } }) "state") "traits")
+            (fn x { trait: @x.trait, entityId: @x.entityId, state: @x.state, entity: @x.entity, session: @read })))))
+        (if (and (>= (+ @entity.orbitalAt 1) (array/len @entity.orbitals)) (< (+ @entity.sessionAt 1) (array/len @entity.sessions)))
+          (do
+            (set @entity.sessionAt (+ @entity.sessionAt 1))
+            (set @entity.orbitalAt 0))
+          (set @entity.orbitalAt (+ @entity.orbitalAt 1)))
+        (emit PARITY_ROWS_NEXT { })
+      PARITY_NATIVE_ROWS -> judging when (< @entity.sessionAt 0)
+        (let ((read : string ""))
+          (set @entity.nativeRows (array/concat @entity.nativeRows (array/map (object/get (object/get (default (as ?value KNativeReflect) { state: { orbital: "", traits: [] } }) "state") "traits")
+            (fn x { trait: @x.trait, entityId: @x.entityId, state: @x.state, entity: @x.entity, session: @read })))))
+        (if (and (>= (+ @entity.orbitalAt 1) (array/len @entity.orbitals)) (< (+ @entity.sessionAt 1) (array/len @entity.sessions)))
+          (do
+            (set @entity.sessionAt (+ @entity.sessionAt 1))
+            (set @entity.orbitalAt 0))
+          (set @entity.orbitalAt (+ @entity.orbitalAt 1)))
         (emit PARITY_ROWS_NEXT { })
       PARITY_ROWS_NEXT -> judging when (or (!= @entity.nativeRefused "") (>= @entity.orbitalAt (array/len @entity.orbitals)))
-        (emit KERNEL_FRAMES_READ { })
+        (emit KERNEL_FRAMES_READ { step: @entity.judging })
       PARITY_LOLO_ROWS -> stepping
-        (let ((s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "mount", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} })))
-              (statesEqual : boolean (= (value/key (object/fromEntries (array/map (object/keys @entity.nativeStates) (fn k [@k (object/get @entity.loloStates @k "")])))) (value/key @entity.nativeStates)))
-              (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired (default @o.owner "") (default @o.crossing false)])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired @o.owner @o.crossing]))))))
-              (emitsEqual : boolean (= (value/key (array/map @entity.nativeEmitted (fn e (value/key [@e.event (default @e.payload {})]))))
-                                       (value/key (array/map @entity.loloEmitted (fn e (value/key [@e.event (default @e.payload {})]))))))
-              (rowsOff : [KRowOut] (array/filter ?rows (fn l
-                (let ((n : KNativeRow (default (array/find @entity.nativeRows (fn x (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row))))) { trait: "", entityId: "", state: "" })))
-                  (or (= @n.trait "") (!= (value/key (default @n.entity {})) (value/key (default @l.entity {})))))))))
+        (let ((s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "mount", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} }))))
+         (let ((named : boolean (!= (default @s.session "") "")))
+          (let ((statesEqual : boolean (= (value/key (object/fromEntries (array/map (object/keys @entity.nativeStates) (fn k
+                                            [@k (object/get @entity.loloStates
+                                                  (let ((o : KNativeOutcome (default (array/last (array/filter @entity.nativeOutcomes (fn x (= @x.trait @k)))) { trait: "", from: "", to: "", fired: false })))
+                                                    (if (and (= (default @o.owner "") "session") (!= (default @o.session "") "")) (str/concat (default @o.session "") "::" @k) @k))
+                                                  "")]))))
+                                          (value/key @entity.nativeStates)))
+                (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired (default @o.owner "") (default @o.crossing false) (if @named (default @o.ownerId "") "")])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired (default @o.event "") "") @o.from @o.to @o.fired @o.owner @o.crossing (if @named @o.ownerId "")]))))))
+                (emitsEqual : boolean (= (value/key (array/map @entity.nativeEmitted (fn e (value/key [@e.event (default @e.payload {})]))))
+                                         (value/key (array/map @entity.loloEmitted (fn e (value/key [@e.event (default @e.payload {})]))))))
+                (rendersEqual : boolean (= (value/key (array/map @entity.nativeRendered (fn p (value/key [@p.slot @p.trait @p.embedded (default @p.content null)]))))
+                                           (value/key (array/map @entity.loloRendered (fn p (value/key [@p.slot @p.trait @p.embedded (default @p.content null)]))))))
+                (refusalEqual : boolean (if (= @entity.nativeRefusal null)
+                                          (and (= @entity.loloRefusal null) (= @entity.nativeRefused (str/concat "program/dispatch: " @entity.loloRefused)))
+                                          (= (value/key @entity.nativeRefusal) (value/key @entity.loloRefusal))))
+                (rowsOff : [KRowOut] (array/filter ?rows (fn l
+                  (let ((n : KNativeRow (default (array/find @entity.nativeRows (fn x (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row)) (= (default @x.session "") (default @l.session ""))))) { trait: "", entityId: "", state: "" })))
+                    (or (= @n.trait "")
+                        (!= (value/key (default @n.entity {})) (value/key (default @l.entity {})))
+                        (and (!= (default @l.session "") "")
+                             (!= @n.state (object/get @entity.loloStates (str/concat (default @l.session "") "::" @l.trait (if (= @l.row "") "" (str/concat "#" @l.row))) ""))))))))
+                (guestOff : [KRowOut] (array/filter ?rows (fn l
+                  (and (!= (default @l.session "") "")
+                       (let ((g : KNativeRow (default (array/find @entity.guestRows (fn x (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row)) (= (default @x.session "") (default @l.session ""))))) { trait: "", entityId: "", state: "" })))
+                         (!= @g.state (object/get @entity.loloStates (str/concat (default @l.session "") "::" @l.trait (if (= @l.row "") "" (str/concat "#" @l.row))) ""))))))))
           (let ((differs : [string] (if (!= @entity.nativeRefused "")
-                                      (if (= @entity.nativeRefused (str/concat "program/dispatch: " @entity.loloRefused)) [] ["refusal"])
+                                      (if @refusalEqual [] ["refusal"])
                                       (array/concat
                                         (if (= @entity.loloRefused "") [] ["refusal"])
                                         (if @statesEqual [] ["states"])
                                         (if @outcomesEqual [] ["outcomes"])
                                         (if @emitsEqual [] ["emits"])
-                                        (array/map @rowsOff (fn l (str/concat "row " @l.trait (if (= @l.row "") "" (str/concat "#" @l.row)))))))))
+                                        (if @rendersEqual [] ["renders"])
+                                        (array/map @rowsOff (fn l (str/concat "row " @l.trait (if (= @l.row "") "" (str/concat "#" @l.row)) (if (= (default @l.session "") "") "" (str/concat " in session " (default @l.session ""))))))
+                                        (array/map @guestOff (fn l (str/concat "guest row " @l.trait (if (= @l.row "") "" (str/concat "#" @l.row)) " in session " (default @l.session ""))))))))
             (set @entity.results (array/concat @entity.results [{ step: @entity.judging, trait: @s.trait, event: @s.event,
               equal: (= (array/len @differs) 0), differs: @differs,
               nativeStates: @entity.nativeStates, loloStates: @entity.loloStates, nativeOutcomes: @entity.nativeOutcomes, loloOutcomes: @entity.loloOutcomes,
-              nativeEmitted: @entity.nativeEmitted, loloEmitted: @entity.loloEmitted,
-              nativeRows: (array/filter @entity.nativeRows (fn x (array/some @rowsOff (fn l (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row))))))),
+              nativeEmitted: @entity.nativeEmitted, loloEmitted: @entity.loloEmitted, nativeRendered: @entity.nativeRendered, loloRendered: @entity.loloRendered,
+              nativeRows: (array/filter @entity.nativeRows (fn x (array/some @rowsOff (fn l (and (= @x.trait @l.trait) (= @x.entityId (if (= @l.row "") "singleton" @l.row)) (= (default @x.session "") (default @l.session ""))))))),
               loloRows: @rowsOff,
-              nativeRefused: @entity.nativeRefused, loloRefused: @entity.loloRefused }]))))
+              nativeRefused: @entity.nativeRefused, loloRefused: @entity.loloRefused, nativeRefusal: @entity.nativeRefusal, loloRefusal: @entity.loloRefusal }]))))))
         (set @entity.at (+ @entity.judging 1))
         (emit PARITY_NEXT { })
       PARITY_FAILED_IN -> idle
@@ -667,37 +1094,84 @@ orbital KernelDispatchOrbital {
       PARITY_NEXT -> idle when (>= @entity.at (array/len @entity.script))
         (emit PARITY_ANSWERED { equal: (array/every @entity.results (fn c (object/get @c "equal"))), results: @entity.results })
       PARITY_NEXT -> stepping when (and (< @entity.at (array/len @entity.script)) (default (object/get (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} }) "tickPass") false))
-        (program/tick { guest: @entity.native, emit: { success: PARITY_NATIVE_TICKED, failure: PARITY_NATIVE_REFUSED } })
+        (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
+          (if (= (default @s.session "") "")
+            (program/tick { guest: @entity.native, emit: { success: PARITY_NATIVE_TICKED, failure: PARITY_NATIVE_REFUSED } })
+            (program/tick { guest: @entity.native, session: (default @s.session ""), emit: { success: PARITY_NATIVE_TICKED, failure: PARITY_NATIVE_REFUSED } })))
       PARITY_NATIVE_TICKED -> stepping
-        (set @entity.nativeStates ?result.states)
-        (set @entity.nativeOutcomes ?result.outcomes)
-        (set @entity.nativeEmitted (default ?result.emitted []))
+        (set @entity.nativeStates ?value.states)
+        (set @entity.nativeOutcomes ?value.outcomes)
+        (set @entity.nativeEmitted (default ?value.emitted []))
+        (set @entity.nativeRendered (default ?value.rendered []))
         (set @entity.nativeRefused "")
-        (emit KERNEL_TICK { ticks: ?result.ran })
+        (set @entity.nativeRefusal null)
+        (emit KERNEL_TICK { ticks: ?value.ran })
       PARITY_NEXT -> stepping when (and (< @entity.at (array/len @entity.script)) (not (default (object/get (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} }) "tickPass") false)))
         (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
-          (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } }))
+          (if (default @s.end false)
+            (program/dispatch "" {} { guest: @entity.native, session: (default @s.session ""), end: true, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })
+          (if (and (default @s.request false) (= @s.mount null))
+            (if (= (default @s.route "") "")
+              (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, session: (default @s.session ""), request: true, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })
+              (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, session: (default @s.session ""), request: true, route: (default @s.route ""), emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } }))
+          (if (default @s.request false)
+            (if (= (default @s.route "") "")
+              (program/dispatch "" @s.payload { guest: @entity.native, session: (default @s.session ""), request: true, mount: (default @s.mount []), emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })
+              (program/dispatch "" @s.payload { guest: @entity.native, session: (default @s.session ""), request: true, mount: (default @s.mount []), route: (default @s.route ""), emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } }))
+          (if (= (default @s.session "") "")
+            (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })
+            (program/dispatch (str/concat @s.trait "." @s.event) @s.payload { guest: @entity.native, session: (default @s.session ""), emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } }))))))
       PARITY_NATIVE_DONE -> stepping
-        (set @entity.nativeStates ?result.states)
-        (set @entity.nativeOutcomes ?result.outcomes)
-        (set @entity.nativeEmitted (default ?result.emitted []))
+        (set @entity.nativeStates ?value.states)
+        (set @entity.nativeOutcomes ?value.outcomes)
+        (set @entity.nativeEmitted (default ?value.emitted []))
+        (set @entity.nativeRendered (default ?value.rendered []))
         (set @entity.nativeRefused "")
-        (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
-          (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload }))
+        (set @entity.nativeRefusal null)
+        (emit PARITY_LOLO_STEP { })
       PARITY_NATIVE_REFUSED -> stepping
         (set @entity.nativeOutcomes [])
         (set @entity.nativeEmitted [])
+        (set @entity.nativeRendered [])
         (set @entity.nativeRefused (default ?error "the native dispatch failed"))
+        (set @entity.nativeRefusal (as (array/first (default ?errors [])) KRefusal))
+        (emit PARITY_LOLO_STEP { })
+      PARITY_LOLO_STEP -> stepping
         (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
-          (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload }))
+          (if (default @s.end false)
+            (emit KERNEL_SESSION_END { session: (default @s.session "") })
+          (if (and (default @s.request false) (!= @s.mount null))
+            (emit KERNEL_MOUNT_SEEDS { route: (default @s.route ""), seeds: (default @s.mount []), session: (default @s.session ""), payload: @s.payload, request: true })
+          (if (default @s.request false)
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session ""), request: true, route: (default @s.route "") })
+          (if (= (default @s.session "") "")
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload })
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session "") }))))))
+      PARITY_LOLO_ENDED -> judging
+        (set @entity.judging @entity.at)
+        (set @entity.loloStates (object/omit @entity.loloStates ?dropped))
+        (set @entity.loloOutcomes [])
+        (set @entity.loloEmitted [])
+        (set @entity.loloRendered [])
+        (set @entity.loloRefused "")
+        (set @entity.loloRefusal null)
+        (set @entity.nativeRows [])
+        (set @entity.guestRows [])
+        (set @entity.orbitalAt 0)
+        (set @entity.sessionAt -1)
+        (emit PARITY_ROWS_NEXT { })
       PARITY_KERNEL_DONE -> judging
         (set @entity.judging @entity.at)
         (set @entity.loloStates ?states)
         (set @entity.loloOutcomes ?outcomes)
         (set @entity.loloEmitted ?emitted)
+        (set @entity.loloRendered ?rendered)
         (set @entity.loloRefused ?refused)
+        (set @entity.loloRefusal ?refusal)
         (set @entity.nativeRows [])
+        (set @entity.guestRows [])
         (set @entity.orbitalAt 0)
+        (set @entity.sessionAt -1)
         (emit PARITY_ROWS_NEXT { })
       PARITY_FAILED_IN -> idle
         (emit PARITY_FAILED { error: (default ?error "a native dispatch failed") })
@@ -705,14 +1179,16 @@ orbital KernelDispatchOrbital {
 
     emits {
       KERNEL_ATTACH -> internal { program : KHeldProgram!, guest : string!, browser : [string]? }
-      KERNEL_MOUNT_SEEDS -> internal { route : string, seeds : [KSeed]! }
-      KERNEL_DISPATCH -> internal { trait : string!, event : string!, payload : SExpr! }
+      KERNEL_MOUNT_SEEDS -> internal { route : string, seeds : [KSeed]!, session : string?, payload : SExpr?, request : boolean? }
+      KERNEL_DISPATCH -> internal { trait : string!, event : string!, payload : SExpr!, session : string?, request : boolean?, route : string?, now : number?, locale : string?, theme : string? }
+      KERNEL_SESSION_END -> internal { session : string! }
+      PARITY_LOLO_STEP -> internal { }
       KERNEL_TICK -> internal { ticks : [KTickRan]! }
-      KERNEL_FRAMES_READ -> internal { }
+      KERNEL_FRAMES_READ -> internal { step : number! }
       PARITY_NEXT -> internal { }
       PARITY_ROWS_NEXT -> internal { }
       PARITY_ANSWERED -> external { equal : boolean!, results : [KCompare]! }
-        @description "The program ran on both kernels: equal when, after the mount and after each step, every trait the native answer reports is in the same state on the .lolo kernel, the outcome lists match, the emits match in order with their payloads, and every row the .lolo kernel holds equals the native kernel's row of that trait; each result is the mount (step -1) or one script step, and differs names what did not match (states, outcomes, emits, refusal, row <Trait>[#<row>])."
+        @description "The program ran on both kernels: equal when, after the mount and after each step, every trait the native answer reports is in the same state on the .lolo kernel (a session trait's state read from that session's instance), the outcome lists match (with each outcome's owner id when the step names a session), the emits match in order with their payloads, the paints match in order (slot, trait, embedded, content), every row the .lolo kernel holds equals the native kernel's row of that trait in the same session (a session's row in the same state too), the guest the .lolo kernel steps holds each of its session rows in the state the .lolo kernel holds (its steps commit to that session's instance there), and a refusal is the same refusal (a refused keyed delivery compared by its reason, apart from its envelope id); each result is the mount (step -1) or one script step, and differs names what did not match (states, outcomes, emits, renders, refusal, row <Trait>[#<row>][ in session <id>], guest row <Trait>[#<row>] in session <id>)."
         @tier "domain"
       PARITY_FAILED -> external { error : string! }
         @description "A native open, dispatch or row read failed, so parity could not be judged."
@@ -720,21 +1196,24 @@ orbital KernelDispatchOrbital {
     }
 
     listens {
-      PARITY_RUN -> input { program : SExpr!, route : string?, script : [KScriptStep]! }
-        @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step."
-      PARITY_NATIVE_OPENED { result : KNativeOpen! }
-      PARITY_LOLO_OPENED { result : KLoloOpen! }
-      PARITY_NATIVE_DONE { result : KNative! }
+      PARITY_RUN -> input { program : SExpr!, route : string?, script : [KScriptStep]!, stepBudget : number?, serve : boolean? }
+        @description "Run a resolved program on the native kernel and the .lolo kernel side by side: open it on route (absent: as program/open opens with no route), then play the script, comparing states, outcomes, emits and rows after the mount and after each step. A step naming a session runs in that client session on both kernels (program/dispatch and program/tick { session }, KERNEL_DISPATCH { session }; a tick pass's ran rows carry the session each ran in), and the rows of every session the script names are read and compared after each step. A step with request true is that session's client request on both (program/dispatch { session, request, route?, mount? }, KERNEL_DISPATCH or, with mount, KERNEL_MOUNT_SEEDS { request }): admitted or refused SESSION_ENDED as a host admits it, with the payload a host's request runs with; a step with end true ends the session on both (program/dispatch { session, end }, KERNEL_SESSION_END). stepBudget opens both guests on that unit step budget (program/open { stepBudget }). serve true opens the native guest served (program/open { serve: true }, test-only): its owners run in this process and each script step runs through its owner's mailbox on the canonical schedule, while the .lolo kernel runs its one flat run; the step's states, outcomes, emits, paints and rows are compared as for an unserved guest."
+      PARITY_NATIVE_OPENED { value : KNativeOpen! }
+      PARITY_LOLO_OPENED { value : KLoloOpen! }
+      PARITY_NATIVE_DONE { value : KNative! }
       PARITY_FAILED_IN { error : string }
-      PARITY_NATIVE_REFUSED { error : string }
-      PARITY_NATIVE_TICKED { result : KNativeTick! }
-      PARITY_NATIVE_ROWS { result : SExpr }
+      PARITY_NATIVE_REFUSED { error : string, errors : [SExpr]? }
+      PARITY_NATIVE_TICKED { value : KNativeTick! }
+      PARITY_NATIVE_ROWS { value : SExpr }
+      PARITY_GUEST_ROWS { value : SExpr }
       PARITY_LOADED { initial : Map string string! }
-      PARITY_KERNEL_DONE { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, rendered : [KPaint]!, navigations : [KNav]! }
+      PARITY_KERNEL_DONE { states : Map string string!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, cut : boolean!, refused : string!, refusal : KRefusal?, rendered : [KPaint]!, navigations : [KNav]! }
       PARITY_LOLO_ROWS { rows : [KRowOut]! }
+      PARITY_LOLO_ENDED { session : string!, dropped : [string]! }
       KernelDispatch.KERNEL_OPENED -> PARITY_LOADED
       KernelDispatch.KERNEL_DISPATCHED -> PARITY_KERNEL_DONE
       KernelDispatch.KERNEL_FRAMES -> PARITY_LOLO_ROWS
+      KernelDispatch.KERNEL_SESSION_ENDED -> PARITY_LOLO_ENDED
     }
   }
 

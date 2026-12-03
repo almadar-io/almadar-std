@@ -65,11 +65,11 @@ orbital CliOrbital {
         (emit CLI_FAILED { stage: @payload.stage error: "another run is in flight" code: "cli_busy" })
       CLI_ENV_NEXT -> running when (and (< @entity.envCursor (array/len @config.passEnv)) (>= @entity.envCursor 0))
         (os/getenv (array/nth @config.passEnv @entity.envCursor) { key: "getenv" emit: { success: CLI_ENV_READ failure: CLI_HOST_FAILED } })
-      CLI_ENV_READ -> running when (== @payload.value null)
+      CLI_ENV_READ -> running when (== @payload.value.value null)
         (set @entity.envCursor (+ @entity.envCursor 1))
         (emit CLI_ENV_NEXT { })
-      CLI_ENV_READ -> running when (!= @payload.value null)
-        (let ((entry (object/fromEntries [[(if (>= @entity.envCursor 0) (array/nth @config.passEnv @entity.envCursor) null), @payload.value]]))) (set @entity.passed (if (= @entry null) @entity.passed (object/merge @entity.passed @entry))))
+      CLI_ENV_READ -> running when (!= @payload.value.value null)
+        (let ((entry (object/fromEntries [[(if (>= @entity.envCursor 0) (array/nth @config.passEnv @entity.envCursor) null), @payload.value.value]]))) (set @entity.passed (if (= @entry null) @entity.passed (object/merge @entity.passed @entry))))
         (set @entity.envCursor (+ @entity.envCursor 1))
         (emit CLI_ENV_NEXT { })
       CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.stdio "pipe") (not @entity.hasStdin))
@@ -110,39 +110,39 @@ orbital CliOrbital {
         (os/kill @entity.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
       CLI_CANCEL -> running when (= @entity.pid 0)
         (set @entity.cancelRequested true)
-      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") (not @entity.cancelRequested) (not @entity.hasStdin) (!= @payload.stdout null) (!= @payload.stderr null))
-        (set @entity.pid @payload.pid)
-        (set @entity.outFd @payload.stdout)
-        (set @entity.errFd @payload.stderr)
-        (os/read @payload.stdout 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
-        (os/read @payload.stderr 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
-      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") (not @entity.cancelRequested) @entity.hasStdin (!= @payload.stdin null) (!= @payload.stdout null) (!= @payload.stderr null))
-        (set @entity.pid @payload.pid)
-        (set @entity.outFd @payload.stdout)
-        (set @entity.errFd @payload.stderr)
-        (set @entity.inFd (default @payload.stdin 0))
-        (os/write @payload.stdin @entity.stdin { key: "stdin" emit: { success: CLI_STDIN_WRITTEN failure: CLI_HOST_FAILED } })
-      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") @entity.cancelRequested (not @entity.hasStdin) (!= @payload.stdout null) (!= @payload.stderr null))
-        (set @entity.pid @payload.pid)
-        (set @entity.outFd @payload.stdout)
-        (set @entity.errFd @payload.stderr)
-        (os/kill @payload.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
-        (os/read @payload.stdout 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
-        (os/read @payload.stderr 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
-      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") @entity.cancelRequested @entity.hasStdin (!= @payload.stdin null) (!= @payload.stdout null) (!= @payload.stderr null))
-        (set @entity.pid @payload.pid)
-        (set @entity.outFd @payload.stdout)
-        (set @entity.errFd @payload.stderr)
-        (os/kill @payload.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
-        (set @entity.inFd (default @payload.stdin 0))
-        (os/close @payload.stdin { key: "close-in" emit: { success: CLI_STDIN_CLOSED failure: CLI_HOST_FAILED } })
+      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") (not @entity.cancelRequested) (not @entity.hasStdin) (!= @payload.value.stdout null) (!= @payload.value.stderr null))
+        (set @entity.pid @payload.value.pid)
+        (set @entity.outFd @payload.value.stdout)
+        (set @entity.errFd @payload.value.stderr)
+        (os/read @payload.value.stdout 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
+        (os/read @payload.value.stderr 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
+      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") (not @entity.cancelRequested) @entity.hasStdin (!= @payload.value.stdin null) (!= @payload.value.stdout null) (!= @payload.value.stderr null))
+        (set @entity.pid @payload.value.pid)
+        (set @entity.outFd @payload.value.stdout)
+        (set @entity.errFd @payload.value.stderr)
+        (set @entity.inFd (default @payload.value.stdin 0))
+        (os/write @payload.value.stdin @entity.stdin { key: "stdin" emit: { success: CLI_STDIN_WRITTEN failure: CLI_HOST_FAILED } })
+      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") @entity.cancelRequested (not @entity.hasStdin) (!= @payload.value.stdout null) (!= @payload.value.stderr null))
+        (set @entity.pid @payload.value.pid)
+        (set @entity.outFd @payload.value.stdout)
+        (set @entity.errFd @payload.value.stderr)
+        (os/kill @payload.value.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
+        (os/read @payload.value.stdout 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
+        (os/read @payload.value.stderr 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
+      CLI_SPAWNED -> running when (and (= @config.stdio "pipe") @entity.cancelRequested @entity.hasStdin (!= @payload.value.stdin null) (!= @payload.value.stdout null) (!= @payload.value.stderr null))
+        (set @entity.pid @payload.value.pid)
+        (set @entity.outFd @payload.value.stdout)
+        (set @entity.errFd @payload.value.stderr)
+        (os/kill @payload.value.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
+        (set @entity.inFd (default @payload.value.stdin 0))
+        (os/close @payload.value.stdin { key: "close-in" emit: { success: CLI_STDIN_CLOSED failure: CLI_HOST_FAILED } })
       CLI_SPAWNED -> running when (and (= @config.stdio "inherit") (not @entity.cancelRequested))
-        (set @entity.pid @payload.pid)
-        (os/wait @payload.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
+        (set @entity.pid @payload.value.pid)
+        (os/wait @payload.value.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
       CLI_SPAWNED -> running when (and (= @config.stdio "inherit") @entity.cancelRequested)
-        (set @entity.pid @payload.pid)
-        (os/kill @payload.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
-        (os/wait @payload.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
+        (set @entity.pid @payload.value.pid)
+        (os/kill @payload.value.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
+        (os/wait @payload.value.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
       CLI_STDIN_WRITTEN -> running
         (os/close @entity.inFd { key: "close-in" emit: { success: CLI_STDIN_CLOSED failure: CLI_HOST_FAILED } })
       CLI_STDIN_CLOSED -> running
@@ -173,49 +173,49 @@ orbital CliOrbital {
         (set @entity.passed {})
         (set @entity.cmdCursor 0)
         (set @entity.envCursor 0)
-      CLI_OUT_CHUNK -> running when (and (not @payload.eof) (not @config.lines))
-        (set @entity.out (bytes/concat [@entity.out @payload.data]))
+      CLI_OUT_CHUNK -> running when (and (not @payload.value.eof) (not @config.lines))
+        (set @entity.out (bytes/concat [@entity.out @payload.value.data]))
         (os/read @entity.outFd 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
-      CLI_OUT_CHUNK -> running when (and (not @payload.eof) @config.lines)
-        (set @entity.out (bytes/concat [@entity.out @payload.data]))
-        (let ((text (bytes/to-string (bytes/concat [@entity.outLine @payload.data]))))
+      CLI_OUT_CHUNK -> running when (and (not @payload.value.eof) @config.lines)
+        (set @entity.out (bytes/concat [@entity.out @payload.value.data]))
+        (let ((text (bytes/to-string (bytes/concat [@entity.outLine @payload.value.data]))))
           (if (== @text null)
-            (set @entity.outLine (bytes/concat [@entity.outLine @payload.data]))
+            (set @entity.outLine (bytes/concat [@entity.outLine @payload.value.data]))
             (let ((parts (str/split @text "\n")))
               (do
                 (set @entity.outLine (bytes/from-string (default (array/last @parts) "")))
                 (when (> (array/len @parts) 1) (emit CLI_LINES { stage: @entity.stage stream: "out" lines: (array/take @parts (- (array/len @parts) 1)) }))))))
         (os/read @entity.outFd 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
-      CLI_OUT_CHUNK -> running when (and @payload.eof (not @entity.errDone))
+      CLI_OUT_CHUNK -> running when (and @payload.value.eof (not @entity.errDone))
         (set @entity.outDone true)
         (when (and @config.lines (> (bytes/length @entity.outLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "out" lines: [(default (bytes/to-string @entity.outLine) "")] }))
         (set @entity.outLine (bytes/from-string ""))
         (os/close @entity.outFd { key: "close-out" emit: { failure: CLI_HOST_FAILED } })
-      CLI_OUT_CHUNK -> running when (and @payload.eof @entity.errDone)
+      CLI_OUT_CHUNK -> running when (and @payload.value.eof @entity.errDone)
         (set @entity.outDone true)
         (when (and @config.lines (> (bytes/length @entity.outLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "out" lines: [(default (bytes/to-string @entity.outLine) "")] }))
         (set @entity.outLine (bytes/from-string ""))
         (os/close @entity.outFd { key: "close-out" emit: { failure: CLI_HOST_FAILED } })
         (os/wait @entity.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
-      CLI_ERR_CHUNK -> running when (and (not @payload.eof) (not @config.lines))
-        (set @entity.err (bytes/concat [@entity.err @payload.data]))
+      CLI_ERR_CHUNK -> running when (and (not @payload.value.eof) (not @config.lines))
+        (set @entity.err (bytes/concat [@entity.err @payload.value.data]))
         (os/read @entity.errFd 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
-      CLI_ERR_CHUNK -> running when (and (not @payload.eof) @config.lines)
-        (set @entity.err (bytes/concat [@entity.err @payload.data]))
-        (let ((text (bytes/to-string (bytes/concat [@entity.errLine @payload.data]))))
+      CLI_ERR_CHUNK -> running when (and (not @payload.value.eof) @config.lines)
+        (set @entity.err (bytes/concat [@entity.err @payload.value.data]))
+        (let ((text (bytes/to-string (bytes/concat [@entity.errLine @payload.value.data]))))
           (if (== @text null)
-            (set @entity.errLine (bytes/concat [@entity.errLine @payload.data]))
+            (set @entity.errLine (bytes/concat [@entity.errLine @payload.value.data]))
             (let ((parts (str/split @text "\n")))
               (do
                 (set @entity.errLine (bytes/from-string (default (array/last @parts) "")))
                 (when (> (array/len @parts) 1) (emit CLI_LINES { stage: @entity.stage stream: "err" lines: (array/take @parts (- (array/len @parts) 1)) }))))))
         (os/read @entity.errFd 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
-      CLI_ERR_CHUNK -> running when (and @payload.eof (not @entity.outDone))
+      CLI_ERR_CHUNK -> running when (and @payload.value.eof (not @entity.outDone))
         (set @entity.errDone true)
         (when (and @config.lines (> (bytes/length @entity.errLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "err" lines: [(default (bytes/to-string @entity.errLine) "")] }))
         (set @entity.errLine (bytes/from-string ""))
         (os/close @entity.errFd { key: "close-err" emit: { failure: CLI_HOST_FAILED } })
-      CLI_ERR_CHUNK -> running when (and @payload.eof @entity.outDone)
+      CLI_ERR_CHUNK -> running when (and @payload.value.eof @entity.outDone)
         (set @entity.errDone true)
         (when (and @config.lines (> (bytes/length @entity.errLine) 0)) (emit CLI_LINES { stage: @entity.stage stream: "err" lines: [(default (bytes/to-string @entity.errLine) "")] }))
         (set @entity.errLine (bytes/from-string ""))
@@ -244,11 +244,11 @@ orbital CliOrbital {
         (set @entity.cmdCursor 0)
         (set @entity.envCursor 0)
       CLI_EXITED -> idle when (not @config.binaryOutput)
-        (set @entity.exitCode (if (== @payload.code null) -1 @payload.code))
+        (set @entity.exitCode (if (== @payload.value.code null) -1 @payload.value.code))
         (let ((text (bytes/to-string @entity.out)) (errText (bytes/to-string @entity.err)))
           (if (or (== @text null) (== @errText null))
             (emit CLI_FAILED { stage: @entity.stage error: "the child wrote output that is not valid UTF-8 text" code: "cli_output_undecodable" })
-            (emit CLI_DONE { stage: @entity.stage exitCode: (if (== @payload.code null) -1 @payload.code) signal: (default @payload.signal 0) stdout: (default @text "") stdoutBytes: @entity.out stderr: (default @errText "") })))
+            (emit CLI_DONE { stage: @entity.stage exitCode: (if (== @payload.value.code null) -1 @payload.value.code) signal: (default @payload.value.signal 0) stdout: (default @text "") stdoutBytes: @entity.out stderr: (default @errText "") })))
         (set @entity.stage "")
         (set @entity.pid 0)
         (set @entity.outFd 0)
@@ -270,11 +270,11 @@ orbital CliOrbital {
         (set @entity.cmdCursor 0)
         (set @entity.envCursor 0)
       CLI_EXITED -> idle when @config.binaryOutput
-        (set @entity.exitCode (if (== @payload.code null) -1 @payload.code))
+        (set @entity.exitCode (if (== @payload.value.code null) -1 @payload.value.code))
         (let ((errText (bytes/to-string @entity.err)))
           (if (== @errText null)
             (emit CLI_FAILED { stage: @entity.stage error: "the child wrote output that is not valid UTF-8 text" code: "cli_output_undecodable" })
-            (emit CLI_DONE { stage: @entity.stage exitCode: (if (== @payload.code null) -1 @payload.code) signal: (default @payload.signal 0) stdout: "" stdoutBytes: @entity.out stderr: (default @errText "") })))
+            (emit CLI_DONE { stage: @entity.stage exitCode: (if (== @payload.value.code null) -1 @payload.value.code) signal: (default @payload.value.signal 0) stdout: "" stdoutBytes: @entity.out stderr: (default @errText "") })))
         (set @entity.stage "")
         (set @entity.pid 0)
         (set @entity.outFd 0)
@@ -324,10 +324,7 @@ orbital CliOrbital {
         @synonyms "command error, spawn failed, busy"
         @tier "domain"
       CLI_SPAWNED -> internal {
-        pid : number!
-        stdin : number?
-        stdout : number?
-        stderr : number?
+        value : { pid : number!  stdin : number?  stdout : number?  stderr : number? }!
       }
         @description "Internal: the os/spawn answer; a stream the child inherits carries no descriptor."
         @tier "internal"
@@ -336,12 +333,12 @@ orbital CliOrbital {
         @description "Internal: read the next passEnv variable, or start the child."
         @tier "internal"
       CLI_ENV_READ -> internal {
-        value : string?
+        value : { value : string? }!
       }
         @description "Internal: the os/getenv answer for one passEnv variable; value is absent when it is unset."
         @tier "internal"
       CLI_STDIN_WRITTEN -> internal {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: the os/write of the run's stdin bytes."
         @tier "internal"
@@ -356,20 +353,17 @@ orbital CliOrbital {
         @description "Internal: os/spawn could not start the child."
         @tier "internal"
       CLI_OUT_CHUNK -> internal {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/read of the child's stdout."
         @tier "internal"
       CLI_ERR_CHUNK -> internal {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/read of the child's stderr."
         @tier "internal"
       CLI_EXITED -> internal {
-        code : number
-        signal : number
+        value : { code : number  signal : number }!
       }
         @description "Internal: the os/wait answer."
         @tier "internal"
@@ -436,15 +430,12 @@ orbital CliOrbital {
         @description "Stop the running child with TERM; its exit is still answered with CLI_DONE."
         @synonyms "cancel, kill, stop"
       CLI_SPAWNED {
-        pid : number!
-        stdin : number?
-        stdout : number?
-        stderr : number?
+        value : { pid : number!  stdin : number?  stdout : number?  stderr : number? }!
         key : string!
       }
         @description "The os/spawn success; a stream the child inherits carries no descriptor."
       CLI_STDIN_WRITTEN {
-        bytes : number!
+        value : { bytes : number! }!
         key : string!
       }
         @description "The os/write success on stdin."
@@ -459,20 +450,17 @@ orbital CliOrbital {
       }
         @description "The os/spawn failure."
       CLI_OUT_CHUNK {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
         key : string!
       }
         @description "The os/read success on stdout."
       CLI_ERR_CHUNK {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
         key : string!
       }
         @description "The os/read success on stderr."
       CLI_EXITED {
-        code : number
-        signal : number
+        value : { code : number  signal : number }!
         key : string!
       }
         @description "The os/wait success."

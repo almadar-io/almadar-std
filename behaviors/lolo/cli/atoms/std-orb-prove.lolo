@@ -31,7 +31,7 @@ orbital OrbProveOrbital {
     state proving {
       INIT -> proving
       PROVE_DONE -> ready
-        (emit PROVE_ANSWERED { status: 200, body: (json/stringify @payload.result { pretty: true }), stderr: "" })
+        (emit PROVE_ANSWERED { status: 200, body: (json/stringify @payload.value { pretty: true }), stderr: "" })
       PROVE_REFUSED -> ready
         (emit PROVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "program/prove was refused")) })
     }
@@ -53,7 +53,7 @@ orbital OrbProveOrbital {
       }
         @description "Run `orb prove`."
         @synonyms "orb prove, prove the invariants of a program, check holds and ensures"
-      PROVE_DONE { result : ProveAnswer! }
+      PROVE_DONE { value : ProveAnswer! }
         @description "Internal: the kernel's findings for the file."
       PROVE_REFUSED { error : string }
         @description "Internal: the host could not read, resolve or prove the file."

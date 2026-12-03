@@ -42,12 +42,12 @@ orbital OsSerialOrbital {
       INIT -> running
       SERIAL_IRQ -> running
         (os/mmio-read @config.base 24 4 { emit: { success: SERIAL_RX_FLAGS, failure: SERIAL_FAILED } })
-      SERIAL_RX_FLAGS -> running when (= (bit/and @payload.value 16) 0)
+      SERIAL_RX_FLAGS -> running when (= (bit/and @payload.value.value 16) 0)
         (os/mmio-read @config.base 0 4 { emit: { success: SERIAL_RX_BYTE, failure: SERIAL_FAILED } })
-      SERIAL_RX_FLAGS -> running when (!= (bit/and @payload.value 16) 0)
+      SERIAL_RX_FLAGS -> running when (!= (bit/and @payload.value.value 16) 0)
         (os/mmio-write @config.base 68 4 2047 { emit: { success: SERIAL_CLEARED, failure: SERIAL_FAILED } })
-      SERIAL_RX_BYTE -> running when (let ((low (bit/and @payload.value 255))) (if (= @low null) false (!= (bytes/write-uint @low 1 "be") null)))
-        (let ((low (bit/and @payload.value 255)))
+      SERIAL_RX_BYTE -> running when (let ((low (bit/and @payload.value.value 255))) (if (= @low null) false (!= (bytes/write-uint @low 1 "be") null)))
+        (let ((low (bit/and @payload.value.value 255)))
           (if (= @low null)
             (emit SERIAL_ERROR { error: "the data register held no byte" })
             (let ((byte (bytes/write-uint @low 1 "be")))
@@ -55,7 +55,7 @@ orbital OsSerialOrbital {
                 (emit SERIAL_ERROR { error: "the data register held no byte" })
                 (emit INPUT_BYTES { data: (default @byte (bytes/from-string "")) })))))
         (os/mmio-read @config.base 24 4 { emit: { success: SERIAL_RX_FLAGS, failure: SERIAL_FAILED } })
-      SERIAL_RX_BYTE -> failed when (let ((low (bit/and @payload.value 255))) (if (= @low null) true (= (bytes/write-uint @low 1 "be") null)))
+      SERIAL_RX_BYTE -> failed when (let ((low (bit/and @payload.value.value 255))) (if (= @low null) true (= (bytes/write-uint @low 1 "be") null)))
         (emit SERIAL_ERROR { error: "the data register held no byte" })
       SERIAL_CLEARED -> running
         (os/irq-ack @config.irq { emit: { success: SERIAL_ACKED, failure: SERIAL_FAILED } })
@@ -71,13 +71,13 @@ orbital OsSerialOrbital {
         (os/mmio-read @config.base 24 4 { emit: { success: SERIAL_TX_FLAGS, failure: SERIAL_FAILED } })
       SERIAL_TX_PUMP -> running when (= (bytes/length @entity.txQueue) 0)
         (set @entity.txBusy false)
-      SERIAL_TX_FLAGS -> running when (= (bit/and @payload.value 32) 0)
+      SERIAL_TX_FLAGS -> running when (= (bit/and @payload.value.value 32) 0)
         (let ((next (bytes/read-uint @entity.txQueue 0 1 "be")))
           (if (= @next null)
             (emit SERIAL_ERROR { error: "the transmit queue held no byte" })
             (os/mmio-write @config.base 0 4 @next { emit: { success: SERIAL_TX_WRITTEN, failure: SERIAL_FAILED } })))
         (set @entity.txQueue (bytes/slice @entity.txQueue 1))
-      SERIAL_TX_FLAGS -> running when (!= (bit/and @payload.value 32) 0)
+      SERIAL_TX_FLAGS -> running when (!= (bit/and @payload.value.value 32) 0)
         (os/mmio-read @config.base 24 4 { emit: { success: SERIAL_TX_FLAGS, failure: SERIAL_FAILED } })
       SERIAL_TX_WRITTEN -> running
         (emit SERIAL_TX_PUMP {})
@@ -103,13 +103,13 @@ orbital OsSerialOrbital {
       SERIAL_UNMASKED {}
         @description "Internal: the receive interrupt was unmasked."
         @tier "internal"
-      SERIAL_IRQ { irq : int! }
+      SERIAL_IRQ { value : { irq : int! }! }
         @description "Internal: the irq line fired."
         @tier "internal"
-      SERIAL_RX_FLAGS { value : int! }
+      SERIAL_RX_FLAGS { value : { value : int! }! }
         @description "Internal: the flag register, read while draining the receive FIFO."
         @tier "internal"
-      SERIAL_RX_BYTE { value : int! }
+      SERIAL_RX_BYTE { value : { value : int! }! }
         @description "Internal: the data register."
         @tier "internal"
       SERIAL_CLEARED {}
@@ -118,7 +118,7 @@ orbital OsSerialOrbital {
       SERIAL_ACKED {}
         @description "Internal: the irq line was acknowledged."
         @tier "internal"
-      SERIAL_TX_FLAGS { value : int! }
+      SERIAL_TX_FLAGS { value : { value : int! }! }
         @description "Internal: the flag register, read before a transmit write."
         @tier "internal"
       SERIAL_TX_WRITTEN {}
@@ -137,12 +137,12 @@ orbital OsSerialOrbital {
       SERIAL_TX_PUMP {}
       SERIAL_ENABLED {}
       SERIAL_UNMASKED {}
-      SERIAL_IRQ { irq : int! }
-      SERIAL_RX_FLAGS { value : int! }
-      SERIAL_RX_BYTE { value : int! }
+      SERIAL_IRQ { value : { irq : int! }! }
+      SERIAL_RX_FLAGS { value : { value : int! }! }
+      SERIAL_RX_BYTE { value : { value : int! }! }
       SERIAL_CLEARED {}
       SERIAL_ACKED {}
-      SERIAL_TX_FLAGS { value : int! }
+      SERIAL_TX_FLAGS { value : { value : int! }! }
       SERIAL_TX_WRITTEN {}
       SERIAL_FAILED { error : string! kind : string }
     }

@@ -48,11 +48,11 @@ orbital PageTraceOrbital {
     state reading {
       INIT -> closed
       PAGE_MOUNTED -> live
-        (set @entity.browser (array/map (array/filter ?result.traits (fn t (and (== @t.stepsIn "browser") (not @t.observer)))) (fn t @t.trait)))
-        (set @entity.server (array/map (array/filter ?result.traits (fn t (and (== @t.stepsIn "server") (not @t.observer)))) (fn t @t.trait)))
+        (set @entity.browser (array/map (array/filter ?value.traits (fn t (and (== @t.stepsIn "browser") (not @t.observer)))) (fn t @t.trait)))
+        (set @entity.server (array/map (array/filter ?value.traits (fn t (and (== @t.stepsIn "server") (not @t.observer)))) (fn t @t.trait)))
         (if (> (array/len @entity.browser) 0) (program/live { kind: "trace", traits: @entity.browser, cost: @config.cost } { key: (str/concat @entity.key "-browser"), emit: { onMessage: PAGE_TRACE_ITEM, failure: PAGE_TRACE_STREAM_FAILED } }) null)
         (if (> (array/len @entity.server) 0) (program/live { kind: "trace", traits: @entity.server, cost: @config.cost } { key: (str/concat @entity.key "-server"), emit: { onMessage: PAGE_TRACE_ITEM, failure: PAGE_TRACE_STREAM_FAILED } }) null)
-        (emit PAGE_TRACE_READY { key: @entity.key, tree: ?result })
+        (emit PAGE_TRACE_READY { key: @entity.key, tree: ?value })
       PAGE_MOUNT_FAILED -> closed
         (emit PAGE_TRACE_FAILED { key: @entity.key, error: ?error })
       PAGE_TRACE_OPEN -> reading
@@ -64,7 +64,7 @@ orbital PageTraceOrbital {
     state live {
       INIT -> closed
       PAGE_TRACE_ITEM -> live
-        (emit PAGE_TRACED { key: @entity.key, dispatch: ?dispatch })
+        (emit PAGE_TRACED { key: @entity.key, dispatch: ?value.dispatch })
       PAGE_TRACE_STREAM_FAILED -> closed
         (if (> (array/len @entity.browser) 0) (cancel-call (str/concat @entity.key "-browser")) null)
         (if (> (array/len @entity.server) 0) (cancel-call (str/concat @entity.key "-server")) null)
@@ -99,7 +99,7 @@ orbital PageTraceOrbital {
         @description "The page could not be read or a subscription was refused; the trace is closed."
         @tier "domain"
       PAGE_MOUNTED -> internal {
-        result : PageMountedOrbital!
+        value : PageMountedOrbital!
       }
         @tier "internal"
       PAGE_MOUNT_FAILED -> internal {
@@ -118,7 +118,7 @@ orbital PageTraceOrbital {
       }
         @description "Stop following the page: close its trace subscriptions."
       PAGE_MOUNTED {
-        result : PageMountedOrbital!
+        value : PageMountedOrbital!
       }
         @tier "internal"
       PAGE_MOUNT_FAILED {
@@ -126,7 +126,8 @@ orbital PageTraceOrbital {
       }
         @tier "internal"
       PAGE_TRACE_ITEM {
-        dispatch : PageTraceDispatch!
+        value : { dispatch : PageTraceDispatch! }!
+        key : string
       }
         @description "One dispatch the kernel traced."
         @tier "internal"

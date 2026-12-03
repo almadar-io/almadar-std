@@ -71,9 +71,9 @@ orbital OrbMcpInstallOrbital {
       INIT -> probing
       MCP_HOST_FAILED -> ready
         (emit MCP_INSTALL_ANSWERED { status: 500, body: (str/concat @entity.cwd "/" @entity.path ": " (default @payload.error "")) })
-      MCP_EXISTS -> reading when @payload.ok
+      MCP_EXISTS -> reading when @payload.value.ok
         (os/read-file { anchor: "cwd" path: @entity.path } { key: "config" emit: { success: MCP_READ, failure: MCP_HOST_FAILED } })
-      MCP_EXISTS -> writing when (not @payload.ok)
+      MCP_EXISTS -> writing when (not @payload.value.ok)
         (set @entity.config {})
         (emit MCP_MERGE { })
     }
@@ -82,10 +82,10 @@ orbital OrbMcpInstallOrbital {
       INIT -> reading
       MCP_HOST_FAILED -> ready
         (emit MCP_INSTALL_ANSWERED { status: 500, body: (str/concat @entity.cwd "/" @entity.path ": " (default @payload.error "")) })
-      MCP_READ -> ready when (not (and (json/valid (default (bytes/to-string @payload.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.data) "") McpConfig) null)))
+      MCP_READ -> ready when (not (and (json/valid (default (bytes/to-string @payload.value.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.value.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.value.data) "") McpConfig) null)))
         (emit MCP_INSTALL_ANSWERED { status: 500, body: (str/concat @entity.cwd "/" @entity.path) })
-      MCP_READ -> writing when (and (json/valid (default (bytes/to-string @payload.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.data) "") McpConfig) null))
-        (set @entity.config (default (json/parse (default (bytes/to-string @payload.data) "") McpConfig) {}))
+      MCP_READ -> writing when (and (json/valid (default (bytes/to-string @payload.value.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.value.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.value.data) "") McpConfig) null))
+        (set @entity.config (default (json/parse (default (bytes/to-string @payload.value.data) "") McpConfig) {}))
         (emit MCP_MERGE { })
     }
 
@@ -123,12 +123,12 @@ orbital OrbMcpInstallOrbital {
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
       MCP_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "os/exists: whether the client's config file is there."
         @tier "internal"
       MCP_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the existing config."
         @tier "internal"

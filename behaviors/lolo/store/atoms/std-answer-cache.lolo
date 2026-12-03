@@ -21,9 +21,9 @@ orbital AnswerCacheOrbital {
         (set @entity.fresh (array/filter @entity.fresh (fn k (!= @k ?key))))
         (kv/get @config.store ?key { key: ?key, emit: { success: CACHE_READ, failure: CACHE_MISSED } })
       ASKED -> idle when (not (validate/string ?key))
-      CACHE_READ -> idle when (and ?found (not (array/includes @entity.fresh ?key)))
-        (emit CACHED_ANSWER ?value)
-      CACHE_READ -> idle when (not (and ?found (not (array/includes @entity.fresh ?key))))
+      CACHE_READ -> idle when (and ?value.found (!= ?value.value null) (not (array/includes @entity.fresh ?key)))
+        (emit CACHED_ANSWER ?value.value)
+      CACHE_READ -> idle when (not (and ?value.found (!= ?value.value null) (not (array/includes @entity.fresh ?key))))
       CACHE_MISSED -> idle
       ANSWERED -> idle when (validate/string ?key)
         (set @entity.fresh (array/append (array/filter @entity.fresh (fn k (!= @k ?key))) ?key))
@@ -32,9 +32,9 @@ orbital AnswerCacheOrbital {
       CACHE_KEPT -> idle
       CLEAR -> idle
         (kv/scan @config.store "" { emit: { success: CACHE_LISTED, failure: CACHE_MISSED } })
-      CACHE_LISTED -> idle when (> (array/len ?entries) 0)
-        (kv/batch @config.store (array/map ?entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
-      CACHE_LISTED -> idle when (= (array/len ?entries) 0)
+      CACHE_LISTED -> idle when (> (array/len ?value.entries) 0)
+        (kv/batch @config.store (array/map ?value.entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
+      CACHE_LISTED -> idle when (= (array/len ?value.entries) 0)
     }
 
     config {
@@ -60,8 +60,7 @@ orbital AnswerCacheOrbital {
       }
         @description "Empty the store: the call site maps the sign-out event here."
       CACHE_READ {
-        found : boolean!
-        value : a
+        value : { found : boolean!  value : a }!
         key : string
       }
       CACHE_MISSED {
@@ -71,7 +70,7 @@ orbital AnswerCacheOrbital {
       CACHE_KEPT {
       }
       CACHE_LISTED {
-        entries : [{ key : string!, value : a }]!
+        value : { entries : [{ key : string!, value : a }]! }!
       }
     }
   }

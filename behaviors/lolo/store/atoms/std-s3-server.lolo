@@ -43,7 +43,7 @@ orbital S3ServerOrbital {
       INIT -> serving
         (os/getenv "STORAGE_ACCESS_KEY_ID" { key: "keyid" emit: { success: S3_KEY_ID, failure: S3_KEY_ID_UNREAD } })
       S3_KEY_ID -> serving
-        (set @entity.keyId (str/trim (default @payload.value "")))
+        (set @entity.keyId (str/trim (default @payload.value.value "")))
       S3_KEY_ID_UNREAD -> serving
         (set @entity.keyId "")
 
@@ -136,17 +136,17 @@ orbital S3ServerOrbital {
         (let ((p (array/find @entity.pending (fn q (= (str/concat "" @q.requestId) @payload.key)))))
           (when (!= @p null)
               (do
-              (set @entity.pending (array/map @entity.pending (fn q (if (= @q.requestId @p.requestId) (object/merge @q { contentType: (default (bytes/to-string @payload.data) "application/octet-stream") }) @q))))
+              (set @entity.pending (array/map @entity.pending (fn q (if (= @q.requestId @p.requestId) (object/merge @q { contentType: (default (bytes/to-string @payload.value.data) "application/octet-stream") }) @q))))
               (if (= @p.method "HEAD")
                 (do
-                  (emit RESPOND { requestId: @p.requestId, status: 200, headers: (array/append @p.responseHeaders { name: "content-type", value: (default (bytes/to-string @payload.data) "application/octet-stream") }), body: (bytes/from-string "") })
+                  (emit RESPOND { requestId: @p.requestId, status: 200, headers: (array/append @p.responseHeaders { name: "content-type", value: (default (bytes/to-string @payload.value.data) "application/octet-stream") }), body: (bytes/from-string "") })
                   (set @entity.pending (array/filter @entity.pending (fn q (!= @q.requestId @p.requestId)))))
                 (os/read-file { anchor: { env: "S3_DATA_DIR" }, path: (str/concat "o/" @p.bucket "/" @p.objKey) } { key: @payload.key emit: { success: S3_OBJECT_READ, failure: S3_MISSING } })))))
       S3_OBJECT_READ -> serving
         (let ((p (array/find @entity.pending (fn q (= (str/concat "" @q.requestId) @payload.key)))))
           (when (!= @p null)
             (do
-              (emit RESPOND { requestId: @p.requestId, status: 200, headers: (array/append @p.responseHeaders { name: "content-type", value: @p.contentType }), body: @payload.data })
+              (emit RESPOND { requestId: @p.requestId, status: 200, headers: (array/append @p.responseHeaders { name: "content-type", value: @p.contentType }), body: @payload.value.data })
               (set @entity.pending (array/filter @entity.pending (fn q (!= @q.requestId @p.requestId)))))))
       S3_MISSING -> serving
         (let ((p (array/find @entity.pending (fn q (= (str/concat "" @q.requestId) @payload.key)))))
@@ -221,7 +221,7 @@ orbital S3ServerOrbital {
     listens {
       S3Signer.SIGV4_SIGNED -> SIGNED
       S3_KEY_ID {
-        value : string
+        value : { value : string }!
       }
       S3_KEY_ID_UNREAD {
         error : string
@@ -234,11 +234,11 @@ orbital S3ServerOrbital {
       }
       S3_OBJECT_WRITTEN {
         key : string!
-        bytes : number
+        value : { bytes : number }!
       }
       S3_META_WRITTEN {
         key : string!
-        bytes : number
+        value : { bytes : number }!
       }
       S3_WRITE_FAILED {
         key : string!
@@ -246,11 +246,11 @@ orbital S3ServerOrbital {
       }
       S3_META_READ {
         key : string!
-        data : bytes!
+        value : { data : bytes! }!
       }
       S3_OBJECT_READ {
         key : string!
-        data : bytes!
+        value : { data : bytes! }!
       }
       S3_MISSING {
         key : string!

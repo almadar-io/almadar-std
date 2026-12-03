@@ -173,7 +173,7 @@ orbital RowStoreFileOrbital {
 
       FILE_READ -> loading
         (set @entity.logged [])
-        (let ((text (bytes/to-string @payload.data)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (let ((file (if (= @text null) null (json/parse @text RowFile))))
             (if (= @file null)
               (emit FILE_UNREADABLE { })
@@ -282,13 +282,13 @@ orbital RowStoreFileOrbital {
       DIR_READY -> internal { }
         @tier "internal"
       ROWS_SAVED -> internal {
-        bytes : number
+        value : { bytes : number }!
       }
         @tier "internal"
       ROWS_MOVED -> internal { }
         @tier "internal"
       FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       FILE_READ_FAILED -> internal {

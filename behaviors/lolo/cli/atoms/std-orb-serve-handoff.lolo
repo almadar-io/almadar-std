@@ -74,9 +74,9 @@ orbital ServeHandoffOrbital {
       SERVE_COMPOSE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
       SERVE_COMPOSED -> idle when (not @entity.prepare)
-        (emit SERVE_ANSWERED { status: 200, body: (json/stringify @payload.result), headers: { "orb-run": "server", "orb-app": @entity.path } })
+        (emit SERVE_ANSWERED { status: 200, body: (json/stringify @payload.value), headers: { "orb-run": "server", "orb-app": @entity.path } })
       SERVE_COMPOSED -> preparing when @entity.prepare
-        (set @entity.composed @payload.result)
+        (set @entity.composed @payload.value)
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey) } true { key: "prepDir" emit: { success: SERVE_PREP_DIR, failure: SERVE_PREP_FAILED } })
     }
 
@@ -95,7 +95,7 @@ orbital ServeHandoffOrbital {
       SERVE_CATALOG_NEXT -> preparing when (< @entity.localeCursor (array/len @entity.locales))
         (os/read-file (str/concat "/" (str/slice (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json")) 1 (str/len (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json"))))) { key: "catalog" emit: { success: SERVE_CATALOG_READ, failure: SERVE_CATALOG_ABSENT } })
       SERVE_CATALOG_READ -> preparing
-        (set @entity.catalog @payload.data)
+        (set @entity.catalog @payload.value.data)
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/locales/" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "")) } true { key: "catalogDir" emit: { success: SERVE_CATALOG_DIR, failure: SERVE_PREP_FAILED } })
       SERVE_CATALOG_DIR -> preparing
         (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/locales/" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") "/" @entity.appName ".json") } (default @entity.catalog (bytes/from-string "")) { key: "catalogCopy" emit: { success: SERVE_CATALOG_COPIED, failure: SERVE_PREP_FAILED } })
@@ -113,22 +113,22 @@ orbital ServeHandoffOrbital {
         (program/eval null { generate: { path: (os/path-join @entity.serveDir "program.orb"), output: @entity.serveDir, shell: "typescript", mode: "client", webClient: true, source: @entity.source } } { key: "client" emit: { success: SERVE_CLIENT_BUILT, failure: SERVE_GENERATE_FAILED } })
       SERVE_CLIENT_BUILT -> preparing
         (os/getenv "FIREBASE_WEB_CONFIG" { key: "webConfig" emit: { success: SERVE_WEB_CONFIG, failure: SERVE_EMU_UNSET } })
-      SERVE_WEB_CONFIG -> preparing when (!= (default @payload.value "") "")
-        (set @entity.webConfig @payload.value)
+      SERVE_WEB_CONFIG -> preparing when (!= (default @payload.value.value "") "")
+        (set @entity.webConfig @payload.value.value)
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase") } true { key: "hosting" emit: { success: SERVE_HOSTING_DIR, failure: SERVE_PREP_FAILED } })
-      SERVE_WEB_CONFIG -> preparing when (= (default @payload.value "") "")
+      SERVE_WEB_CONFIG -> preparing when (= (default @payload.value.value "") "")
         (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: "emuHost" emit: { success: SERVE_EMU_HOST, failure: SERVE_EMU_UNSET } })
       SERVE_EMU_UNSET -> preparing
         (emit SERVE_CLIENT_READY { })
-      SERVE_EMU_HOST -> preparing when (= (default @payload.value "") "")
+      SERVE_EMU_HOST -> preparing when (= (default @payload.value.value "") "")
         (emit SERVE_CLIENT_READY { })
-      SERVE_EMU_HOST -> preparing when (!= (default @payload.value "") "")
-        (set @entity.emulatorHost @payload.value)
+      SERVE_EMU_HOST -> preparing when (!= (default @payload.value.value "") "")
+        (set @entity.emulatorHost @payload.value.value)
         (os/getenv "FIREBASE_PROJECT_ID" { key: "emuProject" emit: { success: SERVE_EMU_PROJECT, failure: SERVE_EMU_UNSET } })
-      SERVE_EMU_PROJECT -> preparing when (= (default @payload.value "") "")
+      SERVE_EMU_PROJECT -> preparing when (= (default @payload.value.value "") "")
         (emit SERVE_CLIENT_READY { })
-      SERVE_EMU_PROJECT -> preparing when (!= (default @payload.value "") "")
-        (set @entity.emulatorProject @payload.value)
+      SERVE_EMU_PROJECT -> preparing when (!= (default @payload.value.value "") "")
+        (set @entity.emulatorProject @payload.value.value)
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase") } true { key: "hosting" emit: { success: SERVE_HOSTING_DIR, failure: SERVE_PREP_FAILED } })
       SERVE_HOSTING_DIR -> preparing when (!= @entity.webConfig "")
         (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase/init.json") } (bytes/from-string @entity.webConfig) { key: "hostingConfig" emit: { success: SERVE_HOSTING_WRITTEN, failure: SERVE_PREP_FAILED } })
@@ -150,22 +150,22 @@ orbital ServeHandoffOrbital {
         @description "The hand-off the bootloader acts on, or the refusal."
         @tier "internal"
       SERVE_COMPOSED {
-        result : behavior
+        value : behavior
       }
         @description "program/compose: the app composed with the server."
         @tier "internal"
       SERVE_CLIENT_BUILT {
-        result : HandoffGenerated!
+        value : HandoffGenerated!
       }
         @description "program/eval generate: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
         @tier "internal"
       SERVE_EMU_HOST {
-        value : string
+        value : { value : string }!
       }
         @description "os/getenv: FIREBASE_AUTH_EMULATOR_HOST, which the served page reads from /__/firebase/init.json."
         @tier "internal"
       SERVE_EMU_PROJECT {
-        value : string
+        value : { value : string }!
       }
         @description "os/getenv: FIREBASE_PROJECT_ID, the Auth emulator's project."
         @tier "internal"
@@ -176,24 +176,24 @@ orbital ServeHandoffOrbital {
         @description "os/getenv: an emulator variable is not set, so the page gets no Firebase config."
         @tier "internal"
       SERVE_WEB_CONFIG {
-        value : string
+        value : { value : string }!
       }
       SERVE_HOSTING_DIR { }
         @description "os/mkdir: the web client's __/firebase folder exists."
         @tier "internal"
-      SERVE_HOSTING_WRITTEN { bytes : number }
+      SERVE_HOSTING_WRITTEN { value : { bytes : number }! }
         @description "os/write-file: __/firebase/init.json names the Auth emulator for the page."
         @tier "internal"
       SERVE_PREP_DIR { }
         @description "os/mkdir: ~/.almadar/serve/<source>.web exists."
         @tier "internal"
-      SERVE_PROGRAM_WRITTEN { bytes : number }
+      SERVE_PROGRAM_WRITTEN { value : { bytes : number }! }
         @description "os/write-file: the composed program is written for the client-mode compile, so the client learns its server from the http endpoint."
         @tier "internal"
       SERVE_CATALOG_NEXT { }
         @description "Copy the next declared locale's catalog beside program.orb, or compile when none is left."
         @tier "internal"
-      SERVE_CATALOG_READ { data : bytes! }
+      SERVE_CATALOG_READ { value : { data : bytes! }! }
         @description "os/read-file: a locale catalog beside the resolved app."
         @tier "internal"
       SERVE_CATALOG_ABSENT {
@@ -208,10 +208,10 @@ orbital ServeHandoffOrbital {
       SERVE_CATALOG_CLIENT_DIR { }
         @description "os/mkdir: the locale folder under the generated client's public folder exists."
         @tier "internal"
-      SERVE_CATALOG_CLIENT_COPIED { bytes : number }
+      SERVE_CATALOG_CLIENT_COPIED { value : { bytes : number }! }
         @description "os/write-file: the locale catalog beside the generated program.client.orb, which generate validates there."
         @tier "internal"
-      SERVE_CATALOG_COPIED { bytes : number }
+      SERVE_CATALOG_COPIED { value : { bytes : number }! }
         @description "os/write-file: the locale catalog under locales/<lang>/ beside program.orb, where validate looks for it."
         @tier "internal"
       SERVE_PREP_FAILED {

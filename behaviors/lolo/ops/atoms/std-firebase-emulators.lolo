@@ -61,24 +61,24 @@ orbital FirebaseEmulatorsOrbital {
       INIT -> starting
       EMULATORS_START -> starting
         (emit EMULATORS_FAILED { code: "emulators_busy" message: "the emulators are already being started" })
-      EMULATORS_NODE_ENV -> idle when (= @payload.value "production")
+      EMULATORS_NODE_ENV -> idle when (= @payload.value.value "production")
         (emit EMULATORS_FAILED { code: "emulators_production" message: "refusing to start the Firebase emulators with NODE_ENV=production" })
-      EMULATORS_NODE_ENV -> idle when (and (!= @payload.value "production") (not (str/startsWith @config.projectId "demo-")))
+      EMULATORS_NODE_ENV -> idle when (and (!= @payload.value.value "production") (not (str/startsWith @config.projectId "demo-")))
         (emit EMULATORS_FAILED { code: "emulators_not_demo" message: (str/concat "projectId must start with demo- (got " @config.projectId ") so it can never reach a real project") })
-      EMULATORS_NODE_ENV -> starting when (and (!= @payload.value "production") (str/startsWith @config.projectId "demo-"))
+      EMULATORS_NODE_ENV -> starting when (and (!= @payload.value.value "production") (str/startsWith @config.projectId "demo-"))
         (emit EMULATORS_PROBE { })
       EMULATORS_PROBE -> starting
         (os/tcp-connect "127.0.0.1" 8080 { emit: { success: EMULATORS_FIRESTORE_UP failure: EMULATORS_FIRESTORE_DOWN } })
       EMULATORS_FIRESTORE_UP -> starting
         (set @entity.firestoreUp true)
-        (os/close @payload.sock { emit: { failure: EMULATORS_HOST_FAILED } })
+        (os/close @payload.value.sock { emit: { failure: EMULATORS_HOST_FAILED } })
         (os/tcp-connect "127.0.0.1" 9099 { emit: { success: EMULATORS_AUTH_UP failure: EMULATORS_AUTH_DOWN } })
       EMULATORS_FIRESTORE_DOWN -> starting
         (set @entity.firestoreUp false)
         (os/tcp-connect "127.0.0.1" 9099 { emit: { success: EMULATORS_AUTH_UP failure: EMULATORS_AUTH_DOWN } })
       EMULATORS_AUTH_UP -> starting
         (set @entity.authUp true)
-        (os/close @payload.sock { emit: { failure: EMULATORS_HOST_FAILED } })
+        (os/close @payload.value.sock { emit: { failure: EMULATORS_HOST_FAILED } })
         (emit EMULATORS_PROBED { })
       EMULATORS_AUTH_DOWN -> starting
         (set @entity.authUp false)
@@ -96,10 +96,10 @@ orbital FirebaseEmulatorsOrbital {
       EMULATORS_PROBED -> idle when (and @entity.started (not (and @entity.firestoreUp @entity.authUp)) (not (time/isBefore @now (default @entity.deadline @now))))
         (set @entity.pollDueAt null)
         (emit EMULATORS_FAILED { code: "emulators_timeout" message: "the Firebase emulators did not listen on 8080 and 9099 within 120 seconds; see ~/.almadar/emulator-data/*-debug.log" })
-      EMULATORS_JAVA_HOME -> starting when (!= @payload.value null)
-        (set @entity.javaHome (default @payload.value ""))
+      EMULATORS_JAVA_HOME -> starting when (!= @payload.value.value null)
+        (set @entity.javaHome (default @payload.value.value ""))
         (os/getenv "PATH" { emit: { success: EMULATORS_PATH failure: EMULATORS_HOST_FAILED } })
-      EMULATORS_JAVA_HOME -> starting when (== @payload.value null)
+      EMULATORS_JAVA_HOME -> starting when (== @payload.value.value null)
         (emit EMULATORS_JAVA_NEXT { })
       EMULATORS_JAVA_NEXT -> starting when (= @entity.javaCandidate 0)
         (set @entity.javaHome "/opt/homebrew/opt/openjdk@21")
@@ -115,14 +115,14 @@ orbital FirebaseEmulatorsOrbital {
         (os/exists "/usr/lib/jvm/java-21-openjdk/bin/java" { emit: { success: EMULATORS_JAVA_CHECKED failure: EMULATORS_HOST_FAILED } })
       EMULATORS_JAVA_NEXT -> idle when (>= @entity.javaCandidate 4)
         (emit EMULATORS_FAILED { code: "emulators_no_java" message: "no Java 21 found; set JAVA21_HOME (looked in /opt/homebrew/opt/openjdk@21, /usr/local/opt/openjdk@21, /usr/lib/jvm/java-21-openjdk-amd64, /usr/lib/jvm/java-21-openjdk)" })
-      EMULATORS_JAVA_CHECKED -> starting when (not @payload.ok)
+      EMULATORS_JAVA_CHECKED -> starting when (not @payload.value.ok)
         (set @entity.javaHome "")
         (set @entity.javaCandidate (+ @entity.javaCandidate 1))
         (emit EMULATORS_JAVA_NEXT { })
-      EMULATORS_JAVA_CHECKED -> starting when @payload.ok
+      EMULATORS_JAVA_CHECKED -> starting when @payload.value.ok
         (os/getenv "PATH" { emit: { success: EMULATORS_PATH failure: EMULATORS_HOST_FAILED } })
       EMULATORS_PATH -> starting
-        (set @entity.hostPath (str/concat @entity.javaHome "/bin:" (default @payload.value "")))
+        (set @entity.hostPath (str/concat @entity.javaHome "/bin:" (default @payload.value.value "")))
         (os/mkdir "~/.almadar/emulator-data/" true { emit: { success: EMULATORS_DIR_READY failure: EMULATORS_HOST_FAILED } })
       EMULATORS_DIR_READY -> starting
         (os/write-file "~/.almadar/emulator-data/firebase.json" (bytes/from-string (json/stringify { emulators: { ui: { enabled: false } singleProjectMode: { enabled: true } firestore: { host: "127.0.0.1" port: 8080 } auth: { host: "127.0.0.1" port: 9099 } } firestore: { rules: "firestore.rules" } })) { emit: { success: EMULATORS_CONFIG_WRITTEN failure: EMULATORS_HOST_FAILED } })
@@ -130,11 +130,11 @@ orbital FirebaseEmulatorsOrbital {
         (os/write-file "~/.almadar/emulator-data/firestore.rules" (bytes/from-string "rules_version = '2';\nservice cloud.firestore { match /databases/{db}/documents { match /{doc=**} { allow read, write: if true; } } }\n") { emit: { success: EMULATORS_RULES_WRITTEN failure: EMULATORS_HOST_FAILED } })
       EMULATORS_RULES_WRITTEN -> starting
         (os/exists "~/.almadar/emulator-data/export/firebase-export-metadata.json" { emit: { success: EMULATORS_EXPORT_CHECKED failure: EMULATORS_HOST_FAILED } })
-      EMULATORS_EXPORT_CHECKED -> starting when @payload.ok
+      EMULATORS_EXPORT_CHECKED -> starting when @payload.value.ok
         (set @entity.imports true)
         (set @entity.deadline (time/add @now 120000 "ms"))
         (emit EMULATORS_DAEMON_START { argv: ["emulators:start", "--only", "firestore,auth", "--project", @entity.projectId, "--config", "firebase.json", "--export-on-exit", "export", "--import", "export"] env: { JAVA_HOME: @entity.javaHome PATH: @entity.hostPath } })
-      EMULATORS_EXPORT_CHECKED -> starting when (not @payload.ok)
+      EMULATORS_EXPORT_CHECKED -> starting when (not @payload.value.ok)
         (set @entity.imports false)
         (set @entity.deadline (time/add @now 120000 "ms"))
         (emit EMULATORS_DAEMON_START { argv: ["emulators:start", "--only", "firestore,auth", "--project", @entity.projectId, "--config", "firebase.json", "--export-on-exit", "export"] env: { JAVA_HOME: @entity.javaHome PATH: @entity.hostPath } })
@@ -193,12 +193,12 @@ orbital FirebaseEmulatorsOrbital {
         @description "Internal: the next port probe is due."
         @tier "internal"
       EMULATORS_NODE_ENV -> internal {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for NODE_ENV."
         @tier "internal"
       EMULATORS_FIRESTORE_UP -> internal {
-        sock : number!
+        value : { sock : number! }!
       }
         @description "Internal: the Firestore port accepted a connection."
         @tier "internal"
@@ -209,7 +209,7 @@ orbital FirebaseEmulatorsOrbital {
         @description "Internal: the Firestore port refused a connection."
         @tier "internal"
       EMULATORS_AUTH_UP -> internal {
-        sock : number!
+        value : { sock : number! }!
       }
         @description "Internal: the Auth port accepted a connection."
         @tier "internal"
@@ -220,17 +220,17 @@ orbital FirebaseEmulatorsOrbital {
         @description "Internal: the Auth port refused a connection."
         @tier "internal"
       EMULATORS_JAVA_HOME -> internal {
-        value : string?
+        value : { value : string? }!
       }
         @description "Internal: the os/getenv answer for JAVA21_HOME."
         @tier "internal"
       EMULATORS_JAVA_CHECKED -> internal {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "Internal: whether the usual Java location holds bin/java."
         @tier "internal"
       EMULATORS_PATH -> internal {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for PATH."
         @tier "internal"
@@ -239,17 +239,17 @@ orbital FirebaseEmulatorsOrbital {
         @description "Internal: the data directory exists."
         @tier "internal"
       EMULATORS_CONFIG_WRITTEN -> internal {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: firebase.json is written."
         @tier "internal"
       EMULATORS_RULES_WRITTEN -> internal {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: the open Firestore rules are written."
         @tier "internal"
       EMULATORS_EXPORT_CHECKED -> internal {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "Internal: whether a previous export exists to import."
         @tier "internal"

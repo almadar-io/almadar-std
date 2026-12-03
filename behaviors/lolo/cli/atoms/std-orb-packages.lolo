@@ -227,10 +227,10 @@ orbital OrbPackagesOrbital {
 
     state locking {
       INIT -> locking
-      PKG_LOCK_READ -> scanning when (!= (json/parse (default (bytes/to-string @payload.data) "") LockFile) null)
-        (set @entity.lock (object/get (json/parse (default (bytes/to-string @payload.data) "") LockFile) "packages"))
+      PKG_LOCK_READ -> scanning when (!= (json/parse (default (bytes/to-string @payload.value.data) "") LockFile) null)
+        (set @entity.lock (object/get (json/parse (default (bytes/to-string @payload.value.data) "") LockFile) "packages"))
         (emit PKG_LIST_ROOT { })
-      PKG_LOCK_READ -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") LockFile) null)
+      PKG_LOCK_READ -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") LockFile) null)
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat @entity.dir "/" @config.lockfile ": not a valid lockfile (expected { packages: [{ name, version, url, integrity }] })") })
       PKG_LOCK_ABSENT -> scanning when (= @payload.kind "not-found")
         (emit PKG_LIST_ROOT { })
@@ -245,8 +245,8 @@ orbital OrbPackagesOrbital {
       PKG_LIST_ROOT -> scanning when (not @entity.global)
         (os/list-dir { anchor: "cwd" path: "node_modules" } { key: "root" emit: { success: PKG_ROOT, failure: PKG_ROOT_ABSENT } })
       PKG_ROOT -> scanning
-        (set @entity.pkgs (array/map (array/filter @payload.entries (fn e (and (not (str/startsWith (object/get @e "name") ".")) (= (str/replace-pattern (object/get @e "name") "^\\x40" "") (object/get @e "name")) (array/includes ["dir", "symlink"] (object/get @e "kind"))))) (fn e { name: (object/get @e "name"), kind: (object/get @e "kind") })))
-        (set @entity.scopes (array/map (array/filter @payload.entries (fn e (!= (str/replace-pattern (object/get @e "name") "^\\x40" "") (object/get @e "name")))) (fn e (object/get @e "name"))))
+        (set @entity.pkgs (array/map (array/filter @payload.value.entries (fn e (and (not (str/startsWith (object/get @e "name") ".")) (= (str/replace-pattern (object/get @e "name") "^\\x40" "") (object/get @e "name")) (array/includes ["dir", "symlink"] (object/get @e "kind"))))) (fn e { name: (object/get @e "name"), kind: (object/get @e "kind") })))
+        (set @entity.scopes (array/map (array/filter @payload.value.entries (fn e (!= (str/replace-pattern (object/get @e "name") "^\\x40" "") (object/get @e "name")))) (fn e (object/get @e "name"))))
         (emit PKG_SCOPE { })
       PKG_ROOT_ABSENT -> scanning when (= @payload.kind "not-found")
         (set @entity.pkgs [])
@@ -263,7 +263,7 @@ orbital OrbPackagesOrbital {
         (set @entity.rows [])
         (emit PKG_READ { })
       PKG_SCOPED -> scanning
-        (set @entity.pkgs (array/concat @entity.pkgs (array/map (array/filter @payload.entries (fn e (array/includes ["dir", "symlink"] (object/get @e "kind")))) (fn e { name: (str/concat (default (array/first @entity.scopes) "") "/" (object/get @e "name")), kind: (object/get @e "kind") }))))
+        (set @entity.pkgs (array/concat @entity.pkgs (array/map (array/filter @payload.value.entries (fn e (array/includes ["dir", "symlink"] (object/get @e "kind")))) (fn e { name: (str/concat (default (array/first @entity.scopes) "") "/" (object/get @e "name")), kind: (object/get @e "kind") }))))
         (set @entity.scopes (array/drop @entity.scopes 1))
         (emit PKG_SCOPE { })
       PKG_SCOPE_FAILED -> scanning
@@ -280,12 +280,12 @@ orbital OrbPackagesOrbital {
       PKG_READ -> dispatching when (>= @entity.cursor (array/len @entity.pkgs))
         (set @entity.rows (array/sort @entity.rows "package" "asc"))
         (emit PKG_DISPATCH { })
-      PKG_MANIFEST -> reading when (or (= (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) null) (and (= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbLanguage") null) (= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orb") null) (= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbVocabulary") null) (= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbReads") null) (not (array/includes ["shell", "desktop"] (default (object/get (default (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbProgram") { }) "kind") "")))))
+      PKG_MANIFEST -> reading when (or (= (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) null) (and (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbLanguage") null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orb") null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbVocabulary") null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbReads") null) (not (array/includes ["shell", "desktop"] (default (object/get (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbProgram") { }) "kind") "")))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit PKG_READ { })
-      PKG_MANIFEST -> reading when (and (!= (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) null) (or (!= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbLanguage") null) (!= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orb") null) (!= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbVocabulary") null) (!= (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbReads") null) (array/includes ["shell", "desktop"] (default (object/get (default (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest) "orbProgram") { }) "kind") ""))))
-        (set @entity.rows (array/append @entity.rows (let ((m (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest)) (p (default (if (>= @entity.cursor 0) (array/nth @entity.pkgs @entity.cursor) null) { name: "", kind: "" }))) (let ((row { package: (object/get @p "name"), kinds: (array/concat (if (!= (object/get @m "orbLanguage") null) ["language"] []) (if (!= (object/get @m "orb") null) ["behaviors"] []) (if (!= (object/get @m "orbVocabulary") null) ["language pack"] []) (if (= (default (object/get (default (object/get @m "orbProgram") { }) "kind") "") "shell") ["shell"] []) (if (= (default (object/get (default (object/get @m "orbProgram") { }) "kind") "") "desktop") ["desktop"] []) (if (!= (object/get @m "orbReads") null) ["orb"] [])), version: (default (object/get @m "version") ""), path: (str/concat @entity.dir "/node_modules/" (object/get @p "name")), link: (= (object/get @p "kind") "symlink") })) (if (and (!= (object/get @m "orb") null) (!= (object/get (object/get @m "orb") "prefix") null)) (object/merge @row { prefix: (object/get (object/get @m "orb") "prefix") }) @row)))))
-        (set @entity.coreLang (let ((m (json/parse (default (bytes/to-string @payload.data) "") OrbPackagesManifest))) (if (and (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.pkgs @entity.cursor) null) { name: "", kind: "" }) "name") @config.corePackage) (!= (object/get @m "orbLanguage") null)) (default (object/get (object/get @m "orbLanguage") "version") @entity.coreLang) @entity.coreLang)))
+      PKG_MANIFEST -> reading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) null) (or (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbLanguage") null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orb") null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbVocabulary") null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbReads") null) (array/includes ["shell", "desktop"] (default (object/get (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest) "orbProgram") { }) "kind") ""))))
+        (set @entity.rows (array/append @entity.rows (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest)) (p (default (if (>= @entity.cursor 0) (array/nth @entity.pkgs @entity.cursor) null) { name: "", kind: "" }))) (let ((row { package: (object/get @p "name"), kinds: (array/concat (if (!= (object/get @m "orbLanguage") null) ["language"] []) (if (!= (object/get @m "orb") null) ["behaviors"] []) (if (!= (object/get @m "orbVocabulary") null) ["language pack"] []) (if (= (default (object/get (default (object/get @m "orbProgram") { }) "kind") "") "shell") ["shell"] []) (if (= (default (object/get (default (object/get @m "orbProgram") { }) "kind") "") "desktop") ["desktop"] []) (if (!= (object/get @m "orbReads") null) ["orb"] [])), version: (default (object/get @m "version") ""), path: (str/concat @entity.dir "/node_modules/" (object/get @p "name")), link: (= (object/get @p "kind") "symlink") })) (if (and (!= (object/get @m "orb") null) (!= (object/get (object/get @m "orb") "prefix") null)) (object/merge @row { prefix: (object/get (object/get @m "orb") "prefix") }) @row)))))
+        (set @entity.coreLang (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") OrbPackagesManifest))) (if (and (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.pkgs @entity.cursor) null) { name: "", kind: "" }) "name") @config.corePackage) (!= (object/get @m "orbLanguage") null)) (default (object/get (object/get @m "orbLanguage") "version") @entity.coreLang) @entity.coreLang)))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit PKG_READ { })
       PKG_MANIFEST_FAILED -> reading
@@ -342,8 +342,8 @@ orbital OrbPackagesOrbital {
         (set @entity.wc 0)
         (emit PKG_W_READ { })
       PKG_W_ROOT -> walking
-        (set @entity.wcur (array/map (array/filter @payload.entries (fn e (and (not (str/startsWith (default (object/get @e "name") "") ".")) (= (str/replace-pattern (default (object/get @e "name") "") "^\\x40" "") (default (object/get @e "name") "")) (array/includes ["dir", "symlink"] (default (object/get @e "kind") ""))))) (fn e { name: (default (object/get @e "name") ""), dir: (default (if (>= @entity.wr 0) (array/nth @entity.rungs @entity.wr) null) "") })))
-        (set @entity.scopes (array/map (array/filter @payload.entries (fn e (!= (str/replace-pattern (default (object/get @e "name") "") "^\\x40" "") (default (object/get @e "name") "")))) (fn e (default (object/get @e "name") ""))))
+        (set @entity.wcur (array/map (array/filter @payload.value.entries (fn e (and (not (str/startsWith (default (object/get @e "name") "") ".")) (= (str/replace-pattern (default (object/get @e "name") "") "^\\x40" "") (default (object/get @e "name") "")) (array/includes ["dir", "symlink"] (default (object/get @e "kind") ""))))) (fn e { name: (default (object/get @e "name") ""), dir: (default (if (>= @entity.wr 0) (array/nth @entity.rungs @entity.wr) null) "") })))
+        (set @entity.scopes (array/map (array/filter @payload.value.entries (fn e (!= (str/replace-pattern (default (object/get @e "name") "") "^\\x40" "") (default (object/get @e "name") "")))) (fn e (default (object/get @e "name") ""))))
         (emit PKG_W_SCOPE { })
       PKG_W_ROOT_ABSENT -> walking when (= (default @payload.kind "") "not-found")
         (set @entity.wcur [])
@@ -360,7 +360,7 @@ orbital OrbPackagesOrbital {
         (set @entity.wr (+ @entity.wr 1))
         (emit PKG_W_RUNG { })
       PKG_W_SCOPED -> walking
-        (set @entity.wcur (array/concat @entity.wcur (array/map (array/filter @payload.entries (fn e (array/includes ["dir", "symlink"] (default (object/get @e "kind") "")))) (fn e { name: (str/concat (default (array/first @entity.scopes) "") "/" (default (object/get @e "name") "")), dir: (default (if (>= @entity.wr 0) (array/nth @entity.rungs @entity.wr) null) "") }))))
+        (set @entity.wcur (array/concat @entity.wcur (array/map (array/filter @payload.value.entries (fn e (array/includes ["dir", "symlink"] (default (object/get @e "kind") "")))) (fn e { name: (str/concat (default (array/first @entity.scopes) "") "/" (default (object/get @e "name") "")), dir: (default (if (>= @entity.wr 0) (array/nth @entity.rungs @entity.wr) null) "") }))))
         (set @entity.scopes (array/drop @entity.scopes 1))
         (emit PKG_W_SCOPE { })
       PKG_W_SCOPE_FAILED -> walking
@@ -378,18 +378,18 @@ orbital OrbPackagesOrbital {
       PKG_W_MANIFEST_FAILED -> walking
         (set @entity.wc (+ @entity.wc 1))
         (emit PKG_W_READ { })
-      PKG_W_MANIFEST -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") WalkManifest) null)
+      PKG_W_MANIFEST -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest) null)
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat @entity.wpath "/package.json: not a valid package.json") })
-      PKG_W_MANIFEST -> walking when (and (!= (json/parse (default (bytes/to-string @payload.data) "") WalkManifest) null) (or (= (object/get (json/parse (default (bytes/to-string @payload.data) "") WalkManifest) "orb") null) (and (= (object/get (default (object/get (json/parse (default (bytes/to-string @payload.data) "") WalkManifest) "orb") { }) "prefix") null) (= (object/get (default (object/get (json/parse (default (bytes/to-string @payload.data) "") WalkManifest) "orb") { }) "registry") null) (= (object/get (default (object/get (json/parse (default (bytes/to-string @payload.data) "") WalkManifest) "orb") { }) "source") null))))
+      PKG_W_MANIFEST -> walking when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest) null) (or (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest) "orb") null) (and (= (object/get (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest) "orb") { }) "prefix") null) (= (object/get (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest) "orb") { }) "registry") null) (= (object/get (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest) "orb") { }) "source") null))))
         (set @entity.wc (+ @entity.wc 1))
         (emit PKG_W_READ { })
-      PKG_W_MANIFEST -> walking when (let ((m (json/parse (default (bytes/to-string @payload.data) "") WalkManifest))) (and (!= @m null) (!= (object/get @m "orb") null) (or (!= (object/get (object/get @m "orb") "prefix") null) (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null)) (> (array/len (array/filter @entity.wrows (fn r (= (object/get @r "name") (default (object/get @m "name") ""))))) 0)))
+      PKG_W_MANIFEST -> walking when (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest))) (and (!= @m null) (!= (object/get @m "orb") null) (or (!= (object/get (object/get @m "orb") "prefix") null) (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null)) (> (array/len (array/filter @entity.wrows (fn r (= (object/get @r "name") (default (object/get @m "name") ""))))) 0)))
         (set @entity.wc (+ @entity.wc 1))
         (emit PKG_W_READ { })
-      PKG_W_MANIFEST -> ready when (let ((m (json/parse (default (bytes/to-string @payload.data) "") WalkManifest))) (and (!= @m null) (!= (object/get @m "orb") null) (or (!= (object/get (object/get @m "orb") "prefix") null) (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null)) (= (array/len (array/filter @entity.wrows (fn r (= (object/get @r "name") (default (object/get @m "name") ""))))) 0) (or (= (default (object/get (object/get @m "orb") "prefix") "") "") (= (default (object/get (object/get @m "orb") "language") "") "") (and (= (object/get (object/get @m "orb") "registry") null) (= (object/get (object/get @m "orb") "source") null)))))
+      PKG_W_MANIFEST -> ready when (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest))) (and (!= @m null) (!= (object/get @m "orb") null) (or (!= (object/get (object/get @m "orb") "prefix") null) (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null)) (= (array/len (array/filter @entity.wrows (fn r (= (object/get @r "name") (default (object/get @m "name") ""))))) 0) (or (= (default (object/get (object/get @m "orb") "prefix") "") "") (= (default (object/get (object/get @m "orb") "language") "") "") (and (= (object/get (object/get @m "orb") "registry") null) (= (object/get (object/get @m "orb") "source") null)))))
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat @entity.wpath "/package.json: malformed `orb` block (a behavior package declares prefix, language and registry or source)") })
-      PKG_W_MANIFEST -> walking when (let ((m (json/parse (default (bytes/to-string @payload.data) "") WalkManifest))) (and (!= @m null) (!= (object/get @m "orb") null) (or (!= (object/get (object/get @m "orb") "prefix") null) (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null)) (= (array/len (array/filter @entity.wrows (fn r (= (object/get @r "name") (default (object/get @m "name") ""))))) 0) (!= (default (object/get (object/get @m "orb") "prefix") "") "") (!= (default (object/get (object/get @m "orb") "language") "") "") (or (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null))))
-        (set @entity.wpend (let ((m (json/parse (default (bytes/to-string @payload.data) "") WalkManifest))) (let ((o (default (object/get @m "orb") { }))) (let ((row { name: (default (object/get @m "name") ""), version: (default (object/get @m "version") ""), root: @entity.wpath, prefix: (default (object/get @o "prefix") ""), language: (default (object/get @o "language") "") })) (let ((withRegistry (if (!= (object/get @o "registry") null) (object/merge @row { registry: (default (object/get @o "registry") "") }) @row))) (let ((withSource (if (!= (object/get @o "source") null) (object/merge @withRegistry { source: (default (object/get @o "source") "") }) @withRegistry))) (if (!= (object/get @o "vectors") null) (object/merge @withSource { vectors: (default (object/get @o "vectors") "") }) @withSource)))))))
+      PKG_W_MANIFEST -> walking when (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest))) (and (!= @m null) (!= (object/get @m "orb") null) (or (!= (object/get (object/get @m "orb") "prefix") null) (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null)) (= (array/len (array/filter @entity.wrows (fn r (= (object/get @r "name") (default (object/get @m "name") ""))))) 0) (!= (default (object/get (object/get @m "orb") "prefix") "") "") (!= (default (object/get (object/get @m "orb") "language") "") "") (or (!= (object/get (object/get @m "orb") "registry") null) (!= (object/get (object/get @m "orb") "source") null))))
+        (set @entity.wpend (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") WalkManifest))) (let ((o (default (object/get @m "orb") { }))) (let ((row { name: (default (object/get @m "name") ""), version: (default (object/get @m "version") ""), root: @entity.wpath, prefix: (default (object/get @o "prefix") ""), language: (default (object/get @o "language") "") })) (let ((withRegistry (if (!= (object/get @o "registry") null) (object/merge @row { registry: (default (object/get @o "registry") "") }) @row))) (let ((withSource (if (!= (object/get @o "source") null) (object/merge @withRegistry { source: (default (object/get @o "source") "") }) @withRegistry))) (if (!= (object/get @o "vectors") null) (object/merge @withSource { vectors: (default (object/get @o "vectors") "") }) @withSource)))))))
         (emit PKG_W_HAVE { })
       PKG_W_HAVE -> walking when (str/startsWith @entity.wpath "/")
         (os/realpath (str/concat "/" (str/slice @entity.wpath 1 (str/len @entity.wpath))) { key: "wreal" emit: { success: PKG_W_REAL, failure: PKG_W_REAL_FAILED } })
@@ -398,12 +398,12 @@ orbital OrbPackagesOrbital {
       PKG_W_REAL_FAILED -> ready
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat @entity.wpath ": " (default @payload.error "")) })
       PKG_W_REAL -> walking
-        (set @entity.wpend (object/merge @entity.wpend { root: @payload.path }))
-        (os/read-file (str/concat "/" (str/slice @payload.path 1 (str/len @payload.path)) "/sidecars.lock.json") { key: "wlock" emit: { success: PKG_W_LOCK, failure: PKG_W_LOCK_ABSENT } })
-      PKG_W_LOCK -> ready when (or (= (json/parse (default (bytes/to-string @payload.data) "") LockDoc) null) (!= (object/get (json/parse (default (bytes/to-string @payload.data) "") LockDoc) "version") 1))
+        (set @entity.wpend (object/merge @entity.wpend { root: @payload.value.path }))
+        (os/read-file (str/concat "/" (str/slice @payload.value.path 1 (str/len @payload.value.path)) "/sidecars.lock.json") { key: "wlock" emit: { success: PKG_W_LOCK, failure: PKG_W_LOCK_ABSENT } })
+      PKG_W_LOCK -> ready when (or (= (json/parse (default (bytes/to-string @payload.value.data) "") LockDoc) null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") LockDoc) "version") 1))
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat (object/get @entity.wpend "root") "/sidecars.lock.json: malformed sidecars.lock.json (expected version 1 and files of sha256, bytes and url)") })
-      PKG_W_LOCK -> walking when (and (!= (json/parse (default (bytes/to-string @payload.data) "") LockDoc) null) (= (object/get (json/parse (default (bytes/to-string @payload.data) "") LockDoc) "version") 1))
-        (set @entity.wpend (object/merge @entity.wpend { lock: (json/parse (default (bytes/to-string @payload.data) "") LockDoc) }))
+      PKG_W_LOCK -> walking when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") LockDoc) null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") LockDoc) "version") 1))
+        (set @entity.wpend (object/merge @entity.wpend { lock: (json/parse (default (bytes/to-string @payload.value.data) "") LockDoc) }))
         (emit PKG_W_APPEND { })
       PKG_W_LOCK_ABSENT -> walking when (= (default @payload.kind "") "not-found")
         (emit PKG_W_APPEND { })
@@ -451,7 +451,7 @@ orbital OrbPackagesOrbital {
         (set @entity.gcursor 0)
         (emit PKG_RM_SCAN { })
       PKG_RM_GLOBBED -> removing
-        (set @entity.paths (array/concat @entity.paths (array/filter @payload.paths (fn p (= (array/len (array/filter @config.skipDirs (fn s (str/includes (str/concat "/" @p) @s)))) 0)))))
+        (set @entity.paths (array/concat @entity.paths (array/filter @payload.value.paths (fn p (= (array/len (array/filter @config.skipDirs (fn s (str/includes (str/concat "/" @p) @s)))) 0)))))
         (set @entity.gcursor (+ @entity.gcursor 1))
         (emit PKG_RM_GLOB { })
       PKG_RM_GLOB_FAILED -> removing
@@ -463,13 +463,13 @@ orbital OrbPackagesOrbital {
         (emit PKG_FAILED { error: (str/concat "refusing to remove '" (default (if (>= @entity.cursor 0) (array/nth @entity.args @entity.cursor) null) "") "': " (array/len @entity.hits) " file(s) still import '" (default (object/get (default (array/find @entity.rows (fn r (= (object/get @r "package") (default (if (>= @entity.cursor 0) (array/nth @entity.args @entity.cursor) null) "")))) { package: "", kinds: [], version: "", path: "", link: false }) "prefix") "") "/':\n  " (str/join @entity.hits "\n  ")) })
       PKG_RM_SCAN -> removing when (and (>= @entity.gcursor (array/len @entity.paths)) (= (array/len @entity.hits) 0))
         (emit PKG_RM_DELETE { })
-      PKG_RM_FILE -> removing when (= (bytes/to-string @payload.data) null)
+      PKG_RM_FILE -> removing when (= (bytes/to-string @payload.value.data) null)
         (emit PKG_FAILED { error: (str/concat (default (if (>= @entity.gcursor 0) (array/nth @entity.paths @entity.gcursor) null) "") ": not readable text") })
-      PKG_RM_FILE -> removing when (str/includes (default (bytes/to-string @payload.data) "") (str/concat "\"" (default (object/get (default (array/find @entity.rows (fn r (= (object/get @r "package") (default (if (>= @entity.cursor 0) (array/nth @entity.args @entity.cursor) null) "")))) { package: "", kinds: [], version: "", path: "", link: false }) "prefix") "") "/"))
+      PKG_RM_FILE -> removing when (str/includes (default (bytes/to-string @payload.value.data) "") (str/concat "\"" (default (object/get (default (array/find @entity.rows (fn r (= (object/get @r "package") (default (if (>= @entity.cursor 0) (array/nth @entity.args @entity.cursor) null) "")))) { package: "", kinds: [], version: "", path: "", link: false }) "prefix") "") "/"))
         (set @entity.hits (array/append @entity.hits (default (if (>= @entity.gcursor 0) (array/nth @entity.paths @entity.gcursor) null) "")))
         (set @entity.gcursor (+ @entity.gcursor 1))
         (emit PKG_RM_SCAN { })
-      PKG_RM_FILE -> removing when (and (!= (bytes/to-string @payload.data) null) (not (str/includes (default (bytes/to-string @payload.data) "") (str/concat "\"" (default (object/get (default (array/find @entity.rows (fn r (= (object/get @r "package") (default (if (>= @entity.cursor 0) (array/nth @entity.args @entity.cursor) null) "")))) { package: "", kinds: [], version: "", path: "", link: false }) "prefix") "") "/"))))
+      PKG_RM_FILE -> removing when (and (!= (bytes/to-string @payload.value.data) null) (not (str/includes (default (bytes/to-string @payload.value.data) "") (str/concat "\"" (default (object/get (default (array/find @entity.rows (fn r (= (object/get @r "package") (default (if (>= @entity.cursor 0) (array/nth @entity.args @entity.cursor) null) "")))) { package: "", kinds: [], version: "", path: "", link: false }) "prefix") "") "/"))))
         (set @entity.gcursor (+ @entity.gcursor 1))
         (emit PKG_RM_SCAN { })
       PKG_RM_FILE_UNREAD -> removing
@@ -513,10 +513,10 @@ orbital OrbPackagesOrbital {
       INIT -> resolving
       PKG_UNAME -> dispatching
         (set @entity.unamed true)
-        (set @entity.hostOs (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.sysname) (= (object/get @x "machine") @payload.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "os"))
-        (set @entity.hostCpu (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.sysname) (= (object/get @x "machine") @payload.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "cpu"))
-        (set @entity.orbPackage (if (and @entity.global (= @entity.cmd "update") (not @entity.urgent)) (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.sysname) (= (object/get @x "machine") @payload.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "package") ""))
-        (set @entity.platformNote (if (or (not (and @entity.global (= @entity.cmd "update") (not @entity.urgent))) (!= (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.sysname) (= (object/get @x "machine") @payload.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "package") "")) "" (str/concat "orb: ORB_PACKAGE_PLATFORM (" @payload.sysname " " @payload.machine " has no orb platform package in the orbPlatforms knob; the orb binary was not considered)")))
+        (set @entity.hostOs (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.value.sysname) (= (object/get @x "machine") @payload.value.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "os"))
+        (set @entity.hostCpu (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.value.sysname) (= (object/get @x "machine") @payload.value.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "cpu"))
+        (set @entity.orbPackage (if (and @entity.global (= @entity.cmd "update") (not @entity.urgent)) (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.value.sysname) (= (object/get @x "machine") @payload.value.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "package") ""))
+        (set @entity.platformNote (if (or (not (and @entity.global (= @entity.cmd "update") (not @entity.urgent))) (!= (object/get (default (array/find @config.orbPlatforms (fn x (and (= (object/get @x "sysname") @payload.value.sysname) (= (object/get @x "machine") @payload.value.machine)))) { sysname: "", machine: "", package: "", os: "", cpu: "" }) "package") "")) "" (str/concat "orb: ORB_PACKAGE_PLATFORM (" @payload.value.sysname " " @payload.value.machine " has no orb platform package in the orbPlatforms knob; the orb binary was not considered)")))
         (emit PKG_DISPATCH { })
       PKG_UNAME_FAILED -> dispatching
         (set @entity.unamed true)
@@ -564,28 +564,28 @@ orbital OrbPackagesOrbital {
       PKG_RUNNING_FAILED -> ready
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat "orb update: the running orb's language could not be read: " (default @payload.error "")) })
       PKG_PATH_READ -> resolving
-        (set @entity.envPath (default @payload.value ""))
-        (os/spawn { anchor: "exe" } ["--version"] { cwd: null env: { PATH: (default @payload.value "") } stdin: "null" stdout: "pipe" stderr: "null" detached: false } { key: "spawn" emit: { success: PKG_SPAWNED, failure: PKG_RUNNING_FAILED } })
+        (set @entity.envPath (default @payload.value.value ""))
+        (os/spawn { anchor: "exe" } ["--version"] { cwd: null env: { PATH: (default @payload.value.value "") } stdin: "null" stdout: "pipe" stderr: "null" detached: false } { key: "spawn" emit: { success: PKG_SPAWNED, failure: PKG_RUNNING_FAILED } })
       PKG_SPAWNED -> resolving
-        (set @entity.pid @payload.pid)
-        (os/read @payload.stdout 4096 { key: "version" emit: { success: PKG_VERSION_TEXT, failure: PKG_RUNNING_FAILED } })
-      PKG_VERSION_TEXT -> resolving when (= (bytes/to-string @payload.data) null)
+        (set @entity.pid @payload.value.pid)
+        (os/read @payload.value.stdout 4096 { key: "version" emit: { success: PKG_VERSION_TEXT, failure: PKG_RUNNING_FAILED } })
+      PKG_VERSION_TEXT -> resolving when (= (bytes/to-string @payload.value.data) null)
         (emit PKG_RUNNING_FAILED { error: "the host binary's --version answer is not text" })
-      PKG_VERSION_TEXT -> resolving when (!= (bytes/to-string @payload.data) null)
-        (set @entity.reply (str/trim (default (bytes/to-string @payload.data) "")))
+      PKG_VERSION_TEXT -> resolving when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.reply (str/trim (default (bytes/to-string @payload.value.data) "")))
         (os/wait @entity.pid { key: "wait" emit: { success: PKG_WAITED, failure: PKG_RUNNING_FAILED } })
       PKG_WAITED -> resolving when (= (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language [^()]+\\)$" "") "")
         (set @entity.reads (str/replace-pattern (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language " "") "\\)$" ""))
         (set @entity.ir 0)
         (os/spawn { anchor: "exe" } ["--ir-version"] { cwd: null env: { PATH: @entity.envPath } stdin: "null" stdout: "pipe" stderr: "null" detached: false } { key: "ir-spawn" emit: { success: PKG_IR_SPAWNED, failure: PKG_IR_UNSTATED } })
       PKG_IR_SPAWNED -> resolving
-        (set @entity.pid @payload.pid)
-        (os/read @payload.stdout 64 { key: "ir" emit: { success: PKG_IR_TEXT, failure: PKG_IR_UNSTATED } })
+        (set @entity.pid @payload.value.pid)
+        (os/read @payload.value.stdout 64 { key: "ir" emit: { success: PKG_IR_TEXT, failure: PKG_IR_UNSTATED } })
       PKG_IR_TEXT -> resolving
-        (set @entity.reply (str/trim (default (bytes/to-string @payload.data) "")))
+        (set @entity.reply (str/trim (default (bytes/to-string @payload.value.data) "")))
         (os/wait @entity.pid { key: "ir-wait" emit: { success: PKG_IR_WAITED, failure: PKG_IR_UNSTATED } })
       PKG_IR_WAITED -> resolving
-        (set @entity.ir (if (and (= (default @payload.code -1) 0) (= (str/replace-pattern @entity.reply "^[0-9]+$" "") "") (!= @entity.reply "")) (default (str/to-number @entity.reply) 0) 0))
+        (set @entity.ir (if (and (= (default @payload.value.code -1) 0) (= (str/replace-pattern @entity.reply "^[0-9]+$" "") "") (!= @entity.reply "")) (default (str/to-number @entity.reply) 0) 0))
         (emit PKG_UPGRADE_NEXT { })
       PKG_IR_UNSTATED -> resolving
         (set @entity.ir 0)
@@ -861,7 +861,7 @@ orbital OrbPackagesOrbital {
       PKG_W_RUNG { }
         @description "Internal: list the next node_modules rung."
         @tier "internal"
-      PKG_W_ROOT { entries : [Scanned]! }
+      PKG_W_ROOT { value : { entries : [Scanned]! }! }
         @description "Internal: a rung's entries."
         @tier "internal"
       PKG_W_ROOT_ABSENT { kind : string  error : string }
@@ -870,7 +870,7 @@ orbital OrbPackagesOrbital {
       PKG_W_SCOPE { }
         @description "Internal: list the next scope directory of the rung."
         @tier "internal"
-      PKG_W_SCOPED { entries : [Scanned]! }
+      PKG_W_SCOPED { value : { entries : [Scanned]! }! }
         @description "Internal: a scope directory's entries."
         @tier "internal"
       PKG_W_SCOPE_FAILED { kind : string  error : string }
@@ -885,19 +885,19 @@ orbital OrbPackagesOrbital {
       PKG_W_HAVE { }
         @description "Internal: the package's orb block is read; resolve its real path."
         @tier "internal"
-      PKG_W_MANIFEST { data : bytes! }
+      PKG_W_MANIFEST { value : { data : bytes! }! }
         @description "Internal: a package.json read."
         @tier "internal"
       PKG_W_MANIFEST_FAILED { kind : string  error : string }
         @description "Internal: a directory with no readable package.json (skipped)."
         @tier "internal"
-      PKG_W_REAL { path : string! }
+      PKG_W_REAL { value : { path : string! }! }
         @description "Internal: a package directory's real path."
         @tier "internal"
       PKG_W_REAL_FAILED { kind : string  error : string }
         @description "Internal: a package directory's real path could not be read."
         @tier "internal"
-      PKG_W_LOCK { data : bytes! }
+      PKG_W_LOCK { value : { data : bytes! }! }
         @description "Internal: a package's sidecars.lock.json read."
         @tier "internal"
       PKG_W_LOCK_ABSENT { kind : string  error : string }
@@ -912,13 +912,13 @@ orbital OrbPackagesOrbital {
       PKG_FAILED { error : string }
         @description "Internal: a host call failed."
         @tier "internal"
-      PKG_LOCK_READ { data : bytes! }
+      PKG_LOCK_READ { value : { data : bytes! }! }
         @description "Internal: the lockfile bytes."
         @tier "internal"
       PKG_LOCK_ABSENT { kind : string  error : string }
         @description "Internal: the lockfile read failed."
         @tier "internal"
-      PKG_ROOT { entries : [Scanned]! }
+      PKG_ROOT { value : { entries : [Scanned]! }! }
         @description "Internal: node_modules entries."
         @tier "internal"
       PKG_ROOT_ABSENT { kind : string  error : string }
@@ -927,7 +927,7 @@ orbital OrbPackagesOrbital {
       PKG_SCOPE { }
         @description "Internal: list the next scope directory."
         @tier "internal"
-      PKG_SCOPED { entries : [Scanned]! }
+      PKG_SCOPED { value : { entries : [Scanned]! }! }
         @description "Internal: a scope directory listing."
         @tier "internal"
       PKG_SCOPE_FAILED { kind : string  error : string }
@@ -936,7 +936,7 @@ orbital OrbPackagesOrbital {
       PKG_READ { }
         @description "Internal: read the next package.json."
         @tier "internal"
-      PKG_MANIFEST { data : bytes! }
+      PKG_MANIFEST { value : { data : bytes! }! }
         @description "Internal: a package.json."
         @tier "internal"
       PKG_MANIFEST_FAILED { kind : string  error : string }
@@ -951,7 +951,7 @@ orbital OrbPackagesOrbital {
       PKG_RM_GLOB { }
         @description "Internal: glob the next program pattern."
         @tier "internal"
-      PKG_RM_GLOBBED { paths : [string]! }
+      PKG_RM_GLOBBED { value : { paths : [string]! }! }
         @description "Internal: a glob answer."
         @tier "internal"
       PKG_RM_GLOB_FAILED { kind : string  error : string }
@@ -960,7 +960,7 @@ orbital OrbPackagesOrbital {
       PKG_RM_SCAN { }
         @description "Internal: read the next program file."
         @tier "internal"
-      PKG_RM_FILE { data : bytes! }
+      PKG_RM_FILE { value : { data : bytes! }! }
         @description "Internal: a program file."
         @tier "internal"
       PKG_RM_FILE_UNREAD { kind : string  error : string }
@@ -978,7 +978,7 @@ orbital OrbPackagesOrbital {
       PKG_LOCK_DIR { }
         @description "Internal: the lockfile directory exists."
         @tier "internal"
-      PKG_LOCK_WRITTEN { bytes : number }
+      PKG_LOCK_WRITTEN { value : { bytes : number }! }
         @description "Internal: the lockfile is written."
         @tier "internal"
       PKG_PLAN_ADD { }
@@ -999,25 +999,25 @@ orbital OrbPackagesOrbital {
       PKG_RUNNING_FAILED { kind : string  error : string }
         @description "Internal: a host call reading the running orb's version failed."
         @tier "internal"
-      PKG_PATH_READ { value : string }
+      PKG_PATH_READ { value : { value : string }! }
         @description "Internal: the PATH the orb --version child is given."
         @tier "internal"
-      PKG_SPAWNED { pid : number!  stdout : number! }
+      PKG_SPAWNED { value : { pid : number!  stdout : number! }! }
         @description "Internal: orb --version started."
         @tier "internal"
-      PKG_VERSION_TEXT { data : bytes! }
+      PKG_VERSION_TEXT { value : { data : bytes! }! }
         @description "Internal: orb --version output."
         @tier "internal"
-      PKG_WAITED { code : number }
+      PKG_WAITED { value : { code : number }! }
         @description "Internal: orb --version exited."
         @tier "internal"
-      PKG_IR_SPAWNED { pid : number!  stdout : number! }
+      PKG_IR_SPAWNED { value : { pid : number!  stdout : number! }! }
         @description "Internal: orb --ir-version started."
         @tier "internal"
-      PKG_IR_TEXT { data : bytes! }
+      PKG_IR_TEXT { value : { data : bytes! }! }
         @description "Internal: orb --ir-version output."
         @tier "internal"
-      PKG_IR_WAITED { code : number }
+      PKG_IR_WAITED { value : { code : number }! }
         @description "Internal: orb --ir-version exited; only exit 0 with a bare number states the IR."
         @tier "internal"
       PKG_IR_UNSTATED { kind : string  error : string }
@@ -1062,7 +1062,7 @@ orbital OrbPackagesOrbital {
       PKG_ENTRY_DIR_FAILED { kind : string  error : string }
         @description "Internal: an entry's parent directory could not be created."
         @tier "internal"
-      PKG_ENTRY_WRITTEN { bytes : number }
+      PKG_ENTRY_WRITTEN { value : { bytes : number }! }
         @description "Internal: an entry is written."
         @tier "internal"
       PKG_OLD_CLEARED { }
@@ -1080,7 +1080,7 @@ orbital OrbPackagesOrbital {
       PKG_PLACED { }
         @description "Internal: the staging directory is renamed into node_modules."
         @tier "internal"
-      PKG_UNAME { sysname : string!  nodename : string  release : string  version : string  machine : string! }
+      PKG_UNAME { value : { sysname : string!  nodename : string  release : string  version : string  machine : string! }! }
         @description "Internal: the os/uname answer that picks this host's orb platform package."
         @tier "internal"
       PKG_UNAME_FAILED { kind : string  error : string }

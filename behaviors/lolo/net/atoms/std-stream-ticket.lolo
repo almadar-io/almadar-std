@@ -1,6 +1,6 @@
 app std-stream-ticket [
   version: "2.0.0",
-  description: "std-stream-ticket — single-use tickets for a live-event stream, whose client (an EventSource) sends no Authorization header. MINT_TICKET { clientId } mints a std-opaque-token: 32 bytes from the host CSPRNG in base64url is the ticket, and only its SHA-256 is stored, as the row id, with the issuing client and an expiry ttlMs from now (60000 by default); it answers TICKET_MINTED { ticket, expiresAt }. TAKE_TICKET { ticket } spends it (single use): the issuing client is answered once in TICKET_TAKEN { ticket, clientId }. A forged, expired or already spent ticket answers TICKET_REFUSED (unknown, expired or used); a failed draw or write answers seed or store. Requests that arrive while one is in flight wait in arrival order, up to maxQueue; one beyond it is refused busy. The viewer is a typed Viewer record: the @user fields id, email, name, role and permissions."
+  description: "std-stream-ticket — single-use tickets for a live-event stream, whose client (an EventSource) sends no Authorization header. MINT_TICKET { clientId } mints a std-opaque-token: 32 bytes from the host CSPRNG in base64url is the ticket, and only its SHA-256 is stored, as the row id, with the issuing client and an expiry ttlMs from now (60000 by default); it answers TICKET_MINTED { ticket, expiresAt }. TAKE_TICKET { ticket } spends it (single use): the issuing client is answered once in TICKET_TAKEN { ticket, clientId }. A forged, expired or already spent ticket answers TICKET_REFUSED (unknown, expired or used); a failed draw or write answers seed or store. Each request is its own row: a composer keys MINT_TICKET per its request (std-http-server: mint-<requestId>) and TAKE_TICKET per its ticket (take-<ticket>), the row asks the token store under its own key and hears the answer on that key, and once it has answered its fields are back at their defaults so the row ends (EXEC-STEP-1b); a presented forged ticket leaves nothing behind. A second request under a key already in flight is refused busy, never queued. The viewer is a typed Viewer record: the @user fields id, email, name, role and permissions."
 ]
 uses Spec from "almadar-std/stream-ticket"
 uses Opaque from "std/behaviors/std-opaque-token"
@@ -20,9 +20,8 @@ orbital StreamTicketOrbital {
 
   entity StreamTicketRun [runtime] {
     id : string!
-    ticket : string @description "The ticket being spent." = ""
-    mintRequest : number @description "The caller's request id of the mint in flight, echoed on its answer; 0 when none." = 0
-    queue : [StreamTicketJob] @description "Requests that arrived while one was in flight, oldest first; each is started when the one before it is answered." = []
+    ticket : string @description "The ticket this row is spending; empty once answered." = ""
+    mintRequest : number @description "The caller's request id of this row's mint, echoed on its answer; 0 once answered." = 0
   }
 
   trait StreamTicketer -> StreamTicketRun [optimistic] {
@@ -30,71 +29,50 @@ orbital StreamTicketOrbital {
 
     state idle {
       INIT -> idle
-      TICKET_PUMP -> idle when (= (array/len @entity.queue) 0)
-      TICKET_PUMP -> minting when (and (> (array/len @entity.queue) 0) (= (object/get (array/first @entity.queue) "kind") "mint"))
-        (set @entity.mintRequest (object/get (array/first @entity.queue) "requestId" 0))
-        (emit TICKET_TOKEN_MINT { key: "stream-ticket", fields: [{ name: "clientId", value: (object/get (array/first @entity.queue) "clientId" "") }], ttlMs: @config.ttlMs })
-        (set @entity.queue (array/slice @entity.queue 1))
-      TICKET_PUMP -> taking when (and (> (array/len @entity.queue) 0) (= (object/get (array/first @entity.queue) "kind") "take"))
-        (set @entity.ticket (object/get (array/first @entity.queue) "ticket" ""))
-        (emit TICKET_TOKEN_TAKE { key: "stream-ticket", token: (object/get (array/first @entity.queue) "ticket" "") })
-        (set @entity.queue (array/slice @entity.queue 1))
-      MINT_TICKET -> idle when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { kind: "mint", requestId: (default @payload.requestId 0), ticket: "", clientId: @payload.clientId }))
-        (emit TICKET_PUMP {})
-      MINT_TICKET -> idle when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit TICKET_REFUSED { code: "busy", message: "the stream ticket queue is full", requestId: (default @payload.requestId 0) })
-      TAKE_TICKET -> idle when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { kind: "take", requestId: 0, ticket: @payload.ticket, clientId: "" }))
-        (emit TICKET_PUMP {})
-      TAKE_TICKET -> idle when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit TICKET_REFUSED { code: "busy", message: "the stream ticket queue is full", ticket: @payload.ticket })
+      MINT_TICKET -> minting
+        (set @entity.mintRequest (default @payload.requestId 0))
+        (emit TICKET_TOKEN_MINT { key: (if (= (default @entity.id "") "") "stream-ticket" @entity.id), fields: [{ name: "clientId", value: @payload.clientId }], ttlMs: @config.ttlMs })
+      TAKE_TICKET -> taking
+        (set @entity.ticket @payload.ticket)
+        (emit TICKET_TOKEN_TAKE { key: (if (= (default @entity.id "") "") "stream-ticket" @entity.id), token: @payload.ticket })
     }
 
     state minting {
       INIT -> idle
-      MINT_TICKET -> minting when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { kind: "mint", requestId: (default @payload.requestId 0), ticket: "", clientId: @payload.clientId }))
-      MINT_TICKET -> minting when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit TICKET_REFUSED { code: "busy", message: "the stream ticket queue is full", requestId: (default @payload.requestId 0) })
-      TAKE_TICKET -> minting when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { kind: "take", requestId: 0, ticket: @payload.ticket, clientId: "" }))
-      TAKE_TICKET -> minting when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit TICKET_REFUSED { code: "busy", message: "the stream ticket queue is full", ticket: @payload.ticket })
+      MINT_TICKET -> minting
+        (emit TICKET_REFUSED { code: "busy", message: "a request under this key is already in flight", requestId: (default @payload.requestId 0) })
+      TAKE_TICKET -> minting
+        (emit TICKET_REFUSED { code: "busy", message: "a request under this key is already in flight", ticket: @payload.ticket })
 
       ;; Every ticket is minted with a lifetime; an answer with no expiry is refused, never defaulted.
       TOKEN_MINTED -> idle when (= ?expiresAt null)
         (emit TICKET_REFUSED { code: "store", message: "the minted ticket has no expiry", requestId: @entity.mintRequest })
-        (emit TICKET_PUMP {})
+        (set @entity.mintRequest 0)
       TOKEN_MINTED -> idle
         (emit TICKET_MINTED { ticket: ?token, expiresAt: ?expiresAt, requestId: @entity.mintRequest })
-        (emit TICKET_PUMP {})
+        (set @entity.mintRequest 0)
       TOKEN_REFUSED -> idle
         (emit TICKET_REFUSED { code: ?code, message: ?message, requestId: @entity.mintRequest })
-        (emit TICKET_PUMP {})
+        (set @entity.mintRequest 0)
     }
 
     state taking {
       INIT -> idle
-      MINT_TICKET -> taking when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { kind: "mint", requestId: (default @payload.requestId 0), ticket: "", clientId: @payload.clientId }))
-      MINT_TICKET -> taking when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit TICKET_REFUSED { code: "busy", message: "the stream ticket queue is full", requestId: (default @payload.requestId 0) })
-      TAKE_TICKET -> taking when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { kind: "take", requestId: 0, ticket: @payload.ticket, clientId: "" }))
-      TAKE_TICKET -> taking when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit TICKET_REFUSED { code: "busy", message: "the stream ticket queue is full", ticket: @payload.ticket })
+      MINT_TICKET -> taking
+        (emit TICKET_REFUSED { code: "busy", message: "a request under this key is already in flight", requestId: (default @payload.requestId 0) })
+      TAKE_TICKET -> taking
+        (emit TICKET_REFUSED { code: "busy", message: "a request under this key is already in flight", ticket: @payload.ticket })
 
       ;; The holder is read off the spent ticket's row; an absent one is refused, never defaulted.
       TOKEN_RESOLVED -> idle when (= (default ?row.clientId "") "")
         (emit TICKET_REFUSED { code: "unknown", message: "the stream ticket names no client", ticket: @entity.ticket })
-        (emit TICKET_PUMP {})
+        (set @entity.ticket "")
       TOKEN_RESOLVED -> idle
         (emit TICKET_TAKEN { ticket: @entity.ticket, clientId: ?row.clientId })
-        (emit TICKET_PUMP {})
+        (set @entity.ticket "")
       TOKEN_REFUSED -> idle
         (emit TICKET_REFUSED { code: ?code, message: ?message, ticket: @entity.ticket })
-        (emit TICKET_PUMP {})
+        (set @entity.ticket "")
     }
 
     emits {
@@ -135,9 +113,6 @@ orbital StreamTicketOrbital {
       }
         @description "Internal: asks the ticket store to spend one ticket."
         @tier "secondary"
-      TICKET_PUMP {}
-        @description "Internal: start the oldest queued request."
-        @tier "secondary"
     }
 
     listens {
@@ -172,18 +147,13 @@ orbital StreamTicketOrbital {
         token : string
       }
         @tier "secondary"
-      TicketMint.TOKEN_MINTED -> TOKEN_MINTED
-      TicketMint.TOKEN_REFUSED -> TOKEN_REFUSED
-      TicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED
-      TicketTake.TOKEN_REFUSED -> TOKEN_REFUSED
+      TicketMint.TOKEN_MINTED -> TOKEN_MINTED per @payload.key
+      TicketMint.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
+      TicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED per @payload.key
+      TicketTake.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
     }
 
     config {
-      maxQueue : number = 256
-        @label "Queue bound"
-        @description "How many requests may wait behind the one in flight; one beyond it is refused with `busy`."
-        @synonyms "queue limit, backlog"
-        @tier "domain"
       ttlMs : number = 60000
         @label "Ticket lifetime"
         @description "How long a minted ticket stays valid, in milliseconds."
@@ -203,7 +173,7 @@ orbital StreamTicketOrbital {
         fields : [StreamTicketField]!
         ttlMs : number
       }
-      StreamTicketer.TICKET_TOKEN_MINT -> MINT_TOKEN
+      StreamTicketer.TICKET_TOKEN_MINT -> MINT_TOKEN per @payload.key
       TOKEN_DRAWN {
         value : string!
       }
@@ -231,7 +201,7 @@ orbital StreamTicketOrbital {
         key : string
         token : string!
       }
-      StreamTicketer.TICKET_TOKEN_TAKE -> RESOLVE_TOKEN
+      StreamTicketer.TICKET_TOKEN_TAKE -> RESOLVE_TOKEN per @payload.key
       TOKEN_ROW_FOUND {
         data : StreamTicket!
       }

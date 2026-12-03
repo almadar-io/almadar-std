@@ -74,18 +74,18 @@ orbital Http1Orbital {
         (os/tcp-listen @config.host @config.port { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
       LISTEN -> booting when @config.portFromEnv
         (os/getenv "PORT" { emit: { success: PORT_READ failure: PORT_UNREAD } })
-      PORT_READ -> booting when (or (= @payload.value null) (= (str/trim @payload.value) ""))
+      PORT_READ -> booting when (or (= @payload.value.value null) (= (str/trim @payload.value.value) ""))
         (os/tcp-listen @config.host @config.port { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
-      PORT_READ -> booting when (and (!= @payload.value null) (!= (str/trim @payload.value) ""))
+      PORT_READ -> booting when (and (!= @payload.value.value null) (!= (str/trim @payload.value.value) ""))
         (os/tcp-listen @config.host { anchor: { env: "PORT" } } { key: "http1" emit: { success: LISTENING failure: LISTEN_FAILED onMessage: CONN_ACCEPTED } })
       PORT_UNREAD -> booting
         (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
-      LISTENING -> serving when (and (validate/required @payload.port) (>= @payload.port 0))
-        (set @entity.host @payload.address)
-        (set @entity.port @payload.port)
-        (emit HTTP1_LISTENING { host: @payload.address, port: @payload.port })
-      LISTENING -> booting when (not (and (validate/required @payload.port) (>= @payload.port 0)))
-        (emit HTTP1_LISTEN_FAILED { error: "listener reported a missing or negative port", kind: "invalid-port" })
+      LISTENING -> serving when (and (validate/required @payload.value.port) (validate/required @payload.value.address) (>= @payload.value.port 0))
+        (set @entity.host @payload.value.address)
+        (set @entity.port @payload.value.port)
+        (emit HTTP1_LISTENING { host: @payload.value.address, port: @payload.value.port })
+      LISTENING -> booting when (not (and (validate/required @payload.value.port) (validate/required @payload.value.address) (>= @payload.value.port 0)))
+        (emit HTTP1_LISTEN_FAILED { error: "listener reported a missing address or a missing or negative port", kind: "invalid-port" })
       LISTEN_FAILED -> booting
         (emit HTTP1_LISTEN_FAILED { error: @payload.error, kind: @payload.kind })
     }
@@ -95,7 +95,7 @@ orbital Http1Orbital {
       INIT -> serving
       LISTEN -> serving
       CONN_ACCEPTED -> serving
-        (emit CONN_OPEN { key: (str/concat "conn-" @payload.sock), sock: @payload.sock, peer: @payload.peer })
+        (emit CONN_OPEN { key: (str/concat "conn-" @payload.value.sock), sock: @payload.value.sock, peer: @payload.value.peer })
       LISTEN_CLOSED -> booting
     }
 
@@ -126,7 +126,7 @@ orbital Http1Orbital {
         @description "Internal: the bind failed."
         @tier "internal"
       PORT_READ {
-        value : string?
+        value : { value : string? }!
       }
         @description "Internal: the os/getenv answer for PORT."
         @tier "internal"
@@ -137,15 +137,12 @@ orbital Http1Orbital {
         @description "Internal: the os/getenv for PORT failed."
         @tier "internal"
       LISTENING {
-        sock : number
-        address : string
-        port : number
+        value : { sock : number  address : string  port : number }!
       }
         @description "Internal: the os/tcp-listen bind answer."
         @tier "internal"
       CONN_ACCEPTED {
-        sock : number!
-        peer : string!
+        value : { sock : number!  peer : string! }!
       }
         @description "Internal: one accepted connection."
         @tier "internal"
@@ -157,8 +154,7 @@ orbital Http1Orbital {
       LISTEN_CLOSED {
       }
       CONN_ACCEPTED {
-        sock : number!
-        peer : string!
+        value : { sock : number!  peer : string! }!
         key : string!
       }
     }
@@ -316,23 +312,23 @@ orbital Http1Orbital {
       INIT -> open
       CONN_OPEN -> open
 
-      CHUNK_READ -> free when (and (!= @entity.phase "streaming") @payload.eof)
+      CHUNK_READ -> free when (and (!= @entity.phase "streaming") @payload.value.eof)
         (set @entity.waitUntil null)
         (emit CONN_WAIT_DONE { key: @entity.id })
         (os/close @entity.sock)
         (emit CONN_DONE { key: @entity.id })
-      CHUNK_READ -> open when (and (!= @entity.phase "streaming") (not @payload.eof))
+      CHUNK_READ -> open when (and (!= @entity.phase "streaming") (not @payload.value.eof))
         (set @entity.waitUntil null)
         (emit CONN_WAIT_DONE { key: @entity.id })
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
         (emit CONN_ADVANCE { sock: @entity.sock })
-      CHUNK_READ -> free when (and (= @entity.phase "streaming") @payload.eof)
+      CHUNK_READ -> free when (and (= @entity.phase "streaming") @payload.value.eof)
         (set @entity.waitUntil null)
         (emit CONN_WAIT_DONE { key: @entity.id })
         (emit STREAM_CLOSED { requestId: @entity.sock, reason: "client" })
         (os/close @entity.sock)
         (emit CONN_DONE { key: @entity.id })
-      CHUNK_READ -> open when (and (= @entity.phase "streaming") (not @payload.eof))
+      CHUNK_READ -> open when (and (= @entity.phase "streaming") (not @payload.value.eof))
         (set @entity.waitUntil null)
         (emit CONN_WAIT_DONE { key: @entity.id })
         (os/recv @entity.sock @config.recvBytes { key: "recv" emit: { success: CHUNK_READ failure: CONN_FAILED } })
@@ -503,10 +499,10 @@ orbital Http1Orbital {
 
       RESPONSE_SENT -> free when (not @entity.keepAlive)
         (os/close @entity.sock)
-        (emit RESPONDED { requestId: @entity.sock, bytes: @payload.bytes })
+        (emit RESPONDED { requestId: @entity.sock, bytes: @payload.value.bytes })
         (emit CONN_DONE { key: @entity.id })
       RESPONSE_SENT -> open when @entity.keepAlive
-        (emit RESPONDED { requestId: @entity.sock, bytes: @payload.bytes })
+        (emit RESPONDED { requestId: @entity.sock, bytes: @payload.value.bytes })
         (set @entity.buf (bytes/slice @entity.buf (+ @entity.headLen @entity.need) (bytes/length @entity.buf)))
         (set @entity.headLen 0)
         (set @entity.need 0)
@@ -576,7 +572,7 @@ orbital Http1Orbital {
       HEAD_SENT -> open
         (emit STREAM_OPENED { requestId: @entity.sock })
       SEND_DONE -> open
-        (emit CHUNK_SENT { requestId: @entity.sock, bytes: @payload.bytes })
+        (emit CHUNK_SENT { requestId: @entity.sock, bytes: @payload.value.bytes })
       SEND_FAILED -> free
         (emit STREAM_CLOSED { requestId: @entity.sock, reason: "client" })
         (os/close @entity.sock)
@@ -681,12 +677,12 @@ orbital Http1Orbital {
         @description "The open stream's client sent nothing for another streamHeartbeatMs; idle counts them."
         @tier "secondary"
       HEAD_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: the stream head was written."
         @tier "internal"
       SEND_DONE {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: a chunk was written."
         @tier "internal"
@@ -712,8 +708,7 @@ orbital Http1Orbital {
         @description "Internal: an idle connection was shut down; its pending read now fails and closes it."
         @tier "internal"
       CHUNK_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/recv answer."
         @tier "internal"
@@ -724,7 +719,7 @@ orbital Http1Orbital {
         @description "Internal: a read failed or timed out."
         @tier "internal"
       RESPONSE_SENT {
-        bytes : number!
+        value : { bytes : number! }!
         key : string
       }
         @description "Internal: the reply was written."
@@ -780,11 +775,11 @@ orbital Http1Orbital {
         requestId : number!
       }
       HEAD_SENT {
-        bytes : number!
+        value : { bytes : number! }!
         key : string!
       }
       SEND_DONE {
-        bytes : number!
+        value : { bytes : number! }!
         key : string!
       }
       SEND_FAILED {
@@ -793,8 +788,7 @@ orbital Http1Orbital {
         key : string!
       }
       CHUNK_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
         key : string!
       }
       CONN_FAILED {
@@ -803,7 +797,7 @@ orbital Http1Orbital {
         key : string!
       }
       RESPONSE_SENT {
-        bytes : number!
+        value : { bytes : number! }!
         key : string!
       }
       RESPONSE_FAILED {

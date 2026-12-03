@@ -9,8 +9,8 @@ type GraphLayerRecords = [GraphLayerRecord]
 type GraphDepRow = { id : string!, deps : [string]! }
 type GraphDepRows = [GraphDepRow]
 type GraphNodeUpdate = { rowId : string, depth : number, dependencyIds : [string], dependencyClosure : [string] }
-type GraphNodeRow = { id : string!, graphId : string, nodeId : string, nodeType : string, name : string, layer : number, sequence : number, depth : number, dependencyIds : [string], dependencyClosure : [string], properties : Map string GraphPropertyValue, embedding : [number], embeddedText : string, embeddingModel : string, createdAt : string, updatedAt : string }
-type GraphEdgeRow = { id : string!, graphId : string, relId : string, source : string, target : string, edgeType : string, direction : string, strength : number, sourceGraphId : string, targetGraphId : string, metadata : Map string string, createdAt : string }
+type GraphNodeRow = { id : string!, graphId : string, nodeId : string, nodeType : string, name : string, layer : number, sequence : number, depth : number, dependencyIds : [string], dependencyClosure : [string], properties : Map string GraphPropertyValue, embedding : [number], embeddedText : string, embeddingModel : string, createdAt : instant, updatedAt : instant }
+type GraphEdgeRow = { id : string!, graphId : string, relId : string, source : string, target : string, edgeType : string, direction : string, strength : number, sourceGraphId : string, targetGraphId : string, metadata : Map string string, createdAt : instant }
 orbital GraphOrbital {
   entity GraphNode [persistent: graph_nodes] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -33,8 +33,8 @@ orbital GraphOrbital {
     embedding : [number] @description "The embedding of the node's text; nearest answers over it, so the field is literally named embedding." @synonyms "vector, meaning vector"
     embeddedText : string @description "The exact text the embedding was made from." @synonyms "indexed text, document" = ""
     embeddingModel : string @description "The model that made the embedding; a model change re-indexes every row before it is switched on." @synonyms "vector model, embedder" = ""
-    createdAt : string! @description "When the row was created; every graph query is ordered by it, so a row without it is never listed."
-    updatedAt : string
+    createdAt : instant! @description "When the row was created; every graph query is ordered by it, so a row without it is never listed."
+    updatedAt : instant
     reqOp : string @intrinsic = ""
     reqGraphId : string @intrinsic = ""
     reqNodeId : string @intrinsic = ""
@@ -71,7 +71,7 @@ orbital GraphOrbital {
     sourceGraphId : string @description "The graph the source node lives in when it is not this edge's graph; empty when the edge stays inside its graph." @synonyms "source graph, from graph" = ""
     targetGraphId : string @description "The graph the target node lives in when it is not this edge's graph; empty when the edge stays inside its graph." @synonyms "target graph, to graph" = ""
     metadata : Map string string @description "Free text details of the edge." @synonyms "extra, notes"
-    createdAt : string! @description "When the row was created; every graph query is ordered by it, so a row without it is never listed."
+    createdAt : instant! @description "When the row was created; every graph query is ordered by it, so a row without it is never listed."
   }
 
   trait GraphStore -> GraphNode {

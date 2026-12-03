@@ -296,21 +296,21 @@ orbital AgentBuilderOrbital {
         (set @entity.error "No tier of the ladder could serve the request")
         (set @entity.status failed)
         (emit BUILD_REJECTED { error: "No tier of the ladder could serve the request", errors: [] })
-      CATALOG_LISTED -> failed when (> (array/len (array/filter ?result (fn e (= (array/len (object/get (default @e.vectors {}) description [])) 0)))) 0)
-        (let ((msg (str/concat "candidate " (object/get (default (array/first (array/filter ?result (fn e (= (array/len (object/get (default @e.vectors {}) description [])) 0)))) {}) behavior "") " has no embedding vector: a plain behavior/catalog listing carries none, and a tier ranks by meaning only over rows from std-catalog-vectors")))
+      CATALOG_LISTED -> failed when (> (array/len (array/filter ?value (fn e (= (array/len (object/get (default @e.vectors {}) description [])) 0)))) 0)
+        (let ((msg (str/concat "candidate " (object/get (default (array/first (array/filter ?value (fn e (= (array/len (object/get (default @e.vectors {}) description [])) 0)))) {}) behavior "") " has no embedding vector: a plain behavior/catalog listing carries none, and a tier ranks by meaning only over rows from std-catalog-vectors")))
           (do
             (set @entity.error @msg)
             (set @entity.status failed)
             (emit BUILD_REJECTED { error: @msg, errors: [] })))
-      CATALOG_LISTED -> failed when (> (array/len (array/filter (array/filter ?result (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null)))) 0)
-        (let ((bad (array/first (array/filter (array/filter ?result (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null))))))
+      CATALOG_LISTED -> failed when (> (array/len (array/filter (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null)))) 0)
+        (let ((bad (array/first (array/filter (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null))))))
           (let ((msg (str/concat "candidate " (object/get @bad behavior) " was embedded with " (array/len (object/get (default @bad.vectors {}) description [])) " dims, the query with " (array/len @entity.queryVector))))
             (do
               (set @entity.error @msg)
               (set @entity.status failed)
               (emit BUILD_REJECTED { error: @msg, errors: [] }))))
-      CATALOG_LISTED -> searching when (= (array/len (array/filter (array/filter ?result (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null)))) 0)
-        (set @entity.ranked (array/sort (array/flatten (array/map (array/filter ?result (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (let ((s (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector))) (if (= @s null) [] [{ behavior: @e.behavior, value: @e.value, description: (object/get @e description ""), fields: {}, score: @s }]))))) score desc))
+      CATALOG_LISTED -> searching when (= (array/len (array/filter (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null)))) 0)
+        (set @entity.ranked (array/sort (array/flatten (array/map (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (let ((s (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector))) (if (= @s null) [] [{ behavior: @e.behavior, value: @e.value, description: (object/get @e description ""), fields: {}, score: @s }]))))) score desc))
         (emit RANKED {})
       POOL_FOUND -> searching
         (set @entity.ranked (array/map ?hits (fn h { behavior: @h.behavior, value: @h.value, description: (object/get @h description ""), fields: (object/get @h fields {}), score: @h.score })))
@@ -422,8 +422,8 @@ orbital AgentBuilderOrbital {
     state describing {
       INIT -> describing
         (set @entity.status describing)
-      DESCRIBED -> filling when (and (validate/required (array/nth @config.ladder @entity.step)) (> (array/len (object/get ?result orbitals [])) 0))
-        (let ((o (array/first (object/get ?result orbitals []))))
+      DESCRIBED -> filling when (and (validate/required (array/nth @config.ladder @entity.step)) (> (array/len (object/get ?value orbitals [])) 0))
+        (let ((o (array/first (object/get ?value orbitals []))))
           (let ((tl (as [
               { name: "config", type: "object", properties: (array/map (array/filter (object/get @o knobs []) (fn k (!= (object/get @k tier "") "internal"))) (fn k (object/pick @k ["default", "description", "name", "properties", "required", "type", "values"]))) },
               { name: "traits", type: "object", properties: (array/map (object/get @o traits []) (fn t { name: (object/get @t trait), type: "object", properties: [{ name: "config", type: "object", properties: (array/map (array/filter (object/get @t knobs []) (fn k (!= (object/get @k tier "") "internal"))) (fn k (object/pick @k ["default", "description", "name", "properties", "required", "type", "values"]))) }] })) },
@@ -449,7 +449,7 @@ orbital AgentBuilderOrbital {
         (set @entity.error "The ladder step is out of range")
         (set @entity.status failed)
         (emit BUILD_REJECTED { error: "The ladder step is out of range", errors: [] })
-      DESCRIBED -> failed when (= (array/len (object/get ?result orbitals [])) 0)
+      DESCRIBED -> failed when (= (array/len (object/get ?value orbitals [])) 0)
         (set @entity.error "The best match has no orbital to fill")
         (set @entity.status failed)
         (emit BUILD_REJECTED { error: "The best match has no orbital to fill", errors: [] })
@@ -500,8 +500,8 @@ orbital AgentBuilderOrbital {
       INIT -> building
         (set @entity.status building)
       BUILD_STAMPED -> building
-        (set @entity.stamped ?result)
-        (emit LINT_RUN { stage: "lint", argv: (array/concat (array/concat @config.lintCommand [(str/concat (object/get ?result behavior) ".orb")]) @config.lintFlags), env: {} })
+        (set @entity.stamped ?value)
+        (emit LINT_RUN { stage: "lint", argv: (array/concat (array/concat @config.lintCommand [(str/concat (object/get ?value behavior) ".orb")]) @config.lintFlags), env: {} })
       LintCliDone -> building when (and (!= @entity.stamped null) (= (json/parse ?stdout LintReport) null))
         (emit LINT_UNAVAILABLE { error: (str/concat "The built program could not be checked: `orb validate` answered no report (exit " ?exitCode "): " ?stderr) })
       LintCliDone -> building when (and (!= @entity.stamped null) (!= (json/parse ?stdout LintReport) null) (object/get (json/parse ?stdout LintReport) valid false))
@@ -516,9 +516,9 @@ orbital AgentBuilderOrbital {
         (set @entity.status failed)
         (emit BUILD_REJECTED { error: ?error, errors: [] })
       BUILT -> done when (validate/required (array/nth @config.ladder @entity.step))
-        (set @entity.behavior (object/get ?result behavior))
+        (set @entity.behavior (object/get ?value behavior))
         (set @entity.status done)
-        (emit BUILD_COMPLETE { orbitalName: @entity.orbitalName, behavior: (object/get ?result behavior), value: (object/get ?result value), tier: (object/get (array/nth @config.ladder @entity.step) name), fields: @entity.filledFields })
+        (emit BUILD_COMPLETE { orbitalName: @entity.orbitalName, behavior: (object/get ?value behavior), value: (object/get ?value value), tier: (object/get (array/nth @config.ladder @entity.step) name), fields: @entity.filledFields })
       BUILT -> failed when (not (validate/required (array/nth @config.ladder @entity.step)))
         (set @entity.error "The ladder step is out of range")
         (set @entity.status failed)
@@ -584,7 +584,7 @@ orbital AgentBuilderOrbital {
         @description "Run `orb validate <file> --final --deny-warnings --json` over the program a fill just stamped (std-cli): the std lints, the finished-app rules among them."
         @tier "internal"
       BUILD_STAMPED {
-        result : Built!
+        value : Built!
       }
         @tier "internal"
       BUILD_LINTED -> internal {
@@ -656,15 +656,15 @@ orbital AgentBuilderOrbital {
         @description "Ask std-llm's decision model to pick one of the ranked building blocks."
         @tier "internal"
       CATALOG_LISTED {
-        result : [AgentBuilderCatalogHit]!
+        value : [AgentBuilderCatalogHit]!
       }
         @tier "internal"
       DESCRIBED {
-        result : BehaviorDescription!
+        value : BehaviorDescription!
       }
         @tier "internal"
       BUILT {
-        result : Built!
+        value : Built!
       }
         @tier "internal"
       BUILD_FAILED {
@@ -675,7 +675,7 @@ orbital AgentBuilderOrbital {
     }
 
     listens {
-      BuilderPipeline.BUILD_LINTED -> BUILT
+      BuilderPipeline.BUILD_LINTED -> BUILT with { value: ?result }
       BuilderPipeline.BUILD_LINT_REFUSED -> BUILD_FAILED
       BuilderLintCli.CLI_DONE -> LintCliDone
       BuilderLintCli.CLI_FAILED -> LintCliFailed

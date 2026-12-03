@@ -23,7 +23,7 @@ orbital RevisionOrbital {
     content : string @description "The snapshotted body of the revision — plain text or the rich-text HTML a document-look record carries. Rollback emits RevisionRolledBack { row }; the consumer restores row.content onto its source document." @synonyms "text, body, data, value"
     summary : string @description "A brief explanation of the revision's changes." @synonyms "description, note, comment, explanation"
     searchTerm : string @intrinsic @description "The current search query the user submitted." @synonyms "query, term, q" = ""
-    createdAt : string!
+    createdAt : instant!
     page : number @intrinsic @description "The page the list shows." = 1
     scopeKey : string @intrinsic @description "The parent document id the feed is currently scoped to, set by SHOW_HISTORY. Empty when browsing the unfiltered global feed." @synonyms "scope, filter key, document scope" = ""
     revisions : [Revision] @intrinsic @description "The loaded revisions, newest first — what Compare diffs against." @synonyms "versions, history" = []
@@ -163,7 +163,7 @@ orbital RevisionOrbital {
             (set @entity.authorName (default (object/get @rev authorName) ""))
             (set @entity.content (default (object/get @rev content) ""))
             (set @entity.summary (default (object/get @rev summary) ""))
-            (set @entity.createdAt (default (object/get @rev createdAt) "")))
+            (set @entity.createdAt (object/get @rev createdAt)))
             null))
         (render-ui main {
           children: [{
@@ -207,8 +207,7 @@ orbital RevisionOrbital {
                 type: typography
                 variant: caption
               }, {
-                ;; a createdAt that does not parse shows as stored
-                content: (let ((at (time/parse @entity.createdAt))) (if (= @at null) @entity.createdAt (time/format-locale @at "date")))
+                content: (time/format-locale @entity.createdAt "date")
                 type: typography
                 variant: body
               }]

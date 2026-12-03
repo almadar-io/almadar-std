@@ -77,18 +77,18 @@ orbital SamplyOrbital {
       SAMPLY_DIR_MADE -> ready
         (os/realpath { anchor: { env: "HOME" }, path: @config.outputDir } { emit: { success: SAMPLY_DIR_RESOLVED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_DIR_RESOLVED -> ready when (= @entity.pid 0)
-        (set @entity.dir ?path)
+        (set @entity.dir ?value.path)
         (emit SAMPLY_RUN { stage: @entity.key, argv: (array/concat
-          ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--"]
+          ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?value.path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--"]
           @entity.argv) })
       SAMPLY_DIR_RESOLVED -> ready when (> @entity.pid 0)
-        (set @entity.dir ?path)
-        (os/spawn "samply" ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--pid", (str/concat @entity.pid)]
+        (set @entity.dir ?value.path)
+        (os/spawn "samply" ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?value.path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--pid", (str/concat @entity.pid)]
           { cwd: null, env: { PATH: null, HOME: null }, stdin: "null", stdout: "null", stderr: "null", detached: false } { emit: { success: SAMPLY_SPAWNED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_SPAWNED -> ready
-        (set @entity.samplyPid ?pid)
+        (set @entity.samplyPid ?value.pid)
         (emit SAMPLY_STARTED { key: @entity.key })
-        (os/wait ?pid { key: "samply-attached", emit: { success: SAMPLY_ATTACH_ENDED, failure: SAMPLY_HOST_FAILED } })
+        (os/wait ?value.pid { key: "samply-attached", emit: { success: SAMPLY_ATTACH_ENDED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_STOP -> ready when (and @entity.running (> @entity.samplyPid 0))
         (os/kill @entity.samplyPid "INT" { emit: { success: SAMPLY_SIGNALLED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_STOP -> ready when (not (and @entity.running (> @entity.samplyPid 0)))
@@ -104,15 +104,15 @@ orbital SamplyOrbital {
         (set @entity.output ?stdout)
         (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.outputDir @entity.key ".json") } { emit: { success: SAMPLY_PROFILE_READ, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_PROFILE_READ -> ready
-        (set @entity.profileText (default (bytes/to-string ?data) ""))
+        (set @entity.profileText (default (bytes/to-string ?value.data) ""))
         (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.outputDir @entity.key ".syms.json") } { emit: { success: SAMPLY_SYMS_READ, failure: SAMPLY_HOST_FAILED } })
-      SAMPLY_SYMS_READ -> ready when (or (== (json/parse @entity.profileText SamplyProfile) null) (== (json/parse (default (bytes/to-string ?data) "") SamplySyms) null))
+      SAMPLY_SYMS_READ -> ready when (or (== (json/parse @entity.profileText SamplyProfile) null) (== (json/parse (default (bytes/to-string ?value.data) "") SamplySyms) null))
         (set @entity.running false)
         (set @entity.profileText "")
         (emit SAMPLY_FAILED { key: @entity.key, code: "unreadable", error: "the recording or its symbol sidecar is not samply's format" })
-      SAMPLY_SYMS_READ -> ready when (and (!= (json/parse @entity.profileText SamplyProfile) null) (!= (json/parse (default (bytes/to-string ?data) "") SamplySyms) null))
+      SAMPLY_SYMS_READ -> ready when (and (!= (json/parse @entity.profileText SamplyProfile) null) (!= (json/parse (default (bytes/to-string ?value.data) "") SamplySyms) null))
         (let ((profile : SamplyProfile (json/parse @entity.profileText SamplyProfile))
-              (syms : SamplySyms (json/parse (default (bytes/to-string ?data) "") SamplySyms)))
+              (syms : SamplySyms (json/parse (default (bytes/to-string ?value.data) "") SamplySyms)))
           (do
             (set @entity.symbols {})
             (set @entity.symbols (array/reduce @syms.data @entity.symbols (fn acc lib
@@ -240,31 +240,30 @@ orbital SamplyOrbital {
       }
         @description "End the attached recording."
       SAMPLY_SPAWNED {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "os/spawn's success: samply's own pid."
       SAMPLY_SIGNALLED {
       }
         @description "os/kill's success."
       SAMPLY_ATTACH_ENDED {
+        value : { code : number?  signal : number? }!
         key : string
-        code : number?
-        signal : number?
       }
         @description "The attached samply ended and saved its recording."
       SAMPLY_DIR_MADE {
       }
         @description "os/mkdir's success."
       SAMPLY_DIR_RESOLVED {
-        path : string!
+        value : { path : string! }!
       }
         @description "os/realpath's success."
       SAMPLY_PROFILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "The recording, read."
       SAMPLY_SYMS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "The symbol sidecar, read."
       SAMPLY_HOST_FAILED {

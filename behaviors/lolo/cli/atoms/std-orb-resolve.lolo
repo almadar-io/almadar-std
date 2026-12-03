@@ -120,16 +120,16 @@ orbital OrbResolveOrbital {
 
     state resolving {
       INIT -> resolving
-      RESOLVE_RESOLVED -> idle when (and @entity.written (not (and (default @payload.result.loadedResolved false) (!= (default @payload.result.programPath "") @entity.output))))
+      RESOLVE_RESOLVED -> idle when (and @entity.written (not (and (default @payload.value.loadedResolved false) (!= (default @payload.value.programPath "") @entity.output))))
         (emit RESOLVE_ANSWERED { status: 200, body: "" })
-      RESOLVE_RESOLVED -> copying when (and @entity.written (default @payload.result.loadedResolved false) (!= (default @payload.result.programPath "") @entity.output))
-        (set @entity.fromDir (os/path-dir (default @payload.result.programPath "")))
+      RESOLVE_RESOLVED -> copying when (and @entity.written (default @payload.value.loadedResolved false) (!= (default @payload.value.programPath "") @entity.output))
+        (set @entity.fromDir (os/path-dir (default @payload.value.programPath "")))
         (set @entity.toDir (os/path-dir @entity.output))
-        (set @entity.lazyRefs (array/map (default (object/get (default @payload.result.program { lazyPages: [] }) "lazyPages") []) (fn p @p.orbRef)))
+        (set @entity.lazyRefs (array/map (default (object/get (default @payload.value.program { lazyPages: [] }) "lazyPages") []) (fn p @p.orbRef)))
         (set @entity.copyIndex 0)
-        (os/copy (str/concat "/" (str/slice (default @payload.result.programPath "") 1 (str/len (default @payload.result.programPath "")))) (str/concat "/" (str/slice @entity.output 1 (str/len @entity.output))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
+        (os/copy (str/concat "/" (str/slice (default @payload.value.programPath "") 1 (str/len (default @payload.value.programPath "")))) (str/concat "/" (str/slice @entity.output 1 (str/len @entity.output))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
       RESOLVE_RESOLVED -> idle when (not @entity.written)
-        (emit RESOLVE_ANSWERED { status: 200, body: (object/get @payload.result "text") })
+        (emit RESOLVE_ANSWERED { status: 200, body: (object/get @payload.value "text") })
       RESOLVE_REFUSED -> idle
         (emit RESOLVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
     }
@@ -161,7 +161,7 @@ orbital OrbResolveOrbital {
         @description "The program could not be read, resolved or written."
         @tier "internal"
       RESOLVE_RESOLVED {
-        result : ResolvedAnswer!
+        value : ResolvedAnswer!
       }
         @description "program/read: the resolved program's text."
         @tier "internal"

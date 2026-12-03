@@ -3,7 +3,7 @@ app std-program-host [
   inbound: ["cli-host"],
   fs: { cwd: "**/*.lolo": [read], "/**/*.orb": [read], "/**/app.env": [read], "/srv/orb/apps/**": [read] },
   kernel: { "guest": [spawn] },
-  description: "std-program-host — the runtime as a .lolo program (`orb host <shell> <program>`). The cli-host command takes argv: the guest program path, then optional `--grant=<kind>` flags (a kind the guestGrants knob holds: fs, exec, net, credentials) that narrow the guestGrants knob to those kinds; with no flag the guest gets the whole knob, and the knob defaults to no grants at all, so the guest never inherits the host's own. It resolves the program (program/read { resolve }, EXEC-LOAD-1) and opens it as a guest session with program/open, passing the grants at open and only there (EXEC-CONC-7); the host holds the grant `kernel: { guest: [spawn] }` and the kernel refuses an open whose grants the host does not hold, naming them. It emits HOST_LOADED { path } once the guest is open, or HOST_REFUSED { reason } when argv names no program, the file cannot be read, resolved or opened, or a flag names a kind the knob does not hold; the command is answered with a status and body (200 loaded, 400 usage or refused grants, 500 unreadable or refused at open). Once loaded, each HOST_EVENT { key, orbital, trait, event, payload } (payload as JSON text) is forwarded to the guest by a keyed program/dispatch { guest } to Orbital.Trait.EVENT, run on the guest's own lane, and each guest answer is relayed as HOST_ANSWERED { key, result }; a failed dispatch is answered under the key it was sent with. With `--route <path>` the host navigates the guest to that route right after it opens, keyed by the route string, and the answer comes back as HOST_ANSWERED. A guest's lazy pages are carried: each `uses lazy` program the resolve answers rides the opened value in `lazyPrograms`, keyed by the `orbRef` of its page, so program/navigate can load it; a HOST_NAVIGATE { key, route } is forwarded to the guest as a keyed program/navigate and answered as HOST_ANSWERED like an event. A second trait, ProgramApps, lets one running orb host many apps loaded on demand. The appsDir knob names a folder holding one subfolder per app, each with its resolved program at <appsDir>/<app>/current/app.orb (current: the release std-deploy-host made active); idleMs (default 600000) closes an app unused that long and idleCheckMs (default 60000) sets how often that is checked (the check runs on a one second tick and acts once idleCheckMs has passed since the last one). APP_REQUEST { key, app, address, payload, options } runs the event address on the app (an app is opened with program/open { log: { app, release } }, so every log line of its guest work carries its name and release, and with the env its <appsDir>/<app>/current/app.env lists, and with the opener's program port when its own declared grants ask for it (kernel: { guest: [program] }), one NAME=value per line, blank lines and # comments skipped, values taken literally, no file meaning no env of its own; any other read failure fails the load) (an address that is an inbound record { inbound, body, headers } delivers that hook to the app instead, answered with its handler's { status, body }): a loaded app has its lastUsedMs updated, and the request is handed to the row of its key as DISPATCH_RUN { key, app, guest, address, payload, options }: that row makes the keyed program/dispatch (options merged with its guest and the key), so the app's answer returns to the row and never passes through ProgramApps; an app not loaded is marked loading, the request is queued, its file is read with program/read and opened with program/open with no grants, and every queued request for it is replayed when it opens; a request for an app that is loading is only queued. APP_GUEST { key, app } answers APP_GUEST_ANSWERED { key, guest } with the app guest handle, loading the app first the same way (queued while it loads, APP_FAILED { key, error } when the load fails). Each dispatch answer is emitted by its own row as APP_ANSWERED { key, result } or APP_FAILED { key, error, status, code }, and ProgramApps emits APP_FAILED for the rest; an empty app name or appsDir, an unreadable or refused file, or a failed dispatch answers APP_FAILED, and a failed load answers every queued request of that app and forgets the app. APP_UNLOAD { app } closes the app guest, forgets it and emits APP_UNLOADED { app }; the idle tick does the same for each loaded app unused longer than idleMs, and the release check does it for a loaded app whose current no longer exists (readlink answers not-found: the app folder was removed). Each keyed dispatch is made, held and answered by its own row of the AppDispatch entity (one row per key, the app it was sent to, dropped when it answers; the DispatchRow trait), never in a list the host scans. A dispatch that fails with kind crashed (the app's guest kernel crashed) is answered as APP_FAILED by its row as any failure is, and the row emits APP_CRASHED { app } to ProgramApps, which asks the composed std-restart-intensity (CrashWindow, one row per app, crashRestarts inside crashPeriodMs) whether the app may restart: allowed, the app is closed and forgotten exactly as APP_UNLOAD does, so the next request opens a fresh guest, and APP_RESTARTED { app, restarts } is emitted; refused, the guest is closed, the app is kept in the downApps field, APP_DOWN { app, restarts } is emitted and every APP_REQUEST or APP_GUEST for it answers APP_FAILED { key, error, status: 503 } without loading it. APP_UNLOAD of a down app, or a new release seen by the release check on its current link, clears it and empties its crash window; any other failure neither restarts nor counts. APPS_LIST { key } answers APPS_LISTED { key, apps } with every guest held (name, guest, release, current, loading, lastUsedMs, down); a down app is listed once with no guest and down true. The loaded apps are the apps field of the AppHost entity (name, guest, lastUsedMs, loading) and the waiting requests its waiting field."
+  description: "std-program-host — the runtime as a .lolo program (`orb host <shell> <program>`). The cli-host command takes argv: the guest program path, then optional `--grant=<kind>` flags (a kind the guestGrants knob holds: fs, exec, net, credentials) that narrow the guestGrants knob to those kinds; with no flag the guest gets the whole knob, and the knob defaults to no grants at all, so the guest never inherits the host's own. It resolves the program (program/read { resolve }, EXEC-LOAD-1) and opens it as a guest session with program/open, passing the grants at open and only there (EXEC-CONC-7); the host holds the grant `kernel: { guest: [spawn] }` and the kernel refuses an open whose grants the host does not hold, naming them. It emits HOST_LOADED { path } once the guest is open, or HOST_REFUSED { reason } when argv names no program, the file cannot be read, resolved or opened, or a flag names a kind the knob does not hold; the command is answered with a status and body (200 loaded, 400 usage or refused grants, 500 unreadable or refused at open). Once loaded, each HOST_EVENT { key, orbital, trait, event, payload } (payload as JSON text) is forwarded to the guest by a keyed program/dispatch { guest } to Orbital.Trait.EVENT, run on the guest's own lane, and each guest answer is relayed as HOST_ANSWERED { key, result }; a failed dispatch is answered under the key it was sent with. With `--route <path>` the host navigates the guest to that route right after it opens, keyed by the route string, and the answer comes back as HOST_ANSWERED. A guest's lazy pages are carried: each `uses lazy` program the resolve answers rides the opened value in `lazyPrograms`, keyed by the `orbRef` of its page, so program/navigate can load it; a HOST_NAVIGATE { key, route } is forwarded to the guest as a keyed program/navigate and answered as HOST_ANSWERED like an event. A second trait, ProgramApps, lets one running orb host many apps loaded on demand. The appsDir knob names a folder holding one subfolder per app, each with its resolved program at <appsDir>/<app>/current/app.orb (current: the release std-deploy-host made active); idleMs (default 600000) closes an app unused that long and idleCheckMs (default 60000) sets how often that is checked (the check runs on a one second tick and acts once idleCheckMs has passed since the last one). APP_REQUEST { key, app, address, payload, options } runs the event address on the app (an app is opened with program/open { log: { app, release } }, so every log line of its guest work carries its name and release, and with the env its <appsDir>/<app>/current/app.env lists, and with the opener's program port when its own declared grants ask for it (kernel: { guest: [program] }), one NAME=value per line, blank lines and # comments skipped, values taken literally, no file meaning no env of its own; any other read failure fails the load) (an address that is an inbound record { inbound, body, headers } delivers that hook to the app instead, answered with its handler's { status, body }): a loaded app has its lastUsedMs updated, and the request is handed to the row of its key as DISPATCH_RUN { key, app, guest, address, payload, options }: that row makes the keyed program/dispatch (options merged with its guest and the key), so the app's answer returns to the row and never passes through ProgramApps; an app not loaded is marked loading, the request is queued, its file is read with program/read and opened with program/open with no grants, and every queued request for it is replayed when it opens; a request for an app that is loading is only queued. APP_GUEST { key, app } answers APP_GUEST_ANSWERED { key, guest } with the app guest handle, loading the app first the same way (queued while it loads, APP_FAILED { key, error } when the load fails). Each dispatch answer is emitted by its own row as APP_ANSWERED { key, result } or APP_FAILED { key, error, status, code }, and ProgramApps emits APP_FAILED for the rest; an empty app name or appsDir, an unreadable or refused file, or a failed dispatch answers APP_FAILED, and a failed load answers every queued request of that app and forgets the app. APP_UNLOAD { app } closes the app guest, forgets it and emits APP_UNLOADED { app }; the idle tick does the same for each loaded app unused longer than idleMs, and the release check does it for a loaded app whose current no longer exists (readlink answers not-found: the app folder was removed). Each keyed dispatch is made, held and answered by its own row of the AppDispatch entity (one row per key, the app it was sent to, dropped when it answers; the DispatchRow trait), never in a list the host scans. A dispatch that fails with kind crashed (the app's guest kernel crashed) is answered as APP_FAILED by its row as any failure is, and the row emits APP_CRASHED { app } to ProgramApps, which asks the composed std-restart-intensity (CrashWindow, one row per app, crashRestarts inside crashPeriodMs) whether the app may restart: allowed, the app is closed and forgotten exactly as APP_UNLOAD does, so the next request opens a fresh guest, and APP_RESTARTED { app, restarts } is emitted; refused, the guest is closed, the app is kept in the downApps field, APP_DOWN { app, restarts } is emitted and every APP_REQUEST or APP_GUEST for it answers APP_FAILED { key, error, status: 503 } without loading it. APP_UNLOAD of a down app, or a new release seen by the release check on its current link, clears it and empties its crash window; any other failure neither restarts nor counts. APPS_LIST { key } answers APPS_LISTED { key, apps } with every guest held (name, guest, release, current, loading, lastUsedMs, down); a down app is listed once with no guest and down true. The loaded apps are the apps field of the AppHost entity (name, guest, lastUsedMs, loading) and the waiting requests its waiting field. ProgramApps is one row per app: a composer must key APP_REQUEST, APP_GUEST and APP_UNLOAD per (str/concat \"app-\" @payload.app), as the atom keys its own crash, restart, resident and listing routes; composed without that key every app shares one row and the per-app routes miss it. Each row holds that app's releases, waiting requests (at most maxWaiting, default 1000; one more is answered APP_FAILED status 503), pins and down record, and ticks only while it holds an app; a row whose app is gone writes its fields back to their defaults and ends, so a request for an unknown app leaves nothing behind. The AppsIndex trait keeps the names of the app rows, answers APPS_LIST { key } with APPS_LISTED once every row it asked has answered (an app whose row lists nothing is dropped from it), and names its resident knob's apps to their rows at start and every residentCheckMs."
 ]
 uses Spec from "almadar-std/program-host"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -28,6 +28,7 @@ type AppPin = { clientId : string!, app : string!, guest : string! }
 type AppPinsRead = { ended : [string]! }
 type AppHook = { inbound : string!, body : string!, headers : Map string string }
 type AppAddress = string | AppHook
+type AppGather = { want : number!, got : number!, names : [string]!, apps : [AppListed]! }
 type AppWaiting = { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, guestOnly : boolean, clientId : string, mounting : boolean }
 type HostGrants = { fs : [HostFsGrant]?, exec : [string]?, net : [HostNetGrant]?, credentials : [string]? }
 
@@ -68,10 +69,18 @@ orbital ProgramHostOrbital {
     waiting : [AppWaiting]! = []
     pins : Map string AppPin! @description "Each viewer's pinned guest, keyed app|clientId, so a request finds its pin directly instead of scanning every viewer's." = {}
     downApps : [AppDown]! = []
-    lastSweepMs : instant! = "1970-01-01T00:00:00Z"
-    lastReleaseCheckMs : instant! = "1970-01-01T00:00:00Z"
-    lastPinCheckMs : instant! = "1970-01-01T00:00:00Z"
+    lastSweepMs : instant? = null
+    lastReleaseCheckMs : instant? = null
+    lastPinCheckMs : instant? = null
     pinIndex : number = 0
+    residentApp : boolean @description "The app index named this row's app resident: never closed for idleness." = false
+  }
+
+  entity AppIndex [runtime] {
+    id : string!
+    names : [string]! @description "Apps whose rows have started loading; an app whose row lists nothing is dropped from it at the next listing." = []
+    gathers : Map string AppGather! @description "Each APPS_LIST in flight, by its key: how many app rows were asked, how many answered, and what they listed." = {}
+    lastResidentMs : instant! = "1970-01-01T00:00:00Z"
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -111,18 +120,18 @@ orbital ProgramHostOrbital {
     state reading {
       INIT -> reading
       HOST_PROGRAM_READ -> reading
-        (program/open (if (= (array/len (default @payload.result.lazy [])) 0) @payload.result.program (object/set @payload.result.program "lazyPrograms" (object/fromEntries (array/map (default @payload.result.lazy []) (fn l [(object/get (default (array/find (default @payload.result.program.lazyPages []) (fn p (= @p.orbital @l.orbital))) { orbital: "", orbRef: "" }) "orbRef") @l.program]))))) { grants: @entity.grants } { key: "guest" emit: { success: HOST_GUEST_OPENED, failure: HOST_LOAD_FAILED } })
+        (program/open (if (= (array/len (default @payload.value.lazy [])) 0) @payload.value.program (object/set @payload.value.program "lazyPrograms" (object/fromEntries (array/map (default @payload.value.lazy []) (fn l [(object/get (default (array/find (default @payload.value.program.lazyPages []) (fn p (= @p.orbital @l.orbital))) { orbital: "", orbRef: "" }) "orbRef") @l.program]))))) { grants: @entity.grants } { key: "guest" emit: { success: HOST_GUEST_OPENED, failure: HOST_LOAD_FAILED } })
       HOST_GUEST_OPENED -> hosting when (= @entity.route "")
-        (set @entity.guest @payload.result.guest)
+        (set @entity.guest @payload.value.guest)
         (set @entity.loaded true)
         (emit HOST_LOADED { path: @entity.path })
         (emit HOST_COMMAND_ANSWERED { status: 200, body: (str/concat "hosting " @entity.path) })
       HOST_GUEST_OPENED -> hosting when (!= @entity.route "")
-        (set @entity.guest @payload.result.guest)
+        (set @entity.guest @payload.value.guest)
         (set @entity.loaded true)
         (emit HOST_LOADED { path: @entity.path })
         (emit HOST_COMMAND_ANSWERED { status: 200, body: (str/concat "hosting " @entity.path) })
-        (program/navigate { guest: @payload.result.guest route: @entity.route key: @entity.route emit: { success: HOST_GUEST_ANSWERED, failure: HOST_GUEST_FAILED } })
+        (program/navigate { guest: @payload.value.guest route: @entity.route key: @entity.route emit: { success: HOST_GUEST_ANSWERED, failure: HOST_GUEST_FAILED } })
       HOST_LOAD_FAILED -> waiting
         (emit HOST_REFUSED { reason: @payload.error })
         (emit HOST_COMMAND_ANSWERED { status: 500, body: (str/concat "host: " (default @payload.error "")) })
@@ -135,7 +144,7 @@ orbital ProgramHostOrbital {
       HOST_NAVIGATE -> hosting
         (program/navigate { guest: @entity.guest route: @payload.route key: @payload.key emit: { success: HOST_GUEST_ANSWERED, failure: HOST_GUEST_FAILED } })
       HOST_GUEST_ANSWERED -> hosting
-        (emit HOST_ANSWERED { key: @payload.key, result: (json/stringify @payload.result) })
+        (emit HOST_ANSWERED { key: @payload.key, result: (json/stringify @payload.value) })
       HOST_GUEST_FAILED -> hosting
         (emit HOST_ANSWERED { key: (default @payload.key ""), result: (json/stringify { ok: false, error: @payload.error }) })
     }
@@ -157,16 +166,16 @@ orbital ProgramHostOrbital {
         @description "The command or the guest program was refused."
       HOST_ANSWERED -> external { key : string!  result : string! }
         @description "A guest's answer to a forwarded event."
-      HOST_PROGRAM_READ { result : HostResolved! }
+      HOST_PROGRAM_READ { value : HostResolved! }
         @description "The guest program resolved."
         @tier "internal"
-      HOST_GUEST_OPENED { result : HostOpened! }
+      HOST_GUEST_OPENED { value : HostOpened! }
         @description "The guest session opened; its handle keys every dispatch."
         @tier "internal"
       HOST_LOAD_FAILED { error : string }
         @description "A read, resolve or open that failed."
         @tier "internal"
-      HOST_GUEST_ANSWERED { key : string, result : AppValue }
+      HOST_GUEST_ANSWERED { key : string, value : AppValue }
         @description "The keyed dispatch completed."
         @tier "internal"
       HOST_GUEST_FAILED { key : string, error : string }
@@ -225,7 +234,7 @@ orbital ProgramHostOrbital {
         (set @entity.app @payload.app)
         (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @payload.guest }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
       APP_ANSWERED_IN -> idle
-        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
+        (emit APP_ANSWERED { key: @payload.key, result: @payload.value })
       APP_FAILED_IN -> idle
         (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
           (emit APP_FAILED { key: @payload.key, error: (default @payload.error ""), status: (if (= @first null) null @first.status), code: (if (= @first null) null @first.code) }))
@@ -237,7 +246,7 @@ orbital ProgramHostOrbital {
         (set @entity.app @payload.app)
         (program/dispatch @payload.address @payload.payload (object/merge (default @payload.options {}) { guest: @payload.guest }) { key: @payload.key emit: { success: APP_ANSWERED_IN, failure: APP_FAILED_IN } })
       APP_ANSWERED_IN -> idle
-        (emit APP_ANSWERED { key: @payload.key, result: @payload.result })
+        (emit APP_ANSWERED { key: @payload.key, result: @payload.value })
         (set @entity.app "")
       APP_FAILED_IN -> idle when (= (default @payload.kind "") "crashed")
         (let ((first : AppDispatchError? (array/first (default @payload.errors []))))
@@ -265,7 +274,7 @@ orbital ProgramHostOrbital {
       ROW_RUN { key : string!, app : string!, guest : string!, address : AppAddress!, payload : AppValue?, options : Map string AppValue? }
         @description "Internal: run the keyed dispatch of this row on the app guest."
         @tier "internal"
-      APP_ANSWERED_IN { key : string!, result : AppValue }
+      APP_ANSWERED_IN { key : string!, value : AppValue }
         @description "The keyed dispatch to an app completed."
         @tier "internal"
       APP_FAILED_IN { key : string!, error : string, kind : string?, errors : [AppDispatchError]? }
@@ -279,16 +288,14 @@ orbital ProgramHostOrbital {
     initial: serving
 
     state serving {
-      INIT -> serving when (= (array/len @config.resident) 0)
-      INIT -> serving when (> (array/len @config.resident) 0)
-        (emit APP_RESIDENT_LOAD { index: 0 })
-      APP_RESIDENT_LOAD -> serving when (and (< @payload.index (array/len @config.resident)) (!= @config.appsDir "") (not (array/some @entity.apps (fn a (= @a.name (default (array/nth @config.resident @payload.index) ""))))))
-        (set @entity.apps (array/append @entity.apps { name: (default (array/nth @config.resident @payload.index) "") guest: "" lastUsedMs: (time/now) loading: true current: true release: "" }))
-        (os/readlink (str/concat @config.appsDir "/" (default (array/nth @config.resident @payload.index) "") "/current") { key: (default (array/nth @config.resident @payload.index) "") emit: { success: APP_LINK_READ, failure: APP_LINK_UNREAD } })
-        (emit APP_RESIDENT_LOAD { index: (+ @payload.index 1) })
-      APP_RESIDENT_LOAD -> serving when (and (< @payload.index (array/len @config.resident)) (or (= @config.appsDir "") (array/some @entity.apps (fn a (= @a.name (default (array/nth @config.resident @payload.index) ""))))))
-        (emit APP_RESIDENT_LOAD { index: (+ @payload.index 1) })
-      APP_RESIDENT_LOAD -> serving when (>= @payload.index (array/len @config.resident))
+      INIT -> serving
+      APP_RESIDENT -> serving when (and (!= @config.appsDir "") (not (array/some @entity.apps (fn a (= @a.name @payload.app)))))
+        (set @entity.residentApp true)
+        (set @entity.apps (array/append @entity.apps { name: @payload.app guest: "" lastUsedMs: (time/now) loading: true current: true release: "" }))
+        (emit APP_SLOT_UP { app: @payload.app })
+        (os/readlink (str/concat @config.appsDir "/" @payload.app "/current") { key: @payload.app emit: { success: APP_LINK_READ, failure: APP_LINK_UNREAD } })
+      APP_RESIDENT -> serving when (or (= @config.appsDir "") (array/some @entity.apps (fn a (= @a.name @payload.app))))
+        (set @entity.residentApp true)
 
       APP_REQUEST -> serving when (or (= @payload.app "") (= @config.appsDir ""))
         (emit APP_FAILED { key: @payload.key, error: "no app or appsDir named for the request" })
@@ -308,11 +315,14 @@ orbital ProgramHostOrbital {
                 (when (and (!= @cid "") (= @pin null))
                   (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" @cid) { clientId: @cid app: @payload.app guest: @g })))
                 (emit DISPATCH_RUN { key: @payload.key, app: @payload.app, guest: @g, address: @payload.address, payload: @payload.payload, options: (default @payload.options {}) })))))
-      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))))
+      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))) (< (array/len @entity.waiting) @config.maxWaiting))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") mounting: (default @payload.mounting false) }))
+      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))) (>= (array/len @entity.waiting) @config.maxWaiting))
+        (emit APP_FAILED { key: @payload.key, error: "the app is still loading and its queue of waiting requests is full", status: 503 })
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true))))))
         (set @entity.apps (array/append @entity.apps { name: @payload.app guest: "" lastUsedMs: (time/now) loading: true current: true release: "" }))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") mounting: (default @payload.mounting false) }))
+        (emit APP_SLOT_UP { app: @payload.app })
         (os/readlink (str/concat @config.appsDir "/" @payload.app "/current") { key: @payload.app emit: { success: APP_LINK_READ, failure: APP_LINK_UNREAD } })
       APP_GUEST -> serving when (or (= @payload.app "") (= @config.appsDir ""))
         (emit APP_FAILED { key: @payload.key, error: "no app or appsDir named for the request" })
@@ -327,22 +337,25 @@ orbital ProgramHostOrbital {
                 (when (and (!= @cid "") (= @pin null))
                   (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" @cid) { clientId: @cid app: @payload.app guest: @g })))
                 (emit APP_GUEST_ANSWERED { key: @payload.key, guest: @g })))))
-      APP_GUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))))
+      APP_GUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))) (< (array/len @entity.waiting) @config.maxWaiting))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: "" payload: {} options: {} guestOnly: true }))
+      APP_GUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))) (>= (array/len @entity.waiting) @config.maxWaiting))
+        (emit APP_FAILED { key: @payload.key, error: "the app is still loading and its queue of waiting requests is full", status: 503 })
       APP_GUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true))))))
         (set @entity.apps (array/append @entity.apps { name: @payload.app guest: "" lastUsedMs: (time/now) loading: true current: true release: "" }))
         (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: "" payload: {} options: {} guestOnly: true }))
+        (emit APP_SLOT_UP { app: @payload.app })
         (os/readlink (str/concat @config.appsDir "/" @payload.app "/current") { key: @payload.app emit: { success: APP_LINK_READ, failure: APP_LINK_UNREAD } })
 
       APP_LINK_READ -> serving
-        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name (default @payload.key "")) @x.loading) (object/set @x "release" @payload.target) @x))))
-        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
+        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name (default @payload.key "")) @x.loading) (object/set @x "release" @payload.value.target) @x))))
+        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.value.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
       APP_LINK_UNREAD -> serving when (= (default @payload.kind "") "invalid")
-        (emit APP_LINK_READ { target: "current", key: (default @payload.key "") })
+        (emit APP_LINK_READ { value: { target: "current" }, key: (default @payload.key "") })
       APP_LINK_UNREAD -> serving when (!= (default @payload.kind "") "invalid")
         (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: (str/concat "the app's current release could not be read: " (default @payload.error "")) })
       APP_ENV_READ -> serving
-        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string @payload.data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
+        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string @payload.value.data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
           (if (array/some @entries (fn e (= (array/nth @e 1) null)))
             (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: "app.env holds a quoted value that is not a JSON string" })
             (do
@@ -354,11 +367,11 @@ orbital ProgramHostOrbital {
       APP_ENV_UNREAD -> serving when (!= (default @payload.kind "") "not-found")
         (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: (str/concat "app.env could not be read: " (default @payload.error "")) })
       APP_OPENED -> serving when (not (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading)))))
-        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name @payload.key) @x.loading) (object/merge @x { guest: @payload.result.guest lastUsedMs: (time/now) loading: false current: true }) @x))))
-        (emit APP_DRAIN { app: @payload.key, guest: @payload.result.guest })
+        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name @payload.key) @x.loading) (object/merge @x { guest: @payload.value.guest lastUsedMs: (time/now) loading: false current: true }) @x))))
+        (emit APP_DRAIN { app: @payload.key, guest: @payload.value.guest })
       APP_OPENED -> serving when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
         (emit APP_RELEASED { app: @payload.key, release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "") })
-        (set @entity.apps (array/map @entity.apps (fn x (if (= @x.name @payload.key) (if @x.loading (object/merge @x { guest: @payload.result.guest lastUsedMs: (time/now) loading: false current: true }) (if (default @x.current true) (object/merge @x { current: false retiredMs: (time/now) }) @x)) @x))))
+        (set @entity.apps (array/map @entity.apps (fn x (if (= @x.name @payload.key) (if @x.loading (object/merge @x { guest: @payload.value.guest lastUsedMs: (time/now) loading: false current: true }) (if (default @x.current true) (object/merge @x { current: false retiredMs: (time/now) }) @x)) @x))))
       APP_DRAIN -> serving when (not (array/some @entity.waiting (fn w (= @w.app @payload.app))))
       APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false))
         (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} })))
@@ -414,7 +427,7 @@ orbital ProgramHostOrbital {
       APP_PIN_CHECK -> serving when (and (< @payload.index (array/len @entity.apps)) (not (array/some (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") (default (array/nth (array/map @entity.apps (fn a @a.guest)) @payload.index) ""))))))
         (emit APP_PIN_CHECK { index: (+ @payload.index 1) })
       APP_PINS_ENDED -> serving
-        (let ((g (default (array/nth (array/map @entity.apps (fn a @a.guest)) @entity.pinIndex) "")) (gone (default ?result.ended [])))
+        (let ((g (default (array/nth (array/map @entity.apps (fn a @a.guest)) @entity.pinIndex) "")) (gone (default ?value.ended [])))
           (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (let ((p (object/get @entity.pins @k { clientId: "" app: "" guest: "" }))) (and (= @p.guest @g) (array/includes @gone @p.clientId))))))))
         (emit APP_PIN_CHECK { index: (+ @entity.pinIndex 1) })
       APP_PINS_UNREAD -> serving
@@ -429,22 +442,20 @@ orbital ProgramHostOrbital {
           (do
             (os/readlink (str/concat @config.appsDir "/" @d.app "/current") { key: @d.app emit: { success: APP_RELEASE_SEEN, failure: APP_RELEASE_UNSEEN } })
             (emit APP_RELEASE_CHECK { index: (+ @payload.index 1) })))
-      APP_RELEASE_CHECK -> serving when (and (>= @payload.index (+ (array/len (array/filter @entity.apps (fn a (and (default @a.current true) (not @a.loading))))) (array/len @entity.downApps))) (= (array/len @config.resident) 0))
-      APP_RELEASE_CHECK -> serving when (and (>= @payload.index (+ (array/len (array/filter @entity.apps (fn a (and (default @a.current true) (not @a.loading))))) (array/len @entity.downApps))) (> (array/len @config.resident) 0))
-        (emit APP_RESIDENT_LOAD { index: 0 })
-      APP_RELEASE_SEEN -> serving when (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading)))))
-        (set @entity.apps (array/append @entity.apps { name: (default @payload.key "") guest: "" lastUsedMs: (time/now) loading: true current: false release: @payload.target }))
-        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
-      APP_RELEASE_SEEN -> serving when (array/some @entity.downApps (fn d (and (= @d.app (default @payload.key "")) (!= @d.release @payload.target))))
+      APP_RELEASE_CHECK -> serving when (>= @payload.index (+ (array/len (array/filter @entity.apps (fn a (and (default @a.current true) (not @a.loading))))) (array/len @entity.downApps)))
+      APP_RELEASE_SEEN -> serving when (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.value.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading)))))
+        (set @entity.apps (array/append @entity.apps { name: (default @payload.key "") guest: "" lastUsedMs: (time/now) loading: true current: false release: @payload.value.target }))
+        (os/read-file (str/concat @config.appsDir "/" (default @payload.key "") "/" @payload.value.target "/app.env") { key: (default @payload.key "") emit: { success: APP_ENV_READ, failure: APP_ENV_UNREAD } })
+      APP_RELEASE_SEEN -> serving when (array/some @entity.downApps (fn d (and (= @d.app (default @payload.key "")) (!= @d.release @payload.value.target))))
         (emit APP_UNLOAD { app: (default @payload.key "") })
-      APP_RELEASE_SEEN -> serving when (not (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))))))
+      APP_RELEASE_SEEN -> serving when (not (and (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (default @a.current true) (not @a.loading) (!= (default @a.release "") @payload.value.target)))) (not (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))))))
       APP_RELEASE_UNSEEN -> serving when (= (default @payload.kind "") "invalid")
-        (emit APP_RELEASE_SEEN { target: "current", key: (default @payload.key "") })
+        (emit APP_RELEASE_SEEN { value: { target: "current" }, key: (default @payload.key "") })
       APP_RELEASE_UNSEEN -> serving when (and (= (default @payload.kind "") "not-found") (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (not @a.loading)))))
         (emit APP_UNLOAD { app: (default @payload.key "") })
       APP_RELEASE_UNSEEN -> serving when (and (!= (default @payload.kind "") "invalid") (not (and (= (default @payload.kind "") "not-found") (array/some @entity.apps (fn a (and (= @a.name (default @payload.key "")) (not @a.loading)))))))
-      APPS_LIST -> serving
-        (emit APPS_LISTED { key: @payload.key, apps: (array/concat (array/map @entity.apps (fn a { name: @a.name, guest: @a.guest, release: (default @a.release ""), current: (default @a.current true), loading: @a.loading, lastUsedMs: @a.lastUsedMs, down: false })) (array/map @entity.downApps (fn d { name: @d.app, guest: "", release: @d.release, current: true, loading: false, lastUsedMs: @d.sinceMs, down: true }))) })
+      APP_SLOT_LIST -> serving
+        (emit APP_SLOT_LISTED { key: @payload.key, app: @payload.app, apps: (array/concat (array/map @entity.apps (fn a { name: @a.name, guest: @a.guest, release: (default @a.release ""), current: (default @a.current true), loading: @a.loading, lastUsedMs: @a.lastUsedMs, down: false })) (array/map @entity.downApps (fn d { name: @d.app, guest: "", release: @d.release, current: true, loading: false, lastUsedMs: @d.sinceMs, down: true }))) })
 
       APP_UNLOAD -> serving when (= (array/len (array/filter @entity.apps (fn a (and (= @a.name @payload.app) (not @a.loading))))) 1)
         (let ((a (array/find @entity.apps (fn x (and (= @x.name @payload.app) (not @x.loading))))))
@@ -464,8 +475,8 @@ orbital ProgramHostOrbital {
       APP_UNLOAD -> serving when (and (= (array/len (array/filter @entity.apps (fn a (and (= @a.name @payload.app) (not @a.loading))))) 0) (array/some @entity.downApps (fn d (= @d.app @payload.app))))
         (set @entity.downApps (array/filter @entity.downApps (fn d (!= @d.app @payload.app))))
         (emit RESTART_RESET { key: @payload.app })
-      APP_IDLE_SWEEP -> serving when (array/some @entity.apps (fn a (and (not @a.loading) (or (and (default @a.current true) (not (array/includes @config.resident @a.name)) (> (time/diff (time/now) @a.lastUsedMs "ms") @config.idleMs)) (and (not (default @a.current true)) (or (> (time/diff (time/now) @a.lastUsedMs "ms") @config.idleMs) (> (time/diff (time/now) (default @a.retiredMs (time/now)) "ms") @config.drainMs)))))))
-        (let ((a (array/find @entity.apps (fn x (and (not @x.loading) (or (and (default @x.current true) (not (array/includes @config.resident @x.name)) (> (time/diff (time/now) @x.lastUsedMs "ms") @config.idleMs)) (and (not (default @x.current true)) (or (> (time/diff (time/now) @x.lastUsedMs "ms") @config.idleMs) (> (time/diff (time/now) (default @x.retiredMs (time/now)) "ms") @config.drainMs)))))))))
+      APP_IDLE_SWEEP -> serving when (array/some @entity.apps (fn a (and (not @a.loading) (or (and (default @a.current true) (not @entity.residentApp) (> (time/diff (time/now) @a.lastUsedMs "ms") @config.idleMs)) (and (not (default @a.current true)) (or (> (time/diff (time/now) @a.lastUsedMs "ms") @config.idleMs) (> (time/diff (time/now) (default @a.retiredMs (time/now)) "ms") @config.drainMs)))))))
+        (let ((a (array/find @entity.apps (fn x (and (not @x.loading) (or (and (default @x.current true) (not @entity.residentApp) (> (time/diff (time/now) @x.lastUsedMs "ms") @config.idleMs)) (and (not (default @x.current true)) (or (> (time/diff (time/now) @x.lastUsedMs "ms") @config.idleMs) (> (time/diff (time/now) (default @x.retiredMs (time/now)) "ms") @config.drainMs)))))))))
           (do
             (set @entity.apps (array/filter @entity.apps (fn x (!= @x.guest @a.guest))))
             (set @entity.pins (object/omit @entity.pins (array/filter (object/keys @entity.pins) (fn k (= (object/get (object/get @entity.pins @k { clientId: "" app: "" guest: "" }) "guest" "") @a.guest)))))
@@ -478,15 +489,21 @@ orbital ProgramHostOrbital {
     }
 
     ticks {
-      idleCheck every 1s when (>= (time/diff (time/now) @entity.lastSweepMs "ms") @config.idleCheckMs)
+      idleCheck every 1s when (and (> (array/len @entity.apps) 0) (or (= @entity.lastSweepMs null) (>= (time/diff (time/now) @entity.lastSweepMs "ms") @config.idleCheckMs)))
         (set @entity.lastSweepMs (time/now))
         (emit APP_IDLE_SWEEP { swept: 0 })
-      pinCheck every 1s when (and (> @config.pinCheckMs 0) (>= (time/diff (time/now) @entity.lastPinCheckMs "ms") @config.pinCheckMs))
+      pinCheck every 1s when (and (> (array/len @entity.apps) 0) (> @config.pinCheckMs 0) (or (= @entity.lastPinCheckMs null) (>= (time/diff (time/now) @entity.lastPinCheckMs "ms") @config.pinCheckMs)))
         (set @entity.lastPinCheckMs (time/now))
         (emit APP_PIN_CHECK { index: 0 })
-      releaseCheck every 1s when (and (> @config.releaseCheckMs 0) (>= (time/diff (time/now) @entity.lastReleaseCheckMs "ms") @config.releaseCheckMs))
+      releaseCheck every 1s when (and (or (> (array/len @entity.apps) 0) (> (array/len @entity.downApps) 0)) (> @config.releaseCheckMs 0) (or (= @entity.lastReleaseCheckMs null) (>= (time/diff (time/now) @entity.lastReleaseCheckMs "ms") @config.releaseCheckMs)))
         (set @entity.lastReleaseCheckMs (time/now))
         (emit APP_RELEASE_CHECK { index: 0 })
+      rowQuiet every 1s when (and (= (array/len @entity.apps) 0) (= (array/len @entity.downApps) 0) (= (array/len @entity.waiting) 0) (or (!= @entity.lastSweepMs null) (!= @entity.lastPinCheckMs null) (!= @entity.lastReleaseCheckMs null) (!= @entity.pinIndex 0) (> (array/len (object/keys @entity.pins)) 0)))
+        (set @entity.lastSweepMs null)
+        (set @entity.lastPinCheckMs null)
+        (set @entity.lastReleaseCheckMs null)
+        (set @entity.pinIndex 0)
+        (set @entity.pins {})
     }
 
     emits {
@@ -496,8 +513,12 @@ orbital ProgramHostOrbital {
         @description "An APP_REQUEST that could not be answered: no app named, the app's file unreadable or refused at open, or the dispatch failed, or (status 409, code SESSION_ENDED) a request from a client with no pin that is not mounting: the client is pinned and must send its mounts again."
       APP_UNLOADED -> external { app : string! }
         @description "A hosted app was closed: by APP_UNLOAD, because it sat unused past idleMs, or because its current was removed."
-      APPS_LISTED -> external { key : string!  apps : [AppListed]! }
-        @description "Every guest the host holds, answering an APPS_LIST under its key: name, guest handle, release, whether it is the current release, whether it is still loading, when it was last used, and whether the app is down; an app that is down holds no guest and is listed once, with the release it crashed on and the instant it went down."
+      APP_SLOT_LISTED { key : string!, app : string!, apps : [AppListed]! }
+        @description "Internal: this app's guests, answering the app index's APP_SLOT_LIST under the listing's key."
+        @tier "internal"
+      APP_SLOT_UP { app : string! }
+        @description "Internal: this app's row started loading it; the app index adds the name it lists."
+        @tier "internal"
       APP_RESTARTED -> external { app : string!  restarts : number! }
         @description "A hosted app's guest crashed within the crash budget: its guest was closed and the app forgotten, so the next request opens a fresh guest; restarts counts this one inside crashPeriodMs."
       APP_DOWN -> external { app : string!  restarts : number! }
@@ -508,13 +529,13 @@ orbital ProgramHostOrbital {
         @description "A new release of a loaded app could not be read or opened; the earlier release keeps serving."
       APP_RELEASE_CLOSED -> external { app : string!  release : string! }
         @description "An earlier release of an app was closed: unused past idleMs, past drainMs since it stopped being current, or by APP_UNLOAD."
-      APP_LINK_READ { target : string!, key : string }
+      APP_LINK_READ { value : { target : string! }!, key : string }
         @description "The release a loading app's current links to (current itself when it is a folder)."
         @tier "internal"
       APP_LINK_UNREAD { error : string, kind : string, key : string }
         @description "A loading app's current could not be read as a link: invalid (a folder, not a link) loads the folder, anything else fails the load."
         @tier "internal"
-      APP_ENV_READ { data : bytes!, key : string }
+      APP_ENV_READ { value : { data : bytes! }!, key : string }
         @description "An app's app.env read: its NAME=value lines are the env it is opened with."
         @tier "internal"
       APP_ENV_UNREAD { error : string, kind : string, key : string }
@@ -522,7 +543,7 @@ orbital ProgramHostOrbital {
         @tier "internal"
         @description "An app's program resolved."
         @tier "internal"
-      APP_OPENED { result : HostOpened!, key : string }
+      APP_OPENED { value : HostOpened!, key : string }
         @description "An app's guest session opened."
         @tier "internal"
       APP_LOAD_FAILED { error : string, key : string }
@@ -543,14 +564,11 @@ orbital ProgramHostOrbital {
       APP_PIN_CHECK { index : number! }
         @description "Ask the next loaded app's guest which of its pinned viewers' sessions it has freed."
         @tier "internal"
-      APP_RELEASE_SEEN { target : string!, key : string }
+      APP_RELEASE_SEEN { value : { target : string! }!, key : string }
         @description "The release a loaded app's current links to now."
         @tier "internal"
       APP_RELEASE_UNSEEN { error : string, kind : string, key : string }
         @description "A loaded app's current could not be read as a link: invalid means it is a folder (the release current), anything else keeps the loaded release."
-        @tier "internal"
-      APP_RESIDENT_LOAD { index : number! }
-        @description "Load the next resident app at start."
         @tier "internal"
       APP_UNLOAD { app : string! }
         @description "Close the next guest of an app being unloaded."
@@ -567,7 +585,7 @@ orbital ProgramHostOrbital {
     }
 
     listens {
-      APP_PINS_ENDED { result : AppPinsRead! }
+      APP_PINS_ENDED { value : AppPinsRead! }
         @description "program/inputs { guest, ended }'s answer: those of an app's pinned viewers whose sessions its guest has freed."
         @tier "internal"
       APP_PINS_UNREAD { error : string!, kind : string }
@@ -579,8 +597,12 @@ orbital ProgramHostOrbital {
         @description "Ask for the guest handle of a hosted app (the release the clientId is pinned to, else the current one), loading the app from appsDir when it is not open; answered as APP_GUEST_ANSWERED, or APP_FAILED under the key."
       APP_UNLOAD { app : string! }
         @description "Close every guest of a hosted app and forget it."
-      APPS_LIST { key : string! }
-        @description "Ask for every guest the host holds; answered as APPS_LISTED under the key."
+      APP_SLOT_LIST { key : string!, app : string! }
+        @description "Internal: the app index asks this app's row for its guests under a listing's key."
+        @tier "internal"
+      APP_RESIDENT { app : string! }
+        @description "Internal: the app index names this row's app resident: it is loaded now if it is not, and never closed for idleness."
+        @tier "internal"
       APP_RESTART_ALLOWED { key : string!, restarts : number! }
         @description "The crash window allows the restart of the app named key."
         @tier "internal"
@@ -590,9 +612,11 @@ orbital ProgramHostOrbital {
       APP_CRASHED { app : string! }
         @description "The row of a crashed dispatch names the app it was sent to."
         @tier "internal"
-      DispatchRow.APP_CRASHED -> APP_CRASHED
-      CrashWindow.RESTART_ALLOWED -> APP_RESTART_ALLOWED
-      CrashWindow.RESTART_REFUSED -> APP_RESTART_REFUSED
+      DispatchRow.APP_CRASHED -> APP_CRASHED per (str/concat "app-" @payload.app)
+      CrashWindow.RESTART_ALLOWED -> APP_RESTART_ALLOWED per (str/concat "app-" @payload.key)
+      CrashWindow.RESTART_REFUSED -> APP_RESTART_REFUSED per (str/concat "app-" @payload.key)
+      AppsIndex.APP_RESIDENT -> APP_RESIDENT per (str/concat "app-" @payload.app)
+      AppsIndex.APP_SLOT_LIST -> APP_SLOT_LIST per (str/concat "app-" @payload.app)
     }
 
     config {
@@ -624,12 +648,98 @@ orbital ProgramHostOrbital {
         @label "Drain limit"
         @description "How long an earlier release keeps serving the clients pinned to it after a new release became current; past it the earlier guest closes and those clients reach the current release."
         @tier "domain"
-      resident : [string] = []
-        @label "Resident apps"
-        @description "Apps opened when the host starts and never closed for idleness, for apps whose background work must run with nobody connected; one not loaded yet (its release came after the start, or its load failed) is opened again after each release check."
+      maxWaiting : number = 1000
+        @label "Waiting limit"
+        @description "Requests one app holds while it loads; one more is answered APP_FAILED status 503 instead of queued."
         @tier "domain"
     }
   }
 
-  page boot as ProgramHostOrbitalStart -> ProgramHost, ArgsCli, ProgramApps, DispatchRow, CrashWindow
+  trait AppsIndex -> AppIndex [optimistic] {
+    initial: indexing
+
+    state indexing {
+      INIT -> indexing
+        (emit APP_RESIDENT_NEXT { index: 0 })
+      APP_RESIDENT_NEXT -> indexing when (< @payload.index (array/len @config.resident))
+        (emit APP_RESIDENT { app: (default (array/nth @config.resident @payload.index) "") })
+        (emit APP_RESIDENT_NEXT { index: (+ @payload.index 1) })
+      APP_RESIDENT_NEXT -> indexing when (>= @payload.index (array/len @config.resident))
+      APP_SLOT_UP -> indexing when (not (array/includes @entity.names @payload.app))
+        (set @entity.names (array/append @entity.names @payload.app))
+      APP_SLOT_UP -> indexing when (array/includes @entity.names @payload.app)
+      APPS_LIST -> indexing when (= (array/len @entity.names) 0)
+        (emit APPS_LISTED { key: @payload.key, apps: [] })
+      APPS_LIST -> indexing when (and (> (array/len @entity.names) 0) (not (object/has @entity.gathers @payload.key)))
+        (set @entity.gathers (object/set @entity.gathers @payload.key { want: (array/len @entity.names) got: 0 names: @entity.names apps: [] }))
+        (emit APPS_LIST_NEXT { key: @payload.key, index: 0 })
+      APPS_LIST -> indexing when (and (> (array/len @entity.names) 0) (object/has @entity.gathers @payload.key))
+      APPS_LIST_NEXT -> indexing when (and (object/has @entity.gathers @payload.key) (< @payload.index (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "want" 0)))
+        (emit APP_SLOT_LIST { key: @payload.key, app: (default (array/nth (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "names" []) @payload.index) "") })
+        (emit APPS_LIST_NEXT { key: @payload.key, index: (+ @payload.index 1) })
+      APPS_LIST_NEXT -> indexing when (not (and (object/has @entity.gathers @payload.key) (< @payload.index (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "want" 0))))
+      APP_SLOT_LISTED -> indexing when (not (object/has @entity.gathers @payload.key))
+        (when (= (array/len @payload.apps) 0)
+          (set @entity.names (array/filter @entity.names (fn n (!= @n @payload.app)))))
+      APP_SLOT_LISTED -> indexing when (and (object/has @entity.gathers @payload.key) (< (+ (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "got" 0) 1) (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "want" 0)))
+        (let ((g (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] })))
+          (set @entity.gathers (object/set @entity.gathers @payload.key { want: @g.want got: (+ @g.got 1) names: @g.names apps: (array/concat @g.apps @payload.apps) })))
+        (when (= (array/len @payload.apps) 0)
+          (set @entity.names (array/filter @entity.names (fn n (!= @n @payload.app)))))
+      APP_SLOT_LISTED -> indexing when (and (object/has @entity.gathers @payload.key) (>= (+ (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "got" 0) 1) (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "want" 0)))
+        (emit APPS_LISTED { key: @payload.key, apps: (array/concat (object/get (object/get @entity.gathers @payload.key { want: 0 got: 0 names: [] apps: [] }) "apps" []) @payload.apps) })
+        (set @entity.gathers (object/omit @entity.gathers [@payload.key]))
+        (when (= (array/len @payload.apps) 0)
+          (set @entity.names (array/filter @entity.names (fn n (!= @n @payload.app)))))
+    }
+
+    ticks {
+      residentCheck every 1s when (and (> (array/len @config.resident) 0) (> @config.residentCheckMs 0) (>= (time/diff (time/now) @entity.lastResidentMs "ms") @config.residentCheckMs))
+        (set @entity.lastResidentMs (time/now))
+        (emit APP_RESIDENT_NEXT { index: 0 })
+    }
+
+    emits {
+      APPS_LISTED -> external { key : string!  apps : [AppListed]! }
+        @description "Every guest the host holds, answering an APPS_LIST under its key once every app row it asked has answered: name, guest handle, release, whether it is the current release, whether it is still loading, when it was last used, and whether the app is down; an app that is down holds no guest and is listed once, with the release it crashed on and the instant it went down. A second APPS_LIST under a key still being gathered is answered by the gather in flight."
+      APP_RESIDENT { app : string! }
+        @description "Internal: name a resident app to its row, which loads it when it is not loaded."
+        @tier "internal"
+      APP_RESIDENT_NEXT { index : number! }
+        @description "Internal: name the next resident app to its row."
+        @tier "internal"
+      APP_SLOT_LIST { key : string!, app : string! }
+        @description "Internal: ask one app's row for its guests under a listing's key."
+        @tier "internal"
+      APPS_LIST_NEXT { key : string!, index : number! }
+        @description "Internal: ask the next app row of a listing."
+        @tier "internal"
+    }
+
+    listens {
+      APPS_LIST { key : string! }
+        @description "Ask for every guest the host holds; answered as APPS_LISTED under the key."
+      APP_SLOT_UP { app : string! }
+        @description "An app row started loading its app."
+        @tier "internal"
+      APP_SLOT_LISTED { key : string!, app : string!, apps : [AppListed]! }
+        @description "One app row's guests for a listing."
+        @tier "internal"
+      ProgramApps.APP_SLOT_UP -> APP_SLOT_UP
+      ProgramApps.APP_SLOT_LISTED -> APP_SLOT_LISTED
+    }
+
+    config {
+      resident : [string] = []
+        @label "Resident apps"
+        @description "Apps opened when the host starts and never closed for idleness, for apps whose background work must run with nobody connected; each is named to its row again every residentCheckMs, so one not loaded yet (its release came after the start, or its load failed) is opened then."
+        @tier "domain"
+      residentCheckMs : number = 5000
+        @label "Resident check interval"
+        @description "How often, in milliseconds, the resident apps are named to their rows again; 0 never after the start."
+        @tier "domain"
+    }
+  }
+
+  page boot as ProgramHostOrbitalStart -> ProgramHost, ArgsCli, ProgramApps, DispatchRow, CrashWindow, AppsIndex
 }

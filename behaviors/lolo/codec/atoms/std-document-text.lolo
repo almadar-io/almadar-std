@@ -374,7 +374,7 @@ orbital DocumentTextOrbital {
       DOC_TEXT_READ -> visionOpen
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
       DOC_FILE_READ -> describing
-        (emit LLM_GENERATE { userPrompt: @config.visionPrompt, temperature: 0, maxTokens: 0, images: [{ mediaType: @entity.mediaType, data: (bytes/to-base64 @payload.data) }] })
+        (emit LLM_GENERATE { userPrompt: @config.visionPrompt, temperature: 0, maxTokens: 0, images: [{ mediaType: @entity.mediaType, data: (bytes/to-base64 @payload.value.data) }] })
       DOC_FILE_FAILED -> releasing when @entity.rendered
         (set @entity.failed true)
         (set @entity.error (str/concat "a page image could not be read: " (default @payload.error "unknown")))
@@ -425,11 +425,11 @@ orbital DocumentTextOrbital {
       INIT -> reading
       DOC_TEXT_READ -> reading
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
-      DOC_FILE_READ -> ready when (== (bytes/to-string @payload.data) null)
+      DOC_FILE_READ -> ready when (== (bytes/to-string @payload.value.data) null)
         (emit DOC_TEXT_FAILED { key: @entity.key, error: "the file is not valid UTF-8 text", code: "doc_not_text" })
         (set @entity.key "")
-      DOC_FILE_READ -> ready when (!= (bytes/to-string @payload.data) null)
-        (emit DOC_TEXT { key: @entity.key, pages: [{ page: 1, text: (default (bytes/to-string @payload.data) "") }], method: "text" })
+      DOC_FILE_READ -> ready when (!= (bytes/to-string @payload.value.data) null)
+        (emit DOC_TEXT { key: @entity.key, pages: [{ page: 1, text: (default (bytes/to-string @payload.value.data) "") }], method: "text" })
         (set @entity.key "")
       DOC_FILE_FAILED -> ready
         (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "the file could not be read: " (default @payload.error "unknown")), code: "doc_unreadable" })
@@ -586,7 +586,7 @@ orbital DocumentTextOrbital {
       }
         @description "std-llm's LLM_FAILED."
       DOC_FILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
         key : string
       }
         @description "The os/read-file answer for a text file."

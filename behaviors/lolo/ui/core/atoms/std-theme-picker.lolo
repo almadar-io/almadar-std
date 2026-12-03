@@ -180,10 +180,10 @@ orbital ThemePickerOrbital {
     state idle {
       INIT -> idle
         (kv/get @config.store "theme" { key: "theme", emit: { success: LOCAL_READ, failure: LOCAL_UNREAD } })
-      LOCAL_READ -> idle when (and ?found (validate/string ?value) (!= ?value ""))
-        (when (!= ?value @currentTheme) (theme/set ?value { emit: { success: LOCAL_BOUND, failure: LOCAL_REFUSED } }))
-      LOCAL_READ -> idle when (and ?found (= ?value ""))
-      LOCAL_READ -> idle when (not (and ?found (validate/string ?value)))
+      LOCAL_READ -> idle when (and ?value.found (validate/string ?value.value) (!= ?value.value ""))
+        (when (!= ?value.value @currentTheme) (theme/set ?value.value { emit: { success: LOCAL_BOUND, failure: LOCAL_REFUSED } }))
+      LOCAL_READ -> idle when (and ?value.found (= ?value.value ""))
+      LOCAL_READ -> idle when (not (and ?value.found (validate/string ?value.value)))
         (emit THEME_LOCAL_MISSING {})
       LOCAL_UNREAD -> idle
         (emit THEME_RESTORE_FAILED { error: (str/concat "the browser's kept theme could not be read: " (default ?error "")) })
@@ -219,7 +219,7 @@ orbital ThemePickerOrbital {
       *.THEME_CHOSEN -> THEME_CHOSEN
       THEME_CHOSEN { theme : string! }
         @description "A theme was chosen or restored; keep it in the browser."
-      LOCAL_READ { found : boolean!, value : string, key : string }
+      LOCAL_READ { value : { found : boolean!  value : string }!  key : string }
       LOCAL_UNREAD { error : string, kind : string }
       LOCAL_BOUND { theme : string! }
       LOCAL_REFUSED { error : string!, kind : string! }

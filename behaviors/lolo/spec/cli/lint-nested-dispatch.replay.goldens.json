@@ -1,0 +1,3346 @@
+{
+  "atom": "cli/atoms/std-orb-lint-nested-dispatch.lolo",
+  "trait": "OrbLintNestedDispatch",
+  "note": "P-058 owner ruling 2026-12-01 (EXEC-CONC-10): an unkeyed program/dispatch into the program from a viewer's session trait runs nested in place; its cascade, followed over the kernel's owners fact (the LINT_OWNERS payload is what program/read { resolve, owners } answers) and the collector's emit calls, must not reach a trait of another owner class. The collector answers are what std-orb-lint-host-calls gives for the same calls.",
+  "cases": [
+    {
+      "id": "an-unkeyed-dispatch-from-a-viewer-trait-to-a-boot-trait-crosses-to-the-program",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "Desk.ASK",
+                  {},
+                  {
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_NESTED_DISPATCH_CROSSES_OWNER",
+                      "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                      "message": "`View` dispatches `Desk.ASK` without a key, so it runs nested in place inside its own dispatch, and that dispatch's cascade reaches `Desk`, whose owner class is `shared`: a dispatch nested in place may not cross to another owner (EXEC-CONC-10), and the served host refuses it",
+                      "suggestion": "give the program/dispatch a `key` and continue on its success route, or emit the event and listen for the answer",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unkeyed-dispatch-whose-cascade-reaches-a-keyed-row-crosses-to-the-row",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": [
+              {
+                "event": "WORK",
+                "to": "Line",
+                "triggers": "WORK",
+                "keyed": true,
+                "crossing": true,
+                "from": "Pane"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "Shop.Pane.GO",
+                  {},
+                  {
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              },
+              {
+                "head": "emit",
+                "path": "orbitals[0 (Shop)].traits[1 (Pane)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "emit",
+                  "WORK",
+                  {
+                    "key": "r1"
+                  }
+                ],
+                "tname": "Pane",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_NESTED_DISPATCH_CROSSES_OWNER",
+                      "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                      "message": "`View` dispatches `Shop.Pane.GO` without a key, so it runs nested in place inside its own dispatch, and that dispatch's cascade reaches `Line`, whose owner class is `row`: a dispatch nested in place may not cross to another owner (EXEC-CONC-10), and the served host refuses it",
+                      "suggestion": "give the program/dispatch a `key` and continue on its success route, or emit the event and listen for the answer",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-literal-inbound-delivery-reaches-the-trait-declaring-it",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  {
+                    "inbound": "hook",
+                    "body": "",
+                    "headers": {}
+                  },
+                  {
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_NESTED_DISPATCH_CROSSES_OWNER",
+                      "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                      "message": "`View` dispatches `{ inbound: hook }` without a key, so it runs nested in place inside its own dispatch, and that dispatch's cascade reaches `Desk`, whose owner class is `shared`: a dispatch nested in place may not cross to another owner (EXEC-CONC-10), and the served host refuses it",
+                      "suggestion": "give the program/dispatch a `key` and continue on its success route, or emit the event and listen for the answer",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-keyed-dispatch-is-not-nested",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "Desk.ASK",
+                  {},
+                  {
+                    "key": "k1",
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-guest-dispatch-runs-on-another-kernel",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "Desk.ASK",
+                  {},
+                  {
+                    "guest": "@entity.guest",
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-crossing-made-by-emit-and-listen-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": [
+              {
+                "event": "SEEN",
+                "to": "Desk",
+                "triggers": "ASK",
+                "keyed": false,
+                "crossing": true,
+                "from": "View"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "emit",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "emit",
+                  "SEEN",
+                  {}
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-nested-dispatch-that-stays-within-session-traits-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": [
+              {
+                "event": "SEEN",
+                "to": "View",
+                "triggers": "SEEN",
+                "keyed": false,
+                "crossing": false,
+                "from": "Pane"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "Pane.GO",
+                  {},
+                  {
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              },
+              {
+                "head": "emit",
+                "path": "orbitals[0 (Shop)].traits[1 (Pane)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "emit",
+                  "SEEN",
+                  {}
+                ],
+                "tname": "Pane",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-asker-on-a-boot-page-runs-on-the-program-kernel",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": [
+              {
+                "event": "WORK",
+                "to": "Line",
+                "triggers": "WORK",
+                "keyed": true,
+                "crossing": true,
+                "from": "Desk"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[2 (Desk)].stateMachine.transitions[2].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "Desk.ASK",
+                  {},
+                  {
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "Desk",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              },
+              {
+                "head": "emit",
+                "path": "orbitals[0 (Shop)].traits[2 (Desk)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "emit",
+                  "WORK",
+                  {
+                    "key": "r1"
+                  }
+                ],
+                "tname": "Desk",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-dynamic-address-is-not-decided",
+      "steps": [
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_OWNERS",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "traits": [
+              {
+                "trait": "View",
+                "owner": "session"
+              },
+              {
+                "trait": "Pane",
+                "owner": "session"
+              },
+              {
+                "trait": "Desk",
+                "owner": "shared"
+              },
+              {
+                "trait": "Line",
+                "owner": "row"
+              }
+            ],
+            "edges": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": []
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "name": "Shop",
+                  "traits": [
+                    {
+                      "name": "View",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          },
+                          {
+                            "key": "SEEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          },
+                          {
+                            "event": "SEEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Pane",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Desk",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "ASK"
+                          },
+                          {
+                            "key": "HOOK",
+                            "inbound": {
+                              "name": "hook"
+                            }
+                          },
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "ASK"
+                          },
+                          {
+                            "event": "HOOK"
+                          },
+                          {
+                            "event": "GO"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Line",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "WORK"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "WORK"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "path": "/",
+                      "protocol": "",
+                      "traits": [
+                        {
+                          "ref": "View"
+                        },
+                        {
+                          "ref": "Pane"
+                        }
+                      ]
+                    },
+                    {
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Desk"
+                        },
+                        {
+                          "ref": "Line"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "nested-dispatch:",
+                  "orbitals": [
+                    {
+                      "name": "Shop",
+                      "traits": [
+                        {
+                          "name": "View",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              },
+                              {
+                                "key": "SEEN"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              },
+                              {
+                                "event": "SEEN"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Pane",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Desk",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "ASK"
+                              },
+                              {
+                                "key": "HOOK",
+                                "inbound": {
+                                  "name": "hook"
+                                }
+                              },
+                              {
+                                "key": "GO"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "ASK"
+                              },
+                              {
+                                "event": "HOOK"
+                              },
+                              {
+                                "event": "GO"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "Line",
+                          "stateMachine": {
+                            "events": [
+                              {
+                                "key": "WORK"
+                              }
+                            ],
+                            "transitions": [
+                              {
+                                "event": "WORK"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "pages": [
+                        {
+                          "path": "/",
+                          "protocol": "",
+                          "traits": [
+                            {
+                              "ref": "View"
+                            },
+                            {
+                              "ref": "Pane"
+                            }
+                          ]
+                        },
+                        {
+                          "path": "",
+                          "protocol": "boot",
+                          "traits": [
+                            {
+                              "ref": "Desk"
+                            },
+                            {
+                              "ref": "Line"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "emit"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "HOST_CALLS_HEARD",
+          "from": "ready",
+          "payload": {
+            "requestId": "nested-dispatch:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (Shop)].traits[0 (View)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "@payload.address",
+                  {},
+                  {
+                    "emit": {
+                      "success": "DONE",
+                      "failure": "FAILED"
+                    }
+                  }
+                ],
+                "tname": "View",
+                "tick": "",
+                "bg": false,
+                "declared": [],
+                "config": {},
+                "inGuard": false
+              }
+            ],
+            "facts": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintNestedDispatch",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "nested-dispatch",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -379,18 +379,18 @@ orbital FirestoreOrbital {
       FS_ENV -> busy when @config.fromEnv
         (os/getenv "FIRESTORE_PROJECT_ID" { emit: { success: FS_ENV_PROJECT, failure: FS_ENV_FAILED } })
       FS_ENV_PROJECT -> busy
-        (set @entity.projectId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askProject "") @config.projectId @entity.askProject) (str/trim (default @payload.value ""))))
+        (set @entity.projectId (if (= (str/trim (default @payload.value.value "")) "") (if (= @entity.askProject "") @config.projectId @entity.askProject) (str/trim (default @payload.value.value ""))))
         (os/getenv "FIRESTORE_DATABASE_ID" { emit: { success: FS_ENV_DATABASE, failure: FS_ENV_FAILED } })
       FS_ENV_DATABASE -> busy
-        (set @entity.databaseId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) (str/trim (default @payload.value ""))))
+        (set @entity.databaseId (if (= (str/trim (default @payload.value.value "")) "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) (str/trim (default @payload.value.value ""))))
         (os/getenv "FIRESTORE_AUTH" { emit: { success: FS_ENV_AUTH, failure: FS_ENV_FAILED } })
-      FS_ENV_AUTH -> busy when (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value "")))
-        (set @entity.authMode (if (= (str/trim (default @payload.value "")) "") @config.auth (as (str/trim (default @payload.value "")) FirestoreAuth)))
+      FS_ENV_AUTH -> busy when (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value.value "")))
+        (set @entity.authMode (if (= (str/trim (default @payload.value.value "")) "") @config.auth (as (str/trim (default @payload.value.value "")) FirestoreAuth)))
         (os/getenv "FIRESTORE_EMULATOR_HOSTNAME" { emit: { success: FS_ENV_EMULATOR, failure: FS_ENV_FAILED } })
-      FS_ENV_AUTH -> ready when (not (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value ""))))
-        (emit STORE_FAILED { key: @entity.key, message: (str/concat "FIRESTORE_AUTH \"" (str/trim (default @payload.value "")) "\" is not emulator, token, service-account or metadata") })
+      FS_ENV_AUTH -> ready when (not (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value.value ""))))
+        (emit STORE_FAILED { key: @entity.key, message: (str/concat "FIRESTORE_AUTH \"" (str/trim (default @payload.value.value "")) "\" is not emulator, token, service-account or metadata") })
       FS_ENV_EMULATOR -> busy
-        (set @entity.emuHost (if (= (str/trim (default @payload.value "")) "") "127.0.0.1" (str/trim (default @payload.value ""))))
+        (set @entity.emuHost (if (= (str/trim (default @payload.value.value "")) "") "127.0.0.1" (str/trim (default @payload.value.value ""))))
         (emit FS_GO { })
       FS_ENV_FAILED -> ready
         (emit STORE_FAILED { key: @entity.key, message: (str/concat "the Firestore settings could not be read from the environment: " @payload.error) })
@@ -794,19 +794,19 @@ orbital FirestoreOrbital {
 
     listens {
       FS_ENV_PROJECT {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_DATABASE {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_AUTH {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_EMULATOR {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_FAILED {

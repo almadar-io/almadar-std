@@ -87,27 +87,27 @@ orbital AgentFileToolsOrbital {
         (set @entity.op read)
         (set @entity.path @payload.path)
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
-      FILE_READ -> ready when (== (bytes/to-string @payload.data) null)
+      FILE_READ -> ready when (== (bytes/to-string @payload.value.data) null)
         (emit TOOL_FAILED { callId: @entity.callId, error: "binary file" })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read") (or (= @config.maxReadChars 0) (<= (str/len (default (bytes/to-string @payload.data) "")) @config.maxReadChars)))
-        (emit TOOL_RESULT { callId: @entity.callId, result: (default (bytes/to-string @payload.data) "") })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read") (> @config.maxReadChars 0) (> (str/len (default (bytes/to-string @payload.data) "")) @config.maxReadChars))
-        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @entity.path " has " (str/len (default (bytes/to-string @payload.data) "")) " characters, more than read_file returns (" @config.maxReadChars "): find what you need with search_file, then read the lines around it with read_lines") })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "search"))
-        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n"))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "read") (or (= @config.maxReadChars 0) (<= (str/len (default (bytes/to-string @payload.value.data) "")) @config.maxReadChars)))
+        (emit TOOL_RESULT { callId: @entity.callId, result: (default (bytes/to-string @payload.value.data) "") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "read") (> @config.maxReadChars 0) (> (str/len (default (bytes/to-string @payload.value.data) "")) @config.maxReadChars))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @entity.path " has " (str/len (default (bytes/to-string @payload.value.data) "")) " characters, more than read_file returns (" @config.maxReadChars "): find what you need with search_file, then read the lines around it with read_lines") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "search"))
+        (let ((lines (str/split (default (bytes/to-string @payload.value.data) "") "\n"))
               (hits (array/filter (array/range (array/len @lines)) (fn i (str/includes (default (array/nth @lines @i) "") @entity.needle)))))
           (emit TOOL_RESULT { callId: @entity.callId, result: (if (= (array/len @hits) 0) (str/concat "no line of " @entity.path " holds \"" @entity.needle "\"") (str/join (array/map @hits (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n")) }))
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "lines"))
-        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n")))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "lines"))
+        (let ((lines (str/split (default (bytes/to-string @payload.value.data) "") "\n")))
           (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map (array/range (if (< @entity.fromLine 1) 0 (- @entity.fromLine 1)) (if (< @entity.toLine (array/len @lines)) @entity.toLine (array/len @lines))) (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n") }))
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 2))
-        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string (str/join (str/split (default (bytes/to-string @payload.data) "") @entity.oldText) @entity.newText)) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 1))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2))
+        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string (str/join (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText) @entity.newText)) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 1))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is not in " @entity.path) })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (> (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 2))
-        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is in " @entity.path " " (- (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 1) " times; include more of the surrounding lines so it is found once") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (> (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is in " @entity.path " " (- (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 1) " times; include more of the surrounding lines so it is found once") })
       PDF_PATH -> ready
-        (emit PDF_REQUEST { key: @entity.callId, path: @payload.path })
+        (emit PDF_REQUEST { key: @entity.callId, path: @payload.value.path })
       PDF_TEXT -> ready
         (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map @payload.pages (fn pg (str/concat "--- page " @pg.page " ---\n" @pg.text))) "\n") })
       PDF_NO_TEXT -> ready
@@ -161,7 +161,7 @@ orbital AgentFileToolsOrbital {
         (set @entity.dir @payload.path)
         (os/list-dir { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: DIR_LISTED, failure: FILE_FAILED } })
       DIR_LISTED -> ready
-        (set @entity.entries @payload.entries)
+        (set @entity.entries @payload.value.entries)
         (set @entity.sized [])
         (emit LIST_NEXT { })
       LIST_NEXT -> ready when (< (array/len @entity.sized) (array/len @entity.entries))
@@ -169,7 +169,7 @@ orbital AgentFileToolsOrbital {
           (os/stat { anchor: "cwd", path: (str/concat @config.rootDir (os/path-join @entity.dir @cur.name)) } { emit: { success: ENTRY_STAT, failure: FILE_FAILED } }))
       ENTRY_STAT -> ready
         (let ((cur (default (array/nth @entity.entries (array/len @entity.sized)) { name: "", kind: "" })))
-          (set @entity.sized (array/append @entity.sized { name: @cur.name, kind: @cur.kind, size: @payload.size })))
+          (set @entity.sized (array/append @entity.sized { name: @cur.name, kind: @cur.kind, size: @payload.value.size })))
         (emit LIST_NEXT { })
       LIST_NEXT -> ready when (>= (array/len @entity.sized) (array/len @entity.entries))
         (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify @entity.sized) })
@@ -179,7 +179,7 @@ orbital AgentFileToolsOrbital {
       GLOB -> ready when (not (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../")))
         (os/glob { anchor: "cwd", path: (str/concat @config.rootDir @payload.pattern) } { emit: { success: GLOBBED, failure: FILE_FAILED } })
       GLOBBED -> ready
-        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify (array/map @payload.paths (fn m (os/path-relative @config.rootDir @m)))) })
+        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify (array/map @payload.value.paths (fn m (os/path-relative @config.rootDir @m)))) })
 
       FILE_FAILED -> ready
         (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the file operation failed") })
@@ -205,7 +205,7 @@ orbital AgentFileToolsOrbital {
         @description "Internal: ask std-pdf-text to read the PDF at the resolved path."
         @tier "internal"
       FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: the os/read-file answer."
         @tier "internal"
@@ -214,12 +214,12 @@ orbital AgentFileToolsOrbital {
         @description "Internal: the os/write-file answer."
         @tier "internal"
       PDF_PATH -> internal {
-        path : string!
+        value : { path : string! }!
       }
         @description "Internal: the os/realpath answer for a PDF path."
         @tier "internal"
       DIR_LISTED -> internal {
-        entries : [DirEntry]!
+        value : { entries : [DirEntry]! }!
       }
         @description "Internal: the os/list-dir answer."
         @tier "internal"
@@ -228,12 +228,12 @@ orbital AgentFileToolsOrbital {
         @description "Internal: size the next listed entry, or answer when all are sized."
         @tier "internal"
       ENTRY_STAT -> internal {
-        size : number!
+        value : { size : number! }!
       }
         @description "Internal: the os/stat answer for one listed entry."
         @tier "internal"
       GLOBBED -> internal {
-        paths : [string]!
+        value : { paths : [string]! }!
       }
         @description "Internal: the os/glob answer."
         @tier "internal"

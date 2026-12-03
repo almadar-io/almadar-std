@@ -128,12 +128,12 @@ orbital FleetCliOrbital {
                     (if (object/has @payload.flags "runtime")
                       (emit FLEET_RUNTIME_BUILD { requestId: (str/concat "runtime-" @target), steps: (array/map (default (object/get (default @t.runtime {}) "steps") []) (fn x { scope: "root", args: ["-c", @x], stdin: "", feed: false, tolerate: false, raw: false })), prefix: [], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] })
                       (emit FLEET_APP_SECRETS_START {}))))))))
-      FLEET_PREVIEW_READ -> ready when (and (!= @entity.preview null) (array/some (default @payload.result.program.orbitals []) (fn o (array/some (default @o.pages []) (fn pg (= (default @pg.protocol "route") "http"))))))
+      FLEET_PREVIEW_READ -> ready when (and (!= @entity.preview null) (array/some (default @payload.value.program.orbitals []) (fn o (array/some (default @o.pages []) (fn pg (= (default @pg.protocol "route") "http"))))))
         (let ((pr (default @entity.preview { file: "", app: "", stage: "", orb: "", server: "" })))
           (do
             (set @entity.apps (array/map @entity.apps (fn a (object/merge @a { program: @pr.file }))))
             (emit FLEET_DEPLOY { target: @entity.target, only: [], apps: @entity.apps })))
-      FLEET_PREVIEW_READ -> ready when (and (!= @entity.preview null) (not (array/some (default @payload.result.program.orbitals []) (fn o (array/some (default @o.pages []) (fn pg (= (default @pg.protocol "route") "http")))))))
+      FLEET_PREVIEW_READ -> ready when (and (!= @entity.preview null) (not (array/some (default @payload.value.program.orbitals []) (fn o (array/some (default @o.pages []) (fn pg (= (default @pg.protocol "route") "http")))))))
         (let ((pr (default @entity.preview { file: "", app: "", stage: "", orb: "", server: "" })))
           (emit FLEET_RUNTIME_BUILD { requestId: @pr.app, steps: [{ scope: "root", args: ["-c", "mkdir -p \"$3\" && \"$4\" compose --app-name \"$2\" --resolve \"$1\" \"$5\" -o \"$3/$2.orb\"", "sh", @pr.file, @pr.app, @pr.stage, @pr.orb, @pr.server], stdin: "", feed: false, tolerate: false, raw: false }], prefix: [], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] }))
       FLEET_PREVIEW_UNREAD -> ready
@@ -167,7 +167,7 @@ orbital FleetCliOrbital {
       FLEET_SECRET_READ -> ready
         (let ((d (default @entity.deploy { target: "", contextDir: "", stackDir: "", tag: "", env: {} })))
           (do
-            (set @entity.deploy (object/merge @d { env: (object/set @d.env (default ?key "") (str/trim (default (bytes/to-string ?data) ""))) }))
+            (set @entity.deploy (object/merge @d { env: (object/set @d.env (default ?key "") (str/trim (default (bytes/to-string ?value.data) ""))) }))
             (set @entity.secretsLeft (array/filter @entity.secretsLeft (fn x (!= @x.name (default ?key "")))))
             (emit FLEET_SECRET_NEXT { left: (- (array/len @entity.secretsLeft) 1) })))
       FLEET_SECRET_UNREAD -> ready
@@ -190,7 +190,7 @@ orbital FleetCliOrbital {
       FLEET_APP_SECRET_READ -> ready
         (let ((next (default (array/first @entity.appSecretsLeft) { app: "", name: "", file: "" })))
           (do
-            (set @entity.apps (array/map @entity.apps (fn a (if (= @a.name @next.app) (object/merge @a { env: (object/set (default @a.env {}) @next.name (str/trim (default (bytes/to-string ?data) ""))) }) @a))))
+            (set @entity.apps (array/map @entity.apps (fn a (if (= @a.name @next.app) (object/merge @a { env: (object/set (default @a.env {}) @next.name (str/trim (default (bytes/to-string ?value.data) ""))) }) @a))))
             (set @entity.appSecretsLeft (array/drop @entity.appSecretsLeft 1))
             (emit FLEET_APP_SECRET_NEXT { left: (array/len (array/drop @entity.appSecretsLeft 1)) })))
       FLEET_APP_SECRET_UNREAD -> ready
@@ -256,7 +256,7 @@ orbital FleetCliOrbital {
       }
         @description "std-args's ARGS_PARSED: the call's words, parsed."
         @tier "internal"
-      FLEET_PREVIEW_READ { result : FleetCliRead!, key : string }
+      FLEET_PREVIEW_READ { value : FleetCliRead!, key : string }
         @description "The previewed file, resolved: whether an orbital of it declares an http page decides whether the target's server program is composed with it."
         @tier "internal"
       FLEET_PREVIEW_UNREAD { error : string, key : string }
@@ -273,13 +273,13 @@ orbital FleetCliOrbital {
       FLEET_RUNTIME_BUILD_FAILED { requestId : string!  index : number!  code : string!  stderr : string!  stdout : string! }
         @description "A runtime build step failed (std-step-runner's STEPS_FAILED)."
         @tier "internal"
-      FLEET_APP_SECRET_READ { data : bytes!, key : string }
+      FLEET_APP_SECRET_READ { value : { data : bytes! }!, key : string }
         @description "An app's secret file read."
         @tier "internal"
       FLEET_APP_SECRET_UNREAD { error : string, kind : string, key : string }
         @description "An app's secret file could not be read."
         @tier "internal"
-      FLEET_SECRET_READ { data : bytes!, key : string }
+      FLEET_SECRET_READ { value : { data : bytes! }!, key : string }
         @description "A secret file read."
         @tier "internal"
       FLEET_SECRET_UNREAD { error : string, kind : string, key : string }

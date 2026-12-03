@@ -1,6 +1,6 @@
 app load-ramp-spec [
   version: "1.0.0",
-  description: "Design contract for a stepped load test of one HTTP server by closed-loop virtual users, the stages model of k6 and Gatling: each step holds more users than the one before, each user sends a journey of requests in order with a think time between an answer and its next request, optionally holding a live stream (ticket then GET) for its life, and every answer is a sample of latency (ms, measured at the client) and status. A step's result is its request count, ok, 4xx, 5xx and transport failures, requests per second and the nearest-rank p50, p90, p95, p99 and max; the run pauses after each step until the caller continues it, so the caller can read the server between steps, and ends with every user closing its stream and returning to its defaults. Replay goldens: load-ramp.replay.goldens.json."
+  description: "Design contract for a stepped load test of one HTTP server by closed-loop virtual users, the stages model of k6 and Gatling: each step holds more users than the one before, each user sends a journey of requests in order with a think time between an answer and its next request, optionally holding a live stream (ticket then GET) for its life, and every answer is a sample of latency (ms, measured at the client) and status. A step's result is its request count, ok, 4xx, 5xx and transport failures, requests per second and the nearest-rank p50, p90, p95, p99 and max; the run pauses after each step until the caller continues it, so the caller can read the server between steps (a step past a stop bound the caller set, p95 or error share, ends the run at the next continue, so a ramp finds its knee), and ends with every user closing its stream and returning to its defaults. The results of repeated runs of one plan summarize per step as the min, median and max of p50, p95 and rps with the summed errors. Replay goldens: load-ramp.replay.goldens.json."
 ]
 
 orbital LoadRampSpec {
@@ -13,6 +13,7 @@ orbital LoadRampSpec {
   expects trait LoadRamp {
     state idle {
       LOAD_START -> spawning
+      LOAD_SUMMARIZE -> idle
     }
     state spawning {
       VU_SPAWN -> running
@@ -30,6 +31,7 @@ orbital LoadRampSpec {
     emits {
       LOAD_STEP_DONE { key : string! }
       LOAD_DONE { key : string! }
+      LOAD_SUMMARY { key : string! }
     }
   }
 }

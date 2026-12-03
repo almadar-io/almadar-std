@@ -893,6 +893,13 @@ orbital AuthIssuerOrbital {
 
 
   trait GoogleBearer = Bearer.traits.BearerVerifier {
+    listens {
+      AuthIssuer.GOOGLE_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      GoogleBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
+    }
+  }
+
+  trait GoogleBearerKeys = Bearer.traits.BearerKeys {
     config {
       issuer: "https://accounts.google.com"
       audience: @config.googleClientId
@@ -901,7 +908,7 @@ orbital AuthIssuerOrbital {
       keysFormat: "x509"
     }
     listens {
-      AuthIssuer.GOOGLE_VERIFY -> BEARER_VERIFY
+      GoogleBearer.BEARER_KEYS_ASK -> BEARER_KEYS_ASK
       GoogleX509.X509_PARSED -> X509_PARSED
       GoogleX509.X509_REFUSED -> X509_REFUSED
       GoogleHttp.HTTP_REPLIED -> JWKS_RAW
@@ -923,7 +930,7 @@ orbital AuthIssuerOrbital {
       serverName: "www.googleapis.com"
     }
     listens {
-      GoogleBearer.BV_GET -> HTTP_SEND
+      GoogleBearerKeys.BV_GET -> HTTP_SEND
       GoogleHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       GoogleHttpFrame.FRAME_DRAINED -> HC_DRAINED
       GoogleHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
@@ -932,7 +939,7 @@ orbital AuthIssuerOrbital {
 
   trait GoogleX509 = X509.traits.X509Parse {
     listens {
-      GoogleBearer.X509_PARSE -> X509_PARSE
+      GoogleBearerKeys.X509_PARSE -> X509_PARSE
     }
   }
 
@@ -1033,5 +1040,5 @@ orbital AuthIssuerOrbital {
       @tier "infra"
   }
 
-  page boot as AuthIssuerStart -> AuthIssuer, GoogleBearer, GoogleHttp, GoogleHttpFrame, GoogleX509, CodeMint, CodeTake, RefreshMint, RefreshTake, Mailer, MailerSendgridHttp, MailerResendHttp, MailerTimeout
+  page boot as AuthIssuerStart -> AuthIssuer, GoogleBearer, GoogleBearerKeys, GoogleHttp, GoogleHttpFrame, GoogleX509, CodeMint, CodeTake, RefreshMint, RefreshTake, Mailer, MailerSendgridHttp, MailerResendHttp, MailerTimeout
 }

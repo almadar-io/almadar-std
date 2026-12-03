@@ -191,7 +191,7 @@ orbital AgentToolLoopOrbital {
     cursor : number @description "The call being executed." = 0
     results : [LlmToolOutcome] @description "What the calls answered so far." = []
     current : ToolCall @description "The call being executed."
-    binding : AgentToolBinding @description "The tool the call being executed names."
+    binding : AgentToolBinding? @description "The tool the call being executed names."
     callStartedAt : instant @description "When the call being executed began."
     turnSteps : [AgentActivity] @description "Every step of the current turn so far, kept so a failed run can be audited." = []
     asked : [ToolAsked] @description "Every tool call the current turn ran: its id, tool and arguments as the model wrote them." = []
@@ -344,11 +344,11 @@ orbital AgentToolLoopOrbital {
             (array/map (array/take (array/drop @mine @i) 1) (fn t
               (let ((r : [AgentToolListed] (if (object/has @t scope)
                 (array/concat
-                  (array/map (array/filter @payload.result.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x { tool: @x.address, kind: input, description: (default @x.description @x.event) }))
-                  (array/map (array/filter @payload.result.entities (fn e (or (not (object/has @t entities)) (array/includes (object/get @t entities []) @e)))) (fn e { tool: @e, kind: read, description: (str/concat "Read the " @e " rows you may see") })))
+                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x { tool: @x.address, kind: input, description: (default @x.description @x.event) }))
+                  (array/map (array/filter @payload.value.entities (fn e (or (not (object/has @t entities)) (array/includes (object/get @t entities []) @e)))) (fn e { tool: @e, kind: read, description: (str/concat "Read the " @e " rows you may see") })))
                 (if (object/has @t read)
                   (let ((rd : AgentToolRead @t)) [{ tool: @rd.read, kind: read, description: (str/concat "Read the " @rd.read " rows you may see") }])
-                  (let ((ev : AgentToolInputData @t)) (array/map (array/take (array/drop @payload.result.selected (array/count (array/take @mine @i) (fn y (object/has @y event)))) 1) (fn s { tool: @ev.event, kind: input, description: (default @s.description @ev.event) }))))))) @r))))))) }))
+                  (let ((ev : AgentToolInputData @t)) (array/map (array/take (array/drop @payload.value.selected (array/count (array/take @mine @i) (fn y (object/has @y event)))) 1) (fn s { tool: @ev.event, kind: input, description: (default @s.description @ev.event) }))))))) @r))))))) }))
       LIST_INPUTS_FAILED -> idle
         (emit TOOLS_LIST_FAILED { error: ?error })
       CONVERSE -> idle when (and (!= @config.caller "process") (not (default ?ephemeral false)) (array/some @config.tools (fn t (not (object/has @t roles)))))
@@ -442,21 +442,21 @@ orbital AgentToolLoopOrbital {
         (set @entity.status failed)
         (set @entity.error (str/concat "None of the assistant's " @entity.offered " tools is granted to the role '" @entity.turnRole "': add the role to a tool's roles, or offer it no tools."))
         (if (= @config.announces "delegate") (emit DELEGATE_REPLY_FAILED { error: @entity.error, ephemeral: @entity.ephemeral }) (emit ASSISTANT_REPLY_FAILED { error: @entity.error, ephemeral: @entity.ephemeral }))
-      INPUTS_KNOWN -> thinking when (and (not (and (!= @config.caller "process") (> @entity.offered 0) (= (array/len @entity.turnTools) 0))) (= (array/len @payload.result.selected) (array/count @entity.turnTools (fn y (object/has @y event)))))
+      INPUTS_KNOWN -> thinking when (and (not (and (!= @config.caller "process") (> @entity.offered 0) (= (array/len @entity.turnTools) 0))) (= (array/len @payload.value.selected) (array/count @entity.turnTools (fn y (object/has @y event)))))
         (let ((table : [AgentToolBinding] (array/flatten (array/flatten (array/map (array/range 0 (array/len @entity.turnTools) 1) (fn i
             (array/map (array/take (array/drop @entity.turnTools @i) 1) (fn t
               (let ((r : [AgentToolBinding] (if (object/has @t scope)
                 (array/concat
-                  (array/map (array/filter @payload.result.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x
-                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.result.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: @x.parameters, label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false) }))
+                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x
+                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: @x.parameters, label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false) }))
                   (if (object/has @t entities)
-                    (array/map (array/filter @payload.result.entities (fn e (array/includes (object/get @t entities []) @e))) (fn e { name: (str/concat "read__" @e), description: (str/concat "Read the " @e " rows you may see"), parameters: { type: "object", properties: {} }, label: @e, kind: read, entity: @e, readAny: false, contracted: false, fireAndForget: false, fields: [], projected: false }))
-                    (if (> (array/len @payload.result.entities) 0)
-                      [{ name: "read", description: "Read the rows of an entity that you may see", parameters: { type: "object", properties: { entity: { type: "string", enum: @payload.result.entities } }, required: ["entity"] }, label: "read", kind: read, readAny: true, contracted: false, fireAndForget: false }]
+                    (array/map (array/filter @payload.value.entities (fn e (array/includes (object/get @t entities []) @e))) (fn e { name: (str/concat "read__" @e), description: (str/concat "Read the " @e " rows you may see"), parameters: { type: "object", properties: {} }, label: @e, kind: read, entity: @e, readAny: false, contracted: false, fireAndForget: false, fields: [], projected: false }))
+                    (if (> (array/len @payload.value.entities) 0)
+                      [{ name: "read", description: "Read the rows of an entity that you may see", parameters: { type: "object", properties: { entity: { type: "string", enum: @payload.value.entities } }, required: ["entity"] }, label: "read", kind: read, readAny: true, contracted: false, fireAndForget: false }]
                       [])))
                 (if (object/has @t read)
                   (let ((rd : AgentToolRead @t)) [{ name: (str/concat "read__" @rd.read), description: (str/concat "Read the " @rd.read " rows you may see"), parameters: { type: "object", properties: {} }, label: @rd.read, kind: read, entity: @rd.read, readAny: false, contracted: false, fireAndForget: false, fields: (object/get @rd fields []), projected: (object/has @rd fields) }])
-                  (let ((ev : AgentToolInputData @t)) (array/map (array/take (array/drop @payload.result.selected (array/count (array/take @entity.turnTools @i) (fn y (object/has @y event)))) 1) (fn s
+                  (let ((ev : AgentToolInputData @t)) (array/map (array/take (array/drop @payload.value.selected (array/count (array/take @entity.turnTools @i) (fn y (object/has @y event)))) 1) (fn s
                     (if (object/has @ev done) { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), reports: (object/get @ev reports []), reporting: (object/has @ev reports), done: (object/get @ev done "") } { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), reports: (object/get @ev reports []), reporting: (object/has @ev reports) })))))))) @r)))))))))
           (do
             (set @entity.table @table)
@@ -470,7 +470,7 @@ orbital AgentToolLoopOrbital {
                 key: "agent-tool-loop"
               })
               (program/inputs { guest: @entity.guest } { emit: { success: GUEST_INPUTS_KNOWN, failure: GUEST_INPUTS_FAILED } }))))
-      INPUTS_KNOWN -> idle when (!= (array/len @payload.result.selected) (array/count @entity.turnTools (fn y (object/has @y event))))
+      INPUTS_KNOWN -> idle when (!= (array/len @payload.value.selected) (array/count @entity.turnTools (fn y (object/has @y event))))
         (set @entity.status failed)
         (set @entity.error "The app reflected a different number of inputs than the assistant's tools name.")
         (if (= @config.announces "delegate") (emit DELEGATE_REPLY_FAILED { error: "The app reflected a different number of inputs than the assistant's tools name.", ephemeral: @entity.ephemeral }) (emit ASSISTANT_REPLY_FAILED { error: "The app reflected a different number of inputs than the assistant's tools name.", ephemeral: @entity.ephemeral }))
@@ -494,8 +494,8 @@ orbital AgentToolLoopOrbital {
       ToolsCancelled -> idle when (and @entity.cancelled (= ?key "agent-tool-loop"))
         (set @entity.cancelled false)
       GUEST_INPUTS_KNOWN -> thinking when (not @entity.cancelled)
-        (let ((table : [AgentToolBinding] (array/concat @entity.table (array/map @payload.result.inputs (fn x
-            { name: (str/concat "guest__" @x.event "_" (+ (array/findIndex @payload.result.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (in the open program: " @x.orbital " → " @x.trait ")"), parameters: @x.parameters, label: @x.address, kind: guest, address: @x.address, readAny: false, contracted: false, fireAndForget: true })))))
+        (let ((table : [AgentToolBinding] (array/concat @entity.table (array/map @payload.value.inputs (fn x
+            { name: (str/concat "guest__" @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (in the open program: " @x.orbital " → " @x.trait ")"), parameters: @x.parameters, label: @x.address, kind: guest, address: @x.address, readAny: false, contracted: false, fireAndForget: true })))))
           (do
             (set @entity.table @table)
             (emit LLM_CALL_TOOLS {
@@ -661,22 +661,22 @@ orbital AgentToolLoopOrbital {
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: read, success: false, detail: ?error, content: (json/stringify { error: ?error }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
-      DISPATCHED -> running when (and @payload.result.ok (= (array/len (default @payload.result.hostAsks [])) 0))
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?result emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?result))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+      DISPATCHED -> running when (and @payload.value.ok (= (array/len (default @payload.value.hostAsks [])) 0))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?value))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
-      DISPATCHED -> running when (and @payload.result.ok (> (array/len (default @payload.result.hostAsks [])) 0))
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?result emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?result))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
-        (let ((asks (default @payload.result.hostAsks [])))
+      DISPATCHED -> running when (and @payload.value.ok (> (array/len (default @payload.value.hostAsks [])) 0))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?value))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (let ((asks (default @payload.value.hostAsks [])))
           (do
             (set @entity.guestAsks @asks)
             (program/dispatch { ask: (default (object/get (array/first @asks) "ask") ""), refuse: "No viewer is attached to answer this client host ask." } {} { guest: @entity.turnGuest, emit: { success: GUEST_ASK_REFUSED, failure: GUEST_ASK_REFUSE_FAILED } })))
-      GUEST_ASK_REFUSED -> running when (> (array/len (array/concat (array/drop @entity.guestAsks 1) (default @payload.result.hostAsks []))) 0)
-        (let ((rest (array/concat (array/drop @entity.guestAsks 1) (default @payload.result.hostAsks []))))
+      GUEST_ASK_REFUSED -> running when (> (array/len (array/concat (array/drop @entity.guestAsks 1) (default @payload.value.hostAsks []))) 0)
+        (let ((rest (array/concat (array/drop @entity.guestAsks 1) (default @payload.value.hostAsks []))))
           (do
             (set @entity.guestAsks @rest)
             (program/dispatch { ask: (default (object/get (array/first @rest) "ask") ""), refuse: "No viewer is attached to answer this client host ask." } {} { guest: @entity.turnGuest, emit: { success: GUEST_ASK_REFUSED, failure: GUEST_ASK_REFUSE_FAILED } })))
-      GUEST_ASK_REFUSED -> running when (= (array/len (array/concat (array/drop @entity.guestAsks 1) (default @payload.result.hostAsks []))) 0)
+      GUEST_ASK_REFUSED -> running when (= (array/len (array/concat (array/drop @entity.guestAsks 1) (default @payload.value.hostAsks []))) 0)
         (set @entity.guestAsks [])
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
@@ -684,8 +684,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.guestAsks [])
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
-      DISPATCHED -> running when (not @payload.result.ok)
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.result.error "dispatch failed"), content: (json/stringify ?result), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+      DISPATCHED -> running when (not @payload.value.ok)
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify ?value), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCH_FAILED -> running
@@ -693,7 +693,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       READ_DONE -> running
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @payload.result.entity, kind: read, success: true, rows: @payload.result.count, content: (if (default @entity.binding.projected false) (json/stringify { entity: @payload.result.entity, count: @payload.result.count, rows: (array/map (object/get ?result rows []) (fn r (object/pick @r (default @entity.binding.fields [])))) }) (json/stringify ?result)), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @payload.value.entity, kind: read, success: true, rows: @payload.value.count, content: (if (default @entity.binding.projected false) (json/stringify { entity: @payload.value.entity, count: @payload.value.count, rows: (array/map (object/get ?value rows []) (fn r (object/pick @r (default @entity.binding.fields [])))) }) (json/stringify ?value)), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       READ_FAILED -> running when (> (array/count (default ?errors []) (fn e (= @e.code "unknown-entity"))) 0)
@@ -715,9 +715,9 @@ orbital AgentToolLoopOrbital {
         (set @entity.status idle)
       CANCEL -> idle
         (set @entity.status idle)
-      AWAIT_DISPATCHED -> awaitingResult when @payload.result.ok
-      AWAIT_DISPATCHED -> running when (not @payload.result.ok)
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.result.error "dispatch failed"), content: (json/stringify ?result), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+      AWAIT_DISPATCHED -> awaitingResult when @payload.value.ok
+      AWAIT_DISPATCHED -> running when (not @payload.value.ok)
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify ?value), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       AWAIT_DISPATCH_FAILED -> running
@@ -831,26 +831,26 @@ orbital AgentToolLoopOrbital {
         @description "Ask std-agent-identity to read an entity as the assistant's own identity."
         @tier "internal"
       AWAIT_DISPATCHED {
-        result : AgentDispatchAnswer!
+        value : AgentDispatchAnswer!
       }
       AWAIT_DISPATCH_FAILED {
         error : string!
         errors : [AgentPortIssue]
       }
       INPUTS_KNOWN {
-        result : AgentReflection!
+        value : AgentReflection!
       }
       INPUTS_FAILED {
         error : string!
       }
       LIST_INPUTS_KNOWN {
-        result : AgentReflection!
+        value : AgentReflection!
       }
       LIST_INPUTS_FAILED {
         error : string!
       }
       GUEST_INPUTS_KNOWN {
-        result : AgentGuestReflection!
+        value : AgentGuestReflection!
       }
       GUEST_INPUTS_FAILED {
         error : string!
@@ -859,20 +859,20 @@ orbital AgentToolLoopOrbital {
       CALL_BEGIN
       CALL_REPEATED
       DISPATCHED {
-        result : AgentDispatchAnswer!
+        value : AgentDispatchAnswer!
       }
       DISPATCH_FAILED {
         error : string!
         errors : [AgentPortIssue]
       }
       GUEST_ASK_REFUSED {
-        result : AgentDispatchAnswer!
+        value : AgentDispatchAnswer!
       }
       GUEST_ASK_REFUSE_FAILED {
         error : string!
       }
       READ_DONE {
-        result : AgentReadAnswer!
+        value : AgentReadAnswer!
       }
       READ_FAILED {
         error : string!

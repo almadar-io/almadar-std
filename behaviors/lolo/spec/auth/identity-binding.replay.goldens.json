@@ -252,8 +252,10 @@
         {
           "event": "IDENTITY_SIGNED_OUT",
           "payload": {
-            "subject": "anonymous",
-            "session": "tab-1"
+            "value": {
+              "subject": "anonymous",
+              "session": "tab-1"
+            }
           },
           "expect": {
             "fired": true,
@@ -307,8 +309,10 @@
         {
           "event": "IDENTITY_SIGNED_OUT",
           "payload": {
-            "subject": "u1",
-            "session": "tab-1"
+            "value": {
+              "subject": "u1",
+              "session": "tab-1"
+            }
           },
           "expect": {
             "fired": true,
@@ -438,7 +442,9 @@
         {
           "event": "IDENTITY_CREATED",
           "payload": {
-            "id": "u1"
+            "value": {
+              "id": "u1"
+            }
           },
           "expect": {
             "fired": true,
@@ -1317,7 +1323,9 @@
             "emailVerified": true
           },
           "payload": {
-            "id": "u1"
+            "value": {
+              "id": "u1"
+            }
           },
           "expect": {
             "fired": true,
@@ -1331,6 +1339,100 @@
                   "attempt": 2
                 }
               }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a first row of a token with no name claim is named the email's local part",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "maya.chen@example.com",
+            "name": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "maya.chen@example.com",
+                  "name": "maya.chen"
+                }
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a first row of a token with a name claim keeps that name",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "maya.chen@example.com",
+            "name": "Maya Chen"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATED",
+                "payload": {
+                  "id": "u1",
+                  "email": "maya.chen@example.com",
+                  "name": "Maya Chen"
+                }
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a token with neither a name nor an email writes no row and fails the create",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "CREATE_ROW",
+          "payload": {
+            "subject": "u1",
+            "email": "",
+            "name": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "IDENTITY_CREATE_FAILED"
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATED"
             ]
           }
         }

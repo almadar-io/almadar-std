@@ -261,7 +261,7 @@ orbital VectorSnapshotOrbital {
 
     state outReading {
       SN_OUT_READ -> lockCheck
-        (set @entity.snapshots [@payload.data])
+        (set @entity.snapshots [@payload.value.data])
         (set @entity.snapPaths [@entity.out])
         (emit SN_NEXT { })
       SN_OUT_ABSENT -> lockCheck when (== @payload.kind "not-found")
@@ -279,7 +279,7 @@ orbital VectorSnapshotOrbital {
 
     state lockedReading {
       SN_LOCKED_READ -> resolving
-        (set @entity.snapshots (array/append @entity.snapshots @payload.data))
+        (set @entity.snapshots (array/append @entity.snapshots @payload.value.data))
         (set @entity.snapPaths (array/append @entity.snapPaths @entity.locked))
         (emit RESOLVE { wanted: @entity.wanted, snapshots: @entity.snapshots, snapshotPaths: @entity.snapPaths, userDir: @entity.userDir, userAnchor: @entity.userAnchor, providerModel: @entity.providerModel, providerKind: @entity.providerKind, embedModel: @entity.embedModel })
       SN_LOCKED_ABSENT -> resolving when (== @payload.kind "not-found")
@@ -293,7 +293,7 @@ orbital VectorSnapshotOrbital {
         (set @entity.userPath @payload.path)
         (os/read-file { anchor: "cwd" path: @payload.path } { emit: { success: SN_USER_READ, failure: SN_USER_ABSENT } })
       SN_USER_READ -> resolving
-        (emit USER_STORE_READ { data: @payload.data })
+        (emit USER_STORE_READ { data: @payload.value.data })
       SN_USER_ABSENT -> resolving when (== @payload.kind "not-found")
         (emit USER_STORE_READ { data: (bytes/from-string "") })
       SN_USER_ABSENT -> idle when (!= @payload.kind "not-found")
@@ -307,7 +307,7 @@ orbital VectorSnapshotOrbital {
 
     state rawReading {
       SN_RAW_READ -> rawLookup
-        (set @entity.rawStores (array/append @entity.snapshots @payload.data))
+        (set @entity.rawStores (array/append @entity.snapshots @payload.value.data))
         (emit VECTOR_LOOKUP_MANY { stores: @entity.rawStores, origins: (array/append @entity.snapPaths @entity.userPath), model: @entity.model, texts: @entity.texts })
       SN_RAW_ABSENT -> rawLookup when (== @payload.kind "not-found")
         (set @entity.rawStores (array/append @entity.snapshots (bytes/from-string "")))
@@ -383,7 +383,7 @@ orbital VectorSnapshotOrbital {
       }
         @tier "secondary"
       SN_OUT_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       SN_OUT_ABSENT -> internal {
         error : string!
@@ -391,21 +391,21 @@ orbital VectorSnapshotOrbital {
       }
       SN_NEXT -> internal { }
       SN_LOCKED_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       SN_LOCKED_ABSENT -> internal {
         error : string!
         kind : string!
       }
       SN_USER_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       SN_USER_ABSENT -> internal {
         error : string!
         kind : string!
       }
       SN_RAW_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       SN_RAW_ABSENT -> internal {
         error : string!

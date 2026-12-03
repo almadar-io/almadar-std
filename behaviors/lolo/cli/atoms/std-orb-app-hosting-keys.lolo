@@ -54,10 +54,10 @@ orbital OrbAppHostingKeysOrbital {
       INIT -> readingProgram
       APP_HOSTING_KEYS_FAILED -> ready
         (emit APP_HOSTING_KEYS_ANSWERED { status: 500, body: (str/concat "Error: " (default @payload.error "unreadable")) })
-      APP_HOSTING_KEYS_PROGRAM_LOWERED -> ready when (= (as @payload.result KeysResolved) null)
+      APP_HOSTING_KEYS_PROGRAM_LOWERED -> ready when (= (as @payload.value KeysResolved) null)
         (emit APP_HOSTING_KEYS_ANSWERED { status: 500, body: "Error: the resolved program is not valid JSON of the expected shape" })
-      APP_HOSTING_KEYS_PROGRAM_LOWERED -> readingProgram when (!= (as @payload.result KeysResolved) null)
-        (let ((program (object/get (as @payload.result KeysResolved) "program" { osGrants: { env: [] }, orbitals: [] })))
+      APP_HOSTING_KEYS_PROGRAM_LOWERED -> readingProgram when (!= (as @payload.value KeysResolved) null)
+        (let ((program (object/get (as @payload.value KeysResolved) "program" { osGrants: { env: [] }, orbitals: [] })))
           (do (set @entity.declared (object/get (default (object/get @program "osGrants" { env: [] }) { env: [] }) "env" []))
           (set @entity.secrets (array/unique (array/flatten (array/map (object/get @program "orbitals" []) (fn o (array/flatten (array/map (object/get @o "traits" []) (fn t (array/filter (array/map (array/filter (object/values (object/get @t "config" {})) (fn k (= (object/get @k "type") "secret"))) (fn k (let ((d (object/get @k "default"))) (if (validate/string @d) @d "")))) (fn n (!= @n "")))))))))))))
         (emit APP_HOSTING_KEYS_READ_FILE {})
@@ -71,10 +71,10 @@ orbital OrbAppHostingKeysOrbital {
       INIT -> readingFile
       APP_HOSTING_KEYS_FAILED -> ready
         (emit APP_HOSTING_KEYS_ANSWERED { status: 500, body: (str/concat "Error: " (default @payload.error "unreadable")) })
-      APP_HOSTING_KEYS_FILE_READ -> ready when (= (yaml/parse (default (bytes/to-string @payload.data) "") AppHostingFile) null)
+      APP_HOSTING_KEYS_FILE_READ -> ready when (= (yaml/parse (default (bytes/to-string @payload.value.data) "") AppHostingFile) null)
         (emit APP_HOSTING_KEYS_ANSWERED { status: 500, body: (str/concat "Error: " @entity.file " is not an apphosting.yaml") })
-      APP_HOSTING_KEYS_FILE_READ -> ready when (!= (yaml/parse (default (bytes/to-string @payload.data) "") AppHostingFile) null)
-        (let ((vars (object/get (default (yaml/parse (default (bytes/to-string @payload.data) "") AppHostingFile) { env: [] }) "env" [])))
+      APP_HOSTING_KEYS_FILE_READ -> ready when (!= (yaml/parse (default (bytes/to-string @payload.value.data) "") AppHostingFile) null)
+        (let ((vars (object/get (default (yaml/parse (default (bytes/to-string @payload.value.data) "") AppHostingFile) { env: [] }) "env" [])))
           (let ((set (array/map @vars (fn v (object/get @v "variable")))))
             (let ((missing (array/filter @entity.declared (fn n (and (not (array/includes @set @n)) (not (array/includes @config.platformEnv @n))))))
                   (undeclared (array/map (array/filter @vars (fn v (and (not (array/includes @entity.declared (object/get @v "variable"))) (not (array/includes @entity.secrets (object/get @v "variable"))) (array/includes (default (object/get @v "availability") ["BUILD", "RUNTIME"]) "RUNTIME")))) (fn v (object/get @v "variable")))))
@@ -94,10 +94,10 @@ orbital OrbAppHostingKeysOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      APP_HOSTING_KEYS_PROGRAM_LOWERED { result : SExpr! }
+      APP_HOSTING_KEYS_PROGRAM_LOWERED { value : SExpr! }
         @description "The program lowered."
         @tier "internal"
-      APP_HOSTING_KEYS_FILE_READ { data : bytes! }
+      APP_HOSTING_KEYS_FILE_READ { value : { data : bytes! }! }
         @description "The apphosting.yaml read."
         @tier "internal"
       APP_HOSTING_KEYS_FAILED { error : string }

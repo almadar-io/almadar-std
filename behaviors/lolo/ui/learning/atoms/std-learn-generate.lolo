@@ -185,8 +185,8 @@ orbital LearnGenerateOrbital {
     state listing {
       INIT -> listing
         (set @entity.status listing)
-      CATALOG_LISTED -> sourcing when (> (array/len (array/filter ?result (fn h (or (= (array/len @config.instruments) 0) (array/includes @config.instruments (object/get @h behavior)))))) 0)
-        (let ((hits (array/filter ?result (fn h (or (= (array/len @config.instruments) 0) (array/includes @config.instruments (object/get @h behavior)))))))
+      CATALOG_LISTED -> sourcing when (> (array/len (array/filter ?value (fn h (or (= (array/len @config.instruments) 0) (array/includes @config.instruments (object/get @h behavior)))))) 0)
+        (let ((hits (array/filter ?value (fn h (or (= (array/len @config.instruments) 0) (array/includes @config.instruments (object/get @h behavior)))))))
           (do
             (set @entity.candidates @hits)
             (set @entity.cursor 0)
@@ -194,7 +194,7 @@ orbital LearnGenerateOrbital {
             (behavior/source { behavior: (object/get (array/first @hits) behavior) } {
               emit: { failure: GENERATE_FAILED, success: SOURCED }
             })))
-      CATALOG_LISTED -> failed when (= (array/len (array/filter ?result (fn h (or (= (array/len @config.instruments) 0) (array/includes @config.instruments (object/get @h behavior)))))) 0)
+      CATALOG_LISTED -> failed when (= (array/len (array/filter ?value (fn h (or (= (array/len @config.instruments) 0) (array/includes @config.instruments (object/get @h behavior)))))) 0)
         (set @entity.error "No behavior in scope to choose from")
         (set @entity.status failed)
         (emit GENERATION_FAILED { error: "No behavior in scope to choose from" })
@@ -208,7 +208,7 @@ orbital LearnGenerateOrbital {
       INIT -> sourcing
         (set @entity.status sourcing)
       SOURCED -> sourcing when (< (+ @entity.cursor 1) (array/len @entity.candidates))
-        (let ((fields (array/flatten (array/map (object/get ?result orbitals []) (fn o (array/flatten (array/map (object/get @o traits []) (fn t (array/flatten (array/map (array/filter (object/get (object/get @t stateMachine {}) events []) (fn e (= (object/get @e key "") "ROSTER_LOADED"))) (fn e (array/filter (object/get @e payloadSchema []) (fn f (!= (object/get @f name "") "mode"))))))))))))))
+        (let ((fields (array/flatten (array/map (object/get ?value orbitals []) (fn o (array/flatten (array/map (object/get @o traits []) (fn t (array/flatten (array/map (array/filter (object/get (object/get @t stateMachine {}) events []) (fn e (= (object/get @e key "") "ROSTER_LOADED"))) (fn e (array/filter (object/get @e payloadSchema []) (fn f (!= (object/get @f name "") "mode"))))))))))))))
           (do
             (set @entity.instruments (if (> (array/len @fields) 0) (array/append @entity.instruments { behavior: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.candidates @entity.cursor) null) { behavior: "", description: "", traits: [] }) behavior), description: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.candidates @entity.cursor) null) { behavior: "", description: "", traits: [] }) description ""), fields: @fields }) @entity.instruments))
             (let ((next (+ @entity.cursor 1)))
@@ -218,7 +218,7 @@ orbital LearnGenerateOrbital {
                   emit: { failure: GENERATE_FAILED, success: SOURCED }
                 })))))
       SOURCED -> choosing when (>= (+ @entity.cursor 1) (array/len @entity.candidates))
-        (let ((fields (array/flatten (array/map (object/get ?result orbitals []) (fn o (array/flatten (array/map (object/get @o traits []) (fn t (array/flatten (array/map (array/filter (object/get (object/get @t stateMachine {}) events []) (fn e (= (object/get @e key "") "ROSTER_LOADED"))) (fn e (array/filter (object/get @e payloadSchema []) (fn f (!= (object/get @f name "") "mode"))))))))))))))
+        (let ((fields (array/flatten (array/map (object/get ?value orbitals []) (fn o (array/flatten (array/map (object/get @o traits []) (fn t (array/flatten (array/map (array/filter (object/get (object/get @t stateMachine {}) events []) (fn e (= (object/get @e key "") "ROSTER_LOADED"))) (fn e (array/filter (object/get @e payloadSchema []) (fn f (!= (object/get @f name "") "mode"))))))))))))))
           (do
             (set @entity.instruments (if (> (array/len @fields) 0) (array/append @entity.instruments { behavior: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.candidates @entity.cursor) null) { behavior: "", description: "", traits: [] }) behavior), description: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.candidates @entity.cursor) null) { behavior: "", description: "", traits: [] }) description ""), fields: @fields }) @entity.instruments))
             (set @entity.status choosing)
@@ -351,10 +351,10 @@ orbital LearnGenerateOrbital {
         ephemeral : boolean
       }
       CATALOG_LISTED {
-        result : [CatalogHit]!
+        value : [CatalogHit]!
       }
       SOURCED {
-        result : SourcedProgram!
+        value : SourcedProgram!
       }
       INSTRUMENTS_READY {
       }

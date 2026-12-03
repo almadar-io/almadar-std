@@ -38,7 +38,7 @@ export const OS_DEV_OPERATORS: Record<string, StdOperatorMeta> = {
       grant: [],
       stream: true,
       description: 'Open the device microphone and stream what it hears as raw PCM: the first answer is { rate, channels } once the input is open (the rate the device actually runs at), and each frame arrives on the onMessage route as { data }, 16-bit signed little-endian samples, channels interleaved. Encoding (WAV or any codec) is the program\'s, in .lolo. The device asks the person for microphone permission; a refusal answers { error, kind: "denied" }, no input device answers unavailable. cancel-call on the key closes the input.',
-      params: [arg('options', shape({ sampleRate: NUMBER, channels: NUMBER }), 'Optional { sampleRate?, channels? }: the rate and channel count asked for (16000 and 1 when unset); the first answer names what the device gave', true)],
+      params: [arg('options', shape({ sampleRate: NUMBER, channels: NUMBER }, ['sampleRate', 'channels']), 'Optional { sampleRate?, channels? }: the rate and channel count asked for (16000 and 1 when unset); the first answer names what the device gave', true)],
       example: '["os/audio-in", { "sampleRate": 16000, "channels": 1 }, { "key": "mic", "emit": { "success": "MIC_OPEN", "failure": "MIC_FAILED", "onMessage": "MIC_FRAME" } }]',
     }),
     runsOn: 'client',

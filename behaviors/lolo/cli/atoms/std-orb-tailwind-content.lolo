@@ -101,21 +101,21 @@ orbital OrbTailwindContentOrbital {
         (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @payload.coreRoot "package.json"))) { key: "tailwind-core" emit: { success: TAILWIND_CORE_MANIFEST, failure: TAILWIND_CORE_FAILED } })
       TAILWIND_CORE_FAILED -> ready
         (emit TAILWIND_ANSWERED { status: 500, body: (str/concat "Error: could not read the installed @almadar/core: " @payload.error) })
-      TAILWIND_CORE_MANIFEST -> ready when (let ((text (bytes/to-string @payload.data))) (if (= @text null) true (let ((m (json/parse @text CoreManifest))) (if (= @m null) true (= (object/get (object/get @m "orbLanguage" {}) "patterns" "") "")))))
+      TAILWIND_CORE_MANIFEST -> ready when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) true (let ((m (json/parse @text CoreManifest))) (if (= @m null) true (= (object/get (object/get @m "orbLanguage" {}) "patterns" "") "")))))
         (emit TAILWIND_ANSWERED { status: 500, body: "Error: the installed @almadar/core declares no orbLanguage.patterns" })
-      TAILWIND_CORE_MANIFEST -> working when (let ((text (bytes/to-string @payload.data))) (if (= @text null) false (let ((m (json/parse @text CoreManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "patterns" "") "")))))
-        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot (let ((m (json/parse (default (bytes/to-string @payload.data) "") CoreManifest))) (if (= @m null) "" (object/get (object/get @m "orbLanguage" {}) "patterns" "")))))) { key: "tailwind-registry" emit: { success: TAILWIND_REGISTRY_FILE, failure: TAILWIND_CORE_FAILED } })
-      TAILWIND_REGISTRY_FILE -> ready when (let ((text (bytes/to-string @payload.data))) (or (= @text null) (= (json/parse @text PatternRegistry) null)))
+      TAILWIND_CORE_MANIFEST -> working when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) false (let ((m (json/parse @text CoreManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "patterns" "") "")))))
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot (let ((m (json/parse (default (bytes/to-string @payload.value.data) "") CoreManifest))) (if (= @m null) "" (object/get (object/get @m "orbLanguage" {}) "patterns" "")))))) { key: "tailwind-registry" emit: { success: TAILWIND_REGISTRY_FILE, failure: TAILWIND_CORE_FAILED } })
+      TAILWIND_REGISTRY_FILE -> ready when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text PatternRegistry) null)))
         (emit TAILWIND_ANSWERED { status: 500, body: "Error: the installed @almadar/core pattern registry is not a pattern registry" })
-      TAILWIND_REGISTRY_FILE -> working when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text PatternRegistry) null)))
-        (set @entity.classProps (let ((reg (json/parse (default (bytes/to-string @payload.data) "") PatternRegistry))) (if (= @reg null) [] (array/sort (array/unique (array/flatten (array/map (object/values (object/get @reg "patterns")) (fn pe (let ((ps (object/get @pe "propsSchema" {}))) (array/filter (object/keys @ps) (fn k (= (object/get (object/get @ps @k {}) "kind" "") "class-string"))))))))))))
+      TAILWIND_REGISTRY_FILE -> working when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text PatternRegistry) null)))
+        (set @entity.classProps (let ((reg (json/parse (default (bytes/to-string @payload.value.data) "") PatternRegistry))) (if (= @reg null) [] (array/sort (array/unique (array/flatten (array/map (object/values (object/get @reg "patterns")) (fn pe (let ((ps (object/get @pe "propsSchema" {}))) (array/filter (object/keys @ps) (fn k (= (object/get (object/get @ps @k {}) "kind" "") "class-string"))))))))))))
         (behavior/catalog { paths: (if (> (array/len @entity.positionals) 0) @entity.positionals @config.defaultScope), exposure: [] } {
           emit: { success: TAILWIND_LISTED, failure: TAILWIND_CATALOG_FAILED }
         })
       TAILWIND_CATALOG_FAILED -> ready
         (emit TAILWIND_ANSWERED { status: 500, body: (str/concat "Error: could not list the behaviors: " (default @payload.error "")) })
       TAILWIND_LISTED -> working
-        (set @entity.hits (array/map @payload.result (fn h (object/get @h "value"))))
+        (set @entity.hits (array/map @payload.value (fn h (object/get @h "value"))))
         (set @entity.cursor 0)
         (set @entity.acc [])
         (emit TAILWIND_NEXT { })
@@ -128,7 +128,7 @@ orbital OrbTailwindContentOrbital {
         (emit TAILWIND_ANSWERED { status: 500, body: (str/concat "Error: could not read behavior " (+ @entity.cursor 1) " of " (array/len @entity.hits) ": " @payload.error) })
       TAILWIND_SOURCED -> working
         (set @entity.acc (array/concat @entity.acc
-          (let ((nodes (default (as (json/nodes [@payload.result]) TailwindNodes) [])))
+          (let ((nodes (default (as (json/nodes [@payload.value]) TailwindNodes) [])))
             (array/filter
               (array/flatten (array/map @nodes (fn n
                 (if (validate/object @n)
@@ -157,8 +157,8 @@ orbital OrbTailwindContentOrbital {
       TAILWIND_READ_FAILED -> ready
         (emit TAILWIND_ANSWERED { status: 500, body: (str/concat "Error: could not read " @entity.out ": " @payload.error) })
       TAILWIND_READ -> ready
-        (set @entity.missing (let ((have (str/split (default (bytes/to-string @payload.data) "") "\n"))) (array/filter @entity.tokens (fn t (not (array/includes @have @t))))))
-        (set @entity.extra (let ((have (str/split (default (bytes/to-string @payload.data) "") "\n"))) (array/filter @have (fn t (and (!= @t "") (not (array/includes @entity.tokens @t)))))))
+        (set @entity.missing (let ((have (str/split (default (bytes/to-string @payload.value.data) "") "\n"))) (array/filter @entity.tokens (fn t (not (array/includes @have @t))))))
+        (set @entity.extra (let ((have (str/split (default (bytes/to-string @payload.value.data) "") "\n"))) (array/filter @have (fn t (and (!= @t "") (not (array/includes @entity.tokens @t)))))))
         (emit TAILWIND_ANSWERED { status: (if (and (= (array/len @entity.missing) 0) (= (array/len @entity.extra) 0)) 200 500), body: (if (and (= (array/len @entity.missing) 0) (= (array/len @entity.extra) 0)) (str/concat "tailwind-content: " @entity.out " is up to date (" (array/len @entity.tokens) " tokens)") (str/concat "tailwind-content: " @entity.out " is stale; run `orb tailwind-content`\nmissing (" (array/len @entity.missing) "):\n" (str/join @entity.missing "\n") "\nextra (" (array/len @entity.extra) "):\n" (str/join @entity.extra "\n"))) })
     }
 
@@ -191,7 +191,7 @@ orbital OrbTailwindContentOrbital {
         @description "Internal: read the next behavior's program."
         @tier "internal"
       TAILWIND_SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @description "Internal: behavior/source's success."
         @tier "internal"
@@ -206,19 +206,19 @@ orbital OrbTailwindContentOrbital {
       TAILWIND_READ_FAILED { error : string!  kind : string }
         @description "Internal: os/read-file's failure."
         @tier "internal"
-      TAILWIND_CORE_MANIFEST { data : bytes! }
+      TAILWIND_CORE_MANIFEST { value : { data : bytes! }! }
         @description "Internal: os/read-file's success on the core manifest."
         @tier "internal"
-      TAILWIND_REGISTRY_FILE { data : bytes! }
+      TAILWIND_REGISTRY_FILE { value : { data : bytes! }! }
         @description "Internal: os/read-file's success on the pattern registry."
         @tier "internal"
       TAILWIND_CORE_FAILED { error : string!  kind : string }
         @description "Internal: os/read-file's failure on the core manifest or the pattern registry."
         @tier "internal"
-      TAILWIND_READ { data : bytes! }
+      TAILWIND_READ { value : { data : bytes! }! }
         @description "Internal: os/read-file's success."
         @tier "internal"
-      TAILWIND_WRITTEN { bytes : number }
+      TAILWIND_WRITTEN { value : { bytes : number }! }
         @description "Internal: os/write-file's success."
         @tier "internal"
       TAILWIND_WRITE_FAILED { error : string!  kind : string }
@@ -246,9 +246,9 @@ orbital OrbTailwindContentOrbital {
         @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
       LANGUAGE_PACKS_DONE_HEARD { problem : string!  coreRoot : string!  stdRoot : string! }
         @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished and named the installed @almadar/core root."
-      TAILWIND_CORE_MANIFEST { data : bytes! }
+      TAILWIND_CORE_MANIFEST { value : { data : bytes! }! }
         @description "os/read-file's success: the installed @almadar/core package.json."
-      TAILWIND_REGISTRY_FILE { data : bytes! }
+      TAILWIND_REGISTRY_FILE { value : { data : bytes! }! }
         @description "os/read-file's success: the pattern registry the core manifest declares at orbLanguage.patterns."
       TAILWIND_CORE_FAILED {
         error : string!
@@ -258,7 +258,7 @@ orbital OrbTailwindContentOrbital {
       Packs.SCAN_ANSWERED -> TAILWIND_SCAN_ANSWERED
       Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
       TAILWIND_LISTED {
-        result : [TailwindHit]!
+        value : [TailwindHit]!
       }
         @description "behavior/catalog's success."
       TAILWIND_CATALOG_FAILED {
@@ -268,7 +268,7 @@ orbital OrbTailwindContentOrbital {
       TAILWIND_NEXT { }
         @description "Self: read the next behavior's program."
       TAILWIND_SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @description "behavior/source's success."
       TAILWIND_SOURCE_FAILED {
@@ -277,14 +277,14 @@ orbital OrbTailwindContentOrbital {
         @description "behavior/source's failure."
       TAILWIND_BUILT { }
         @description "Self: the token list is built."
-      TAILWIND_READ { data : bytes! }
+      TAILWIND_READ { value : { data : bytes! }! }
         @description "os/read-file's success: the list on disk."
       TAILWIND_READ_FAILED {
         error : string!
         kind : string
       }
         @description "os/read-file's failure."
-      TAILWIND_WRITTEN { bytes : number }
+      TAILWIND_WRITTEN { value : { bytes : number }! }
         @description "os/write-file's success."
       TAILWIND_WRITE_FAILED {
         error : string!

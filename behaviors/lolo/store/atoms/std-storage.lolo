@@ -558,21 +558,21 @@ orbital StorageOrbital {
         (os/getenv @config.keyIdEnv { key: "keyid" emit: { success: STORAGE_ENV_KEY_ID, failure: STORAGE_ENV_KEY_ID_UNREAD } })
         (os/getenv @config.publicUrlEnv { key: "public" emit: { success: STORAGE_ENV_PUBLIC, failure: STORAGE_ENV_PUBLIC_UNREAD } })
       STORAGE_ENV_HOST -> idle
-        (set @entity.hostText (str/trim (default @payload.value "")))
-        (set @entity.authority (if (= (str/trim (default @payload.value "")) "") "" (str/concat (str/trim (default @payload.value "")) (if (= @config.port (if @config.tls 443 80)) "" (str/concat ":" @config.port)))))
-        (set @entity.origin (if (= (str/trim (default @payload.value "")) "") "" (str/concat (if @config.tls "https" "http") "://" (str/trim (default @payload.value "")) (if (= @config.port (if @config.tls 443 80)) "" (str/concat ":" @config.port)))))
+        (set @entity.hostText (str/trim (default @payload.value.value "")))
+        (set @entity.authority (if (= (str/trim (default @payload.value.value "")) "") "" (str/concat (str/trim (default @payload.value.value "")) (if (= @config.port (if @config.tls 443 80)) "" (str/concat ":" @config.port)))))
+        (set @entity.origin (if (= (str/trim (default @payload.value.value "")) "") "" (str/concat (if @config.tls "https" "http") "://" (str/trim (default @payload.value.value "")) (if (= @config.port (if @config.tls 443 80)) "" (str/concat ":" @config.port)))))
       STORAGE_ENV_HOST_UNREAD -> idle
         (emit STORAGE_FAILED { message: (str/concat "Storage host could not be read: " (default @payload.error "")) })
       STORAGE_ENV_REGION -> idle
-        (set @entity.regionName (str/trim (default @payload.value "")))
+        (set @entity.regionName (str/trim (default @payload.value.value "")))
       STORAGE_ENV_REGION_UNREAD -> idle
         (emit STORAGE_FAILED { message: (str/concat "Storage region could not be read: " (default @payload.error "")) })
       STORAGE_ENV_KEY_ID -> idle
-        (set @entity.keyId (str/trim (default @payload.value "")))
+        (set @entity.keyId (str/trim (default @payload.value.value "")))
       STORAGE_ENV_KEY_ID_UNREAD -> idle
         (emit STORAGE_FAILED { message: (str/concat "Storage access key id could not be read: " (default @payload.error "")) })
       STORAGE_ENV_PUBLIC -> idle
-        (set @entity.publicUrl (str/trim (default @payload.value "")))
+        (set @entity.publicUrl (str/trim (default @payload.value.value "")))
       STORAGE_ENV_PUBLIC_UNREAD -> idle
         (emit STORAGE_FAILED { message: (str/concat "Storage public url could not be read: " (default @payload.error "")) })
       STORAGE_REQUEST -> idle
@@ -636,13 +636,13 @@ orbital StorageOrbital {
         batch : StorageBatch?
       }
       STORAGE_ENV_HOST {
-        value : string
+        value : { value : string }!
       }
       STORAGE_ENV_REGION {
-        value : string
+        value : { value : string }!
       }
       STORAGE_ENV_KEY_ID {
-        value : string
+        value : { value : string }!
       }
       STORAGE_ENV_KEY_ID_UNREAD {
         error : string
@@ -650,7 +650,7 @@ orbital StorageOrbital {
         key : string
       }
       STORAGE_ENV_PUBLIC {
-        value : string
+        value : { value : string }!
       }
       STORAGE_ENV_PUBLIC_UNREAD {
         error : string

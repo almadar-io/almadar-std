@@ -91,7 +91,7 @@ orbital AgentPoolOrbital {
     id : string!
     pool : string @description "The pool the entry belongs to." = ""
     behavior : string @description "The pooled behavior's specifier, as `program/eval` wrote it." @synonyms "specifier, program" = ""
-    value : behavior! @description "The pooled behavior as a value, ready to embed." = none
+    value : behavior! @description "The pooled behavior as a value, ready to embed."
     name : string @description "The pooled program's name." = ""
     storageKey : string @description "Where its source is kept in the storage bucket." = ""
     kind : string @description "The app's own kind of content (a game, a simulation…)." @synonyms "type, category" = ""
@@ -105,7 +105,7 @@ orbital AgentPoolOrbital {
     right : number = 0
     wrong : number = 0
     retired : boolean @description "Retired entries are never served." = false
-    createdAt : number = 0
+    createdAt : instant = "1970-01-01T00:00:00.000Z"
   }
 
   trait AgentPoolLlm = Llm.traits.LlmClient {
@@ -292,7 +292,7 @@ orbital AgentPoolOrbital {
     state sourcing {
       INIT -> ready
       SOURCED -> keeping
-        (program/print ?result {
+        (program/print ?value {
           emit: { failure: STEP_FAILED, success: PRINTED }
         })
       STEP_FAILED -> ready
@@ -303,7 +303,7 @@ orbital AgentPoolOrbital {
     state keeping {
       INIT -> ready
       PRINTED -> keeping
-        (emit STORAGE_UPLOAD { bucket: @config.bucketName, key: @entity.pending.key, content: ?result, contentType: "text/plain" })
+        (emit STORAGE_UPLOAD { bucket: @config.bucketName, key: @entity.pending.key, content: ?value, contentType: "text/plain" })
       UPLOADED -> indexing
         (emit LLM_EMBED { texts: (array/prepend [] @entity.pending.description) })
       STORAGE_REJECTED -> ready
@@ -370,11 +370,11 @@ orbital AgentPoolOrbital {
         @description "The behavior was not pooled (invalid program, unknown kind, storage or embedding failure); no entry was recorded."
         @tier "domain"
       SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @tier "internal"
       PRINTED {
-        result : string!
+        value : string!
       }
         @tier "internal"
       STORAGE_UPLOAD -> external {

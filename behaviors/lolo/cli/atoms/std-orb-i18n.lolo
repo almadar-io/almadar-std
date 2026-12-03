@@ -93,32 +93,32 @@ orbital OrbI18nOrbital {
       INIT -> loading
       I18N_FAILED -> ready
         (emit I18N_ANSWERED { status: 500, body: "", stderr: (str/concat "orb i18n: " (default @payload.error "")) })
-      I18N_CORE_PKG -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) null)
+      I18N_CORE_PKG -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) null)
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: core package.json is unreadable" })
-      I18N_CORE_PKG -> ready when (and (!= (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (= (object/get @l "vocabulary") null)))
+      I18N_CORE_PKG -> ready when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (= (object/get @l "vocabulary") null)))
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: core declares no orbLanguage.vocabulary" })
-      I18N_CORE_PKG -> loading when (and (!= (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (!= (object/get @l "vocabulary") null)))
-        (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (default (object/get @l "vocabulary") "")) } { key: "vocabulary" emit: { success: I18N_ENG_FILE, failure: I18N_FAILED } }))
-      I18N_ENG_FILE -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") EnglishParser) null)
+      I18N_CORE_PKG -> loading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (!= (object/get @l "vocabulary") null)))
+        (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (default (object/get @l "vocabulary") "")) } { key: "vocabulary" emit: { success: I18N_ENG_FILE, failure: I18N_FAILED } }))
+      I18N_ENG_FILE -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") EnglishParser) null)
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: the core vocabulary file is not the 12 parser sections" })
-      I18N_ENG_FILE -> loading when (!= (json/parse (default (bytes/to-string @payload.data) "") EnglishParser) null)
-        (set @entity.eng (default (json/parse (default (bytes/to-string @payload.data) "") EnglishParser) @entity.eng))
+      I18N_ENG_FILE -> loading when (!= (json/parse (default (bytes/to-string @payload.value.data) "") EnglishParser) null)
+        (set @entity.eng (default (json/parse (default (bytes/to-string @payload.value.data) "") EnglishParser) @entity.eng))
         (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" @config.orbSource) } { key: "orb" emit: { success: I18N_ORB_FILE, failure: I18N_FAILED } })
-      I18N_ORB_FILE -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") OrbOnly) null)
+      I18N_ORB_FILE -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") OrbOnly) null)
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: the orb source has no orb section" })
-      I18N_ORB_FILE -> loading when (!= (json/parse (default (bytes/to-string @payload.data) "") OrbOnly) null)
-        (set @entity.orbKeys (object/keys (object/get (json/parse (default (bytes/to-string @payload.data) "") OrbOnly) "orb")))
+      I18N_ORB_FILE -> loading when (!= (json/parse (default (bytes/to-string @payload.value.data) "") OrbOnly) null)
+        (set @entity.orbKeys (object/keys (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OrbOnly) "orb")))
         (os/read-file { anchor: "cwd" path: "node_modules/@almadar/std/package.json" } { key: "std" emit: { success: I18N_STD_PKG, failure: I18N_FAILED } })
-      I18N_STD_PKG -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) null)
+      I18N_STD_PKG -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) null)
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: std package.json is unreadable" })
-      I18N_STD_PKG -> ready when (and (!= (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (= (object/get @l "operators") null)))
+      I18N_STD_PKG -> ready when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (= (object/get @l "operators") null)))
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: std declares no orbLanguage.operators" })
-      I18N_STD_PKG -> loading when (and (!= (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (!= (object/get @l "operators") null)))
-        (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/std/" (default (object/get @l "operators") "")) } { key: "operators" emit: { success: I18N_OPS_FILE, failure: I18N_FAILED } }))
-      I18N_OPS_FILE -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") OperatorTable) null)
+      I18N_STD_PKG -> loading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) null) (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (!= (object/get @l "operators") null)))
+        (let ((none : PackageManifest { orbLanguage: null }) (noLang : LangBlock { vocabulary: null, operators: null }) (m : PackageManifest (default (json/parse (default (bytes/to-string @payload.value.data) "") PackageManifest) @none)) (l : LangBlock (default (object/get @m "orbLanguage") @noLang))) (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/std/" (default (object/get @l "operators") "")) } { key: "operators" emit: { success: I18N_OPS_FILE, failure: I18N_FAILED } }))
+      I18N_OPS_FILE -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") OperatorTable) null)
         (emit I18N_ANSWERED { status: 500, body: "", stderr: "orb i18n: the std operator table is unreadable" })
-      I18N_OPS_FILE -> loading when (!= (json/parse (default (bytes/to-string @payload.data) "") OperatorTable) null)
-        (set @entity.opKeys (object/keys (object/get (json/parse (default (bytes/to-string @payload.data) "") OperatorTable) "operators")))
+      I18N_OPS_FILE -> loading when (!= (json/parse (default (bytes/to-string @payload.value.data) "") OperatorTable) null)
+        (set @entity.opKeys (object/keys (object/get (json/parse (default (bytes/to-string @payload.value.data) "") OperatorTable) "operators")))
         (emit I18N_LOADED { tag: "0" })
       ;; every configured parser section is a field of the English parser record, so the empty list never answers
       I18N_LOADED -> ready when (= @entity.cmd "vocab")
@@ -172,19 +172,19 @@ orbital OrbI18nOrbital {
       I18N_FAILED { kind : string  error : string }
         @description "Internal: a host call failed."
         @tier "internal"
-      I18N_CORE_PKG { data : bytes! }
+      I18N_CORE_PKG { value : { data : bytes! }! }
         @description "Internal: core's package.json."
         @tier "internal"
-      I18N_ENG_FILE { data : bytes! }
+      I18N_ENG_FILE { value : { data : bytes! }! }
         @description "Internal: the core vocabulary file."
         @tier "internal"
-      I18N_ORB_FILE { data : bytes! }
+      I18N_ORB_FILE { value : { data : bytes! }! }
         @description "Internal: the orb section source."
         @tier "internal"
-      I18N_STD_PKG { data : bytes! }
+      I18N_STD_PKG { value : { data : bytes! }! }
         @description "Internal: std's package.json."
         @tier "internal"
-      I18N_OPS_FILE { data : bytes! }
+      I18N_OPS_FILE { value : { data : bytes! }! }
         @description "Internal: std's operator table."
         @tier "internal"
       I18N_LOADED { tag : string }

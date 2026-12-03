@@ -48,21 +48,21 @@ orbital BehaviorBorrowsOrbital {
     state working {
       INIT -> working
       BORROWS_BEHAVIOR_DESCRIBED -> working
-        (set @entity.raw (as @payload.result BwValue))
+        (set @entity.raw (as @payload.value BwValue))
         (behavior/source { behavior: (array/first (str/split @entity.behavior ".orbitals.")) } {
           file: true
           emit: { success: BORROWS_PATH_RESOLVED, failure: BORROWS_OPERATOR_FAILED }
         })
       BORROWS_PATH_RESOLVED -> working
-        (set @entity.file @payload.result.path)
-        (program/read "" { resolve: true text: false path: @payload.result.path } {
+        (set @entity.file @payload.value.path)
+        (program/read "" { resolve: true text: false path: @payload.value.path } {
           key: "behavior-borrows"
           emit: { success: BORROWS_PROGRAM_READ, failure: BORROWS_OPERATOR_FAILED }
         })
-      BORROWS_PROGRAM_READ -> working when (> (array/len (default @payload.result.lazy [])) 0)
+      BORROWS_PROGRAM_READ -> working when (> (array/len (default @payload.value.lazy [])) 0)
         (emit BORROWS_FOUND { rule: "", scope: "", findings: [] })
-      BORROWS_PROGRAM_READ -> working when (= (array/len (default @payload.result.lazy [])) 0)
-        (set @entity.orbs (default @payload.result.program.orbitals []))
+      BORROWS_PROGRAM_READ -> working when (= (array/len (default @payload.value.lazy [])) 0)
+        (set @entity.orbs (default @payload.value.program.orbitals []))
         (set @entity.names (array/map @entity.orbs (fn o @o.name)))
         (emit BORROWS_PROBE {
           file: @entity.file
@@ -101,11 +101,11 @@ orbital BehaviorBorrowsOrbital {
     listens {
       BORROWS_DESCRIBE { behavior : string! }
         @description "Describe the behavior with what an import of each orbital borrows."
-      BORROWS_BEHAVIOR_DESCRIBED { result : BwValue! }
+      BORROWS_BEHAVIOR_DESCRIBED { value : BwValue! }
         @description "behavior/describe's success."
-      BORROWS_PATH_RESOLVED { result : BwSource! }
+      BORROWS_PATH_RESOLVED { value : BwSource! }
         @description "behavior/source's success with file: true."
-      BORROWS_PROGRAM_READ { result : BwRead! }
+      BORROWS_PROGRAM_READ { value : BwRead! }
         @description "program/read's success with `resolve`: the behavior resolved."
       BORROWS_OPERATOR_FAILED { error : string! }
         @description "A reflection operator's failure."

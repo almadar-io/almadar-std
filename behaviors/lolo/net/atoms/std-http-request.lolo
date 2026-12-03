@@ -113,10 +113,10 @@ orbital HttpRequestOrbital {
 
     state awaiting {
       INIT -> awaiting
-      HC_HOST_READ -> awaiting when (!= (default @payload.value "") "")
-        (set @entity.host (default @payload.value ""))
+      HC_HOST_READ -> awaiting when (!= (default @payload.value.value "") "")
+        (set @entity.host (default @payload.value.value ""))
         (emit HC_BUILD { n: 1 })
-      HC_HOST_READ -> ready when (= (default @payload.value "") "")
+      HC_HOST_READ -> ready when (= (default @payload.value.value "") "")
         (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the host environment variable " @config.hostEnv " is not set"), kind: "refused" })
         (emit HTTP_REQUEST_NEXT {})
       HC_HOST_UNREAD -> ready
@@ -349,7 +349,7 @@ orbital HttpRequestOrbital {
         @description "Internal: build the wire request from the request in flight."
         @tier "internal"
       HC_HOST_READ -> internal {
-        value : string?
+        value : { value : string? }!
       }
         @description "Internal: the os/getenv answer for the hostEnv variable; value is absent when it is unset."
         @tier "internal"

@@ -494,6 +494,8 @@ export interface StdOperatorMeta extends OperatorMeta {
     optional?: boolean;
     defaultValue?: unknown;
   }[];
+  /** The orb release each option first exists in, keyed `<param>/<key>[/<key>…]` (E1, `ORB_X_OPERATOR_OPTION_NEWER`). */
+  optionSince?: Record<string, string>;
   /** Example usage */
   example?: string;
   exampleSource?: 'module';

@@ -67,31 +67,31 @@ orbital OrbLintCallSiteInputOrbital {
     state reading {
       INIT -> reading
       LINT_CWD -> reading
-        (set @entity.cwd @payload.path)
-        (os/read-file (str/concat "/" (os/path-relative "/" (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @payload.path @entity.file)))) { key: "call-site-file" emit: { success: LINT_FILE_READ, failure: LINT_FAILED } })
-      LINT_FILE_READ -> ready when (= (bytes/to-string @payload.data) null)
+        (set @entity.cwd @payload.value.path)
+        (os/read-file (str/concat "/" (os/path-relative "/" (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @payload.value.path @entity.file)))) { key: "call-site-file" emit: { success: LINT_FILE_READ, failure: LINT_FAILED } })
+      LINT_FILE_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit LINT_CALL_SITES_UNREAD { file: @entity.file, error: "the file is not valid text" })
-      LINT_FILE_READ -> reading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.raw (bytes/to-string @payload.data))
-        (program/read (bytes/to-string @payload.data) { key: "call-site-lower" emit: { success: LINT_LOWERED, failure: LINT_FAILED } })
-      LINT_LOWERED -> ready when (= (as @payload.result CsProgram) null)
+      LINT_FILE_READ -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.raw (bytes/to-string @payload.value.data))
+        (program/read (bytes/to-string @payload.value.data) { key: "call-site-lower" emit: { success: LINT_LOWERED, failure: LINT_FAILED } })
+      LINT_LOWERED -> ready when (= (as @payload.value CsProgram) null)
         (emit LINT_CALL_SITES_UNREAD { file: @entity.file, error: "the lowered program holds no orbital list" })
-      LINT_LOWERED -> reading when (let ((p (as @payload.result CsProgram))) (and (!= @p null) @entity.withStamp (str/startsWith (str/trim @entity.raw) "{") (= (object/get @p "ledger" null) null)))
-        (set @entity.program @payload.result)
+      LINT_LOWERED -> reading when (let ((p (as @payload.value CsProgram))) (and (!= @p null) @entity.withStamp (str/startsWith (str/trim @entity.raw) "{") (= (object/get @p "ledger" null) null)))
+        (set @entity.program @payload.value)
         (program/read "" { stamp: true path: (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @entity.cwd @entity.file)) } { key: "call-site-stamp" emit: { success: LINT_STAMPED, failure: LINT_FAILED } })
       LINT_STAMPED -> reading
-        (set @entity.stamped (object/get @payload.result "program"))
+        (set @entity.stamped (object/get @payload.value "program"))
         (emit LINT_PRELUDE { })
-      LINT_LOWERED -> reading when (let ((p (as @payload.result CsProgram))) (and (!= @p null) (not (and @entity.withStamp (str/startsWith (str/trim @entity.raw) "{") (= (object/get @p "ledger" null) null)))))
-        (set @entity.program @payload.result)
+      LINT_LOWERED -> reading when (let ((p (as @payload.value CsProgram))) (and (!= @p null) (not (and @entity.withStamp (str/startsWith (str/trim @entity.raw) "{") (= (object/get @p "ledger" null) null)))))
+        (set @entity.program @payload.value)
         (emit LINT_PRELUDE { })
       LINT_PRELUDE -> reading when @entity.withRefs
         (program/read "" { references: true path: (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @entity.cwd @entity.file)) } { key: "call-site-refs", emit: { success: LINT_REFS_READ, failure: LINT_FAILED } })
       LINT_PRELUDE -> reading when (not @entity.withRefs)
         (emit LINT_COMPOSE { })
       LINT_REFS_READ -> reading
-        (set @entity.refsExpected (array/len (object/get @payload.result "references")))
-        (set @entity.refs (let ((fkeys (object/keys (object/get @payload.result "files"))) (fvals (object/values (object/get @payload.result "files")))) (array/flatten (array/map (object/get @payload.result "references") (fn r (let ((ow (as @r CsOrbitalWire)) (tw (as @r CsTraitWire))) (if (!= @ow null) (let ((at (object/get @ow "declaration"))) (if (not (array/includes @fkeys (object/get @at "file"))) [] (let ((f (array/nth @fvals (array/indexOf @fkeys (object/get @at "file"))))) (if (= @f null) [] (let ((orbs (object/get @f "orbitals" []))) (let ((d (array/nth @orbs (object/get @at "index")))) (if (= @d null) [] [(object/merge @r { declaration: @d, aliasOrbitals: (array/concat (array/slice @orbs 0 (object/get @at "index")) (array/slice @orbs (+ (object/get @at "index") 1) (array/len @orbs))) })]))))))) (if (!= @tw null) (let ((at (object/get @tw "declaration"))) (if (not (array/includes @fkeys (object/get @at "file"))) [] (let ((f (array/nth @fvals (array/indexOf @fkeys (object/get @at "file"))))) (if (= @f null) [] (let ((o (array/nth (object/get @f "orbitals" []) (object/get @at "orbital")))) (if (= @o null) [] (let ((t (array/nth (object/get @o "traits" []) (object/get @at "trait")))) (if (= @t null) [] [(object/merge @r { declaration: @t })])))))))) [@r]))))))))
+        (set @entity.refsExpected (array/len (object/get @payload.value "references")))
+        (set @entity.refs (let ((fkeys (object/keys (object/get @payload.value "files"))) (fvals (object/values (object/get @payload.value "files")))) (array/flatten (array/map (object/get @payload.value "references") (fn r (let ((ow (as @r CsOrbitalWire)) (tw (as @r CsTraitWire))) (if (!= @ow null) (let ((at (object/get @ow "declaration"))) (if (not (array/includes @fkeys (object/get @at "file"))) [] (let ((f (array/nth @fvals (array/indexOf @fkeys (object/get @at "file"))))) (if (= @f null) [] (let ((orbs (object/get @f "orbitals" []))) (let ((d (array/nth @orbs (object/get @at "index")))) (if (= @d null) [] [(object/merge @r { declaration: @d, aliasOrbitals: (array/concat (array/slice @orbs 0 (object/get @at "index")) (array/slice @orbs (+ (object/get @at "index") 1) (array/len @orbs))) })]))))))) (if (!= @tw null) (let ((at (object/get @tw "declaration"))) (if (not (array/includes @fkeys (object/get @at "file"))) [] (let ((f (array/nth @fvals (array/indexOf @fkeys (object/get @at "file"))))) (if (= @f null) [] (let ((o (array/nth (object/get @f "orbitals" []) (object/get @at "orbital")))) (if (= @o null) [] (let ((t (array/nth (object/get @o "traits" []) (object/get @at "trait")))) (if (= @t null) [] [(object/merge @r { declaration: @t })])))))))) [@r]))))))))
         (emit LINT_REFS_JOINED { })
       LINT_REFS_JOINED -> ready when (!= (array/len @entity.refs) @entity.refsExpected)
         (emit LINT_CALL_SITES_UNREAD { file: @entity.file, error: "a reference names a declaration its imported file's orbitals do not hold" })
@@ -110,19 +110,19 @@ orbital OrbLintCallSiteInputOrbital {
       LINT_CALL_SITES_UNREAD -> external { file : string!  error : string! }
         @description "The file could not be read or lowered."
         @tier "internal"
-      LINT_CWD { path : string! }
+      LINT_CWD { value : { path : string! }! }
         @description "The working directory read."
         @tier "internal"
-      LINT_FILE_READ { data : bytes! }
+      LINT_FILE_READ { value : { data : bytes! }! }
         @description "The file read."
         @tier "internal"
-      LINT_STAMPED { result : CsStamped! }
+      LINT_STAMPED { value : CsStamped! }
         @description "The ledger-less .orb stamped by program/read."
         @tier "internal"
-      LINT_LOWERED { result : LintValue! }
+      LINT_LOWERED { value : LintValue! }
         @description "The file lowered."
         @tier "internal"
-      LINT_REFS_READ { result : RefsRead! }
+      LINT_REFS_READ { value : RefsRead! }
         @description "The file lowered unresolved with each reference paired with the declaration the compiler loads for it."
         @tier "internal"
       LINT_PRELUDE { }
