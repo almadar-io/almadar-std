@@ -23,14 +23,14 @@ orbital ReviewCycleOrbital {
     id : string!
     round : number @description "Review round the record is on; 1 for the first review, incremented on each resubmission." @synonyms "iteration, revision round, review count" = 0
     lastNote : string @description "Note left with the most recent move." @synonyms "comment, reason, feedback" = ""
-    lastLogId : string @description "Id of the most recent ReviewEvent history row." @synonyms "history id, log entry" = ""
+    lastLogId : ReviewEvent? @description "Id of the most recent ReviewEvent history row." @synonyms "history id, log entry" = null
   }
 
   entity ReviewEvent [persistent: review_events] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
     id : string!
-    itemId : string @description "The record this history entry belongs to." @synonyms "record id, document id, item" = ""
+    itemId : ReviewItem? @description "The record this history entry belongs to." @synonyms "record id, document id, item" = null
     fromState : string @description "The review state the record left." @synonyms "previous state, was" = ""
     toState : string @description "The review state the record entered." @synonyms "new state, became" = ""
     round : number @description "Review round at the time of the move." @synonyms "iteration" = 0
@@ -48,42 +48,42 @@ orbital ReviewCycleOrbital {
         (set @entity.round 1)
         (set @entity.lastNote (default ?note ""))
         (emit ReviewRequested { itemId: (default ?id ""), round: 1, resubmission: false })
-        (persist create ReviewEvent { itemId: (default ?id ""), fromState: @fromState, toState: @toState, round: 1, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
+        (persist create ReviewEvent { itemId: ?id, fromState: @fromState, toState: @toState, round: 1, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
     }
 
     state in_review {
       INIT -> in_review
       ReviewLogged -> in_review
-        (set @entity.lastLogId (default ?id ""))
+        (set @entity.lastLogId ?id)
       ReviewLogFailed -> in_review
         (notify error (if (validate/required ?error) (str/concat "Couldn't record the review history — " ?error) "Couldn't record the review history"))
       ReviewChangesRequested -> changes_requested
         (set @entity.lastNote (default ?note ""))
         (emit ReviewDecided { itemId: (default ?id ""), decision: @toState, round: @entity.round })
-        (persist create ReviewEvent { itemId: (default ?id ""), fromState: @fromState, toState: @toState, round: @entity.round, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
+        (persist create ReviewEvent { itemId: ?id, fromState: @fromState, toState: @toState, round: @entity.round, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
       ReviewApproved -> approved when (or (not @config.requireSeparateApproval) (not (array/some @prevStates (fn s (or (= @s "draft") (= @s "changes_requested"))))))
         (set @entity.lastNote (default ?note ""))
         (emit ReviewDecided { itemId: (default ?id ""), decision: @toState, round: @entity.round })
-        (persist create ReviewEvent { itemId: (default ?id ""), fromState: @fromState, toState: @toState, round: @entity.round, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
+        (persist create ReviewEvent { itemId: ?id, fromState: @fromState, toState: @toState, round: @entity.round, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
     }
 
     state changes_requested {
       INIT -> changes_requested
       ReviewLogged -> changes_requested
-        (set @entity.lastLogId (default ?id ""))
+        (set @entity.lastLogId ?id)
       ReviewLogFailed -> changes_requested
         (notify error (if (validate/required ?error) (str/concat "Couldn't record the review history — " ?error) "Couldn't record the review history"))
       ReviewSubmitted -> in_review
         (set @entity.round (+ @entity.round 1))
         (set @entity.lastNote (default ?note ""))
         (emit ReviewRequested { itemId: (default ?id ""), round: @entity.round, resubmission: true })
-        (persist create ReviewEvent { itemId: (default ?id ""), fromState: @fromState, toState: @toState, round: @entity.round, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
+        (persist create ReviewEvent { itemId: ?id, fromState: @fromState, toState: @toState, round: @entity.round, actor: (default @user.id ""), note: (default ?note ""), at: @now } { emit: { success: ReviewLogged, failure: ReviewLogFailed } })
     }
 
     state approved {
       INIT -> approved
       ReviewLogged -> approved
-        (set @entity.lastLogId (default ?id ""))
+        (set @entity.lastLogId ?id)
       ReviewLogFailed -> approved
         (notify error (if (validate/required ?error) (str/concat "Couldn't record the review history — " ?error) "Couldn't record the review history"))
     }

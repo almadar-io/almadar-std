@@ -1199,7 +1199,7 @@ orbital AgentSessionOrbital {
     content : string! @description "What was said." @synonyms "text, message, body"
     pageContext : string @description "Where the person was in the app when they asked, as the page stated it; the assistant reads it with the question." @synonyms "page context, where I was" = ""
     createdAt : instant! @description "When it was said." @synonyms "time, timestamp"
-    chatId : string @description "The conversation this message belongs to (an AgentChat id)." @synonyms "conversation, thread, session" = ""
+    chatId : AgentChat? @description "The conversation this message belongs to (an AgentChat id)." @synonyms "conversation, thread, session" = null
   }
   entity AgentMessageRetentionLog [runtime] {
     id : string!
@@ -1339,7 +1339,7 @@ orbital AgentSessionOrbital {
         @description "Store the user's message in this conversation and ask the assistant."
         @synonyms "ask, message, chat"
       REPLY_IN_CHAT {
-        chatId : string
+        chatId : string?
         reply : string!
       }
         @description "Store the assistant's answer in this conversation."
@@ -1501,7 +1501,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       ChatsForReply -> ready
-        (emit ASSISTANT_REPLY_IN_CHAT { chatId: (if (> (array/len (default ?data [])) 0) (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) id) ""), reply: @entity.pendingReply })
+        (emit ASSISTANT_REPLY_IN_CHAT { chatId: (if (> (array/len (default ?data [])) 0) (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) id) null), reply: @entity.pendingReply })
       NEW_CHAT -> ready when (= @user.role "anonymous")
         (emit AgentChatsLoadFailed { error: "Sign in to keep a conversation.", code: "AUTH_ERROR" })
       NEW_CHAT -> ready when (!= @user.role "anonymous")
@@ -1575,7 +1575,7 @@ orbital AgentChatsOrbital {
         @description "The user's message, placed in the current conversation."
         @tier "internal"
       ASSISTANT_REPLY_IN_CHAT -> external {
-        chatId : string
+        chatId : string?
         reply : string!
       }
         @description "The assistant's answer, placed in the current conversation."

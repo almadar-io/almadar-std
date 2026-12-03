@@ -9,6 +9,7 @@ app std-db-explore [
 type RowCell = string | number | boolean | [RowCell?] | Map string RowCell?
 type Row = Map string RowCell?
 type SqlColumn = { name : string!, typeOid : number! }
+type SqlGuardVerdict = { ok : boolean!, reason : string! }
 type DbJob = { id : string!, kind : string!, database : string!, sql : string!, params : [RowCell?]!, status : "queued" | "running" | "done" | "failed"!, error : string!, code : string!, rows : [Row]!, columns : [SqlColumn]!, rowCount : number!, endedAt : instant? }
 type DbAsk = { op : string!, kind : string, database : string, table : string, schema : string, sql : string, limit : number, offset : number, job : string }
 
@@ -175,7 +176,16 @@ orbital DbExploreOrbital {
       }
     }
   }
-  trait PostgresSession = Pg.traits.PostgresSession {}
+  trait PostgresSession = Pg.traits.PostgresSession {
+    config {
+      host: "postgres.example.test"
+      port: 5432
+      url: "postgres://postgres@postgres.example.test:5432/postgres"
+      sslmode: "prefer"
+      statementTimeoutMs: 10000
+      readOnly: true
+    }
+  }
   trait PostgresReplyTimer = Pg.traits.PostgresReplyTimer {}
   trait PostgresGuard = Pg.traits.PostgresGuard {}
 

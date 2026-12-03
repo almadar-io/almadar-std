@@ -59,7 +59,7 @@ orbital ConversationOrbital {
     authorId : string @description "The member who wrote this reply, when the row is a thread reply." @synonyms "reply author, thread author"
     ;; Thread-reply columns; a channel message leaves them blank.
     authorName : string @description "Display name of the member who wrote this reply, when the row is a thread reply." @synonyms "reply author name" = ""
-    threadRootId : string @description "The message this row replies to in a thread; blank for a channel message." @synonyms "thread root id, parent message id" = ""
+    threadRootId : ConversationMessage? @description "The message this row replies to in a thread; blank for a channel message." @synonyms "thread root id, parent message id" = null
     isReply : boolean @description "True when the row is a thread reply (it carries threadRootId); a conversation lists only rows that are not." @synonyms "thread reply, is reply" = false
     voteCount : number @description "The number of votes a thread reply has received." @synonyms "votes, rating, score" = 0
     replyCount : number @description "How many replies this message's thread holds; written by ThreadRollup." @synonyms "replies, thread size, reply count" = 0
@@ -72,11 +72,11 @@ orbital ConversationOrbital {
     state idle {
       INIT -> idle
       DO_CREATE -> idle when (not @config.stampTime)
-        (persist create ConversationMessage (object/merge ?data { sender: @user.id, senderName: @user.name }) {
+        (persist create ConversationMessage (object/merge ?data { sender: @user.id, senderName: @user.name, threadRootId: (if (validate/required (default ?data.threadRootId "")) ?data.threadRootId null) }) {
           emit: { failure: ChatMessageSaveFailed, success: MESSAGE_SAVED }
         })
       DO_CREATE -> idle when @config.stampTime
-        (persist create ConversationMessage (object/merge ?data { sender: @user.id, senderName: @user.name, timestamp: @now }) {
+        (persist create ConversationMessage (object/merge ?data { sender: @user.id, senderName: @user.name, timestamp: @now, threadRootId: (if (validate/required (default ?data.threadRootId "")) ?data.threadRootId null) }) {
           emit: { failure: ChatMessageSaveFailed, success: MESSAGE_SAVED }
         })
       DO_DELETE -> idle
@@ -715,7 +715,7 @@ orbital ConversationOrbital {
         })
       REPLY_SAVED -> idle when (not (validate/required (default ?threadRootId "")))
       ThreadRepliesLoaded -> idle when (> (array/len ?data) 0)
-        (persist update ConversationMessage { id: (object/get (array/first ?data) threadRootId), replyCount: (array/len ?data), repliers: (array/unique (array/map ?data (fn row (default @row.senderName "")))) } {
+        (persist update ConversationMessage { id: (default (as (object/get (array/first ?data) threadRootId) string) ""), replyCount: (array/len ?data), repliers: (array/unique (array/map ?data (fn row (default @row.senderName "")))) } {
           emit: { failure: THREAD_ROLLUP_FAILED, success: THREAD_UPDATED }
         })
       ThreadRepliesLoaded -> idle when (= (array/len ?data) 0)
@@ -820,7 +820,7 @@ orbital ConversationOrbital {
     token : string @description "The token of the post being resolved, held only until it is answered." = ""
     content : string = ""
     channel : string = ""
-    threadRootId : string = ""
+    threadRootId : string? = null
     once : boolean = false
   }
 
@@ -834,7 +834,7 @@ orbital ConversationOrbital {
         (set @entity.token ?token)
         (set @entity.content ?content)
         (set @entity.channel ?channel)
-        (set @entity.threadRootId ?threadRootId)
+        (set @entity.threadRootId (if (validate/required (default ?threadRootId "")) ?threadRootId null))
         (set @entity.once ?once)
         (emit TOKEN_POST_RESOLVE { key: "token-post", token: ?token })
       ;; The write's own success is the announcement, so it reaches every open window as a persist.
@@ -849,7 +849,7 @@ orbital ConversationOrbital {
         (emit TOKEN_POST_REFUSED { code: "busy", message: "a post is already being resolved" })
       TOKEN_POST_HOLDER -> idle when (and (= ?key "token-post") @entity.once)
         (set @entity.token "")
-        (persist create @config.messageEntity (object/merge { id: (str/concat @entity.threadRootId ":" ?id), content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") } (if @config.stampTime { timestamp: @now } {})) {
+        (persist create @config.messageEntity (object/merge { id: (str/concat (default @entity.threadRootId "") ":" ?id), content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") } (if @config.stampTime { timestamp: @now } {})) {
           emit: { failure: TOKEN_POST_NOT_SAVED, success: TOKEN_POST_SAVED }
         })
       TOKEN_POST_HOLDER -> idle when (and (= ?key "token-post") (not @entity.once))
