@@ -32,8 +32,8 @@ orbital GlobalSearchOrbital {
     personId : string @description "Owner of this query — the user who ran it." @synonyms "user, owner, searcher, account" = ""
     queryText : string @description "The search text the user typed." @synonyms "query, search term, keywords, search string" = ""
     typeFilter : string @description "Record-type filter applied to the query; blank = all types." @synonyms "type, kind, category filter, record type" = ""
-    scopeClientId : string @description "Client id the query is scoped to; blank = any client." @synonyms "client filter, scope client, account filter" = ""
-    scopePersonId : string @description "Person id the query is scoped to; blank = any person." @synonyms "person filter, scope person, assignee filter" = ""
+    scopeClientId : string? @description "Client id the query is scoped to; none = any client." @synonyms "client filter, scope client, account filter" = null
+    scopePersonId : string? @description "Person id the query is scoped to; none = any person." @synonyms "person filter, scope person, assignee filter" = null
     scopeFrom : string @description "Inclusive lower date bound as an ISO date; blank = no lower bound." @synonyms "from date, date from, start date" = ""
     scopeTo : string @description "Inclusive upper date bound as an ISO date; blank = no upper bound." @synonyms "to date, date to, end date" = ""
     createdAt : instant? @description "When the query was run." @synonyms "timestamp, searched at, date" = null
@@ -66,8 +66,8 @@ orbital GlobalSearchOrbital {
       SEARCH -> searching
         (set @entity.queryText (default ?queryText (default ?value ?searchTerm)))
         (set @entity.typeFilter (default ?typeFilter ""))
-        (set @entity.scopeClientId (default ?scopeClientId ""))
-        (set @entity.scopePersonId (default ?scopePersonId ""))
+        (set @entity.scopeClientId (if (validate/required (default ?scopeClientId "")) ?scopeClientId null))
+        (set @entity.scopePersonId (if (validate/required (default ?scopePersonId "")) ?scopePersonId null))
         (set @entity.scopeFrom (default ?scopeFrom ""))
         (set @entity.scopeTo (default ?scopeTo ""))
         (set @entity.personId @user.id)
@@ -116,8 +116,8 @@ orbital GlobalSearchOrbital {
       SEARCH -> searching
         (set @entity.queryText (default ?queryText (default ?value ?searchTerm)))
         (set @entity.typeFilter (default ?typeFilter ""))
-        (set @entity.scopeClientId (default ?scopeClientId ""))
-        (set @entity.scopePersonId (default ?scopePersonId ""))
+        (set @entity.scopeClientId (if (validate/required (default ?scopeClientId "")) ?scopeClientId null))
+        (set @entity.scopePersonId (if (validate/required (default ?scopePersonId "")) ?scopePersonId null))
         (set @entity.scopeFrom (default ?scopeFrom ""))
         (set @entity.scopeTo (default ?scopeTo ""))
         (set @entity.personId @user.id)
@@ -151,9 +151,9 @@ orbital GlobalSearchOrbital {
         (emit MODULE_SEARCH_REQUESTED {
           moduleKey: (array/first @entity.pendingModules)
           queryText: @entity.queryText
-          scopeClientId: @entity.scopeClientId
+          scopeClientId: (default @entity.scopeClientId "")
           scopeFrom: @entity.scopeFrom
-          scopePersonId: @entity.scopePersonId
+          scopePersonId: (default @entity.scopePersonId "")
           scopeTo: @entity.scopeTo
           typeFilter: @entity.typeFilter
         })

@@ -59,7 +59,7 @@ orbital ConversationOrbital {
     authorId : string @description "The member who wrote this reply, when the row is a thread reply." @synonyms "reply author, thread author"
     ;; Thread-reply columns; a channel message leaves them blank.
     authorName : string @description "Display name of the member who wrote this reply, when the row is a thread reply." @synonyms "reply author name" = ""
-    threadRootId : string @description "The message this row replies to in a thread; blank for a channel message." @synonyms "thread root id, parent message id" = ""
+    threadRootId : ConversationMessage? @description "The message this row replies to in a thread; blank for a channel message." @synonyms "thread root id, parent message id" = null
     isReply : boolean @description "True when the row is a thread reply (it carries threadRootId); a conversation lists only rows that are not." @synonyms "thread reply, is reply" = false
     voteCount : number @description "The number of votes a thread reply has received." @synonyms "votes, rating, score" = 0
     replyCount : number @description "How many replies this message's thread holds; written by ThreadRollup." @synonyms "replies, thread size, reply count" = 0
@@ -668,6 +668,8 @@ orbital ConversationOrbital {
         (persist upsert ConversationMember { id: (str/concat ?channel ":" ?id), channel: ?channel, channelName: (default ?channelName ""), isDirect: false, channelPrivate: (default ?isPrivate false), member: ?id, memberName: (default ?name "") } {
           emit: { failure: MEMBER_ADD_FAILED, success: MEMBER_ADDED }
         })
+      MEMBER_ADDED -> idle
+        (notify success (i18n/t "memberAdded"))
       MEMBER_ADD_FAILED -> idle
         (notify error (if (validate/required ?error) (str/concat (i18n/t "addPersonFailed") " — " ?error) (i18n/t "addPersonFailed")))
     }
@@ -705,6 +707,47 @@ orbital ConversationOrbital {
     }
   }
 
+  trait MemberRemover -> @rebindable ConversationMember {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      REMOVE_MEMBER -> idle when (validate/required ?id)
+        (persist delete ConversationMember ?id {
+          emit: { failure: MEMBER_REMOVE_FAILED, success: MEMBER_REMOVED }
+        })
+      MEMBER_REMOVE_FAILED -> idle
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "removePersonFailed") " — " ?error) (i18n/t "removePersonFailed")))
+    }
+
+    emits {
+      MEMBER_REMOVED -> external {
+        id : string
+      }
+        @description "A person no longer belongs to the conversation."
+        @synonyms "member removed, left, kicked"
+        @tier "domain"
+      MEMBER_REMOVE_FAILED -> external {
+        error : string
+        code : string
+      }
+        @description "Removing the person failed to persist."
+        @synonyms "error, failure, remove failed"
+        @tier "internal"
+    }
+
+    listens {
+      REMOVE_MEMBER -> input {
+        id : string!
+        channel : string
+        member : string
+      }
+        @description "Remove this person from the conversation, or let them leave it."
+        @synonyms "remove member, leave, kick"
+        @tier "domain"
+    }
+  }
+
   ;; The thread's roll-up on its first message is recounted from the replies
   ;; themselves, so two replies saved at once cannot lose a count.
   trait ThreadRollup -> @rebindable ConversationMessage {
@@ -720,7 +763,7 @@ orbital ConversationOrbital {
         })
       REPLY_SAVED -> idle when (not (validate/required (default ?threadRootId "")))
       ThreadRepliesLoaded -> idle when (> (array/len ?data) 0)
-        (persist update ConversationMessage { id: (object/get (array/first ?data) threadRootId), replyCount: (array/len ?data), repliers: (array/unique (array/map ?data (fn row (default @row.senderName "")))) } {
+        (persist update ConversationMessage { id: (default (as (object/get (array/first ?data) threadRootId) string) ""), replyCount: (array/len ?data), repliers: (array/unique (array/map ?data (fn row (default @row.senderName "")))) } {
           emit: { failure: THREAD_ROLLUP_FAILED, success: THREAD_UPDATED }
         })
       ThreadRepliesLoaded -> idle when (= (array/len ?data) 0)
@@ -825,7 +868,7 @@ orbital ConversationOrbital {
     token : string @description "The token of the post being resolved, held only until it is answered." = ""
     content : string = ""
     channel : string = ""
-    threadRootId : string = ""
+    threadRootId : string? = null
     once : boolean = false
   }
 
@@ -839,7 +882,7 @@ orbital ConversationOrbital {
         (set @entity.token ?token)
         (set @entity.content ?content)
         (set @entity.channel ?channel)
-        (set @entity.threadRootId ?threadRootId)
+        (set @entity.threadRootId (if (validate/required (default ?threadRootId "")) ?threadRootId null))
         (set @entity.once ?once)
         (emit TOKEN_POST_RESOLVE { key: "token-post", token: ?token })
       ;; The write's own success is the announcement, so it reaches every open window as a persist.
@@ -854,7 +897,7 @@ orbital ConversationOrbital {
         (emit TOKEN_POST_REFUSED { code: "busy", message: "a post is already being resolved" })
       TOKEN_POST_HOLDER -> idle when (and (= ?key "token-post") @entity.once)
         (set @entity.token "")
-        (persist create @config.messageEntity (object/merge { id: (str/concat @entity.threadRootId ":" ?id), content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") } (if @config.stampTime { timestamp: @now } {})) {
+        (persist create @config.messageEntity (object/merge { id: (str/concat (default @entity.threadRootId "") ":" ?id), content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") } (if @config.stampTime { timestamp: @now } {})) {
           emit: { failure: TOKEN_POST_NOT_SAVED, success: TOKEN_POST_SAVED }
         })
       TOKEN_POST_HOLDER -> idle when (and (= ?key "token-post") (not @entity.once))
@@ -962,5 +1005,5 @@ orbital ConversationOrbital {
     }
   }
 
-  page "/conversation-messages" as ConversationMessagesPage -> MessagePersistor, MessageOutbox, ReadMarker, DirectMessageOpener, MemberAdder, ThreadRollup, ReactionToggle, TokenMessagePersistor
+  page "/conversation-messages" as ConversationMessagesPage -> MessagePersistor, MessageOutbox, ReadMarker, DirectMessageOpener, MemberAdder, MemberRemover, ThreadRollup, ReactionToggle, TokenMessagePersistor
 }

@@ -1,6 +1,6 @@
 app std-postgres [
   version: "1.0.0",
-  description: "std-postgres — one read-only SQL query on a real Postgres server, over the held session of std-row-store-postgres (the v3 wire protocol is .lolo over os/tcp-connect, os/send and os/recv). PG_QUERY carries one SELECT (or WITH ... SELECT) and its bind values for $1, $2, ...; std-sql-select-guard refuses anything that writes before the session is touched. PG_RESULT answers the rows (maps of column name to value), the row count the server's CommandComplete reported and the columns with their type OIDs. A statement that is refused, a server error (with its SQLSTATE), an unreachable server or a rejected login answers PG_FAILED. Values: booleans, numbers, null, text and lists of those; an int8 past 2^53, numeric, json, jsonb, uuid, date, time, timestamp and every other type arrive as the text Postgres prints, timestamptz as UTC ISO text and bytea as base64. The connection is the DATABASE_URL form without the password (postgres://user@host:port/database) with an sslmode; the login password is the password credential (default POSTGRES_PASSWORD), which the kernel holds and the program never sees; the host and port knobs are the net grant the app declares."
+  description: "std-postgres — one read-only SQL query on a real Postgres server, over the held session of std-row-store-postgres (the v3 wire protocol is .lolo over os/tcp-connect, os/send and os/recv). PG_QUERY carries one SELECT (or WITH ... SELECT) and its bind values for $1, $2, ...; std-sql-select-guard refuses anything that writes before the session is touched. PG_RESULT answers the rows (maps of column name to value), the row count the server's CommandComplete reported and the columns with their type OIDs. A statement that is refused, a server error (with its SQLSTATE), an unreachable server or a rejected login answers PG_FAILED. Values: booleans, numbers, null, text and lists of those; an int8 past 2^53, numeric, json, jsonb, uuid, date, time, timestamp and every other type arrive as the text Postgres prints, timestamptz as UTC ISO text and bytea as base64. The connection is the DATABASE_URL form without the password (postgres://user@host:port/database) with an sslmode; the login password is the password credential (default POSTGRES_PASSWORD), which the kernel holds and the program never sees; the host and port knobs are the net grant the app declares. Every session opens read-only (default_transaction_read_only on in the startup message), so the server refuses a write the guard did not catch; PG_QUERY may name another database on the same server by its url."
 ]
 
 uses Pg from "std/behaviors/std-row-store-postgres"
@@ -152,6 +152,7 @@ orbital PostgresOrbital {
     id : string!
     pendingSql : string = ""
     pendingParams : [RowCell?] = []
+    pendingUrl : string = ""
   }
 
   trait PostgresSession = Pg.traits.RowStoreDriver -> RowStoreFlight {
@@ -161,6 +162,7 @@ orbital PostgresOrbital {
       url: "postgres://app@postgres.example.test:5432/app"
       sslmode: "prefer"
       statementTimeoutMs: 10000
+      readOnly: true
     }
     listens {
       PostgresReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
@@ -175,6 +177,7 @@ orbital PostgresOrbital {
         key : string!
         sql : string!
         params : [RowCell?]
+        url : string?
       }
     }
   }
@@ -205,6 +208,7 @@ orbital PostgresOrbital {
       PG_QUERY -> guarding when (!= @payload.sql "")
         (set @entity.pendingSql @payload.sql)
         (set @entity.pendingParams (default @payload.params []))
+        (set @entity.pendingUrl (default @payload.url ""))
         (emit SQL_GUARD_CHECK { requestId: "pg", statements: [@payload.sql] })
       PG_QUERY -> idle when (= @payload.sql "")
         (emit PG_FAILED { kind: "refused", message: "sql is required" })
@@ -213,7 +217,7 @@ orbital PostgresOrbital {
     state guarding {
       INIT -> idle
       SQL_GUARD_CHECKED -> running when (array/every @payload.results (fn r @r.ok))
-        (emit ROWS_SQL { key: "pg", sql: @entity.pendingSql, params: @entity.pendingParams })
+        (emit ROWS_SQL { key: "pg", sql: @entity.pendingSql, params: @entity.pendingParams, url: (if (= @entity.pendingUrl "") null @entity.pendingUrl) })
       SQL_GUARD_CHECKED -> idle when (not (array/every @payload.results (fn r @r.ok)))
         (emit PG_FAILED { kind: "refused", message: (str/concat "Read-only violation: " (str/join (array/map @payload.results (fn r @r.reason)) "; ")) })
     }
@@ -254,6 +258,7 @@ orbital PostgresOrbital {
         key : string!
         sql : string!
         params : [RowCell?]
+        url : string?
       }
         @tier "secondary"
     }
@@ -262,8 +267,9 @@ orbital PostgresOrbital {
       PG_QUERY -> input {
         sql : string!
         params : [RowCell?]?
+        url : string?
       }
-        @description "Run one read-only SELECT; params bind $1, $2, ... in order."
+        @description "Run one read-only SELECT; params bind $1, $2, ... in order; url, when given, opens the session on that DATABASE_URL-form connection (same host and port, another database or role) instead of the configured one."
         @synonyms "run query, select rows, read from database"
       PostgresGuard.SQL_GUARD_CHECKED -> SQL_GUARD_CHECKED
       SQL_GUARD_CHECKED {

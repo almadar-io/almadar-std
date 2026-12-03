@@ -1,409 +1,810 @@
 {
- "atom": "store/atoms/std-semantic-index.lolo",
- "trait": "SemanticIndex",
- "cases": [
-  {
-   "id": "a-batch-that-wrote-fewer-rows-than-it-held-fails-instead-of-answering-indexed",
-   "entity": {
-    "id": "r",
-    "semPhase": "write",
-    "semOp": "index",
-    "semKey": "k1",
-    "semItems": [
-     {
-      "id": "a"
-     },
-     {
-      "id": "b"
-     }
-    ],
-    "semSkipped": []
-   },
-   "steps": [
+  "atom": "store/atoms/std-semantic-index.lolo",
+  "trait": "SemanticIndex",
+  "cases": [
     {
-     "from": "working",
-     "event": "SemanticWritten",
-     "payload": {
-      "completedCount": 0,
-      "totalCount": 2
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "SEMANTIC_FAILED",
-        "payload": {
-         "op": "index",
-         "key": "k1",
-         "message": "the vector write landed 0 of 2 rows"
-        }
-       }
-      ],
-      "neverEmits": [
-       "SEMANTIC_INDEXED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-batch-that-wrote-every-row-answers-indexed",
-   "entity": {
-    "id": "r",
-    "semPhase": "write",
-    "semOp": "index",
-    "semKey": "k1",
-    "semItems": [
-     {
-      "id": "a"
-     },
-     {
-      "id": "b"
-     }
-    ],
-    "semSkipped": []
-   },
-   "steps": [
-    {
-     "from": "working",
-     "event": "SemanticWritten",
-     "payload": {
-      "completedCount": 2,
-      "totalCount": 2
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "SEMANTIC_INDEXED",
-        "payload": {
-         "ids": [
-          "a",
-          "b"
-         ],
-         "skipped": [],
-         "key": "k1",
-         "promptTokens": 0
-        }
-       }
-      ],
-      "neverEmits": [
-       "SEMANTIC_FAILED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-cursor-at-the-end-resolves-once-and-never-loops-on-the-out-of-range-item",
-   "entity": {
-    "id": "r",
-    "semPhase": "canonical",
-    "semOp": "canonical",
-    "semKey": "k1",
-    "semItems": [
-     {
-      "id": "a"
-     },
-     {
-      "id": "b"
-     }
-    ],
-    "semVectors": [
-     [
-      1
-     ],
-     [
-      1
-     ]
-    ],
-    "semCursor": 2,
-    "semResolutions": []
-   },
-   "steps": [
-    {
-     "from": "working",
-     "event": "SEMANTIC_NEXT",
-     "payload": {
-      "index": 2
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "SEMANTIC_CANONICAL_RESOLVED",
-        "payload": {
-         "resolutions": [],
-         "key": "k1"
-        }
-       }
-      ],
-      "neverEmits": [
-       "SEMANTIC_NEXT"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-cursor-at-the-end-with-no-vectors-still-resolves-once",
-   "entity": {
-    "id": "r",
-    "semPhase": "canonical",
-    "semOp": "canonical",
-    "semKey": "k1",
-    "semItems": [
-     {
-      "id": "a"
-     },
-     {
-      "id": "b"
-     }
-    ],
-    "semVectors": [],
-    "semCursor": 2,
-    "semResolutions": []
-   },
-   "steps": [
-    {
-     "from": "working",
-     "event": "SEMANTIC_NEXT",
-     "payload": {
-      "index": 2
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "SEMANTIC_CANONICAL_RESOLVED",
-        "payload": {
-         "resolutions": [],
-         "key": "k1"
-        }
-       }
-      ],
-      "neverEmits": [
-       "SEMANTIC_NEXT"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-in-range-item-with-an-empty-vector-advances-and-the-loop-terminates",
-   "entity": {
-    "id": "r",
-    "semPhase": "canonical",
-    "semOp": "canonical",
-    "semKey": "k1",
-    "semItems": [
-     {
-      "id": "a"
-     },
-     {
-      "id": "b"
-     }
-    ],
-    "semVectors": [
-     [],
-     [
-      1
-     ]
-    ],
-    "semCursor": 0,
-    "semResolutions": []
-   },
-   "steps": [
-    {
-     "from": "working",
-     "event": "SEMANTIC_NEXT",
-     "payload": {
-      "index": 0
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "SEMANTIC_NEXT",
-        "payload": {
-         "index": 1
-        }
-       },
-       {
-        "event": "SEMANTIC_CANONICAL_RESOLVED",
-        "payload": {
-         "resolutions": [
+      "id": "a-batch-that-wrote-fewer-rows-than-it-held-fails-instead-of-answering-indexed",
+      "entity": {
+        "id": "r",
+        "semPhase": "write",
+        "semOp": "index",
+        "semKey": "k1",
+        "semItems": [
           {
-           "id": "a",
-           "adopted": false,
-           "matchId": "",
-           "matchName": "",
-           "score": 0
+            "id": "a"
           },
           {
-           "id": "b",
-           "adopted": false,
-           "matchId": "",
-           "matchName": "",
-           "score": 0
+            "id": "b"
           }
-         ],
-         "key": "k1"
+        ],
+        "semSkipped": []
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticWritten",
+          "payload": {
+            "completedCount": 0,
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_FAILED",
+                "payload": {
+                  "op": "index",
+                  "key": "k1",
+                  "message": "the vector write landed 0 of 2 rows"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_INDEXED"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an index on a fresh row stages its pending row and asks for embeddings",
-   "config": {
-    "indexedTypes": [
-     "Chunk"
-    ],
-    "partKeys": [
-     [
-      "text"
-     ]
-    ]
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
+    },
     {
-     "event": "SEMANTIC_INDEX",
-     "payload": {
-      "key": "k1",
-      "items": [
-       {
-        "id": "c1",
-        "graphId": "g",
-        "nodeType": "Chunk",
-        "name": "n",
-        "texts": {
-         "text": "hello"
-        },
-        "numbers": {},
-        "lists": {}
-       }
-      ]
-     },
-     "expect": {
-      "neverEmits": [
-       "SEMANTIC_FAILED"
-      ],
-      "emits": [
-       {
-        "event": "LLM_EMBED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an index after a search, whose node-type filter was left set, stages the same way",
-   "config": {
-    "indexedTypes": [
-     "Chunk"
-    ],
-    "partKeys": [
-     [
-      "text"
-     ]
-    ]
-   },
-   "entity": {
-    "id": "r",
-    "semGraphIds": [
-     "old"
-    ]
-   },
-   "steps": [
-    {
-     "event": "SEMANTIC_INDEX",
-     "payload": {
-      "key": "k1",
-      "items": [
-       {
-        "id": "c1",
-        "graphId": "g",
-        "nodeType": "Chunk",
-        "name": "n",
-        "texts": {
-         "text": "hello"
-        },
-        "numbers": {},
-        "lists": {}
-       }
-      ]
-     },
-     "expect": {
-      "neverEmits": [
-       "SEMANTIC_FAILED"
-      ],
-      "emits": [
-       {
-        "event": "LLM_EMBED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-batched-vector-write-with-rows-left-writes-the-next-batch",
-   "entity": {
-    "id": "r",
-    "semPhase": "write",
-    "semOp": "index",
-    "semKey": "k1",
-    "semItems": [
-     {
-      "id": "a"
-     },
-     {
-      "id": "b"
-     }
-    ],
-    "semSkipped": []
-   },
-   "steps": [
-    {
-     "from": "working",
-     "event": "SemanticWritten",
-     "payload": {
-      "completedCount": 2,
-      "totalCount": 2
-     },
-     "expect": {
-      "effects": [
-       {
-        "type": "let"
-       }
-      ],
-      "emits": [
-       {
-        "event": "SEMANTIC_FAILED",
-        "payload": {
-         "op": "index",
-         "message": "Batch operation [update, SemanticRow] failed: SemanticRow b not found"
+      "id": "control-a-batch-that-wrote-every-row-answers-indexed",
+      "entity": {
+        "id": "r",
+        "semPhase": "write",
+        "semOp": "index",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          }
+        ],
+        "semSkipped": []
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticWritten",
+          "payload": {
+            "completedCount": 2,
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_INDEXED",
+                "payload": {
+                  "ids": [
+                    "a",
+                    "b"
+                  ],
+                  "skipped": [],
+                  "key": "k1",
+                  "promptTokens": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "SEMANTIC_INDEXED"
       ]
-     },
-     "entity": {
-      "semWritten": 1
-     }
+    },
+    {
+      "id": "an index on a fresh row stages its pending row and asks for embeddings",
+      "config": {
+        "indexedTypes": [
+          "Chunk"
+        ],
+        "partKeys": [
+          [
+            "text"
+          ]
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "event": "SEMANTIC_INDEX",
+          "payload": {
+            "key": "k1",
+            "items": [
+              {
+                "id": "c1",
+                "graphId": "g",
+                "nodeType": "Chunk",
+                "name": "n",
+                "texts": {
+                  "text": "hello"
+                },
+                "numbers": {},
+                "lists": {}
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ],
+            "emits": [
+              {
+                "event": "LLM_EMBED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an index after a search, whose node-type filter was left set, stages the same way",
+      "config": {
+        "indexedTypes": [
+          "Chunk"
+        ],
+        "partKeys": [
+          [
+            "text"
+          ]
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "semGraphIds": [
+          "old"
+        ]
+      },
+      "steps": [
+        {
+          "event": "SEMANTIC_INDEX",
+          "payload": {
+            "key": "k1",
+            "items": [
+              {
+                "id": "c1",
+                "graphId": "g",
+                "nodeType": "Chunk",
+                "name": "n",
+                "texts": {
+                  "text": "hello"
+                },
+                "numbers": {},
+                "lists": {}
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ],
+            "emits": [
+              {
+                "event": "LLM_EMBED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-batched-vector-write-with-rows-left-writes-the-next-batch",
+      "entity": {
+        "id": "r",
+        "semPhase": "write",
+        "semOp": "index",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          }
+        ],
+        "semSkipped": []
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticWritten",
+          "payload": {
+            "completedCount": 2,
+            "totalCount": 2
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "emits": [
+              {
+                "event": "SEMANTIC_FAILED",
+                "payload": {
+                  "op": "index",
+                  "message": "Batch operation [update, SemanticRow] failed: SemanticRow b not found"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_INDEXED"
+            ]
+          },
+          "entity": {
+            "semWritten": 1
+          }
+        }
+      ],
+      "config": {
+        "writeBatchMax": 1
+      }
+    },
+    {
+      "id": "good-canonical-reads-the-candidates-once-for-every-item",
+      "note": "one read per request, filtered to the other graphs and the canonical types, capped at canonicalMaxRows; the replay answers the read with an empty store, so every item resolves unadopted",
+      "entity": {
+        "id": "r",
+        "semPhase": "embed",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false,
+        "semTexts": [
+          {
+            "id": "a",
+            "text": "A"
+          },
+          {
+            "id": "b",
+            "text": "B"
+          },
+          {
+            "id": "c",
+            "text": "C"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticResume",
+          "payload": {
+            "embeddings": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              []
+            ]
+          },
+          "expect": {
+            "state": "working",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "emits": [
+              {
+                "event": "SEMANTIC_CANONICAL_RESOLVED",
+                "payload": {
+                  "key": "k1",
+                  "resolutions": [
+                    {
+                      "id": "a",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "b",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "c",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-canonical-with-no-vector-resolves-every-item-unadopted-without-a-read",
+      "entity": {
+        "id": "r",
+        "semPhase": "embed",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          }
+        ],
+        "semVectors": [],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false,
+        "semTexts": [
+          {
+            "id": "a",
+            "text": "A"
+          },
+          {
+            "id": "b",
+            "text": "B"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticResume",
+          "payload": {
+            "embeddings": [
+              [],
+              []
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_CANONICAL_RESOLVED",
+                "payload": {
+                  "resolutions": [
+                    {
+                      "id": "a",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "b",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    }
+                  ],
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "good-canonical-ranks-each-item-as-nearest-does",
+      "note": "cosine as the kernel's nearest (EXEC-FETCH-2): a tie goes to the lower id, a row with no vector or a zero vector is skipped, an item with no vector is unadopted, a score under canonicalThreshold is reported but not adopted",
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticFetched",
+          "payload": {
+            "data": [
+              {
+                "id": "x2",
+                "name": "X2",
+                "embedding": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "x1",
+                "name": "X1",
+                "embedding": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "n",
+                "name": "N"
+              },
+              {
+                "id": "z",
+                "name": "Z",
+                "embedding": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "y",
+                "name": "Y",
+                "embedding": [
+                  0.6,
+                  0.8
+                ]
+              }
+            ],
+            "totalCount": 5
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_CANONICAL_RESOLVED",
+                "payload": {
+                  "key": "k1",
+                  "resolutions": [
+                    {
+                      "id": "a",
+                      "adopted": true,
+                      "matchId": "x1",
+                      "matchName": "X1",
+                      "score": 1
+                    },
+                    {
+                      "id": "b",
+                      "adopted": false,
+                      "matchId": "y",
+                      "matchName": "Y",
+                      "score": 0.8
+                    },
+                    {
+                      "id": "c",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad-canonical-over-the-candidate-cap-fails-naming-the-count",
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticFetched",
+          "payload": {
+            "data": [
+              {
+                "id": "x2",
+                "name": "X2",
+                "embedding": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "x1",
+                "name": "X1",
+                "embedding": [
+                  1,
+                  0
+                ]
+              }
+            ],
+            "totalCount": 20001
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_FAILED",
+                "payload": {
+                  "op": "canonical",
+                  "key": "k1",
+                  "message": "the other graphs hold 20001 candidate rows, over the canonicalMaxRows cap of 20000"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_CANONICAL_RESOLVED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad-canonical-with-a-candidate-of-other-dimensions-fails-as-nearest-does",
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticFetched",
+          "payload": {
+            "data": [
+              {
+                "id": "x1",
+                "name": "X1",
+                "embedding": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "w",
+                "name": "W",
+                "embedding": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_FAILED",
+                "payload": {
+                  "op": "canonical",
+                  "key": "k1",
+                  "message": "nearest: field `embedding` of row `w` has 3 dimensions, the query has 2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_CANONICAL_RESOLVED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad-canonical-with-a-zero-query-vector-fails-as-nearest-does",
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticFetched",
+          "payload": {
+            "data": [
+              {
+                "id": "x2",
+                "name": "X2",
+                "embedding": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "x1",
+                "name": "X1",
+                "embedding": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "n",
+                "name": "N"
+              },
+              {
+                "id": "z",
+                "name": "Z",
+                "embedding": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "y",
+                "name": "Y",
+                "embedding": [
+                  0.6,
+                  0.8
+                ]
+              }
+            ],
+            "totalCount": 5
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_FAILED",
+                "payload": {
+                  "op": "canonical",
+                  "key": "k1",
+                  "message": "nearest: the query vector has zero norm"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_CANONICAL_RESOLVED"
+            ]
+          }
+        }
+      ]
     }
-   ],
-   "config": {
-    "writeBatchMax": 1
-   }
-  }
- ]
+  ]
 }

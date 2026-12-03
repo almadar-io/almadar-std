@@ -25,7 +25,7 @@ orbital ThreadPostOrbital {
 
     ;; Flat, not { row: … }: `persist create`'s success emit is the stored row
     ;; itself. Declared to the fields this atom reads back.
-    type ThreadPostCreated = Event { id : string!, threadRootId : string!, parentId : string } "Fired after a new thread-post persists successfully"
+    type ThreadPostCreated = Event { id : string!, threadRootId : string!, parentId : string? } "Fired after a new thread-post persists successfully"
 
     type ThreadPostCreateFailed = Event { error : string, code : string } "Fired when a new thread-post fails to persist"
 
@@ -45,9 +45,9 @@ orbital ThreadPostOrbital {
     @update (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:edit"))
     @delete (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:approve"))
     id : string!
-    parentId : string @description "Identifier of the parent ThreadPost in a nested thread." @synonyms "parent, ancestor, source"
+    parentId : ThreadPost? @description "Identifier of the parent ThreadPost in a nested thread." @synonyms "parent, ancestor, source" = null
     threadRootId : string! @description "Identifier of the top-level thread this post belongs to." @synonyms "rootId, topLevelId, parentThreadId"
-    taskId : string @description "Identifier of the task this post is a comment on; blank when the thread root is not a task." @synonyms "task, commented task, task link" = ""
+    taskId : string? @description "Identifier of the task this post is a comment on; none when the thread root is not a task." @synonyms "task, commented task, task link" = null
     authorId : string! @description "Unique identifier for the post's author." @synonyms "user id, creator id, author"
     authorName : string! @description "The name of the post's author." @synonyms "author, username, poster"
     authorAvatarUrl : string @description "Picture URL of the post's author, stamped when the post is created; blank shows the author's initials." @synonyms "author picture, author photo, avatar" = ""
@@ -145,9 +145,9 @@ orbital ThreadPostOrbital {
           authorAvatarUrl: @config.authorAvatarUrl
           createdAt: @now
           content: ?content
-          parentId: (default ?parentNodeId ?parentId)
+          parentId: (if (validate/required (default (default ?parentNodeId ?parentId) "")) (default ?parentNodeId ?parentId) null)
           threadRootId: (default @entity.replyRootId (default @config.threadRootId root))
-          taskId: (if @config.rootIsTask (default @entity.replyRootId "") "")
+          taskId: (if (and @config.rootIsTask (validate/required @entity.replyRootId)) @entity.replyRootId null)
         } {
           emit: { failure: ThreadPostCreateFailed, success: ThreadPostCreated }
         })
@@ -266,7 +266,7 @@ orbital ThreadPostOrbital {
           authorAvatarUrl: @config.authorAvatarUrl
           createdAt: @now
           content: @entity.replyDraft
-          parentId: (default @entity.replyParentId "")
+          parentId: (if (validate/required @entity.replyParentId) @entity.replyParentId null)
           threadRootId: (default @entity.replyRootId (default @config.threadRootId root))
           taskId: (if @config.rootIsTask (default @entity.replyRootId "") "")
         } {
@@ -333,7 +333,7 @@ orbital ThreadPostOrbital {
           authorAvatarUrl: @config.authorAvatarUrl
           createdAt: @now
           content: @entity.replyDraft
-          parentId: (default @entity.replyParentId "")
+          parentId: (if (validate/required @entity.replyParentId) @entity.replyParentId null)
           threadRootId: (default @entity.replyRootId (default @config.threadRootId root))
           taskId: (if @config.rootIsTask (default @entity.replyRootId "") "")
         } {

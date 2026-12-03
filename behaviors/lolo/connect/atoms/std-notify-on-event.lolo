@@ -40,6 +40,7 @@ orbital NotifyOnEventOrbital {
     browsePage : number @intrinsic = 1
     browseTotalCount : number @intrinsic = 0
     browseParentId : string @intrinsic = ""
+    browseTerm : string @intrinsic @description "The search text a relation search is matching, kept for the row's own searchField match." = ""
     prefMode : string @description "Scratch: effective preference mode resolved for the current dispatch (instant/digest/off)." @synonyms "resolved mode" = ""
     prefChannel : string @description "Scratch: channel override from the matched preference row; blank = no override." @synonyms "channel override" = ""
     prefQuietHours : string @description "Scratch: per-user quiet-hours window \"HH:MM-HH:MM\" from the matched preference row; blank = none." @synonyms "user quiet hours" = ""
@@ -909,7 +910,7 @@ orbital NotifyOnEventOrbital {
       columns: [{
         align: left
         field: message
-        header: Notification
+        header: (i18n/t "inboxNotification")
         key: message
         weight: medium
         width: "minmax(16rem,3fr)"
@@ -917,27 +918,27 @@ orbital NotifyOnEventOrbital {
         align: center
         field: severity
         format: badge
-        header: Kind
+        header: (i18n/t "inboxKind")
         key: severity
         width: "7rem"
       }, {
         align: center
         field: read
         format: boolean
-        header: Read
+        header: (i18n/t "inboxRead")
         key: read
         width: "5rem"
       }, {
         align: left
         field: recordedAt
         format: date
-        header: When
+        header: (i18n/t "inboxWhen")
         key: recordedAt
         width: "8rem"
       }]
       itemActions: [{
         event: OPEN_NOTIFICATION
-        label: Open
+        label: (i18n/t "openNotification")
         variant: ghost
         when: (fn row (!= (object/get @row link) ""))
       }, {
@@ -963,9 +964,13 @@ orbital NotifyOnEventOrbital {
       MARK_READ -> idle
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (emit NOTIFICATION_READ { notificationId: ?id })
-      OPEN_NOTIFICATION -> idle when (validate/required ?row.link)
+      OPEN_NOTIFICATION -> idle when (validate/required (default ?row.link ""))
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
+        (emit NOTIFICATION_READ { notificationId: ?id })
         (navigate ?row.link)
+      OPEN_NOTIFICATION -> idle when (not (validate/required (default ?row.link "")))
+        (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
+        (emit NOTIFICATION_READ { notificationId: ?id })
       INBOX_WRITE_FAILED -> idle
         (notify error (str/concat (i18n/t "couldntUpdateWithError") " " (default ?error "")))
     }
@@ -1000,6 +1005,7 @@ orbital NotifyOnEventOrbital {
         @tier "presentation"
       InboxList.MARK_READ -> MARK_READ
       InboxList.OPEN_NOTIFICATION -> OPEN_NOTIFICATION
+      InboxList.VIEW -> OPEN_NOTIFICATION
     }
   }
 

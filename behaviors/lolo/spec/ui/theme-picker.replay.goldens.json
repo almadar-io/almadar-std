@@ -95,6 +95,115 @@
           }
         }
       ]
+    },
+    {
+      "id": "the-mode-button-asks-for-the-other-key-of-the-current-family",
+      "config": {
+        "compact": true,
+        "families": [
+          {
+            "label": "Bauhaus",
+            "light": "bauhaus-light",
+            "dark": "bauhaus-dark"
+          },
+          {
+            "label": "Clay",
+            "light": "clay-light",
+            "dark": "clay-dark"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "THEME_MODE_TOGGLED",
+          "from": "idle",
+          "entity": {
+            "id": "v",
+            "current": "clay-dark"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "THEME_REFUSED",
+                "payload": {
+                  "error": "theme/set: `clay-light` is not the app's `theme`, an orbital's `theme` or in the app's `themes`",
+                  "kind": "undeclared-theme"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-mode-button-with-no-family-for-the-current-key-binds-nothing",
+      "config": {
+        "compact": true,
+        "families": [
+          {
+            "label": "Bauhaus",
+            "light": "bauhaus-light",
+            "dark": "bauhaus-dark"
+          },
+          {
+            "label": "Clay",
+            "light": "clay-light",
+            "dark": "clay-dark"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "THEME_MODE_TOGGLED",
+          "from": "idle",
+          "entity": {
+            "id": "v",
+            "current": "glass-dark"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "problem": "no theme family holds glass-dark"
+            },
+            "neverEmits": [
+              "THEME_BOUND",
+              "THEME_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-theme-bound-elsewhere-is-shown-by-the-picker",
+      "config": {
+        "compact": true
+      },
+      "steps": [
+        {
+          "event": "THEME_SHOWN",
+          "from": "idle",
+          "entity": {
+            "id": "v",
+            "current": "kflow-dark"
+          },
+          "payload": {
+            "theme": "atelier-dark"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "current": "atelier-dark"
+            },
+            "neverEmits": [
+              "THEME_CHOSEN",
+              "THEME_BOUND"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

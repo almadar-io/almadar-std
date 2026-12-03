@@ -589,6 +589,117 @@
      }
     }
    ]
+  },
+  {
+   "id": "query-without-relation-fetches-the-rows-directly",
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "REFETCH_QUERY",
+     "payload": {
+      "searchTerm": "Month"
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.browsePage",
+        "arg1": 1
+       },
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "query-with-relation-remembers-the-term-and-fetches-the-related-rows",
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "REFETCH_QUERY",
+     "payload": {
+      "searchTerm": "Month"
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.browseTerm",
+        "arg1": "@payload.searchTerm"
+       },
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "searchRelation": "name",
+    "relatedEntity": "BrowseItem",
+    "relatedSearchField": "name"
+   }
+  },
+  {
+   "id": "control-empty-query-with-relation-takes-the-direct-path",
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "REFETCH_QUERY",
+     "payload": {
+      "searchTerm": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.browsePage",
+        "arg1": 1
+       },
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem"
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "searchRelation": "name",
+    "relatedEntity": "BrowseItem",
+    "relatedSearchField": "name"
+   }
   }
  ]
 }

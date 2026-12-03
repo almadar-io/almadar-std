@@ -1,0 +1,193 @@
+app std-db-explore [
+  version: "1.0.0",
+  inbound: ["db-explore"],
+  egress: [],
+  description: "std-db-explore — read-only exploration of the databases on one Postgres server, as jobs an operator starts and polls over the inbound hook db-explore (POST /api/hooks/db-explore), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (unset answers 401 and runs nothing). `{ op: \"start\", kind, database, table, schema, sql, limit, offset }` queues a job and answers 202 { job }: kind databases lists the server's databases (name, bytes) from the database in the database knob; schema answers one row per table (kind table, its estimated row count), per column (kind column, its type, nullability and position) and per primary or foreign key (kind key: name, columns, the referenced table and columns, validated, and the delete rule as Postgres codes it: a no action, r restrict, c cascade, n set null, d set default) of the named database; rows answers a page of a table (limit rows from offset, ordered by its first column); query runs the operator's own statement. `{ op: \"poll\", job }` answers 200 with the job: status queued, running, done or failed, the error and SQLSTATE of a failed one, and the rows, columns and row count of a done one; an unknown job answers 404. One job runs at a time through std-postgres, the rest wait in order; every statement is checked by std-sql-select-guard (one SELECT or WITH, no writing keyword) and runs in a read-only session with the session's statement timeout, so nothing a job runs can write. A finished job is kept for jobTtlMs after it ends. A database is named into the connection URL percent-encoded; the login is the user in urlBase with the password credential of the Postgres session."
+]
+;; @capabilities "explore Postgres databases, database schema with foreign keys, browse table rows, run read-only SQL, operator database explorer"
+
+type RowCell = string | number | boolean | [RowCell?] | Map string RowCell?
+type Row = Map string RowCell?
+type SqlColumn = { name : string!, typeOid : number! }
+type SqlGuardVerdict = { ok : boolean!, reason : string! }
+type DbJob = { id : string!, kind : string!, database : string!, sql : string!, params : [RowCell?]!, status : "queued" | "running" | "done" | "failed"!, error : string!, code : string!, rows : [Row]!, columns : [SqlColumn]!, rowCount : number!, endedAt : instant? }
+type DbAsk = { op : string!, kind : string, database : string, table : string, schema : string, sql : string, limit : number, offset : number, job : string }
+
+orbital DbExploreOrbital {
+  uses Pg from "std/behaviors/std-postgres"
+
+  entity DbExploreRun [runtime] {
+    id : string!
+    jobs : [DbJob] = []
+    seq : number = 0
+    running : string @description "The job whose statement is in flight; empty when none runs." = ""
+  }
+
+  trait DbExplore -> DbExploreRun {
+    config {
+      urlBase : string = "postgres://postgres@postgres.example.test:5432/"
+        @label "Server URL"
+        @description "postgres://user@host:port/ without a database or password: a job's database is appended to it, percent-encoded. Its host and port must be those of the Postgres session."
+        @tier "domain"
+      database : string = "postgres"
+        @label "Catalog database"
+        @description "The database the databases job reads pg_database from."
+        @tier "domain"
+      pageSize : number = 100
+        @label "Rows per page"
+        @description "The rows a rows job answers when it names no limit."
+        @tier "policy"
+      jobTtlMs : number = 600000
+        @label "Job lifetime"
+        @description "How long a finished job stays to be polled."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+
+      DB_ASKED -> ready when (not (default ?verified false))
+        (emit DB_ANSWERED { status: 401, body: (json/stringify { error: "the x-fleet-key header does not match" }) })
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "start") (not (array/includes ["databases", "schema", "rows", "query"] (default ?body.kind ""))))
+        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "kind is databases, schema, rows or query" }) })
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "start") (array/includes ["schema", "rows", "query"] (default ?body.kind "")) (= (default ?body.database "") ""))
+        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "database is required" }) })
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "start") (= (default ?body.kind "") "rows") (= (default ?body.table "") ""))
+        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "table is required" }) })
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "start") (= (default ?body.kind "") "query") (= (str/trim (default ?body.sql "")) ""))
+        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "sql is required" }) })
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "start")
+                                 (or (= (default ?body.kind "") "databases")
+                                     (and (= (default ?body.kind "") "schema") (!= (default ?body.database "") ""))
+                                     (and (= (default ?body.kind "") "rows") (!= (default ?body.database "") "") (!= (default ?body.table "") ""))
+                                     (and (= (default ?body.kind "") "query") (!= (default ?body.database "") "") (!= (str/trim (default ?body.sql "")) ""))))
+        (let ((id (str/concat "db-" (+ @entity.seq 1) "-" (time/epoch-ms @now)))
+              (kind (default ?body.kind "")))
+          (let ((sql (if (= @kind "databases")
+                       "SELECT datname AS name, pg_database_size(datname) AS bytes FROM pg_database WHERE NOT datistemplate ORDER BY datname"
+                       (if (= @kind "schema")
+                         (str/concat
+                           "SELECT 'table' AS kind, s.schemaname AS schema, s.relname AS \"table\", s.relname AS name, NULL::text AS type, NULL::boolean AS nullable, NULL::int AS position, NULL::text AS columns, NULL::text AS ref_table, NULL::text AS ref_columns, NULL::boolean AS validated, NULL::text AS on_delete, s.n_live_tup AS estimate FROM pg_stat_user_tables s"
+                           " UNION ALL SELECT 'column', c.table_schema, c.table_name, c.column_name, c.data_type, c.is_nullable = 'YES', c.ordinal_position::int, NULL, NULL, NULL, NULL, NULL, NULL FROM information_schema.columns c WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema') AND c.table_schema NOT LIKE 'pg_toast%'"
+                           " UNION ALL SELECT 'key', n.nspname, t.relname, k.conname, k.contype::text, NULL, NULL,"
+                           " (SELECT string_agg(a.attname, ',' ORDER BY u.i) FROM unnest(k.conkey) WITH ORDINALITY u(n, i) JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.n),"
+                           " r.relname,"
+                           " (SELECT string_agg(a.attname, ',' ORDER BY u.i) FROM unnest(k.confkey) WITH ORDINALITY u(n, i) JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.n),"
+                           " k.convalidated, NULLIF(k.confdeltype::text, ' '), NULL"
+                           " FROM pg_constraint k JOIN pg_class t ON t.oid = k.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace LEFT JOIN pg_class r ON r.oid = k.confrelid"
+                           " WHERE k.contype IN ('p', 'f') AND n.nspname NOT IN ('pg_catalog', 'information_schema')"
+                           " ORDER BY 2, 3, 1 DESC, 7, 4")
+                         (if (= @kind "rows")
+                           (str/concat "SELECT * FROM " (if (= (default ?body.schema "") "") "" (str/concat (str/concat "\"" (str/replace (default ?body.schema "") "\"" "\"\"") "\"") ".")) (str/concat "\"" (str/replace (default ?body.table "") "\"" "\"\"") "\"") " ORDER BY 1 LIMIT $1 OFFSET $2")
+                           (default ?body.sql "")))))
+                (params (if (= @kind "rows") [(math/max 1 (default ?body.limit @config.pageSize)), (math/max 0 (default ?body.offset 0))] []))
+                (database (if (= @kind "databases") @config.database (default ?body.database ""))))
+            (let ((fresh : DbJob { id: @id, kind: @kind, database: @database, sql: @sql, params: @params, status: "queued", error: "", code: "", rows: [], columns: [], rowCount: 0, endedAt: null }))
+              (do
+                (set @entity.seq (+ @entity.seq 1))
+                (set @entity.jobs (array/append (array/filter @entity.jobs (fn j (or (= @j.endedAt null) (< (time/diff @now (default @j.endedAt @now) "ms") @config.jobTtlMs)))) @fresh))
+                (emit DB_ANSWERED { status: 202, body: (json/stringify { job: @id }) })
+                (emit DB_NEXT { after: @id })))))
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "poll"))
+        (let ((job (array/find @entity.jobs (fn j (= @j.id (default ?body.job ""))))))
+          (if (= @job null)
+            (emit DB_ANSWERED { status: 404, body: (json/stringify { error: (str/concat "no job " (default ?body.job "")) }) })
+            (emit DB_ANSWERED { status: 200, body: (json/stringify @job) })))
+      DB_ASKED -> ready when (and (default ?verified false) (not (array/includes ["start", "poll"] (default ?body.op ""))))
+        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "op is start or poll" }) })
+
+      DB_NEXT -> ready when (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued"))))
+        (let ((job (array/find @entity.jobs (fn j (= @j.status "queued")))))
+          (do
+            (set @entity.running @job.id)
+            (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { status: "running" }) @j))))
+            (emit PG_QUERY { sql: @job.sql, params: @job.params, url: (str/concat @config.urlBase (str/encode-uri-component @job.database)) })))
+      DB_NEXT -> ready when (not (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued")))))
+
+      DB_RESULT -> ready
+        (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { status: "done", rows: ?rows, columns: ?columns, rowCount: ?rowCount, endedAt: @now }) @j))))
+        (emit DB_NEXT { after: @entity.running })
+        (set @entity.running "")
+      DB_FAILED -> ready
+        (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { status: "failed", error: ?message, code: (default ?code ""), endedAt: @now }) @j))))
+        (emit DB_NEXT { after: @entity.running })
+        (set @entity.running "")
+    }
+
+    emits {
+      DB_ANSWERED -> internal { status : number!  body : string! }
+        @description "The db-explore hook's answer."
+      DB_NEXT -> internal { after : string! }
+        @description "Start the next queued job when none runs."
+      PG_QUERY -> internal { sql : string!  params : [RowCell?]  url : string }
+        @description "Run the job's statement through std-postgres."
+    }
+
+    listens {
+      DB_ASKED -> inbound "db-explore" answers DB_ANSWERED verifies "x-fleet-key" "ORB_FLEET_KEY" {
+        headers : Map string string
+        body : DbAsk?
+        rawBody : string
+        verified : boolean
+      }
+        @description "An operator starts a database job (databases, schema, rows, query) or polls one at /api/hooks/db-explore."
+        @synonyms "database explorer, browse database, postgres schema, table rows, sql console"
+      PostgresClient.PG_RESULT -> DB_RESULT
+      DB_RESULT { rows : [Row]!, rowCount : number!, columns : [SqlColumn]! }
+        @tier "internal"
+      PostgresClient.PG_FAILED -> DB_FAILED
+      DB_FAILED { kind : string!, code : string, message : string! }
+        @tier "internal"
+    }
+  }
+
+  trait PostgresClient = Pg.traits.PostgresClient {
+    listens {
+      DbExplore.PG_QUERY -> PG_QUERY
+      PG_QUERY -> input {
+        sql : string!
+        params : [RowCell?]?
+        url : string?
+      }
+      PostgresGuard.SQL_GUARD_CHECKED -> SQL_GUARD_CHECKED
+      SQL_GUARD_CHECKED {
+        requestId : string!
+        results : [SqlGuardVerdict]!
+      }
+      PostgresSession.SQL_ROWS -> SQL_ROWS
+      SQL_ROWS {
+        key : string!
+        rows : [Row]!
+        rowCount : number!
+        columns : [SqlColumn]!
+      }
+      PostgresSession.SQL_FAILED -> SQL_FAILED
+      SQL_FAILED {
+        key : string!
+        kind : string!
+        code : string!
+        message : string!
+      }
+      PostgresSession.STORE_FAILED -> STORE_FAILED
+      STORE_FAILED {
+        key : string!
+        message : string!
+      }
+    }
+  }
+  trait PostgresSession = Pg.traits.PostgresSession {
+    config {
+      host: "postgres.example.test"
+      port: 5432
+      url: "postgres://postgres@postgres.example.test:5432/postgres"
+      sslmode: "prefer"
+      statementTimeoutMs: 10000
+      readOnly: true
+    }
+  }
+  trait PostgresReplyTimer = Pg.traits.PostgresReplyTimer {}
+  trait PostgresGuard = Pg.traits.PostgresGuard {}
+
+  page boot as DbExploreStart -> DbExplore, PostgresClient, PostgresSession, PostgresReplyTimer, PostgresGuard
+}
