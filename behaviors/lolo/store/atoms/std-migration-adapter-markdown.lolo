@@ -21,6 +21,7 @@ orbital MigrationAdapterMarkdownOrbital {
 
   entity MigrationAdapterMarkdownRun [runtime] {
     id : string!
+    askKey : string = ""
     documents : [MarkdownDocument] = []
   }
 
@@ -32,6 +33,8 @@ orbital MigrationAdapterMarkdownOrbital {
         (set @entity.documents [])
 
       MIGRATION_EXTRACT -> idle when (= ?adapter "markdown")
+
+        (set @entity.askKey (default ?askKey ""))
         (set
           @entity.documents
           (array/map
@@ -737,7 +740,7 @@ orbital MigrationAdapterMarkdownOrbital {
                 }))))
         (emit
           MIGRATION_EXTRACTED
-          {
+          { askKey: @entity.askKey,
             units: (array/flatten
                      (array/map
                        @entity.documents
@@ -959,6 +962,7 @@ orbital MigrationAdapterMarkdownOrbital {
 
     emits {
       MIGRATION_EXTRACTED -> external {
+        askKey : string!
         units : [ExtractedUnit]!
         skipped : [ImportSkip]!
       }
@@ -969,6 +973,7 @@ orbital MigrationAdapterMarkdownOrbital {
 
     listens {
       MIGRATION_EXTRACT -> input {
+        askKey : string?
         adapter : string!
         documents : [ImportRawDocument]!
       }

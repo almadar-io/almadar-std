@@ -20,6 +20,7 @@ orbital MigrationAdapterAsanaOrbital {
 
   entity MigrationAdapterAsanaRun [runtime] {
     id : string!
+    askKey : string = ""
     documents : [AsanaDocument] = []
     frontier : [AsanaFrame] = []
     rows : [AsanaRow] = []
@@ -39,6 +40,8 @@ orbital MigrationAdapterAsanaOrbital {
         (set @entity.level 0)
 
       MIGRATION_EXTRACT -> idle when (= ?adapter "asana")
+
+        (set @entity.askKey (default ?askKey ""))
         (set
           @entity.documents
           (array/map
@@ -75,7 +78,7 @@ orbital MigrationAdapterAsanaOrbital {
         (emit ASANA_PARSED {})
 
       ASANA_PARSED -> idle when (array/some @entity.documents (fn d (not (object/get @d ok))))
-        (emit MIGRATION_SOURCE_UNREADABLE { error: (if (object/get (default (array/find @entity.documents (fn d (not (object/get @d ok)))) { ref: "", ok: true, valid: true, projectName: "", tasks: [] }) valid) "Asana export must be a task array or { data: Task[] }" "Asana export is not valid JSON") })
+        (emit MIGRATION_SOURCE_UNREADABLE { askKey: @entity.askKey, error: (if (object/get (default (array/find @entity.documents (fn d (not (object/get @d ok)))) { ref: "", ok: true, valid: true, projectName: "", tasks: [] }) valid) "Asana export must be a task array or { data: Task[] }" "Asana export is not valid JSON") })
 
       ASANA_PARSED -> walking when (array/every @entity.documents (fn d (object/get @d ok)))
         (set
@@ -233,7 +236,7 @@ orbital MigrationAdapterAsanaOrbital {
       ASANA_STEP -> idle when (= (array/len @entity.frontier) 0)
         (emit
           MIGRATION_EXTRACTED
-          {
+          { askKey: @entity.askKey,
             units: (array/map (array/sort @entity.rows "key") (fn r (object/get @r unit))),
             skipped: (array/map (array/sort @entity.skips "key") (fn r (object/get @r skip)))
           })
@@ -251,6 +254,7 @@ orbital MigrationAdapterAsanaOrbital {
         @description "Internal: one level of the task tree is turned into units and the next level's subtasks are queued; the run ends when no subtask is left."
         @tier "secondary"
       MIGRATION_EXTRACTED -> external {
+        askKey : string!
         units : [ExtractedUnit]!
         skipped : [ImportSkip]!
       }
@@ -258,6 +262,7 @@ orbital MigrationAdapterAsanaOrbital {
         @synonyms "asana extracted, asana staging, asana units"
         @tier "domain"
       MIGRATION_SOURCE_UNREADABLE -> external {
+        askKey : string!
         error : string!
       }
         @description "A document is not an Asana project export, so the run cannot stage."
@@ -267,6 +272,7 @@ orbital MigrationAdapterAsanaOrbital {
 
     listens {
       MIGRATION_EXTRACT -> input {
+        askKey : string?
         adapter : string!
         documents : [ImportRawDocument]!
       }

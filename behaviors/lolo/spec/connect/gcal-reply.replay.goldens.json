@@ -681,6 +681,533 @@
     "CalendarTimeout",
     "CalendarRetry"
    ]
+  },
+  {
+   "id": "free-busy-reply-several-calendars-answers-each",
+   "steps": [
+    {
+     "event": "CALENDAR_REPLIED",
+     "payload": {
+      "status": 200,
+      "key": "freeBusy:a@x.com,b@x.com,c@x.com",
+      "body": "{\"calendars\":{\"a@x.com\":{\"busy\":[{\"start\":\"s1\",\"end\":\"e1\"}]},\"b@x.com\":{\"busy\":[{\"start\":\"s2\",\"end\":\"e2\"},{\"start\":\"s3\",\"end\":\"e3\"}]},\"c@x.com\":{\"busy\":[],\"errors\":[{\"domain\":\"global\",\"reason\":\"notFound\"}]}}}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY_RESULT",
+        "payload": {
+         "busy": [
+          {
+           "start": "s1",
+           "end": "e1"
+          },
+          {
+           "start": "s2",
+           "end": "e2"
+          },
+          {
+           "start": "s3",
+           "end": "e3"
+          }
+         ],
+         "calendars": [
+          {
+           "id": "a@x.com",
+           "busy": [
+            {
+             "start": "s1",
+             "end": "e1"
+            }
+           ],
+           "error": ""
+          },
+          {
+           "id": "b@x.com",
+           "busy": [
+            {
+             "start": "s2",
+             "end": "e2"
+            },
+            {
+             "start": "s3",
+             "end": "e3"
+            }
+           ],
+           "error": ""
+          },
+          {
+           "id": "c@x.com",
+           "busy": [],
+           "error": "notFound"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CalendarClient",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "free-busy-reply-one-calendar-answers-one-entry",
+   "steps": [
+    {
+     "event": "CALENDAR_REPLIED",
+     "payload": {
+      "status": 200,
+      "key": "freeBusy:primary",
+      "body": "{\"calendars\":{\"primary\":{\"busy\":[{\"start\":\"s\",\"end\":\"e\"}]}}}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY_RESULT",
+        "payload": {
+         "calendars": [
+          {
+           "id": "primary",
+           "busy": [
+            {
+             "start": "s",
+             "end": "e"
+            }
+           ],
+           "error": ""
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CalendarClient",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-list-fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "list",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "list",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_RETRY_CANCEL",
+        "payload": {
+         "key": "list"
+        }
+       },
+       {
+        "event": "CALENDAR_LIST_EVENTS_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-create-fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "create",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "create",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-update-fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "update",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "update",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_UPDATE_EVENT_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-delete-e--fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "delete:e1",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "delete:e1",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_RETRY_CANCEL",
+        "payload": {
+         "key": "delete:e1"
+        }
+       },
+       {
+        "event": "CALENDAR_DELETE_EVENT_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-freeBusy-a-x-com-fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "freeBusy:a@x.com",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "freeBusy:a@x.com",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-watch-c--fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "watch:c1",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "watch:c1",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_WATCH_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-denied-stopWatch-fails-not-connected-without-minting",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "stopWatch",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "stopWatch",
+      "method": "GET",
+      "target": "/t",
+      "body": "",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_STOP_WATCH_FAILED",
+        "payload": {
+         "code": "NOT_CONNECTED",
+         "message": "Google Calendar is not connected for the signed-in person: connect their Google account first."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CALENDAR_CONNECTED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "viewer-scope-transport-failure-keeps-the-plain-message",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "create",
+      "kind": "failed",
+      "error": "boom"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT_FAILED",
+        "payload": {
+         "message": "boom"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "user"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "app-scope-denied-mints-instead-of-failing-not-connected",
+   "steps": [
+    {
+     "event": "CALENDAR_REQUEST_FAILED",
+     "payload": {
+      "key": "create",
+      "kind": "denied",
+      "error": ""
+     },
+     "entity": {
+      "id": "create",
+      "method": "POST",
+      "target": "/t",
+      "body": "{}",
+      "mintTried": false,
+      "attempt": 0
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "credential-connect",
+        "arg0": {
+         "credential": "@config.tokenCache",
+         "scope": "app",
+         "tokenEndpoint": "https://www.googleapis.com/oauth2/v4/token",
+         "grant": "jwt-bearer",
+         "signingKey": "@config.serviceAccount",
+         "audience": "https://www.googleapis.com/oauth2/v4/token",
+         "ttlSeconds": 3600,
+         "scopes": [
+          "str/split",
+          "https://www.googleapis.com/auth/calendar",
+          " "
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "caller": "app"
+   },
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
   }
  ],
  "note": "Retargeted to the per-key row trait CalendarCall: the reply arms read the key from the payload, so a direct step on the trait covers the same mapping as the source route (the per routing itself is covered by google-calendar.replay.goldens.json)."

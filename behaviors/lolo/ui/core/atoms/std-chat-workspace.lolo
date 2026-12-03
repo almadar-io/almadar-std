@@ -65,6 +65,7 @@ orbital ChatWorkspaceOrbital {
     feedRoots : [WorkspaceMessage] @intrinsic @description "The conversation's messages the feed loaded, kept while their thread replies load." = []
     feedReplies : [WorkspaceMessage] @intrinsic @description "The conversation's thread replies, counted per message in the feed." = []
     feedRepliesKnown : boolean @intrinsic @description "Whether the thread replies loaded, so the feed counts replies from them." = false
+    feedPeople : [WorkspacePerson] @intrinsic @description "The people the feed reads each sender's current photo from." = []
     tags : [ChatTag] @intrinsic @description "The records named with @ in the draft; the ones whose @name is still in the text ride on the message." = []
     draftAttachmentUrl : string @intrinsic @description "The file attached to the draft, sent with the message." = ""
     draftAttachmentName : string @intrinsic @description "The attached file's name, shown on the draft." = ""
@@ -787,15 +788,27 @@ orbital ChatWorkspaceOrbital {
       FeedRepliesLoaded -> idle
         (set @entity.feedReplies ?data)
         (set @entity.feedRepliesKnown true)
-        (emit FeedPaint { })
+        (fetch WorkspacePerson {
+          limit: @config.maxMessages
+          emit: { failure: FeedPeopleLoadFailed, success: FeedPeopleLoaded }
+        })
       FeedRepliesLoadFailed -> idle
         (set @entity.feedRepliesKnown false)
+        (emit FeedPaint { })
+        (fetch WorkspacePerson {
+          limit: @config.maxMessages
+          emit: { failure: FeedPeopleLoadFailed, success: FeedPeopleLoaded }
+        })
+      FeedPeopleLoaded -> idle
+        (set @entity.feedPeople ?data)
+        (emit FeedPaint { })
+      FeedPeopleLoadFailed -> idle
         (emit FeedPaint { })
       FeedPaint -> idle
         (render-ui main {
           type: data-list
           variant: feed
-          entity: (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots)
+          entity: (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) })))
           pageSize: 0
           sortBy: timestamp
           sortDirection: asc
@@ -844,6 +857,15 @@ orbital ChatWorkspaceOrbital {
         @tier "internal"
       FeedRepliesLoaded -> internal {
         data : [WorkspaceMessage]!
+      }
+        @tier "internal"
+      FeedPeopleLoaded -> internal {
+        data : [WorkspacePerson]!
+      }
+        @tier "internal"
+      FeedPeopleLoadFailed -> internal {
+        error : string
+        code : string
       }
         @tier "internal"
       FeedPaint -> internal { }

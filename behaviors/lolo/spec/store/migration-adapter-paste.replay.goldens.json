@@ -1,0 +1,22 @@
+{
+ "atom": "store/atoms/std-migration-adapter-paste.lolo",
+ "trait": "MigrationAdapterPaste",
+ "cases": [
+  {
+   "id": "the-answer-carries-the-askers-key",
+   "note": "a keyed asker routes the answer back to its own row (G-CROSS-876)",
+   "steps": [{ "event": "MIGRATION_EXTRACT", "payload": { "adapter": "paste", "askKey": "u1|import-1", "documents": [{ "ref": "notes", "raw": "# A\n\ntext" }] },
+    "expect": { "emits": [{ "event": "MIGRATION_EXTRACTED", "payload": { "askKey": "u1|import-1" } }] } }]
+  },
+  {
+   "id": "control-an-ask-with-no-key-is-answered-with-an-empty-key",
+   "steps": [{ "event": "MIGRATION_EXTRACT", "payload": { "adapter": "paste", "documents": [{ "ref": "notes", "raw": "# A\n\ntext" }] },
+    "expect": { "emits": [{ "event": "MIGRATION_EXTRACTED", "payload": { "askKey": "" } }] } }]
+  },
+  {
+   "id": "control-another-adapters-ask-is-not-answered",
+   "steps": [{ "event": "MIGRATION_EXTRACT", "payload": { "adapter": "markdown", "askKey": "u1|import-1", "documents": [{ "ref": "notes", "raw": "# A" }] },
+    "expect": { "emitCounts": { "MIGRATION_EXTRACTED": 0 } } }]
+  }
+ ]
+}

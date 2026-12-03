@@ -5487,6 +5487,80 @@
     "CalendarTimeout",
     "CalendarRetry"
    ]
+  },
+  {
+   "id": "free-busy-posts-several-calendars-by-id",
+   "steps": [
+    {
+     "event": "CALENDAR_FREE_BUSY",
+     "payload": {
+      "timeMin": "2026-10-01T00:00:00Z",
+      "timeMax": "2026-10-02T00:00:00Z",
+      "calendarId": "ignored",
+      "calendarIds": [
+       "a@x.com",
+       "b@x.com"
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CALENDAR_HTTP_SEND",
+        "payload": {
+         "key": "freeBusy:a@x.com,b@x.com",
+         "method": "POST",
+         "target": "/calendar/v3/freeBusy",
+         "body": "eyJ0aW1lTWluIjoiMjAyNi0xMC0wMVQwMDowMDowMFoiLCJ0aW1lTWF4IjoiMjAyNi0xMC0wMlQwMDowMDowMFoiLCJpdGVtcyI6W3siaWQiOiJhQHguY29tIn0seyJpZCI6ImJAeC5jb20ifV19",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {},
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
+  },
+  {
+   "id": "free-busy-empty-calendar-ids-falls-back-to-the-one-calendar",
+   "steps": [
+    {
+     "event": "CALENDAR_FREE_BUSY",
+     "payload": {
+      "timeMin": "2026-10-01T00:00:00Z",
+      "timeMax": "2026-10-02T00:00:00Z",
+      "calendarId": "c@x.com",
+      "calendarIds": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CALENDAR_HTTP_SEND",
+        "payload": {
+         "key": "freeBusy:c@x.com",
+         "body": "eyJ0aW1lTWluIjoiMjAyNi0xMC0wMVQwMDowMDowMFoiLCJ0aW1lTWF4IjoiMjAyNi0xMC0wMlQwMDowMDowMFoiLCJpdGVtcyI6W3siaWQiOiJjQHguY29tIn1dfQ=="
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {},
+   "defaults": [
+    "CalendarCall",
+    "CalendarKeyed",
+    "CalendarHttp",
+    "CalendarTimeout",
+    "CalendarRetry"
+   ]
   }
  ]
 }

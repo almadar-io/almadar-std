@@ -29,6 +29,7 @@ orbital MigrationAdapterFirestoreOrbital {
 
   entity MigrationAdapterFirestoreRun [runtime] {
     id : string!
+    askKey : string = ""
     adapter : string = ""
     recipe : FirestoreRecipe = {}
     refs : [ImportRawDocument] = []
@@ -54,6 +55,8 @@ orbital MigrationAdapterFirestoreOrbital {
         (set @entity.unreadable [])
 
       MIGRATION_EXTRACT -> reading when (array/some @config.recipes (fn r (= (object/get @r adapterId) ?adapter)))
+
+        (set @entity.askKey (default ?askKey ""))
         (set @entity.adapter ?adapter)
         (set @entity.recipe (default (array/find @config.recipes (fn r (= (object/get @r adapterId) ?adapter))) @entity.recipe))
         (set @entity.refs ?documents)
@@ -103,7 +106,7 @@ orbital MigrationAdapterFirestoreOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit FIRESTORE_NEXT {})
       FIRESTORE_NEXT -> idle when (and (>= @entity.cursor (array/len @entity.refs)) (= (array/len @entity.refs) 1) (= (array/len @entity.docs) 0))
-        (emit MIGRATION_SOURCE_UNREADABLE { error: (object/get (default (array/first @entity.unreadable) { ref: "", reason: "" }) "reason") })
+        (emit MIGRATION_SOURCE_UNREADABLE { askKey: @entity.askKey, error: (object/get (default (array/first @entity.unreadable) { ref: "", reason: "" }) "reason") })
       FIRESTORE_NEXT -> building when (and (>= @entity.cursor (array/len @entity.refs)) (or (!= (array/len @entity.refs) 1) (> (array/len @entity.docs) 0)))
         (set @entity.docSets
           (if
@@ -226,7 +229,7 @@ orbital MigrationAdapterFirestoreOrbital {
       FIRESTORE_BUILT -> idle
         (emit
           MIGRATION_EXTRACTED
-          {
+          { askKey: @entity.askKey,
             units: (array/map
                      @entity.sets
                      (fn s
@@ -317,6 +320,7 @@ orbital MigrationAdapterFirestoreOrbital {
         @description "Internal: the documents are decoded into unit sets."
         @tier "secondary"
       MIGRATION_EXTRACTED -> external {
+        askKey : string!
         units : [ExtractedUnit]!
         skipped : [ImportSkip]!
       }
@@ -324,6 +328,7 @@ orbital MigrationAdapterFirestoreOrbital {
         @synonyms "firestore extracted, firestore staging, document units"
         @tier "domain"
       MIGRATION_SOURCE_UNREADABLE -> external {
+        askKey : string!
         error : string!
       }
         @description "The single document could not be read, so the run cannot stage."
@@ -341,6 +346,7 @@ orbital MigrationAdapterFirestoreOrbital {
       MigrationAdapterFirestoreHttp.HTTP_FAILED -> FIRESTORE_UNREACHABLE with { error: ?error, kind: ?kind }
       MigrationAdapterFirestoreTimeout.TIMED_OUT -> FIRESTORE_UNREACHABLE with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout" }
       MIGRATION_EXTRACT -> input {
+        askKey : string?
         adapter : string!
         documents : [ImportRawDocument]!
       }

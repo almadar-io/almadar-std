@@ -15,6 +15,7 @@ orbital MigrationAdapterClockifyOrbital {
 
   entity MigrationAdapterClockifyRun [runtime] {
     id : string!
+    askKey : string = ""
     documents : [ClockifyDocument] = []
   }
 
@@ -26,6 +27,8 @@ orbital MigrationAdapterClockifyOrbital {
         (set @entity.documents [])
 
       MIGRATION_EXTRACT -> idle when (= ?adapter "clockify")
+
+        (set @entity.askKey (default ?askKey ""))
         (set
           @entity.documents
           (array/map
@@ -55,12 +58,12 @@ orbital MigrationAdapterClockifyOrbital {
         (emit CLOCKIFY_PARSED {})
 
       CLOCKIFY_PARSED -> idle when (array/some @entity.documents (fn d (not (object/get @d ok))))
-        (emit MIGRATION_SOURCE_UNREADABLE { error: (if (object/get (default (array/find @entity.documents (fn d (not (object/get @d ok)))) { ref: "", ok: true, valid: true, entries: [] }) valid) "Clockify export must be an entry array or { timeentries: [...] }" "Clockify export is not valid JSON") })
+        (emit MIGRATION_SOURCE_UNREADABLE { askKey: @entity.askKey, error: (if (object/get (default (array/find @entity.documents (fn d (not (object/get @d ok)))) { ref: "", ok: true, valid: true, entries: [] }) valid) "Clockify export must be an entry array or { timeentries: [...] }" "Clockify export is not valid JSON") })
 
       CLOCKIFY_PARSED -> idle when (array/every @entity.documents (fn d (object/get @d ok)))
         (emit
           MIGRATION_EXTRACTED
-          {
+          { askKey: @entity.askKey,
             units: (array/flatten
                      (array/map
                        @entity.documents
@@ -232,6 +235,7 @@ orbital MigrationAdapterClockifyOrbital {
         @description "Internal: the fetched documents are parsed into entry lists and checked."
         @tier "secondary"
       MIGRATION_EXTRACTED -> external {
+        askKey : string!
         units : [ExtractedUnit]!
         skipped : [ImportSkip]!
       }
@@ -239,6 +243,7 @@ orbital MigrationAdapterClockifyOrbital {
         @synonyms "clockify extracted, clockify staging, clockify units"
         @tier "domain"
       MIGRATION_SOURCE_UNREADABLE -> external {
+        askKey : string!
         error : string!
       }
         @description "A document is not a Clockify report export, so the run cannot stage."
@@ -248,6 +253,7 @@ orbital MigrationAdapterClockifyOrbital {
 
     listens {
       MIGRATION_EXTRACT -> input {
+        askKey : string?
         adapter : string!
         documents : [ImportRawDocument]!
       }
