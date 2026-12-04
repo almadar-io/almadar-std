@@ -150,10 +150,95 @@ orbital OrbBehaviorsOrbital {
   trait BvStore = Store.traits.VectorLookup {
     listens {
       BvResolve.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      BvSnapshot.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
+      BvStoreSig6.SIG6_DONE -> SIG6_DONE
+      BvStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait BvStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      BvStore.SIG6 -> SIG6
+      BvStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      BvStoreF32.F32_ENCODED -> F32_ENCODED
+      BvStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait BvStoreF32 = F32.traits.F32Encode {
+    listens {
+      BvStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      BvStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait BvWriteStore = Store.traits.VectorLookup {
+    listens {
       BvWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      BvSig6.SIG6_DONE -> SIG6_DONE
-      BvSig6.SIG6_REFUSED -> SIG6_REFUSED
+      BvWriteStoreSig6.SIG6_DONE -> SIG6_DONE
+      BvWriteStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait BvWriteStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      BvWriteStore.SIG6 -> SIG6
+      BvWriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      BvWriteStoreF32.F32_ENCODED -> F32_ENCODED
+      BvWriteStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait BvWriteStoreF32 = F32.traits.F32Encode {
+    listens {
+      BvWriteStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvWriteStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      BvWriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait BvQuantize = Quantize.traits.VectorQuantize {
+    listens {
+      BvWrite.QUANTIZE -> QUANTIZE
+      BvQuantizeF32.F32_ENCODED -> F32_ENCODED
+      BvQuantizeF32.F32_REFUSED -> F32_REFUSED
+      BvQuantizeSig6.SIG6_DONE -> SIG6_DONE
+      BvQuantizeSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait BvQuantizeF32 = F32.traits.F32Encode {
+    listens {
+      BvQuantize.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvQuantizeSig6 = Sig6.traits.Sig6 {
+    listens {
+      BvQuantize.SIG6 -> SIG6
+      BvQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      BvQuantizeSig6F32.F32_ENCODED -> F32_ENCODED
+      BvQuantizeSig6F32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait BvQuantizeSig6F32 = F32.traits.F32Encode {
+    listens {
+      BvQuantizeSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvQuantizeBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      BvQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -162,42 +247,9 @@ orbital OrbBehaviorsOrbital {
       BvResolve.VECTOR_WRITE -> VECTOR_WRITE
       BvQuantize.QUANTIZED -> QUANTIZED
       BvQuantize.QUANTIZE_REFUSED -> QUANTIZE_REFUSED
-      BvStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
-      BvStore.VECTOR_REFUSED -> VECTOR_REFUSED
+      BvWriteStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
+      BvWriteStore.VECTOR_REFUSED -> VECTOR_REFUSED
       BvDelay.ELAPSED -> ELAPSED
-    }
-  }
-
-  trait BvQuantize = Quantize.traits.VectorQuantize {
-    listens {
-      BvWrite.QUANTIZE -> QUANTIZE
-      BvF32.F32_ENCODED -> F32_ENCODED
-      BvF32.F32_REFUSED -> F32_REFUSED
-      BvSig6.SIG6_DONE -> SIG6_DONE
-      BvSig6.SIG6_REFUSED -> SIG6_REFUSED
-    }
-  }
-
-  trait BvF32 = F32.traits.F32Encode {
-    listens {
-      BvQuantize.F32_ENCODE -> F32_ENCODE
-      BvSig6.F32_ENCODE -> F32_ENCODE
-    }
-  }
-
-  trait BvSig6 = Sig6.traits.Sig6 {
-    listens {
-      BvQuantize.SIG6 -> SIG6
-      BvStore.SIG6 -> SIG6
-      BvBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
-      BvF32.F32_ENCODED -> F32_ENCODED
-      BvF32.F32_REFUSED -> F32_REFUSED
-    }
-  }
-
-  trait BvBigCmp = BigCmp.traits.BigCmp {
-    listens {
-      BvSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -1058,5 +1110,5 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  page boot as OrbBehaviorsOrbitalStart -> OrbBehaviors, OrbLintControlUnhandled, BehaviorBorrows, OrbLintOrbitalRefClosure, OrbLintInput, OrbFiredEvents, OrbEmbedChain, Packs, Versions, ArgsCli, CatalogVectors, BvTexts, BvSources, BvResolve, BvStore, BvWrite, BvQuantize, BvF32, BvSig6, BvBigCmp, BvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
+  page boot as OrbBehaviorsOrbitalStart -> OrbBehaviors, OrbLintControlUnhandled, BehaviorBorrows, OrbLintOrbitalRefClosure, OrbLintInput, OrbFiredEvents, OrbEmbedChain, Packs, Versions, ArgsCli, CatalogVectors, BvTexts, BvSources, BvResolve, BvStore, BvStoreSig6, BvStoreF32, BvStoreBigCmp, BvWriteStore, BvWriteStoreSig6, BvWriteStoreF32, BvWriteStoreBigCmp, BvQuantize, BvQuantizeF32, BvQuantizeSig6, BvQuantizeSig6F32, BvQuantizeBigCmp, BvWrite, BvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
 }

@@ -48,10 +48,124 @@ orbital VectorSnapshotOrbital {
   trait SnapStore = Store.traits.VectorLookup {
     listens {
       SnapResolve.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
+      SnapStoreSig6.SIG6_DONE -> SIG6_DONE
+      SnapStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait SnapStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      SnapStore.SIG6 -> SIG6
+      SnapStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      SnapStoreF32.F32_ENCODED -> F32_ENCODED
+      SnapStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait SnapStoreF32 = F32.traits.F32Encode {
+    listens {
+      SnapStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait SnapStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      SnapStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait SnapshotStore = Store.traits.VectorLookup {
+    listens {
       Snapshot.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
+      SnapshotStoreSig6.SIG6_DONE -> SIG6_DONE
+      SnapshotStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait SnapshotStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      SnapshotStore.SIG6 -> SIG6
+      SnapshotStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      SnapshotStoreF32.F32_ENCODED -> F32_ENCODED
+      SnapshotStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait SnapshotStoreF32 = F32.traits.F32Encode {
+    listens {
+      SnapshotStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait SnapshotStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      SnapshotStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait SnapWriteStore = Store.traits.VectorLookup {
+    listens {
       SnapWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      SnapSig6.SIG6_DONE -> SIG6_DONE
-      SnapSig6.SIG6_REFUSED -> SIG6_REFUSED
+      SnapWriteStoreSig6.SIG6_DONE -> SIG6_DONE
+      SnapWriteStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait SnapWriteStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      SnapWriteStore.SIG6 -> SIG6
+      SnapWriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      SnapWriteStoreF32.F32_ENCODED -> F32_ENCODED
+      SnapWriteStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait SnapWriteStoreF32 = F32.traits.F32Encode {
+    listens {
+      SnapWriteStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait SnapWriteStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      SnapWriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait SnapQuantize = Quantize.traits.VectorQuantize {
+    listens {
+      SnapWrite.QUANTIZE -> QUANTIZE
+      SnapQuantizeF32.F32_ENCODED -> F32_ENCODED
+      SnapQuantizeF32.F32_REFUSED -> F32_REFUSED
+      SnapQuantizeSig6.SIG6_DONE -> SIG6_DONE
+      SnapQuantizeSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait SnapQuantizeF32 = F32.traits.F32Encode {
+    listens {
+      SnapQuantize.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait SnapQuantizeSig6 = Sig6.traits.Sig6 {
+    listens {
+      SnapQuantize.SIG6 -> SIG6
+      SnapQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      SnapQuantizeSig6F32.F32_ENCODED -> F32_ENCODED
+      SnapQuantizeSig6F32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait SnapQuantizeSig6F32 = F32.traits.F32Encode {
+    listens {
+      SnapQuantizeSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait SnapQuantizeBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      SnapQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -60,42 +174,9 @@ orbital VectorSnapshotOrbital {
       SnapResolve.VECTOR_WRITE -> VECTOR_WRITE
       SnapQuantize.QUANTIZED -> QUANTIZED
       SnapQuantize.QUANTIZE_REFUSED -> QUANTIZE_REFUSED
-      SnapStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
-      SnapStore.VECTOR_REFUSED -> VECTOR_REFUSED
+      SnapWriteStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
+      SnapWriteStore.VECTOR_REFUSED -> VECTOR_REFUSED
       SnapDelay.ELAPSED -> ELAPSED
-    }
-  }
-
-  trait SnapQuantize = Quantize.traits.VectorQuantize {
-    listens {
-      SnapWrite.QUANTIZE -> QUANTIZE
-      SnapF32.F32_ENCODED -> F32_ENCODED
-      SnapF32.F32_REFUSED -> F32_REFUSED
-      SnapSig6.SIG6_DONE -> SIG6_DONE
-      SnapSig6.SIG6_REFUSED -> SIG6_REFUSED
-    }
-  }
-
-  trait SnapF32 = F32.traits.F32Encode {
-    listens {
-      SnapQuantize.F32_ENCODE -> F32_ENCODE
-      SnapSig6.F32_ENCODE -> F32_ENCODE
-    }
-  }
-
-  trait SnapSig6 = Sig6.traits.Sig6 {
-    listens {
-      SnapQuantize.SIG6 -> SIG6
-      SnapStore.SIG6 -> SIG6
-      SnapBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
-      SnapF32.F32_ENCODED -> F32_ENCODED
-      SnapF32.F32_REFUSED -> F32_REFUSED
-    }
-  }
-
-  trait SnapBigCmp = BigCmp.traits.BigCmp {
-    listens {
-      SnapSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -440,8 +521,8 @@ orbital VectorSnapshotOrbital {
       SnapResolve.USER_STORE_NEEDED -> USER_STORE_NEEDED
       SnapResolve.VECTORS_ANSWERED -> VECTORS_ANSWERED
       SnapResolve.VECTORS_REFUSED -> VECTORS_REFUSED
-      SnapStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
-      SnapStore.VECTOR_REFUSED -> VECTOR_REFUSED
+      SnapshotStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
+      SnapshotStore.VECTOR_REFUSED -> VECTOR_REFUSED
       USER_STORE_NEEDED {
         model : string!
         path : string!
@@ -477,5 +558,5 @@ orbital VectorSnapshotOrbital {
     }
   }
 
-  page boot as VectorSnapshotPage -> Snapshot, SnapResolve, SnapStore, SnapWrite, SnapQuantize, SnapF32, SnapSig6, SnapBigCmp, SnapDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
+  page boot as VectorSnapshotPage -> Snapshot, SnapResolve, SnapStore, SnapStoreSig6, SnapStoreF32, SnapStoreBigCmp, SnapshotStore, SnapshotStoreSig6, SnapshotStoreF32, SnapshotStoreBigCmp, SnapWriteStore, SnapWriteStoreSig6, SnapWriteStoreF32, SnapWriteStoreBigCmp, SnapQuantize, SnapQuantizeF32, SnapQuantizeSig6, SnapQuantizeSig6F32, SnapQuantizeBigCmp, SnapWrite, SnapDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
 }

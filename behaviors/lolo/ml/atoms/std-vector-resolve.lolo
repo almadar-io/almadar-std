@@ -51,9 +51,95 @@ orbital VectorResolveOrbital {
   trait ResolveStore = Store.traits.VectorLookup {
     listens {
       VectorResolve.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
+      ResolveStoreSig6.SIG6_DONE -> SIG6_DONE
+      ResolveStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait ResolveStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      ResolveStore.SIG6 -> SIG6
+      ResolveStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      ResolveStoreF32.F32_ENCODED -> F32_ENCODED
+      ResolveStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait ResolveStoreF32 = F32.traits.F32Encode {
+    listens {
+      ResolveStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait ResolveStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      ResolveStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait ResolveWriteStore = Store.traits.VectorLookup {
+    listens {
       ResolveWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      ResolveSig6.SIG6_DONE -> SIG6_DONE
-      ResolveSig6.SIG6_REFUSED -> SIG6_REFUSED
+      ResolveWriteStoreSig6.SIG6_DONE -> SIG6_DONE
+      ResolveWriteStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait ResolveWriteStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      ResolveWriteStore.SIG6 -> SIG6
+      ResolveWriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      ResolveWriteStoreF32.F32_ENCODED -> F32_ENCODED
+      ResolveWriteStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait ResolveWriteStoreF32 = F32.traits.F32Encode {
+    listens {
+      ResolveWriteStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait ResolveWriteStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      ResolveWriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait ResolveQuantize = Quantize.traits.VectorQuantize {
+    listens {
+      ResolveWrite.QUANTIZE -> QUANTIZE
+      ResolveQuantizeF32.F32_ENCODED -> F32_ENCODED
+      ResolveQuantizeF32.F32_REFUSED -> F32_REFUSED
+      ResolveQuantizeSig6.SIG6_DONE -> SIG6_DONE
+      ResolveQuantizeSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait ResolveQuantizeF32 = F32.traits.F32Encode {
+    listens {
+      ResolveQuantize.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait ResolveQuantizeSig6 = Sig6.traits.Sig6 {
+    listens {
+      ResolveQuantize.SIG6 -> SIG6
+      ResolveQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      ResolveQuantizeSig6F32.F32_ENCODED -> F32_ENCODED
+      ResolveQuantizeSig6F32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait ResolveQuantizeSig6F32 = F32.traits.F32Encode {
+    listens {
+      ResolveQuantizeSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait ResolveQuantizeBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      ResolveQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -62,42 +148,9 @@ orbital VectorResolveOrbital {
       VectorResolve.VECTOR_WRITE -> VECTOR_WRITE
       ResolveQuantize.QUANTIZED -> QUANTIZED
       ResolveQuantize.QUANTIZE_REFUSED -> QUANTIZE_REFUSED
-      ResolveStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
-      ResolveStore.VECTOR_REFUSED -> VECTOR_REFUSED
+      ResolveWriteStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
+      ResolveWriteStore.VECTOR_REFUSED -> VECTOR_REFUSED
       ResolveDelay.ELAPSED -> ELAPSED
-    }
-  }
-
-  trait ResolveQuantize = Quantize.traits.VectorQuantize {
-    listens {
-      ResolveWrite.QUANTIZE -> QUANTIZE
-      ResolveF32.F32_ENCODED -> F32_ENCODED
-      ResolveF32.F32_REFUSED -> F32_REFUSED
-      ResolveSig6.SIG6_DONE -> SIG6_DONE
-      ResolveSig6.SIG6_REFUSED -> SIG6_REFUSED
-    }
-  }
-
-  trait ResolveF32 = F32.traits.F32Encode {
-    listens {
-      ResolveQuantize.F32_ENCODE -> F32_ENCODE
-      ResolveSig6.F32_ENCODE -> F32_ENCODE
-    }
-  }
-
-  trait ResolveSig6 = Sig6.traits.Sig6 {
-    listens {
-      ResolveQuantize.SIG6 -> SIG6
-      ResolveStore.SIG6 -> SIG6
-      ResolveBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
-      ResolveF32.F32_ENCODED -> F32_ENCODED
-      ResolveF32.F32_REFUSED -> F32_REFUSED
-    }
-  }
-
-  trait ResolveBigCmp = BigCmp.traits.BigCmp {
-    listens {
-      ResolveSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -811,5 +864,5 @@ orbital VectorResolveOrbital {
     }
   }
 
-  page boot as VectorResolvePage -> VectorResolve, ResolveStore, ResolveWrite, ResolveQuantize, ResolveF32, ResolveSig6, ResolveBigCmp, ResolveDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedRequestDelay, ResolveOrSharedRequestDeadline, ResolveOrSharedHttp, ResolveOrSharedHttpFrame, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnRequestDelay, ResolveOrOwnRequestDeadline, ResolveOrOwnHttp, ResolveOrOwnHttpFrame, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedRequestDelay, ResolveOaSharedRequestDeadline, ResolveOaSharedHttp, ResolveOaSharedHttpFrame, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnRequestDelay, ResolveOaOwnRequestDeadline, ResolveOaOwnHttp, ResolveOaOwnHttpFrame, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmRequestDelay, ResolveLmAtRequestDelay, ResolveLmRequestDeadline, ResolveLmAtRequestDeadline, ResolveLmHttp, ResolveLmAtHttp, ResolveLmHttpFrame, ResolveLmAtHttpFrame
+  page boot as VectorResolvePage -> VectorResolve, ResolveStore, ResolveStoreSig6, ResolveStoreF32, ResolveStoreBigCmp, ResolveWriteStore, ResolveWriteStoreSig6, ResolveWriteStoreF32, ResolveWriteStoreBigCmp, ResolveQuantize, ResolveQuantizeF32, ResolveQuantizeSig6, ResolveQuantizeSig6F32, ResolveQuantizeBigCmp, ResolveWrite, ResolveDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedRequestDelay, ResolveOrSharedRequestDeadline, ResolveOrSharedHttp, ResolveOrSharedHttpFrame, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnRequestDelay, ResolveOrOwnRequestDeadline, ResolveOrOwnHttp, ResolveOrOwnHttpFrame, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedRequestDelay, ResolveOaSharedRequestDeadline, ResolveOaSharedHttp, ResolveOaSharedHttpFrame, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnRequestDelay, ResolveOaOwnRequestDeadline, ResolveOaOwnHttp, ResolveOaOwnHttpFrame, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmRequestDelay, ResolveLmAtRequestDelay, ResolveLmRequestDeadline, ResolveLmAtRequestDeadline, ResolveLmHttp, ResolveLmAtHttp, ResolveLmHttpFrame, ResolveLmAtHttpFrame
 }

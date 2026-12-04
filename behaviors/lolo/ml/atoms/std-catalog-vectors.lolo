@@ -137,48 +137,106 @@ orbital CatalogVectorsOrbital {
   trait CvStore = Store.traits.VectorLookup {
     listens {
       CvResolve.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      CvWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      CvSig6.SIG6_DONE -> SIG6_DONE
-      CvSig6.SIG6_REFUSED -> SIG6_REFUSED
+      CvStoreSig6.SIG6_DONE -> SIG6_DONE
+      CvStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
     }
   }
+
+  trait CvStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      CvStore.SIG6 -> SIG6
+      CvStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      CvStoreF32.F32_ENCODED -> F32_ENCODED
+      CvStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait CvStoreF32 = F32.traits.F32Encode {
+    listens {
+      CvStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait CvStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      CvStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait CvWriteStore = Store.traits.VectorLookup {
+    listens {
+      CvWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
+      CvWriteStoreSig6.SIG6_DONE -> SIG6_DONE
+      CvWriteStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait CvWriteStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      CvWriteStore.SIG6 -> SIG6
+      CvWriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      CvWriteStoreF32.F32_ENCODED -> F32_ENCODED
+      CvWriteStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait CvWriteStoreF32 = F32.traits.F32Encode {
+    listens {
+      CvWriteStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait CvWriteStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      CvWriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait CvQuantize = Quantize.traits.VectorQuantize {
+    listens {
+      CvWrite.QUANTIZE -> QUANTIZE
+      CvQuantizeF32.F32_ENCODED -> F32_ENCODED
+      CvQuantizeF32.F32_REFUSED -> F32_REFUSED
+      CvQuantizeSig6.SIG6_DONE -> SIG6_DONE
+      CvQuantizeSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait CvQuantizeF32 = F32.traits.F32Encode {
+    listens {
+      CvQuantize.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait CvQuantizeSig6 = Sig6.traits.Sig6 {
+    listens {
+      CvQuantize.SIG6 -> SIG6
+      CvQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      CvQuantizeSig6F32.F32_ENCODED -> F32_ENCODED
+      CvQuantizeSig6F32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait CvQuantizeSig6F32 = F32.traits.F32Encode {
+    listens {
+      CvQuantizeSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait CvQuantizeBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      CvQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
   trait CvWrite = Write.traits.VectorWrite {
     listens {
       CvResolve.VECTOR_WRITE -> VECTOR_WRITE
       CvQuantize.QUANTIZED -> QUANTIZED
       CvQuantize.QUANTIZE_REFUSED -> QUANTIZE_REFUSED
-      CvStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
-      CvStore.VECTOR_REFUSED -> VECTOR_REFUSED
+      CvWriteStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
+      CvWriteStore.VECTOR_REFUSED -> VECTOR_REFUSED
       CvDelay.ELAPSED -> ELAPSED
-    }
-  }
-  trait CvQuantize = Quantize.traits.VectorQuantize {
-    listens {
-      CvWrite.QUANTIZE -> QUANTIZE
-      CvF32.F32_ENCODED -> F32_ENCODED
-      CvF32.F32_REFUSED -> F32_REFUSED
-      CvSig6.SIG6_DONE -> SIG6_DONE
-      CvSig6.SIG6_REFUSED -> SIG6_REFUSED
-    }
-  }
-  trait CvF32 = F32.traits.F32Encode {
-    listens {
-      CvQuantize.F32_ENCODE -> F32_ENCODE
-      CvSig6.F32_ENCODE -> F32_ENCODE
-    }
-  }
-  trait CvSig6 = Sig6.traits.Sig6 {
-    listens {
-      CvQuantize.SIG6 -> SIG6
-      CvStore.SIG6 -> SIG6
-      CvBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
-      CvF32.F32_ENCODED -> F32_ENCODED
-      CvF32.F32_REFUSED -> F32_REFUSED
-    }
-  }
-  trait CvBigCmp = BigCmp.traits.BigCmp {
-    listens {
-      CvSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
   trait CvDelay = Delay.traits.Delay {
@@ -467,5 +525,5 @@ orbital CatalogVectorsOrbital {
     }
   }
 
-  page "/catalog-vectors" as CatalogVectorsPage -> CatalogVectors, CvTexts, CvSources, CvResolve, CvStore, CvWrite, CvQuantize, CvF32, CvSig6, CvBigCmp, CvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp, CatalogVectorsStatus
+  page "/catalog-vectors" as CatalogVectorsPage -> CatalogVectors, CvTexts, CvSources, CvResolve, CvStore, CvStoreSig6, CvStoreF32, CvStoreBigCmp, CvWriteStore, CvWriteStoreSig6, CvWriteStoreF32, CvWriteStoreBigCmp, CvQuantize, CvQuantizeF32, CvQuantizeSig6, CvQuantizeSig6F32, CvQuantizeBigCmp, CvWrite, CvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp, CatalogVectorsStatus
 }

@@ -5523,6 +5523,27 @@
       "id": "p"
      },
      "expect": {
+      "state": "locating",
+      "effects": [
+       {
+        "type": "os/getenv",
+        "key": "registry-host",
+        "optionsAt": 1
+       }
+      ],
+      "neverEmits": [
+       "PACKAGES_ANSWERED",
+       "PKG_DIR"
+      ]
+     }
+    },
+    {
+     "event": "PKG_REG_HOST",
+     "payload": {
+      "value": {}
+     },
+     "expect": {
+      "state": "locating",
       "emits": [
        {
         "event": "PKG_DIR",
@@ -7440,6 +7461,438 @@
       "neverEmits": [
        "PKG_SEMVER"
       ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-the-host-port-and-tls-variables-name-the-registry-origin",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_REG_HOST",
+     "from": "locating",
+     "entity": {
+      "id": "p",
+      "global": true
+     },
+     "payload": {
+      "value": {
+       "value": "127.0.0.1"
+      }
+     },
+     "expect": {
+      "state": "locating",
+      "effects": [
+       {
+        "type": "os/getenv",
+        "key": "registry-port",
+        "optionsAt": 1
+       }
+      ],
+      "neverEmits": [
+       "PKG_DIR",
+       "PACKAGES_ANSWERED"
+      ]
+     }
+    },
+    {
+     "event": "PKG_REG_PORT",
+     "payload": {
+      "value": {
+       "value": "4873"
+      }
+     },
+     "expect": {
+      "state": "locating",
+      "effects": [
+       {
+        "type": "os/getenv",
+        "key": "registry-tls",
+        "optionsAt": 1
+       }
+      ],
+      "neverEmits": [
+       "PKG_DIR",
+       "PACKAGES_ANSWERED"
+      ]
+     }
+    },
+    {
+     "event": "PKG_REG_TLS",
+     "payload": {
+      "value": {
+       "value": "false"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_DIR",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "registry": "http://127.0.0.1:4873",
+       "regHost": "127.0.0.1",
+       "regPort": 4873,
+       "regTls": false
+      },
+      "neverEmits": [
+       "PACKAGES_ANSWERED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-a-tls-registry-on-443-has-no-port-in-its-origin",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_REG_TLS",
+     "from": "locating",
+     "entity": {
+      "id": "p",
+      "global": true,
+      "regHost": "mirror.example",
+      "regPort": 443
+     },
+     "payload": {
+      "value": {
+       "value": "true"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_DIR",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "registry": "https://mirror.example",
+       "regTls": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-a-packument-call-goes-to-the-env-client-with-its-host-port-and-tls",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "from": "downloading",
+     "event": "PKG_DOWNLOAD",
+     "payload": {
+      "url": "http://127.0.0.1:4873/pkg-a/-/pkg-a-1.0.0.tgz"
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "targets": [
+       {
+        "name": "pkg-a",
+        "version": "1.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "cursor": 0,
+      "registry": "http://127.0.0.1:4873",
+      "regHost": "127.0.0.1",
+      "regPort": 4873,
+      "regTls": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PK_ENV_GET",
+        "payload": {
+         "key": "tarball",
+         "method": "GET",
+         "target": "/pkg-a/-/pkg-a-1.0.0.tgz",
+         "stream": "none",
+         "host": "127.0.0.1",
+         "port": 4873,
+         "tls": false
+        }
+       }
+      ],
+      "neverEmits": [
+       "PK_GET",
+       "PK_SRC_GET",
+       "PACKAGE_REFUSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-env-registry-a-url-under-the-registry-knob-is-refused-while-the-env-names-another",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "from": "downloading",
+     "event": "PKG_DOWNLOAD",
+     "payload": {
+      "url": "https://registry.example/pkg-a/-/pkg-a-1.0.0.tgz"
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "targets": [
+       {
+        "name": "pkg-a",
+        "version": "1.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "cursor": 0,
+      "registry": "http://127.0.0.1:4873",
+      "regHost": "127.0.0.1",
+      "regPort": 4873,
+      "regTls": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PACKAGE_REFUSED",
+        "payload": {
+         "name": "pkg-a",
+         "problem": "ORB_PACKAGE_SOURCE"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PK_GET",
+       "PK_ENV_GET"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-a-port-variable-that-is-not-a-port-stops-the-command-by-name",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_REG_PORT",
+     "from": "locating",
+     "entity": {
+      "id": "p",
+      "regHost": "127.0.0.1"
+     },
+     "payload": {
+      "value": {
+       "value": "registry"
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PACKAGES_ANSWERED",
+        "payload": {
+         "status": 500,
+         "stderr": "ORB_PACKAGE_REGISTRY: ORB_REGISTRY_HOST is set, and ORB_REGISTRY_PORT is not a port from 1 to 65535: \"registry\""
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DIR"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-a-tls-variable-other-than-true-or-false-stops-the-command-by-name",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_REG_TLS",
+     "from": "locating",
+     "entity": {
+      "id": "p",
+      "regHost": "127.0.0.1",
+      "regPort": 4873
+     },
+     "payload": {
+      "value": {}
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PACKAGES_ANSWERED",
+        "payload": {
+         "status": 500,
+         "stderr": "ORB_PACKAGE_REGISTRY: ORB_REGISTRY_HOST is set, and ORB_REGISTRY_TLS is not true or false: \"\""
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DIR"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-an-unreadable-variable-stops-the-command-by-name",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_REG_UNREAD",
+     "from": "locating",
+     "entity": {
+      "id": "p"
+     },
+     "payload": {
+      "error": "env ORB_REGISTRY_HOST is not granted"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PACKAGES_ANSWERED",
+        "payload": {
+         "status": 500,
+         "stderr": "ORB_PACKAGE_REGISTRY: the registry environment could not be read: env ORB_REGISTRY_HOST is not granted"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DIR"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-env-registry-unset-the-registry-knob-and-its-client-are-used",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "from": "downloading",
+     "event": "PKG_DOWNLOAD",
+     "payload": {
+      "url": "https://registry.example/pkg-a/-/pkg-a-1.0.0.tgz"
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "targets": [
+       {
+        "name": "pkg-a",
+        "version": "1.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "cursor": 0,
+      "registry": "",
+      "regHost": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PK_GET",
+        "payload": {
+         "key": "tarball",
+         "method": "GET",
+         "target": "/pkg-a/-/pkg-a-1.0.0.tgz",
+         "stream": "none"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PK_ENV_GET"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "env-registry-a-baseline-package-on-the-registry-knob-is-installed-from-the-registry-the-environment-names",
+   "config": {
+    "registry": "https://registry.npmjs.org"
+   },
+   "steps": [
+    {
+     "event": "PKG_DISPATCH",
+     "from": "dispatching",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "global": true,
+      "unamed": true,
+      "installed": false,
+      "rows": [],
+      "dir": "~/.orb",
+      "registry": "http://127.0.0.1:4873",
+      "regHost": "127.0.0.1",
+      "regPort": 4873
+     },
+     "expect": {
+      "state": "resolving",
+      "entity": {
+       "refused": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-env-registry-unset-a-baseline-package-on-the-registry-knob-is-installed-as-before",
+   "config": {
+    "registry": "https://registry.npmjs.org"
+   },
+   "steps": [
+    {
+     "event": "PKG_DISPATCH",
+     "from": "dispatching",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "global": true,
+      "unamed": true,
+      "installed": false,
+      "rows": [],
+      "dir": "~/.orb"
+     },
+     "expect": {
+      "state": "resolving",
+      "entity": {
+       "refused": []
+      }
      }
     }
    ]

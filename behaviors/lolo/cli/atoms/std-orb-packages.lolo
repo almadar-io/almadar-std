@@ -1,11 +1,11 @@
 app std-orb-packages [
   version: "1.0.0",
   inbound: ["cli-packages"],
-  env: ["PATH"],
+  env: ["PATH", "ORB_REGISTRY_HOST", "ORB_REGISTRY_PORT", "ORB_REGISTRY_TLS"],
   exec: [exe],
   sys: [identity],
   fs: { cwd: "**": [read, write, create, remove], "/**": [read], "~/.orb/**": [read, write, create, remove], "~/.orb": [create] },
-  net: { "registry.npmjs.org:443": [tcp] },
+  net: { "registry.npmjs.org:443": [tcp], env ORB_REGISTRY_HOST, env ORB_REGISTRY_PORT: [tcp] },
   description: "std-orb-packages — the `orb list|add|update|remove [--global]` client of the npm registry (spec/cli/orb-packages.lolo; golden: orbital-cli packages.rs), bun-free. Packages live in <dir>/node_modules (dir = the working directory, or ~/.orb with --global) and the lockfile <dir>/<lockfile> holds { packages: [{ name, version, url, integrity }] }. Every command first reads the lockfile (absent = empty) and scans node_modules (scoped names included; the entry kind symlink is the workspace link), reading each package.json: a package is an orb package when it declares orbLanguage, orb, orbVocabulary or orbProgram.kind shell|desktop, and its kinds are those. list prints one row per orb package sorted by name (package 34, version 12, kinds 26, `ok`, ` (linked)`, ` [<prefix>/]`) or --json rows. remove refuses a behavior package whose prefix a .lolo or .orb file under the working directory still imports, deletes the package (a link is unlinked, never its target) and drops its lock entry. add parses name@exact-version (a range is refused ORB_PACKAGE_RANGE; a workspace-linked package is refused ORB_PACKAGE_LINKED) or a direct tarball URL (refused: it carries no integrity), and resolves name@version through GET <registry>/<name>/<version> (the npm version manifest: dist.tarball and dist.integrity). update reads the npm packument GET <registry>/<name> of every non-linked orb package and of every missing baseline package (an upgrade from nothing), and moves each to the newest stable, non-deprecated version above the installed one whose language is compatible: the running orb answers `orb --version` as `orb X.Y.Z (language R)` (any other form is refused) and keeps R; @almadar/core resolves first, and its candidate is compatible when its orbLanguage.version satisfies R; every other package is compatible when its language range (orb.language, orbLanguage.language, orbVocabulary.language or orbProgram.language, the first present) is satisfied by the target core language, the orbLanguage.version of the core version this update installs, else of the installed core; a version with no language is skipped ORB_PACKAGE_NO_LANGUAGE (compatibility is declared by the version itself, so one that declares nothing is never assumed compatible). A shell (orbProgram.kind shell) must also accept the IR the orb emits: after --version the running orb is asked `orb --ir-version` (a bare number; an orb older than the flag, or any other answer, states none), the orb binary package resolves right after core, and when this update installs a newer one whose package.json records orbIr, that is the target IR; a shell version is compatible only when its orbProgram.ir { min, max } contains the target IR, else it is skipped ORB_PACKAGE_IR naming why (no IR stated by the orb, no orbProgram.ir on the version, or the two ranges); other kinds are not affected. The release version of orb is never compared with a package range. The tarball is downloaded from the registry knob (RegistryHttp) or the sourceOrigin knob (SourceHttp, one client per origin; any other host is refused ORB_PACKAGE_SOURCE), and its sha512 digest must equal the registry dist.integrity (sha512- plus base64, hash/sha): a different digest is refused `integrity-mismatch`, an unhashable one `integrity-unavailable`, and nothing is written or recorded. A verified tarball is gunzipped (maxUnpackedBytes) and read as a ustar archive (maxEntries) by the kernel; a codec refusal is ORB_PACKAGE_ARCHIVE (<code>), an entry outside package/ ORB_PACKAGE_LAYOUT. The files are written into node_modules/.orb-staging/<name>@<version> (mode 755 for executables, else 644), the old node_modules/<name> is renamed to node_modules/.orb-staging/<name>@<version>.old, the staging directory is renamed into place and only then is the backup removed (a failed rename into place renames the backup back and refuses the package ORB_PACKAGE_INSTALL, saying the previous version was restored; a failed restore names where the backup is kept; a leftover backup from an earlier crashed swap is never overwritten, it refuses the package); only then is the package's lock entry replaced and the lockfile written last. Every version may carry a top-level orbRelease block { severity security|critical|normal, advisory (one line), fixes (a semver range of the earlier versions it fixes) } in its registry manifest; no block is normal, and any other severity word is read as normal. update names, after the list rows, one `<severity> update: <name> <from> → <to>: <advisory>` line for each applied version whose own severity is security or critical. `orb update --urgent` (update only; with any other command it is refused with the usage line) installs only urgent updates: a package is urgent when some stable, non-deprecated version newer than the installed one is security or critical, declares a fixes range, the installed version satisfies that range (std-semver) and the version passes the language check above; the newest such version is installed through the same integrity check, staging swap and lockfile write, a baseline package that is not installed is never urgent, and stdout carries only the applied `<severity> update:` lines. An urgent version that fails the language check (ORB_PACKAGE_INCOMPATIBLE or ORB_PACKAGE_NO_LANGUAGE), whose fixes range std-semver refuses (ORB_PACKAGE_RELEASE), or that fails its download, integrity or install, is not applied: the installed version stays, the call answers 500, and stderr names the refusals and each confirmed-urgent advisory (a failed install leaves the old package in place, never half-installed). `orb update --global` also keeps this host's orb binary package (the orbPlatforms knob, matched on os/uname sysname and machine: @almadar/orb-darwin-arm64, -darwin-x64, -linux-x64, -linux-arm64, -windows-x64) installed like a baseline package, in the registry knob, with its own compatibility rule: it has no language range, so its newest stable, non-deprecated version is taken whose package.json declares orbReads, a range the target core language satisfies (a version without orbReads is skipped ORB_PACKAGE_NO_LANGUAGE; its orb and orbProgram blocks are not read); a package that declares orbReads is listed with kind `orb`; --urgent never installs it from nothing. A host that matches no entry, or whose os/uname fails (the Windows host does not implement it), prints one ORB_PACKAGE_PLATFORM line on stderr and no orb package is considered. A package whose package.json declares orbProgram also installs each of its optionalDependencies at its exact version whose registry manifest os and cpu include this host's (the os and cpu of the orbPlatforms entry os/uname matched, the npm platform rule; every add and update asks os/uname); a host os/uname cannot place installs none of them. Every file the package.json bin map names is written executable. Not yet ported: the kind-loads-for-this-orb problem column, the behaviors count, the update-check record and the engines subcommands; add does not remove a package that declares no orb kind."
 ]
 uses Spec from "almadar-std/orb-packages"
@@ -60,6 +60,10 @@ orbital OrbPackagesOrbital {
     global : boolean = false
     cwd : string = ""
     dir : string = ""
+    registry : string @description "With ORB_REGISTRY_HOST set, the registry origin it, ORB_REGISTRY_PORT and ORB_REGISTRY_TLS name, which this command reads instead of the registry knob; empty otherwise." = ""
+    regHost : string @description "ORB_REGISTRY_HOST as read; empty when unset, and then the registry knob is used." = ""
+    regPort : number @description "ORB_REGISTRY_PORT as read." = 0
+    regTls : boolean @description "ORB_REGISTRY_TLS as read." = false
     lockDirty : boolean = false
     pkgs : [Scanned] = []
     scopes : [string] = []
@@ -138,6 +142,26 @@ orbital OrbPackagesOrbital {
     }
   }
 
+  trait EnvRegistryHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      EnvRegistryHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait EnvRegistryHttp = Http.traits.HttpClient {
+    config {
+      host: { anchor: { env: "ORB_REGISTRY_HOST" } }
+      port: { anchor: { env: "ORB_REGISTRY_PORT" } }
+      tls: { anchor: { env: "ORB_REGISTRY_TLS" } }
+    }
+    listens {
+      OrbPackages.PK_ENV_GET -> HTTP_SEND
+      EnvRegistryHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      EnvRegistryHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      EnvRegistryHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
   trait SourceHttpFrame = Frame.traits.HttpFrame {
     listens {
       SourceHttp.HC_FRAME -> FRAME_RUN
@@ -212,11 +236,33 @@ orbital OrbPackagesOrbital {
         (set @entity.lockDirty false)
         (set @entity.installed false)
         (set @entity.done [])
-        (emit PKG_DIR { })
+        (set @entity.registry "")
+        (set @entity.regHost "")
+        (set @entity.regPort 0)
+        (set @entity.regTls false)
+        (os/getenv "ORB_REGISTRY_HOST" { key: "registry-host", emit: { success: PKG_REG_HOST, failure: PKG_REG_UNREAD } })
     }
 
     state locating {
       INIT -> locating
+      PKG_REG_HOST -> locating when (= (str/trim (default @payload.value.value "")) "")
+        (emit PKG_DIR { })
+      PKG_REG_HOST -> locating when (!= (str/trim (default @payload.value.value "")) "")
+        (set @entity.regHost (str/trim (default @payload.value.value "")))
+        (os/getenv "ORB_REGISTRY_PORT" { key: "registry-port", emit: { success: PKG_REG_PORT, failure: PKG_REG_UNREAD } })
+      PKG_REG_PORT -> locating when (and (validate/pattern (str/trim (default @payload.value.value "")) "^[0-9]{1,5}$") (>= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 1) (<= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 65535))
+        (set @entity.regPort (default (str/to-number (str/trim (default @payload.value.value ""))) 0))
+        (os/getenv "ORB_REGISTRY_TLS" { key: "registry-tls", emit: { success: PKG_REG_TLS, failure: PKG_REG_UNREAD } })
+      PKG_REG_PORT -> ready when (not (and (validate/pattern (str/trim (default @payload.value.value "")) "^[0-9]{1,5}$") (>= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 1) (<= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 65535)))
+        (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat "ORB_PACKAGE_REGISTRY: ORB_REGISTRY_HOST is set, and ORB_REGISTRY_PORT is not a port from 1 to 65535: \"" (default @payload.value.value "") "\"") })
+      PKG_REG_TLS -> locating when (array/includes ["true", "false"] (str/trim (default @payload.value.value "")))
+        (set @entity.regTls (= (str/trim (default @payload.value.value "")) "true"))
+        (set @entity.registry (str/concat (if (= (str/trim (default @payload.value.value "")) "true") "https://" "http://") @entity.regHost (if (= @entity.regPort (if (= (str/trim (default @payload.value.value "")) "true") 443 80)) "" (str/concat ":" @entity.regPort))))
+        (emit PKG_DIR { })
+      PKG_REG_TLS -> ready when (not (array/includes ["true", "false"] (str/trim (default @payload.value.value ""))))
+        (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat "ORB_PACKAGE_REGISTRY: ORB_REGISTRY_HOST is set, and ORB_REGISTRY_TLS is not true or false: \"" (default @payload.value.value "") "\"") })
+      PKG_REG_UNREAD -> ready
+        (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (str/concat "ORB_PACKAGE_REGISTRY: the registry environment could not be read: " (default @payload.error "")) })
       PKG_DIR -> locking when @entity.global
         (set @entity.dir "~/.orb")
         (os/read-file (str/concat "~/.orb/" @config.lockfile) { key: "lock" emit: { success: PKG_LOCK_READ, failure: PKG_LOCK_ABSENT } })
@@ -550,7 +596,7 @@ orbital OrbPackagesOrbital {
         (set @entity.cursor 0)
         (emit PKG_TARGET_NEXT { })
       PKG_UPGRADE_NEXT -> resolving when (< @entity.cursor (array/len @entity.subjects))
-        (emit PK_GET { key: "versions", method: "GET", target: (str/concat "/" (str/join (str/split (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.subjects @entity.cursor) null) { package: "", version: "", missing: false }) "package") "/") "%2f")), headers: [{ name: "accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" })
+        (let ((req { key: "versions", method: "GET", target: (str/concat "/" (str/join (str/split (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.subjects @entity.cursor) null) { package: "", version: "", missing: false }) "package") "/") "%2f")), headers: [{ name: "accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" })) (if (= @entity.regHost "") (emit PK_GET @req) (emit PK_ENV_GET (object/merge @req { host: @entity.regHost, port: @entity.regPort, tls: @entity.regTls }))))
       PK_REPLIED -> resolving when (= @payload.key "versions")
         (set @entity.pack (if (= @payload.status 200) (json/parse (default (bytes/to-string @payload.body) "") Packument) null))
         (emit PKG_VERSIONS { status: @payload.status, key: @payload.key })
@@ -665,7 +711,7 @@ orbital OrbPackagesOrbital {
       PKG_TARGET_NEXT -> downloading when (and (< @entity.cursor (array/len @entity.targets)) (!= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "url") ""))
         (emit PKG_DOWNLOAD { url: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "url") })
       PKG_TARGET_NEXT -> resolving when (and (< @entity.cursor (array/len @entity.targets)) (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "url") ""))
-        (emit PK_GET { key: "resolve", method: "GET", target: (str/concat "/" (str/join (str/split (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "name") "/") "%2f") "/" (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "version")), headers: [{ name: "accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" })
+        (let ((req { key: "resolve", method: "GET", target: (str/concat "/" (str/join (str/split (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "name") "/") "%2f") "/" (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "version")), headers: [{ name: "accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" })) (if (= @entity.regHost "") (emit PK_GET @req) (emit PK_ENV_GET (object/merge @req { host: @entity.regHost, port: @entity.regPort, tls: @entity.regTls }))))
       PKG_RESOLVED -> resolving when (and (default (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "platform") false) (!= @entity.mf null) (not (and (array/includes (default (object/get @entity.mf "os") []) @entity.hostOs) (array/includes (default (object/get @entity.mf "cpu") []) @entity.hostCpu))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit PKG_TARGET_NEXT { })
@@ -683,11 +729,11 @@ orbital OrbPackagesOrbital {
 
     state downloading {
       INIT -> downloading
-      PKG_DOWNLOAD -> downloading when (str/startsWith @payload.url @config.registry)
-        (emit PK_GET { key: "tarball", method: "GET", target: (str/slice @payload.url (str/len @config.registry) (str/len @payload.url)), headers: [{ name: "accept", value: "application/gzip" }], body: (bytes/from-string ""), stream: "none" })
-      PKG_DOWNLOAD -> downloading when (and (not (str/startsWith @payload.url @config.registry)) (str/startsWith @payload.url @config.sourceOrigin))
+      PKG_DOWNLOAD -> downloading when (str/startsWith @payload.url (if (= @entity.registry "") @config.registry @entity.registry))
+        (let ((req { key: "tarball", method: "GET", target: (str/slice @payload.url (str/len (if (= @entity.registry "") @config.registry @entity.registry)) (str/len @payload.url)), headers: [{ name: "accept", value: "application/gzip" }], body: (bytes/from-string ""), stream: "none" })) (if (= @entity.regHost "") (emit PK_GET @req) (emit PK_ENV_GET (object/merge @req { host: @entity.regHost, port: @entity.regPort, tls: @entity.regTls }))))
+      PKG_DOWNLOAD -> downloading when (and (not (str/startsWith @payload.url (if (= @entity.registry "") @config.registry @entity.registry))) (str/startsWith @payload.url @config.sourceOrigin))
         (emit PK_SRC_GET { key: "tarball", method: "GET", target: (str/slice @payload.url (str/len @config.sourceOrigin) (str/len @payload.url)), headers: [{ name: "accept", value: "application/gzip" }], body: (bytes/from-string ""), stream: "none" })
-      PKG_DOWNLOAD -> resolving when (and (not (str/startsWith @payload.url @config.registry)) (not (str/startsWith @payload.url @config.sourceOrigin)))
+      PKG_DOWNLOAD -> resolving when (and (not (str/startsWith @payload.url (if (= @entity.registry "") @config.registry @entity.registry))) (not (str/startsWith @payload.url @config.sourceOrigin)))
         (set @entity.refused (array/append @entity.refused (str/concat @payload.url ": ORB_PACKAGE_SOURCE (not under the registry or the source origin)")))
         (emit PACKAGE_REFUSED { name: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.targets @entity.cursor) null) { name: "", version: "", url: "", integrity: "" }) "name"), problem: "ORB_PACKAGE_SOURCE" })
         (set @entity.cursor (+ @entity.cursor 1))
@@ -1125,6 +1171,22 @@ orbital OrbPackagesOrbital {
       PK_SRC_GET -> external { key : string!  method : string!  target : string!  headers : [HttpHeader]!  body : bytes!  stream : string! }
         @description "Internal: one tarball call to the source origin, for its HTTP client."
         @tier "internal"
+      PK_ENV_GET -> external { key : string!  method : string!  target : string!  headers : [HttpHeader]!  body : bytes!  stream : string!  host : string!  port : number!  tls : boolean! }
+        @description "Internal: one registry call to the registry ORB_REGISTRY_HOST names, for the env-anchored HTTP client."
+        @tier "internal"
+      PKG_REG_HOST { value : { value : string? }! }
+        @description "Internal: the os/getenv answer for ORB_REGISTRY_HOST."
+        @tier "internal"
+      PKG_REG_PORT { value : { value : string? }! }
+        @description "Internal: the os/getenv answer for ORB_REGISTRY_PORT."
+        @tier "internal"
+      PKG_REG_TLS { value : { value : string? }! }
+        @description "Internal: the os/getenv answer for ORB_REGISTRY_TLS."
+        @tier "internal"
+      PKG_REG_UNREAD { error : string  kind : string }
+        @description "Internal: a registry variable could not be read."
+        @description "Internal: one tarball call to the source origin, for its HTTP client."
+        @tier "internal"
       PKG_DOWNLOAD { url : string! }
         @description "Internal: download this tarball url."
         @tier "internal"
@@ -1181,6 +1243,8 @@ orbital OrbPackagesOrbital {
       RegistryHttp.HTTP_FAILED -> PK_FAILED
       SourceHttp.HTTP_REPLIED -> PK_REPLIED
       SourceHttp.HTTP_FAILED -> PK_FAILED
+      EnvRegistryHttp.HTTP_REPLIED -> PK_REPLIED
+      EnvRegistryHttp.HTTP_FAILED -> PK_FAILED
       PACKAGES_CALLED -> inbound "cli-packages" answers PACKAGES_ANSWERED {
         headers : Map string string
         rawBody : string!
@@ -1205,5 +1269,5 @@ orbital OrbPackagesOrbital {
     }
   }
 
-  page boot as OrbPackagesOrbitalStart -> OrbPackages, ArgsCli, Versions, RegistryHttp, RegistryHttpFrame, SourceHttp, SourceHttpFrame
+  page boot as OrbPackagesOrbitalStart -> OrbPackages, ArgsCli, Versions, RegistryHttp, RegistryHttpFrame, EnvRegistryHttp, EnvRegistryHttpFrame, SourceHttp, SourceHttpFrame
 }
