@@ -1,0 +1,65 @@
+{
+ "atom": "connect/atoms/std-chrome.lolo",
+ "trait": "Chrome",
+ "spec": "spec/connect/chrome.lolo",
+ "note": "std-chrome Chrome: every page request it takes opens its ChromeCalls row under the caller key, refusals included, before it answers.",
+ "cases": [
+  {
+   "id": "a-refused-request-still-opens-its-call-row",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PAGE_TEXT",
+     "payload": { "key": "txt-1" },
+     "from": "stopped",
+     "entity": { "id": "t" },
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       { "event": "PAGE_CALL_OPENED", "payload": { "key": "txt-1" } },
+       { "event": "PAGE_FAILED", "payload": { "key": "txt-1", "error": "the browser is not started; send CHROME_START first", "code": "not-started" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-held-navigation-opens-its-call-row-before-the-browser-starts",
+   "config": { "startOnNavigate": true },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PAGE_NAVIGATE",
+     "payload": { "key": "nav-1", "url": "https://example.test/" },
+     "from": "stopped",
+     "entity": { "id": "t" },
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       { "event": "PAGE_CALL_OPENED", "payload": { "key": "nav-1" } },
+       { "event": "CHROME_START", "payload": {} }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-lifecycle-event-opens-no-call-row",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_STOP",
+     "payload": {},
+     "from": "stopped",
+     "entity": { "id": "t" },
+     "expect": {
+      "state": "stopped",
+      "emits": [ { "event": "CHROME_STOPPED", "payload": {} } ]
+     }
+    }
+   ]
+  }
+ ]
+}

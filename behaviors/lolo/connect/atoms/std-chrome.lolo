@@ -1,6 +1,6 @@
 app std-chrome [
   version: "1.0.0",
-  description: "std-chrome — drives one headless Chrome tab through a composed std-daemon (launch) and std-cdp (transport). CHROME_START creates the profile and download directories (anchored knobs), launches Chrome detached with --headless=new, --remote-debugging-port, --user-data-dir and the extraArgs knob (no --no-sandbox by default: the container organism sets it), connects, creates a target (Target.createTarget about:blank), attaches it with a flat session (Target.attachToTarget), enables Page, Runtime and Accessibility on the session, sets Browser.setDownloadBehavior allow into the download directory with events, and answers CHROME_READY { browser, targetId } (the page target's id, so another CDP client such as std-cdp-profile can attach to the same tab on its own connection). Every page request carries a caller key, runs one at a time (a second one answers PAGE_FAILED busy) and answers on that key. NAVIGATE: Page.navigate, then the session's Page.loadEventFired or the navigation timeout, then location and title; an errorText answers navigation-failed. With the waitFor knob networkIdle it first enables Page.setLifecycleEventsEnabled and answers only after the navigated frame's networkIdle lifecycle event (after load), the evaluation of document.fonts.ready and the settleMs wait, all inside the navigation timeout. ELEMENT_SHOT is DOM.getDocument, DOM.querySelector, DOM.scrollIntoViewIfNeeded, the elementSettleMs wait, DOM.getBoxModel, Page.getLayoutMetrics and a clipped Page.captureScreenshot (the margin knob elementMargin clamped inside the content), answering the image with its clip and the element box relative to the clip; no match answers element-missing, no box or size element-hidden. PRELOAD is Page.addScriptToEvaluateOnNewDocument. TEXT, LINKS, FOCUSED and MEASURE are Runtime.evaluate of measuring-only expressions held in knobs; LINKS and CLICK share one element list. CLICK clicks and, after clickSettleMs, reports navigated (location changed or main-frame Page.frameNavigated). KEY sends Input.dispatchKeyEvent keyDown and keyUp from the keys table. VIEWPORT is Emulation.setDeviceMetricsOverride with page zoom for textZoom. SCREENSHOT is Page.captureScreenshot (base64 to bytes); AX_TREE is Accessibility.getFullAXTree. DOWNLOAD clicks as CLICK does and waits for Browser.downloadWillBegin and downloadProgress completed; the path is the filePath of the completed event. PRINT_PDF with html navigates about:blank, sets the document content from Page.getFrameTree and prints with Page.printToPDF; with an absolute path it navigates to file:// plus the path, waits for load and prints; exactly one of html and path. INJECT reads the script file (a path relative to the scriptDir knob; an absolute path or one that climbs out with .. answers PAGE_FAILED bad-script) and evaluates it. CHROME_STOP closes the target, disconnects and stops the browser it started (a browser that was already listening is left running, unless the closeReused knob is on: then Browser.close ends it, so a browser an earlier run of the program left on the port does not stay behind). With the startOnNavigate knob, a PAGE_NAVIGATE or PAGE_PRINT_PDF while stopped starts the browser and is held until it is ready, then runs (a start that fails answers it PAGE_FAILED start-failed); every other page request while stopped still answers not-started, since it reads a page a stopped browser no longer has. With the ChromeIdle idleStopMs knob above 0, the browser stops once it has answered nothing for that long while ready (the composed std-delay under the key idle, re-armed by every answer), and answers CHROME_STOPPED. The composer grants exec for the Chrome binary, net 127.0.0.1 on the port, fs create, read and write on the profile directory, fs create and read on the download directory and fs read on the scriptDir directory, and sets ChromeDaemon commands (default the ORB_CHROME environment variable), readyPort and the CdpHttp and CdpWs port when it changes port."
+  description: "std-chrome — drives one headless Chrome tab through a composed std-daemon (launch) and std-cdp (transport). CHROME_START creates the profile and download directories (anchored knobs), launches Chrome detached with --headless=new, --remote-debugging-port, --user-data-dir and the extraArgs knob (no --no-sandbox by default: the container organism sets it), connects, creates a target (Target.createTarget about:blank), attaches it with a flat session (Target.attachToTarget), enables Page, Runtime and Accessibility on the session, sets Browser.setDownloadBehavior allow into the download directory with events, and answers CHROME_READY { browser, targetId } (the page target's id, so another CDP client such as std-cdp-profile can attach to the same tab on its own connection). Every page request carries a caller key, runs one at a time (a second one answers PAGE_FAILED busy) and answers on that key. The answers leave from ChromeCalls: one row per caller key opens when Chrome takes the request and sends its answer out, so the answer reaches the viewer whose request opened the row (EXEC-DIST-9); a composer listens for answers on ChromeCalls, never on Chrome. NAVIGATE: Page.navigate, then the session's Page.loadEventFired or the navigation timeout, then location and title; an errorText answers navigation-failed. With the waitFor knob networkIdle it first enables Page.setLifecycleEventsEnabled and answers only after the navigated frame's networkIdle lifecycle event (after load), the evaluation of document.fonts.ready and the settleMs wait, all inside the navigation timeout. ELEMENT_SHOT is DOM.getDocument, DOM.querySelector, DOM.scrollIntoViewIfNeeded, the elementSettleMs wait, DOM.getBoxModel, Page.getLayoutMetrics and a clipped Page.captureScreenshot (the margin knob elementMargin clamped inside the content), answering the image with its clip and the element box relative to the clip; no match answers element-missing, no box or size element-hidden. PRELOAD is Page.addScriptToEvaluateOnNewDocument. TEXT, LINKS, FOCUSED and MEASURE are Runtime.evaluate of measuring-only expressions held in knobs; LINKS and CLICK share one element list. CLICK clicks and, after clickSettleMs, reports navigated (location changed or main-frame Page.frameNavigated). KEY sends Input.dispatchKeyEvent keyDown and keyUp from the keys table. VIEWPORT is Emulation.setDeviceMetricsOverride with page zoom for textZoom. SCREENSHOT is Page.captureScreenshot (base64 to bytes); AX_TREE is Accessibility.getFullAXTree. DOWNLOAD clicks as CLICK does and waits for Browser.downloadWillBegin and downloadProgress completed; the path is the filePath of the completed event. PRINT_PDF with html navigates about:blank, sets the document content from Page.getFrameTree and prints with Page.printToPDF; with an absolute path it navigates to file:// plus the path, waits for load and prints; exactly one of html and path. INJECT reads the script file (a path relative to the scriptDir knob; an absolute path or one that climbs out with .. answers PAGE_FAILED bad-script) and evaluates it. CHROME_STOP closes the target, disconnects and stops the browser it started (a browser that was already listening is left running, unless the closeReused knob is on: then Browser.close ends it, so a browser an earlier run of the program left on the port does not stay behind). With the startOnNavigate knob, a PAGE_NAVIGATE or PAGE_PRINT_PDF while stopped starts the browser and is held until it is ready, then runs (a start that fails answers it PAGE_FAILED start-failed); every other page request while stopped still answers not-started, since it reads a page a stopped browser no longer has. With the ChromeIdle idleStopMs knob above 0, the browser stops once it has answered nothing for that long while ready (the composed std-delay under the key idle, re-armed by every answer), and answers CHROME_STOPPED. The composer grants exec for the Chrome binary, net 127.0.0.1 on the port, fs create, read and write on the profile directory, fs create and read on the download directory and fs read on the scriptDir directory, and sets ChromeDaemon commands (default the ORB_CHROME environment variable), readyPort and the CdpHttp and CdpWs port when it changes port."
 ]
 ;; @capabilities "drive a headless Chrome tab: navigate, read text and links, click, press keys, read focus, resize, screenshot, accessibility tree, download, print PDF, inject and measure"
 uses Spec from "almadar-std/chrome"
@@ -81,6 +81,10 @@ orbital ChromeOrbital {
     shotBox : PageRect @description "The element rectangle relative to the clip origin." = { x: 0, y: 0, width: 0, height: 0 }
     reused : boolean @description "The browser was already listening on the port when started." = false
     held : ChromeHeld? @description "The page request that started the browser (startOnNavigate), run once it is ready."
+  }
+
+  entity ChromeCall [runtime] {
+    id : string!
   }
 
   trait ChromeDaemon = Daemon.traits.Daemon {
@@ -205,40 +209,57 @@ orbital ChromeOrbital {
       CHROME_STOP -> stopped
         (emit CHROME_STOPPED { })
       PAGE_NAVIGATE -> stopped when (not @config.startOnNavigate)
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_NAVIGATE -> stopped when @config.startOnNavigate
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.held { op: "navigate", key: @payload.key, url: @payload.url })
         (emit CHROME_START { })
       PAGE_TEXT -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_LINKS -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_CLICK -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_KEY -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_FOCUSED -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_VIEWPORT -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_SCREENSHOT -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_AX_TREE -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_DOWNLOAD -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_PRINT_PDF -> stopped when (not @config.startOnNavigate)
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_PRINT_PDF -> stopped when @config.startOnNavigate
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.held { op: "pdf", key: @payload.key, html: @payload.html, path: @payload.path })
         (emit CHROME_START { })
       PAGE_INJECT -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_MEASURE -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_ELEMENT_SHOT -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_PRELOAD -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
     }
 
@@ -250,34 +271,49 @@ orbital ChromeOrbital {
       CHROME_STOP -> starting
         (emit CHROME_FAILED { code: "busy" message: "the browser is still starting" })
       PAGE_NAVIGATE -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_TEXT -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_LINKS -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_CLICK -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_KEY -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_FOCUSED -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_VIEWPORT -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_SCREENSHOT -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_AX_TREE -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_DOWNLOAD -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_PRINT_PDF -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_INJECT -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_MEASURE -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_ELEMENT_SHOT -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_PRELOAD -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       CHROME_DIR_MADE -> starting when (= @entity.stage "mk-profile")
         (set @entity.stage "rp-profile")
@@ -385,74 +421,98 @@ orbital ChromeOrbital {
       CHROME_DISCONNECTED -> stopped
         (emit CHROME_FAILED { code: "disconnected" message: @payload.reason })
       PAGE_NAVIGATE -> busy when (= @config.waitFor "load")
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "navigate") (set @entity.callerKey @payload.key) (set @entity.stage "nav") (set @entity.loadSeen false) (set @entity.navSeen false)
         (emit CDP_COMMAND { key: "nav" method: "Page.navigate" sessionId: @entity.sessionId paramsJson: (json/stringify { url: @payload.url }) })
         (emit CHROME_TIMER_ARM { key: "op" delayMs: @config.navigationTimeoutMs })
       PAGE_NAVIGATE -> busy when (= @config.waitFor "networkIdle")
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "navigate") (set @entity.callerKey @payload.key) (set @entity.stage "nav-lc") (set @entity.loadSeen false) (set @entity.navSeen false) (set @entity.navUrl @payload.url)
         (emit CDP_COMMAND { key: "nav-lc" method: "Page.setLifecycleEventsEnabled" sessionId: @entity.sessionId paramsJson: (json/stringify { enabled: true }) })
         (emit CHROME_TIMER_ARM { key: "op" delayMs: @config.navigationTimeoutMs })
       PAGE_TEXT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "text") (set @entity.callerKey @payload.key) (set @entity.stage "text")
         (emit CDP_COMMAND { key: "text" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: @config.textScript returnByValue: true }) })
       PAGE_LINKS -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "links") (set @entity.callerKey @payload.key) (set @entity.stage "links")
         (emit CDP_COMMAND { key: "links" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.linksScript "(" (json/stringify { sel: @config.elementSelector exts: @config.downloadExtensions }) ")") returnByValue: true }) })
       PAGE_CLICK -> ready when (= (== @payload.index null) (== @payload.selector null))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "exactly one of index and selector is required" code: "bad-request" })
       PAGE_CLICK -> busy when (not (= (== @payload.index null) (== @payload.selector null)))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "click") (set @entity.callerKey @payload.key) (set @entity.stage "click") (set @entity.navSeen false)
         (emit CDP_COMMAND { key: "click" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.clickScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") returnByValue: true }) })
       PAGE_KEY -> ready when (= (object/get @config.keys @payload.keyName) null)
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the key name is not in the keys table" code: "unknown-key" })
       PAGE_KEY -> busy when (!= (object/get @config.keys @payload.keyName) null)
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "key") (set @entity.callerKey @payload.key) (set @entity.stage "key-down") (set @entity.keyName @payload.keyName) (set @entity.shift (default @payload.shift false)) (set @entity.loadSeen false) (set @entity.navSeen false)
         (let ((d (object/get @config.keys @payload.keyName)))
           (do (set @entity.keyNav (default @d.nav false))
           (emit CDP_COMMAND { key: "key-down" method: "Input.dispatchKeyEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: (if (!= (default @d.text "") "") "keyDown" "rawKeyDown") key: @d.key code: @d.code windowsVirtualKeyCode: @d.vk modifiers: (if (default @payload.shift false) 8 0) text: (default @d.text "") }) })))
       PAGE_FOCUSED -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "focused") (set @entity.callerKey @payload.key) (set @entity.stage "focused")
         (emit CDP_COMMAND { key: "focused" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.focusScript "(" (json/stringify @config.implicitRoles) ")") returnByValue: true }) })
       PAGE_VIEWPORT -> ready when (<= @payload.textZoom 0)
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "textZoom must be above zero" code: "bad-request" })
       PAGE_VIEWPORT -> busy when (> @payload.textZoom 0)
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "viewport") (set @entity.callerKey @payload.key) (set @entity.stage "viewport")
         (emit CDP_COMMAND { key: "viewport" method: "Emulation.setDeviceMetricsOverride" sessionId: @entity.sessionId paramsJson: (json/stringify { width: (math/round (/ @payload.width @payload.textZoom)) height: (math/round (/ @payload.height @payload.textZoom)) deviceScaleFactor: (* @payload.deviceScaleFactor @payload.textZoom) mobile: @payload.mobile }) })
       PAGE_SCREENSHOT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "screenshot") (set @entity.callerKey @payload.key) (set @entity.stage "screenshot")
         (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify { format: "png" captureBeyondViewport: @payload.fullPage }) })
       PAGE_AX_TREE -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "ax") (set @entity.callerKey @payload.key) (set @entity.stage "ax")
         (emit CDP_COMMAND { key: "ax" method: "Accessibility.getFullAXTree" sessionId: @entity.sessionId paramsJson: (json/stringify { }) })
       PAGE_DOWNLOAD -> ready when (= (== @payload.index null) (== @payload.selector null))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "exactly one of index and selector is required" code: "bad-request" })
       PAGE_DOWNLOAD -> busy when (not (= (== @payload.index null) (== @payload.selector null)))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "download") (set @entity.callerKey @payload.key) (set @entity.stage "dl-click") (set @entity.dlGuid "") (set @entity.dlName "") (set @entity.dlUrl "")
         (emit CHROME_TIMER_ARM { key: "op" delayMs: @config.downloadTimeoutMs })
         (emit CDP_COMMAND { key: "dl-click" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.clickScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") returnByValue: true }) })
       PAGE_PRINT_PDF -> ready when (= (== @payload.html null) (== @payload.path null))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "exactly one of html and path is required" code: "bad-request" })
       PAGE_PRINT_PDF -> busy when (and (not (= (== @payload.html null) (== @payload.path null))) (== @payload.path null))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "pdf") (set @entity.callerKey @payload.key) (set @entity.stage "pdf-blank") (set @entity.html @payload.html)
         (emit CDP_COMMAND { key: "pdf-blank" method: "Page.navigate" sessionId: @entity.sessionId paramsJson: (json/stringify { url: "about:blank" }) })
       PAGE_PRINT_PDF -> busy when (and (not (= (== @payload.html null) (== @payload.path null))) (not (== @payload.path null)))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "pdf") (set @entity.callerKey @payload.key) (set @entity.stage "pdf-nav") (set @entity.loadSeen false)
         (emit CDP_COMMAND { key: "pdf-nav" method: "Page.navigate" sessionId: @entity.sessionId paramsJson: (json/stringify { url: (str/concat "file://" @payload.path) }) })
         (emit CHROME_TIMER_ARM { key: "op" delayMs: @config.navigationTimeoutMs })
       PAGE_ELEMENT_SHOT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "elshot") (set @entity.callerKey @payload.key) (set @entity.stage "el-doc") (set @entity.selector @payload.selector) (set @entity.shotMargin (default @payload.margin @config.elementMargin)) (set @entity.shotFormat (default @payload.format "png")) (set @entity.shotQuality (default @payload.quality null))
         (emit CDP_COMMAND { key: "el-doc" method: "DOM.getDocument" sessionId: @entity.sessionId paramsJson: (json/stringify { depth: 0 }) })
       PAGE_PRELOAD -> ready when (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the script path must be relative and stay under scriptDir" code: "bad-script" })
       PAGE_PRELOAD -> busy when (not (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../")))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "preload") (set @entity.callerKey @payload.key) (set @entity.stage "preload-read")
         (os/read-file { anchor: "cwd", path: (str/concat @config.scriptDir @payload.script) } { emit: { success: CHROME_FILE_READ, failure: CHROME_HOST_FAILED } })
       PAGE_INJECT -> ready when (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the script path must be relative and stay under scriptDir" code: "bad-script" })
       PAGE_INJECT -> busy when (not (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../")))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "inject") (set @entity.callerKey @payload.key) (set @entity.stage "inject-read")
         (os/read-file { anchor: "cwd", path: (str/concat @config.scriptDir @payload.script) } { emit: { success: CHROME_FILE_READ, failure: CHROME_HOST_FAILED } })
       PAGE_MEASURE -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "measure") (set @entity.callerKey @payload.key) (set @entity.stage "measure")
         (emit CDP_COMMAND { key: "measure" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: @payload.expression returnByValue: true awaitPromise: true }) })
     }
@@ -463,34 +523,49 @@ orbital ChromeOrbital {
       CHROME_START -> busy
         (emit CHROME_FAILED { code: "already-started" message: "the browser is already running" })
       PAGE_NAVIGATE -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_TEXT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_LINKS -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_CLICK -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_KEY -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_FOCUSED -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_VIEWPORT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_SCREENSHOT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_AX_TREE -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_DOWNLOAD -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_PRINT_PDF -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_INJECT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_MEASURE -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_ELEMENT_SHOT -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_PRELOAD -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       CHROME_STOP -> stopping
         (emit PAGE_FAILED { key: @entity.callerKey error: "the browser was stopped during the operation" code: "stopped" })
@@ -707,34 +782,49 @@ orbital ChromeOrbital {
       CHROME_STOP -> stopping
 
       PAGE_NAVIGATE -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_TEXT -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_LINKS -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_CLICK -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_KEY -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_FOCUSED -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_VIEWPORT -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_SCREENSHOT -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_AX_TREE -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_DOWNLOAD -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_PRINT_PDF -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_INJECT -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_MEASURE -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_ELEMENT_SHOT -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_PRELOAD -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       CHROME_REPLY -> stopping when (= @payload.key "close-target")
         (set @entity.stage "disconnect")
@@ -762,6 +852,10 @@ orbital ChromeOrbital {
     }
 
     emits {
+      PAGE_CALL_OPENED -> internal {
+        key : string!
+      }
+        @description "Chrome took the page request under this caller key; ChromeCalls opens its row."
       CHROME_READY -> external {
         browser : string!
         targetId : string!
@@ -774,14 +868,14 @@ orbital ChromeOrbital {
       }
         @description "Chrome could not be started or was lost: the daemon or connection code, host-failed, bad-reply, disconnected, busy or already-started."
         @tier "primary"
-      PAGE_LOADED -> external {
+      PAGE_LOADED -> internal {
         key : string!
         url : string!
         title : string!
       }
         @description "The page fired its load event; url and title are read after it."
         @tier "primary"
-      PAGE_TEXT_READ -> external {
+      PAGE_TEXT_READ -> internal {
         key : string!
         url : string!
         title : string!
@@ -790,48 +884,48 @@ orbital ChromeOrbital {
       }
         @description "The visible text of the page with its url, title and language."
         @tier "primary"
-      PAGE_LINKS_READ -> external {
+      PAGE_LINKS_READ -> internal {
         key : string!
         links : [PageLink]!
       }
         @description "Every link and button of the page in document order."
         @tier "primary"
-      PAGE_CLICKED -> external {
+      PAGE_CLICKED -> internal {
         key : string!
         url : string!
         navigated : boolean!
       }
         @description "The element was clicked; navigated tells whether the location changed."
         @tier "primary"
-      PAGE_KEY_SENT -> external {
+      PAGE_KEY_SENT -> internal {
         key : string!
       }
         @description "The key press was delivered."
         @tier "primary"
-      PAGE_FOCUS_READ -> external {
+      PAGE_FOCUS_READ -> internal {
         key : string!
         focused : PageFocus?
       }
         @description "The focused element; absent when nothing but the body has focus."
         @tier "primary"
-      PAGE_VIEWPORT_SET -> external {
+      PAGE_VIEWPORT_SET -> internal {
         key : string!
       }
         @description "The viewport metrics are set."
         @tier "primary"
-      PAGE_SCREENSHOT_TAKEN -> external {
+      PAGE_SCREENSHOT_TAKEN -> internal {
         key : string!
         png : bytes!
       }
         @description "A PNG of the viewport or of the whole page."
         @tier "primary"
-      PAGE_AX_TREE_READ -> external {
+      PAGE_AX_TREE_READ -> internal {
         key : string!
         nodes : [PageAxNode]!
       }
         @description "The accessibility tree nodes with role, name, parent and ignored flag."
         @tier "primary"
-      PAGE_DOWNLOADED -> external {
+      PAGE_DOWNLOADED -> internal {
         key : string!
         path : string!
         url : string!
@@ -839,13 +933,13 @@ orbital ChromeOrbital {
       }
         @description "The download finished: path is the file Chrome reports it saved (the download directory joined with the suggested file name when it reports none)."
         @tier "primary"
-      PAGE_PDF_PRINTED -> external {
+      PAGE_PDF_PRINTED -> internal {
         key : string!
         pdf : bytes!
       }
         @description "The given HTML, or the file at the given path, printed to a PDF."
         @tier "primary"
-      PAGE_ELEMENT_SHOT_TAKEN -> external {
+      PAGE_ELEMENT_SHOT_TAKEN -> internal {
         key : string!
         image : bytes!
         format : string!
@@ -854,24 +948,24 @@ orbital ChromeOrbital {
       }
         @description "The image of one element with its margin: clip is the captured rectangle in page coordinates, box the element rectangle relative to the clip origin; both in CSS pixels."
         @tier "primary"
-      PAGE_PRELOADED -> external {
+      PAGE_PRELOADED -> internal {
         key : string!
         identifier : string!
       }
         @description "The script is registered to run in every document the tab loads from now on; identifier is Chrome's script id."
         @tier "primary"
-      PAGE_INJECTED -> external {
+      PAGE_INJECTED -> internal {
         key : string!
       }
         @description "The script ran in the page."
         @tier "primary"
-      PAGE_MEASURED -> external {
+      PAGE_MEASURED -> internal {
         key : string!
         json : string!
       }
         @description "The JSON text the measurement expression returned, for the caller to parse."
         @tier "primary"
-      PAGE_FAILED -> external {
+      PAGE_FAILED -> internal {
         key : string!
         error : string!
         code : string!
@@ -1261,5 +1355,253 @@ orbital ChromeOrbital {
     }
   }
 
-  page boot as ChromePage -> Chrome, ChromeDaemon, Cdp, CdpHttp, CdpWs, CdpDelay, ChromeDelay, ChromeIdle
+
+  ;; One row per page request, keyed by its caller key: it opens when Chrome takes the request and answers it, so the answer reaches the viewer whose request opened the row (EXEC-DIST-9).
+  trait ChromeCalls -> ChromeCall {
+    initial: idle
+
+    state idle {
+      CALL_OPENED -> open
+    }
+
+    state open {
+      CALL_OPENED -> open
+      CALL_LOADED -> idle
+        (emit PAGE_LOADED { key: @payload.key url: @payload.url title: @payload.title })
+      CALL_TEXT_READ -> idle
+        (emit PAGE_TEXT_READ { key: @payload.key url: @payload.url title: @payload.title lang: @payload.lang text: @payload.text })
+      CALL_LINKS_READ -> idle
+        (emit PAGE_LINKS_READ { key: @payload.key links: @payload.links })
+      CALL_CLICKED -> idle
+        (emit PAGE_CLICKED { key: @payload.key url: @payload.url navigated: @payload.navigated })
+      CALL_KEY_SENT -> idle
+        (emit PAGE_KEY_SENT { key: @payload.key })
+      CALL_FOCUS_READ -> idle
+        (emit PAGE_FOCUS_READ { key: @payload.key focused: @payload.focused })
+      CALL_VIEWPORT_SET -> idle
+        (emit PAGE_VIEWPORT_SET { key: @payload.key })
+      CALL_SCREENSHOT_TAKEN -> idle
+        (emit PAGE_SCREENSHOT_TAKEN { key: @payload.key png: @payload.png })
+      CALL_AX_TREE_READ -> idle
+        (emit PAGE_AX_TREE_READ { key: @payload.key nodes: @payload.nodes })
+      CALL_DOWNLOADED -> idle
+        (emit PAGE_DOWNLOADED { key: @payload.key path: @payload.path url: @payload.url size: @payload.size })
+      CALL_PDF_PRINTED -> idle
+        (emit PAGE_PDF_PRINTED { key: @payload.key pdf: @payload.pdf })
+      CALL_ELEMENT_SHOT_TAKEN -> idle
+        (emit PAGE_ELEMENT_SHOT_TAKEN { key: @payload.key image: @payload.image format: @payload.format clip: @payload.clip box: @payload.box })
+      CALL_PRELOADED -> idle
+        (emit PAGE_PRELOADED { key: @payload.key identifier: @payload.identifier })
+      CALL_INJECTED -> idle
+        (emit PAGE_INJECTED { key: @payload.key })
+      CALL_MEASURED -> idle
+        (emit PAGE_MEASURED { key: @payload.key json: @payload.json })
+      CALL_FAILED -> idle
+        (emit PAGE_FAILED { key: @payload.key error: @payload.error code: @payload.code })
+    }
+
+    emits {
+      PAGE_LOADED -> external {
+        key : string!
+        url : string!
+        title : string!
+      }
+        @description "The page fired its load event; url and title are read after it."
+        @tier "primary"
+      PAGE_TEXT_READ -> external {
+        key : string!
+        url : string!
+        title : string!
+        lang : string!
+        text : string!
+      }
+        @description "The visible text of the page with its url, title and language."
+        @tier "primary"
+      PAGE_LINKS_READ -> external {
+        key : string!
+        links : [PageLink]!
+      }
+        @description "Every link and button of the page in document order."
+        @tier "primary"
+      PAGE_CLICKED -> external {
+        key : string!
+        url : string!
+        navigated : boolean!
+      }
+        @description "The element was clicked; navigated tells whether the location changed."
+        @tier "primary"
+      PAGE_KEY_SENT -> external {
+        key : string!
+      }
+        @description "The key press was delivered."
+        @tier "primary"
+      PAGE_FOCUS_READ -> external {
+        key : string!
+        focused : PageFocus?
+      }
+        @description "The focused element; absent when nothing but the body has focus."
+        @tier "primary"
+      PAGE_VIEWPORT_SET -> external {
+        key : string!
+      }
+        @description "The viewport metrics are set."
+        @tier "primary"
+      PAGE_SCREENSHOT_TAKEN -> external {
+        key : string!
+        png : bytes!
+      }
+        @description "A PNG of the viewport or of the whole page."
+        @tier "primary"
+      PAGE_AX_TREE_READ -> external {
+        key : string!
+        nodes : [PageAxNode]!
+      }
+        @description "The accessibility tree nodes with role, name, parent and ignored flag."
+        @tier "primary"
+      PAGE_DOWNLOADED -> external {
+        key : string!
+        path : string!
+        url : string!
+        size : number!
+      }
+        @description "The download finished: path is the file Chrome reports it saved (the download directory joined with the suggested file name when it reports none)."
+        @tier "primary"
+      PAGE_PDF_PRINTED -> external {
+        key : string!
+        pdf : bytes!
+      }
+        @description "The given HTML, or the file at the given path, printed to a PDF."
+        @tier "primary"
+      PAGE_ELEMENT_SHOT_TAKEN -> external {
+        key : string!
+        image : bytes!
+        format : string!
+        clip : PageRect!
+        box : PageRect!
+      }
+        @description "The image of one element with its margin: clip is the captured rectangle in page coordinates, box the element rectangle relative to the clip origin; both in CSS pixels."
+        @tier "primary"
+      PAGE_PRELOADED -> external {
+        key : string!
+        identifier : string!
+      }
+        @description "The script is registered to run in every document the tab loads from now on; identifier is Chrome's script id."
+        @tier "primary"
+      PAGE_INJECTED -> external {
+        key : string!
+      }
+        @description "The script ran in the page."
+        @tier "primary"
+      PAGE_MEASURED -> external {
+        key : string!
+        json : string!
+      }
+        @description "The JSON text the measurement expression returned, for the caller to parse."
+        @tier "primary"
+      PAGE_FAILED -> external {
+        key : string!
+        error : string!
+        code : string!
+      }
+        @description "A page operation failed: busy, not-ready, not-started, bad-request, bad-script, unknown-key, not-found, element-missing, element-hidden, navigation-failed, navigation-timeout, download-timeout, download-canceled, script-error, not-json, bad-reply, read-failed, disconnected, stopped, or the protocol code text."
+        @tier "primary"
+    }
+
+    listens {
+      CALL_OPENED {
+        key : string!
+      }
+      CALL_LOADED {
+        key : string!
+        url : string!
+        title : string!
+      }
+      CALL_TEXT_READ {
+        key : string!
+        url : string!
+        title : string!
+        lang : string!
+        text : string!
+      }
+      CALL_LINKS_READ {
+        key : string!
+        links : [PageLink]!
+      }
+      CALL_CLICKED {
+        key : string!
+        url : string!
+        navigated : boolean!
+      }
+      CALL_KEY_SENT {
+        key : string!
+      }
+      CALL_FOCUS_READ {
+        key : string!
+        focused : PageFocus?
+      }
+      CALL_VIEWPORT_SET {
+        key : string!
+      }
+      CALL_SCREENSHOT_TAKEN {
+        key : string!
+        png : bytes!
+      }
+      CALL_AX_TREE_READ {
+        key : string!
+        nodes : [PageAxNode]!
+      }
+      CALL_DOWNLOADED {
+        key : string!
+        path : string!
+        url : string!
+        size : number!
+      }
+      CALL_PDF_PRINTED {
+        key : string!
+        pdf : bytes!
+      }
+      CALL_ELEMENT_SHOT_TAKEN {
+        key : string!
+        image : bytes!
+        format : string!
+        clip : PageRect!
+        box : PageRect!
+      }
+      CALL_PRELOADED {
+        key : string!
+        identifier : string!
+      }
+      CALL_INJECTED {
+        key : string!
+      }
+      CALL_MEASURED {
+        key : string!
+        json : string!
+      }
+      CALL_FAILED {
+        key : string!
+        error : string!
+        code : string!
+      }
+      Chrome.PAGE_CALL_OPENED -> CALL_OPENED per @payload.key
+      Chrome.PAGE_LOADED -> CALL_LOADED per @payload.key
+      Chrome.PAGE_TEXT_READ -> CALL_TEXT_READ per @payload.key
+      Chrome.PAGE_LINKS_READ -> CALL_LINKS_READ per @payload.key
+      Chrome.PAGE_CLICKED -> CALL_CLICKED per @payload.key
+      Chrome.PAGE_KEY_SENT -> CALL_KEY_SENT per @payload.key
+      Chrome.PAGE_FOCUS_READ -> CALL_FOCUS_READ per @payload.key
+      Chrome.PAGE_VIEWPORT_SET -> CALL_VIEWPORT_SET per @payload.key
+      Chrome.PAGE_SCREENSHOT_TAKEN -> CALL_SCREENSHOT_TAKEN per @payload.key
+      Chrome.PAGE_AX_TREE_READ -> CALL_AX_TREE_READ per @payload.key
+      Chrome.PAGE_DOWNLOADED -> CALL_DOWNLOADED per @payload.key
+      Chrome.PAGE_PDF_PRINTED -> CALL_PDF_PRINTED per @payload.key
+      Chrome.PAGE_ELEMENT_SHOT_TAKEN -> CALL_ELEMENT_SHOT_TAKEN per @payload.key
+      Chrome.PAGE_PRELOADED -> CALL_PRELOADED per @payload.key
+      Chrome.PAGE_INJECTED -> CALL_INJECTED per @payload.key
+      Chrome.PAGE_MEASURED -> CALL_MEASURED per @payload.key
+      Chrome.PAGE_FAILED -> CALL_FAILED per @payload.key
+    }
+  }
+
+  page boot as ChromePage -> Chrome, ChromeCalls, ChromeDaemon, Cdp, CdpHttp, CdpWs, CdpDelay, ChromeDelay, ChromeIdle
 }

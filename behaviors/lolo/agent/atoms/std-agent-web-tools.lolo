@@ -1,23 +1,31 @@
 app std-agent-web-tools [
   version: "1.0.0",
-  description: "std-agent-web-tools — the web-browsing tools an agent loop offers over a composed std-chrome tab, read-only. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and ends that call with TOOL_RESULT or TOOL_FAILED. Every page request of a call carries the key `agent:` followed by the call id, and an answer with another key is ignored. OPEN_PAGE { url } navigates the tab to an address whose start is one of the allowedSchemes knob, reads the page and answers its address, title, language and full text; the address is the one the page ended at, so a step can cite it. WEB_SEARCH { query } navigates to the searchUrl knob with the query as the queryParam parameter, reads the results page and answers the page address, its text and the page's links as `text → address` lines, so the model can open a result with OPEN_PAGE. An address that is not allowed, an empty query, a failed navigation or read, and an answer longer than maxToolResultChars end the call with TOOL_FAILED naming the reason; nothing is truncated. This version only reads: no tool types into a field, clicks, submits a form or downloads. A composing app wires the page events to a std-chrome instance and declares its exec, net and fs grants; this atom needs none of its own."
+  fs: { cwd: "**": [read] },
+  description: "std-agent-web-tools — the web-browsing tools an agent loop offers over a composed std-chrome tab. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and ends that call with TOOL_RESULT or TOOL_FAILED. Every page request of a call carries the key `agent:` followed by the call id, and an answer with another key is ignored. OPEN_PAGE { url } navigates the tab to an address whose start is one of the allowedSchemes knob, reads the page and answers its address, title, language and full text; the address is the one the page ended at, so a step can cite it, and the page stays open for FIND_IN_PAGE even when its text is over the limit. WEB_SEARCH { query } navigates to the searchUrl knob with the query as the queryParam parameter, reads the results page and answers the page address, its text and the page's links as `text → address` lines, so the model can open a result with OPEN_PAGE. FIND_IN_PAGE { query } answers the numbered lines of the open page that contain the query, ignoring case. LIST_LINKS answers the open page's links and buttons as `[index] text → address`, marking each one whose text or address matches a stopPatterns pattern as blocked. CLICK_LINK { index } and DOWNLOAD { index } act only on an index the last LIST_LINKS answered for the current page and refuse a blocked one; a new page clears the list. CLICK_LINK answers the address and title it led to. DOWNLOAD saves the file behind the link, refuses one saved outside the rootDir workspace, hashes it with SHA-256 and answers its workspace path, address, size and hash; with recordDownloads on it first asks the composer to record it (WEB_DOWNLOAD_RECORD) and answers only once the composer confirms (WEB_DOWNLOAD_RECORDED) or reports the record failed (WEB_DOWNLOAD_RECORD_FAILED). An address that is not allowed, an empty query, a failed navigation or read, and an answer longer than maxToolResultChars end the call with TOOL_FAILED naming the reason; nothing is truncated. No tool types into a field or submits a form. A composing app wires the page events to a std-chrome instance and declares its exec and net grants; the atom reads the workspace (fs) only for DOWNLOAD."
 ]
-;; @capabilities "open a web page by address and read its text, search the web and read the results with their links, as agent tools"
+;; @capabilities "open a web page by address and read its text, search the web and read the results with their links, find text in the open page, list and follow its links, download a linked file into a workspace with its SHA-256, as agent tools"
 uses Spec from "almadar-std/agent-web-tools"
 
 type WebToolLink = { index : number!, text : string!, href : string!, download : boolean!, kind : "link" | "button"! }
+type WebListedLink = { index : number!, blocked : boolean! }
 
 orbital AgentWebToolsOrbital {
   entity AgentWebCall [runtime] {
     id : string!
     callId : string @description "The tool call the loop waits on." = ""
     reqKey : string @description "The key of every page request of the call in flight: `agent:` followed by the call id; an answer with another key is ignored." = ""
-    op : string @description "Which tool the call in flight is: open or search." = ""
+    op : string @description "Which tool the call in flight is: open, search, click or download." = ""
     query : string @description "The phrase WEB_SEARCH is searching for." = ""
-    pageUrl : string @description "The address the page of the call in flight ended at." = ""
-    pageTitle : string @description "The title of that page." = ""
-    pageLang : string @description "The language of that page." = ""
-    pageText : string @description "The text of that page, held while WEB_SEARCH reads its links." = ""
+    pageUrl : string @description "The address the open page ended at; blank until a page was opened." = ""
+    pageTitle : string @description "The title of the open page." = ""
+    pageLang : string @description "The language of the open page." = ""
+    pageText : string @description "The full text of the open page, which FIND_IN_PAGE searches." = ""
+    links : [WebListedLink] @description "The indexes LIST_LINKS answered for the open page, each marked blocked when its text or address matches the stop list; CLICK_LINK and DOWNLOAD accept only these and refuse a blocked one, and a new page clears them." = []
+    dlUrl : string @description "The address of the file being downloaded." = ""
+    dlPath : string @description "The absolute path the browser saved the download at." = ""
+    dlSize : number @description "The size in bytes of the download." = 0
+    dlRel : string @description "The download's path relative to the workspace root." = ""
+    sha : string @description "The SHA-256 of the download." = ""
   }
 
   trait AgentWebTools -> AgentWebCall [optimistic] {
@@ -37,6 +45,18 @@ orbital AgentWebToolsOrbital {
       maxToolResultChars : number = 60000
         @label "Longest answer"
         @description "The most characters a tool answers; a longer answer ends the call with TOOL_FAILED naming the limit, so the model never gets half a page."
+        @tier "policy"
+      stopPatterns : [string] = ["pay now", "place order", "complete order", "buy now", "checkout"]
+        @label "Stop list"
+        @description "Patterns (lower case, regular expressions) of the controls the agent must never press, such as pay and order buttons. LIST_LINKS marks a link whose text or address matches one as blocked, and CLICK_LINK and DOWNLOAD refuse it."
+        @tier "policy"
+      rootDir : string = ""
+        @label "Workspace root"
+        @description "A directory under the working directory, ending with /, that every download must land under and every answered path is relative to; empty is the working directory itself. The composer sets it and grants the fs access it names."
+        @tier "policy"
+      recordDownloads : boolean = false
+        @label "Record downloads"
+        @description "When on, DOWNLOAD asks the composer to record each hashed file (WEB_DOWNLOAD_RECORD) and answers the call only after WEB_DOWNLOAD_RECORDED, or fails it on WEB_DOWNLOAD_RECORD_FAILED, so a download is never reported without its record."
         @tier "policy"
       urlLabel : string = "url"
         @label "Word for the address"
@@ -71,6 +91,7 @@ orbital AgentWebToolsOrbital {
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the address must start with one of: " (str/join @config.allowedSchemes ", ")) })
       OPEN_PAGE -> opening when (array/some @config.allowedSchemes (fn s (str/startsWith (str/lower @payload.url) @s)))
         (set @entity.op "open")
+        (set @entity.links [])
         (emit PAGE_NAVIGATE { key: @entity.reqKey, url: @payload.url })
 
       WEB_SEARCH -> ready when (== (str/trim @payload.query) "")
@@ -78,7 +99,40 @@ orbital AgentWebToolsOrbital {
       WEB_SEARCH -> opening when (!= (str/trim @payload.query) "")
         (set @entity.op "search")
         (set @entity.query @payload.query)
+        (set @entity.links [])
         (emit PAGE_NAVIGATE { key: @entity.reqKey, url: (str/concat @config.searchUrl "?" @config.queryParam "=" (str/encode-uri-component @payload.query)) })
+
+      FIND_IN_PAGE -> ready when (== @entity.pageUrl "")
+        (emit TOOL_FAILED { callId: @entity.callId, error: "no page is open; call OPEN_PAGE first" })
+      FIND_IN_PAGE -> ready when (and (!= @entity.pageUrl "") (== (str/trim @payload.query) ""))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the query is empty" })
+      FIND_IN_PAGE -> ready when (and (!= @entity.pageUrl "") (!= (str/trim @payload.query) ""))
+        (let ((lines (str/split @entity.pageText "\n")))
+          (let ((hits (array/filter (array/map (array/range 0 (array/len @lines) 1) (fn i { n: (+ @i 1), line: (array/nth @lines @i) })) (fn r (str/includes (str/lower @r.line) (str/lower @payload.query))))))
+            (if (== (array/len @hits) 0)
+              (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat "no line of the page contains \"" @payload.query "\"") })
+              (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map @hits (fn r (str/concat @r.n ": " @r.line))) "\n") }))))
+
+      LIST_LINKS -> ready when (== @entity.pageUrl "")
+        (emit TOOL_FAILED { callId: @entity.callId, error: "no page is open; call OPEN_PAGE first" })
+      LIST_LINKS -> listing when (!= @entity.pageUrl "")
+        (emit PAGE_LINKS { key: @entity.reqKey })
+
+      CLICK_LINK -> ready when (not (array/some @entity.links (fn l (== @l.index @payload.index))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "link " @payload.index " is not in the last LIST_LINKS answer for this page; call LIST_LINKS first") })
+      CLICK_LINK -> ready when (array/some @entity.links (fn l (and (== @l.index @payload.index) @l.blocked)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "link " @payload.index " matches the stop list and is never pressed") })
+      CLICK_LINK -> clicking when (array/some @entity.links (fn l (and (== @l.index @payload.index) (not @l.blocked))))
+        (set @entity.op "click")
+        (emit PAGE_CLICK { key: @entity.reqKey, index: @payload.index })
+
+      DOWNLOAD -> ready when (not (array/some @entity.links (fn l (== @l.index @payload.index))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "link " @payload.index " is not in the last LIST_LINKS answer for this page; call LIST_LINKS first") })
+      DOWNLOAD -> ready when (array/some @entity.links (fn l (and (== @l.index @payload.index) @l.blocked)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "link " @payload.index " matches the stop list and is never pressed") })
+      DOWNLOAD -> downloading when (array/some @entity.links (fn l (and (== @l.index @payload.index) (not @l.blocked))))
+        (set @entity.op "download")
+        (emit PAGE_DOWNLOAD { key: @entity.reqKey, index: @payload.index })
     }
 
     state opening {
@@ -90,13 +144,37 @@ orbital AgentWebToolsOrbital {
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.code ": " @payload.error) })
     }
 
+    state clicking {
+      INIT -> ready
+      TOOL_PENDING -> clicking
+      PAGE_CLICKED -> reading when (== @payload.key @entity.reqKey)
+        (set @entity.links [])
+        (emit PAGE_TEXT { key: @entity.reqKey })
+      PAGE_FAILED -> ready when (== @payload.key @entity.reqKey)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.code ": " @payload.error) })
+    }
+
     state reading {
       INIT -> ready
       TOOL_PENDING -> reading
       PAGE_TEXT_READ -> ready when (and (== @payload.key @entity.reqKey) (== @entity.op "open") (> (str/len @payload.text) @config.maxToolResultChars))
-        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the page \"" @payload.title "\" (" @payload.url ") has " (str/len @payload.text) " characters, over the limit of " @config.maxToolResultChars) })
+        (set @entity.pageUrl @payload.url)
+        (set @entity.pageTitle @payload.title)
+        (set @entity.pageLang @payload.lang)
+        (set @entity.pageText @payload.text)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the page \"" @payload.title "\" (" @payload.url ") has " (str/len @payload.text) " characters, over the limit of " @config.maxToolResultChars "; it is open, so use FIND_IN_PAGE { query } to search it") })
       PAGE_TEXT_READ -> ready when (and (== @payload.key @entity.reqKey) (== @entity.op "open") (<= (str/len @payload.text) @config.maxToolResultChars))
+        (set @entity.pageUrl @payload.url)
+        (set @entity.pageTitle @payload.title)
+        (set @entity.pageLang @payload.lang)
+        (set @entity.pageText @payload.text)
         (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat @config.urlLabel ": " @payload.url "\n" @config.titleLabel ": " @payload.title "\n" @config.languageLabel ": " @payload.lang "\n\n" @payload.text) })
+      PAGE_TEXT_READ -> ready when (and (== @payload.key @entity.reqKey) (== @entity.op "click"))
+        (set @entity.pageUrl @payload.url)
+        (set @entity.pageTitle @payload.title)
+        (set @entity.pageLang @payload.lang)
+        (set @entity.pageText @payload.text)
+        (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat @config.urlLabel ": " @payload.url "\n" @config.titleLabel ": " @payload.title) })
       PAGE_TEXT_READ -> linking when (and (== @payload.key @entity.reqKey) (== @entity.op "search"))
         (set @entity.pageUrl @payload.url)
         (set @entity.pageTitle @payload.title)
@@ -116,6 +194,66 @@ orbital AgentWebToolsOrbital {
         (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat @config.searchLabel ": " @entity.query "\n" @config.urlLabel ": " @entity.pageUrl "\n" @config.titleLabel ": " @entity.pageTitle "\n\n" @entity.pageText "\n\n" @config.linksLabel ":\n" (str/join (array/map @payload.links (fn l (str/concat @l.text " → " @l.href))) "\n")) })
       PAGE_FAILED -> ready when (== @payload.key @entity.reqKey)
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.code ": " @payload.error) })
+    }
+
+    state listing {
+      INIT -> ready
+      TOOL_PENDING -> listing
+      PAGE_LINKS_READ -> ready when (== @payload.key @entity.reqKey)
+        (set @entity.links (array/map @payload.links (fn l { index: @l.index, blocked: (array/some @config.stopPatterns (fn p (let ((m (str/find-pattern (str/lower (str/concat @l.text " " @l.href)) @p))) (and (!= @m null) (> (array/len @m) 0))))) })))
+        (if (== (array/len @payload.links) 0)
+          (emit TOOL_RESULT { callId: @entity.callId, result: "the page has no links or buttons" })
+          (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map @payload.links (fn l (str/concat "[" @l.index "] " @l.text " → " @l.href (if @l.download " (download)" "") (if (== @l.kind "button") " (button)" "")))) "\n") }))
+      PAGE_FAILED -> ready when (== @payload.key @entity.reqKey)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.code ": " @payload.error) })
+    }
+
+    state downloading {
+      INIT -> ready
+      TOOL_PENDING -> downloading
+      PAGE_DOWNLOADED -> resolvingRoot when (== @payload.key @entity.reqKey)
+        (set @entity.dlUrl @payload.url)
+        (set @entity.dlPath @payload.path)
+        (set @entity.dlSize @payload.size)
+        (os/realpath { anchor: "cwd", path: (str/concat @config.rootDir ".") } { emit: { success: DL_ROOT, failure: DL_FAILED } })
+      PAGE_FAILED -> ready when (== @payload.key @entity.reqKey)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.code ": " @payload.error) })
+    }
+
+    state resolvingRoot {
+      INIT -> ready
+      TOOL_PENDING -> resolvingRoot
+      DL_ROOT -> ready when (or (os/path-is-absolute (os/path-relative @payload.path @entity.dlPath)) (== (os/path-relative @payload.path @entity.dlPath) "..") (str/startsWith (os/path-relative @payload.path @entity.dlPath) "../"))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the download was saved outside the workspace" })
+      DL_ROOT -> hashing when (not (or (os/path-is-absolute (os/path-relative @payload.path @entity.dlPath)) (== (os/path-relative @payload.path @entity.dlPath) "..") (str/startsWith (os/path-relative @payload.path @entity.dlPath) "../")))
+        (set @entity.dlRel (os/path-relative @payload.path @entity.dlPath))
+        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir (os/path-relative @payload.path @entity.dlPath)) } { emit: { success: DL_READ, failure: DL_FAILED } })
+      DL_FAILED -> ready
+        (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the downloaded file could not be read") })
+    }
+
+    state hashing {
+      INIT -> ready
+      TOOL_PENDING -> hashing
+      DL_READ -> ready when (== (hash/sha 256 @payload.data "hex" "bytes") null)
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the downloaded file could not be hashed" })
+      DL_READ -> ready when (and (!= (hash/sha 256 @payload.data "hex" "bytes") null) (not @config.recordDownloads))
+        (set @entity.sha (default (hash/sha 256 @payload.data "hex" "bytes") ""))
+        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify { path: @entity.dlRel, url: @entity.dlUrl, size: @entity.dlSize, sha256: @entity.sha }) })
+      DL_READ -> recording when (and (!= (hash/sha 256 @payload.data "hex" "bytes") null) @config.recordDownloads)
+        (set @entity.sha (default (hash/sha 256 @payload.data "hex" "bytes") ""))
+        (emit WEB_DOWNLOAD_RECORD { key: @entity.reqKey, url: @entity.dlUrl, path: @entity.dlRel, size: @entity.dlSize, sha256: @entity.sha })
+      DL_FAILED -> ready
+        (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the downloaded file could not be read") })
+    }
+
+    state recording {
+      INIT -> ready
+      TOOL_PENDING -> recording
+      WEB_DOWNLOAD_RECORDED -> ready when (== @payload.key @entity.reqKey)
+        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify { path: @entity.dlRel, url: @entity.dlUrl, size: @entity.dlSize, sha256: @entity.sha }) })
+      WEB_DOWNLOAD_RECORD_FAILED -> ready when (== @payload.key @entity.reqKey)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the download is saved at " @entity.dlRel " but it was not recorded: " @payload.error) })
     }
 
     emits {
@@ -147,19 +285,75 @@ orbital AgentWebToolsOrbital {
       }
         @description "Ask the tab for the page's indexed links and buttons."
         @tier "secondary"
+      PAGE_CLICK -> external {
+        key : string!
+        index : number
+        selector : string
+      }
+        @description "Ask the tab to press the listed link or button with this index."
+        @tier "secondary"
+      PAGE_DOWNLOAD -> external {
+        key : string!
+        index : number
+      }
+        @description "Ask the tab to press the listed link with this index and save the file it downloads."
+        @tier "secondary"
+      WEB_DOWNLOAD_RECORD -> external {
+        key : string!
+        url : string!
+        path : string!
+        size : number!
+        sha256 : string!
+      }
+        @description "With recordDownloads on: a download is saved and hashed; the composer records it and answers WEB_DOWNLOAD_RECORDED or WEB_DOWNLOAD_RECORD_FAILED with the same key."
+        @tier "secondary"
+      DL_ROOT -> internal {
+        path : string!
+      }
+        @description "Internal: the os/realpath answer for the workspace root."
+        @tier "internal"
+      DL_READ -> internal {
+        data : bytes!
+      }
+        @description "Internal: the bytes of the downloaded file."
+        @tier "internal"
+      DL_FAILED -> internal {
+        error : string
+      }
+        @description "Internal: the root could not be resolved or the download could not be read."
+        @tier "internal"
     }
 
     listens {
       OPEN_PAGE -> input {
         url : string! @description "The page's full address, starting with https:// or http://; use an address the person gave you or a search result showed, never a guess"
       }
-        @description "Open a web page and answer its address, title, language and full text. Read-only: nothing is typed, clicked or submitted. Cite the answered address for every claim taken from the page."
+        @description "Open a web page and answer its address, title, language and full text. Nothing is typed or submitted. Cite the answered address for every claim taken from the page."
         @synonyms "browse, visit, go to, open website, read page, fetch url"
       WEB_SEARCH -> input {
         query : string! @description "What to search the web for, in plain words"
       }
         @description "Search the web for a phrase and answer the results page: its address, its text and its links, each as `text → address`, so a result can be opened with OPEN_PAGE. Use it when you do not have the address of the page you need."
         @synonyms "google, search the web, look up online, find on the internet"
+      FIND_IN_PAGE -> input {
+        query : string! @description "A word or phrase to find in the open page"
+      }
+        @description "Find the lines of the open page that contain a word or phrase, ignoring case, with their line numbers; use it on a page too long to answer whole."
+        @synonyms "search page, grep page, find on page"
+      LIST_LINKS -> input {
+      }
+        @description "List the open page's links and buttons with an index, their text and their address."
+        @synonyms "show links, page links"
+      CLICK_LINK -> input {
+        index : number! @description "The index of a link or button in the last LIST_LINKS answer for this page"
+      }
+        @description "Open a link or button of the last LIST_LINKS answer by its index and answer the new address and title; controls on the stop list (such as pay or order) are refused."
+        @synonyms "follow link, click"
+      DOWNLOAD -> input {
+        index : number! @description "The index of a link in the last LIST_LINKS answer for this page"
+      }
+        @description "Download the file behind a link of the last LIST_LINKS answer into the workspace and answer its path, address, size and SHA-256."
+        @synonyms "save file, fetch document"
       *.TOOL_PENDING -> TOOL_PENDING
       TOOL_PENDING {
         callId : string!
@@ -181,10 +375,28 @@ orbital AgentWebToolsOrbital {
         key : string!
         links : [WebToolLink]!
       }
+      PAGE_CLICKED {
+        key : string!
+        url : string!
+        navigated : boolean!
+      }
+      PAGE_DOWNLOADED {
+        key : string!
+        path : string!
+        url : string!
+        size : number!
+      }
       PAGE_FAILED {
         key : string!
         error : string!
         code : string!
+      }
+      WEB_DOWNLOAD_RECORDED {
+        key : string!
+      }
+      WEB_DOWNLOAD_RECORD_FAILED {
+        key : string!
+        error : string!
       }
     }
   }

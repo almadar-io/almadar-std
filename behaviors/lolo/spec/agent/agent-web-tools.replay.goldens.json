@@ -1,621 +1,3979 @@
 {
- "atom": "agent/atoms/std-agent-web-tools.lolo",
- "trait": "AgentWebTools",
- "note": "the read-only web tools of an agent loop, lifted from inspectorate-agent-tools (P-030): the loop's call id keys every page request, and the tab's answers are the tool's result. Host answers are played as the next step's event.",
- "cases": [
-  {
-   "id": "the-loops-call-for-an-own-tool-is-heard",
-   "steps": [
+  "atom": "agent/atoms/std-agent-web-tools.lolo",
+  "trait": "AgentWebTools",
+  "note": "the read-only web tools of an agent loop, lifted from inspectorate-agent-tools (P-030): the loop's call id keys every page request, and the tab's answers are the tool's result. Host answers are played as the next step's event. The find, link, click and download cases moved here from the inspectorate's agent tools (2026-12-04), where std-agent-web-tools now owns browsing.",
+  "cases": [
     {
-     "event": "TOOL_PENDING",
-     "from": "ready",
-     "payload": {
-      "callId": "c1",
-      "tool": "AgentWebToolsOrbital.AgentWebTools.OPEN_PAGE"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready"
-     }
-    }
-   ]
-  },
-  {
-   "id": "opening-a-page-sends-its-address-keyed-by-the-call-id",
-   "steps": [
-    {
-     "event": "OPEN_PAGE",
-     "from": "ready",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1"
-     },
-     "payload": {
-      "url": "https://example.com/terms"
-     },
-     "expect": {
-      "fired": true,
-      "state": "opening",
-      "emits": [
-       {
-        "event": "PAGE_NAVIGATE",
-        "payload": {
-         "key": "agent:c1",
-         "url": "https://example.com/terms"
+      "id": "the-loops-call-for-an-own-tool-is-heard",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c1",
+            "tool": "AgentWebToolsOrbital.AgentWebTools.OPEN_PAGE"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT",
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-address-that-is-not-allowed-fails-the-call-before-any-page-is-asked",
-   "steps": [
+    },
     {
-     "event": "OPEN_PAGE",
-     "from": "ready",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1"
-     },
-     "payload": {
-      "url": "file:///etc/passwd"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the address must start with one of: http://, https://"
+      "id": "opening-a-page-sends-its-address-keyed-by-the-call-id",
+      "steps": [
+        {
+          "event": "OPEN_PAGE",
+          "from": "ready",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1"
+          },
+          "payload": {
+            "url": "https://example.com/terms"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "agent:c1",
+                  "url": "https://example.com/terms"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "PAGE_NAVIGATE"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-loaded-page-is-asked-for-its-text",
-   "steps": [
+    },
     {
-     "event": "PAGE_LOADED",
-     "from": "opening",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c1",
-      "url": "https://example.com/terms",
-      "title": "Terms"
-     },
-     "expect": {
-      "fired": true,
-      "state": "reading",
-      "emits": [
-       {
-        "event": "PAGE_TEXT",
-        "payload": {
-         "key": "agent:c1"
+      "id": "control-an-address-that-is-not-allowed-fails-the-call-before-any-page-is-asked",
+      "steps": [
+        {
+          "event": "OPEN_PAGE",
+          "from": "ready",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1"
+          },
+          "payload": {
+            "url": "file:///etc/passwd"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the address must start with one of: http://, https://"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_NAVIGATE"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-load-answer-keyed-for-another-call-is-ignored",
-   "steps": [
+    },
     {
-     "event": "PAGE_LOADED",
-     "from": "opening",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c0",
-      "url": "https://example.com/old",
-      "title": "Old"
-     },
-     "expect": {
-      "fired": false,
-      "state": "opening",
-      "neverEmits": [
-       "PAGE_TEXT",
-       "TOOL_RESULT",
-       "TOOL_FAILED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-read-page-is-answered-with-the-address-it-ended-at",
-   "steps": [
-    {
-     "event": "PAGE_TEXT_READ",
-     "from": "reading",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c1",
-      "url": "https://example.com/terms/v2",
-      "title": "Terms",
-      "lang": "en",
-      "text": "Notice is thirty days."
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "url: https://example.com/terms/v2\ntitle: Terms\nlang: en\n\nNotice is thirty days."
+      "id": "a-loaded-page-is-asked-for-its-text",
+      "steps": [
+        {
+          "event": "PAGE_LOADED",
+          "from": "opening",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c1",
+            "url": "https://example.com/terms",
+            "title": "Terms"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "PAGE_TEXT",
+                "payload": {
+                  "key": "agent:c1"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-text-answer-keyed-for-another-call-is-ignored",
-   "steps": [
+    },
     {
-     "event": "PAGE_TEXT_READ",
-     "from": "reading",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c0",
-      "url": "https://example.com/old",
-      "title": "Old",
-      "lang": "en",
-      "text": "Stale."
-     },
-     "expect": {
-      "fired": false,
-      "state": "reading",
-      "neverEmits": [
-       "TOOL_RESULT",
-       "TOOL_FAILED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-page-over-the-limit-fails-the-call-naming-the-limit",
-   "config": {
-    "maxToolResultChars": 10
-   },
-   "steps": [
-    {
-     "event": "PAGE_TEXT_READ",
-     "from": "reading",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c1",
-      "url": "https://example.com/long",
-      "title": "Long",
-      "lang": "en",
-      "text": "twelve chars"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "the page \"Long\" (https://example.com/long) has 12 characters, over the limit of 10"
+      "id": "control-a-load-answer-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "PAGE_LOADED",
+          "from": "opening",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "url": "https://example.com/old",
+            "title": "Old"
+          },
+          "expect": {
+            "fired": false,
+            "state": "opening",
+            "neverEmits": [
+              "PAGE_TEXT",
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-failed-page-read-ends-the-call-with-tool-failed",
-   "steps": [
+    },
     {
-     "event": "PAGE_FAILED",
-     "from": "opening",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c1",
-      "code": "navigation-failed",
-      "error": "net::ERR_NAME_NOT_RESOLVED"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "navigation-failed: net::ERR_NAME_NOT_RESOLVED"
+      "id": "the-read-page-is-answered-with-the-address-it-ended-at",
+      "steps": [
+        {
+          "event": "PAGE_TEXT_READ",
+          "from": "reading",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c1",
+            "url": "https://example.com/terms/v2",
+            "title": "Terms",
+            "lang": "en",
+            "text": "Notice is thirty days."
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "url: https://example.com/terms/v2\ntitle: Terms\nlang: en\n\nNotice is thirty days."
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-failed-text-read-ends-the-call-with-tool-failed",
-   "steps": [
+    },
     {
-     "event": "PAGE_FAILED",
-     "from": "reading",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c1",
-      "code": "script-error",
-      "error": "the page closed"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "script-error: the page closed"
+      "id": "control-a-text-answer-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "PAGE_TEXT_READ",
+          "from": "reading",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "url": "https://example.com/old",
+            "title": "Old",
+            "lang": "en",
+            "text": "Stale."
+          },
+          "expect": {
+            "fired": false,
+            "state": "reading",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-failure-keyed-for-another-call-is-ignored",
-   "steps": [
+    },
     {
-     "event": "PAGE_FAILED",
-     "from": "opening",
-     "entity": {
-      "id": "w",
-      "callId": "c1",
-      "reqKey": "agent:c1",
-      "op": "open"
-     },
-     "payload": {
-      "key": "agent:c0",
-      "code": "busy",
-      "error": "another request runs"
-     },
-     "expect": {
-      "fired": false,
-      "state": "opening",
-      "neverEmits": [
-       "TOOL_FAILED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-search-opens-the-search-page-with-the-encoded-query",
-   "steps": [
-    {
-     "event": "WEB_SEARCH",
-     "from": "ready",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2"
-     },
-     "payload": {
-      "query": "notice period & law"
-     },
-     "expect": {
-      "fired": true,
-      "state": "opening",
-      "emits": [
-       {
-        "event": "PAGE_NAVIGATE",
-        "payload": {
-         "key": "agent:c2",
-         "url": "https://html.duckduckgo.com/html/?q=notice%20period%20%26%20law"
+      "id": "a-page-over-the-limit-fails-the-call-naming-the-limit",
+      "config": {
+        "maxToolResultChars": 10
+      },
+      "steps": [
+        {
+          "event": "PAGE_TEXT_READ",
+          "from": "reading",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c1",
+            "url": "https://example.com/long",
+            "title": "Long",
+            "lang": "en",
+            "text": "twelve chars"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the page \"Long\" (https://example.com/long) has 12 characters, over the limit of 10; it is open, so use FIND_IN_PAGE { query } to search it"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT",
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-empty-search-fails-the-call-before-any-page-is-asked",
-   "steps": [
+    },
     {
-     "event": "WEB_SEARCH",
-     "from": "ready",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2"
-     },
-     "payload": {
-      "query": "   "
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c2",
-         "error": "the query is empty"
+      "id": "a-failed-page-read-ends-the-call-with-tool-failed",
+      "steps": [
+        {
+          "event": "PAGE_FAILED",
+          "from": "opening",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c1",
+            "code": "navigation-failed",
+            "error": "net::ERR_NAME_NOT_RESOLVED"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "navigation-failed: net::ERR_NAME_NOT_RESOLVED"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "PAGE_NAVIGATE"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-read-results-page-asks-for-its-links",
-   "steps": [
+    },
     {
-     "event": "PAGE_TEXT_READ",
-     "from": "reading",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2",
-      "op": "search",
-      "query": "notice period"
-     },
-     "payload": {
-      "key": "agent:c2",
-      "url": "https://html.duckduckgo.com/html/?q=notice%20period",
-      "title": "notice period",
-      "lang": "en",
-      "text": "Results text."
-     },
-     "expect": {
-      "fired": true,
-      "state": "linking",
-      "emits": [
-       {
-        "event": "PAGE_LINKS",
-        "payload": {
-         "key": "agent:c2"
+      "id": "a-failed-text-read-ends-the-call-with-tool-failed",
+      "steps": [
+        {
+          "event": "PAGE_FAILED",
+          "from": "reading",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c1",
+            "code": "script-error",
+            "error": "the page closed"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "script-error: the page closed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT",
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-search-answer-names-the-results-page-and-lists-its-links",
-   "steps": [
+    },
     {
-     "event": "PAGE_LINKS_READ",
-     "from": "linking",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2",
-      "op": "search",
-      "query": "notice period",
-      "pageUrl": "https://html.duckduckgo.com/html/?q=notice%20period",
-      "pageTitle": "notice period",
-      "pageLang": "en",
-      "pageText": "Results text."
-     },
-     "payload": {
-      "key": "agent:c2",
-      "links": [
-       {
-        "index": 0,
-        "text": "Notice period",
-        "href": "https://example.org/notice",
-        "download": false,
-        "kind": "link"
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c2",
-         "result": "search: notice period\nurl: https://html.duckduckgo.com/html/?q=notice%20period\ntitle: notice period\n\nResults text.\n\nlinks:\nNotice period → https://example.org/notice"
+      "id": "control-a-failure-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "PAGE_FAILED",
+          "from": "opening",
+          "entity": {
+            "id": "w",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "code": "busy",
+            "error": "another request runs"
+          },
+          "expect": {
+            "fired": false,
+            "state": "opening",
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_FAILED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-links-answer-keyed-for-another-call-is-ignored",
-   "steps": [
+    },
     {
-     "event": "PAGE_LINKS_READ",
-     "from": "linking",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2",
-      "op": "search",
-      "query": "notice period",
-      "pageText": "Results text."
-     },
-     "payload": {
-      "key": "agent:c1",
-      "links": []
-     },
-     "expect": {
-      "fired": false,
-      "state": "linking",
-      "neverEmits": [
-       "TOOL_RESULT",
-       "TOOL_FAILED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-results-page-over-the-limit-fails-the-search",
-   "config": {
-    "maxToolResultChars": 5
-   },
-   "steps": [
-    {
-     "event": "PAGE_LINKS_READ",
-     "from": "linking",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2",
-      "op": "search",
-      "query": "q",
-      "pageUrl": "https://html.duckduckgo.com/html/?q=q",
-      "pageText": "Results text."
-     },
-     "payload": {
-      "key": "agent:c2",
-      "links": []
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c2",
-         "error": "the results page (https://html.duckduckgo.com/html/?q=q) is longer than the limit of 5 characters"
+      "id": "a-search-opens-the-search-page-with-the-encoded-query",
+      "steps": [
+        {
+          "event": "WEB_SEARCH",
+          "from": "ready",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2"
+          },
+          "payload": {
+            "query": "notice period & law"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "agent:c2",
+                  "url": "https://html.duckduckgo.com/html/?q=notice%20period%20%26%20law"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-failed-links-read-ends-the-search-with-tool-failed",
-   "steps": [
+    },
     {
-     "event": "PAGE_FAILED",
-     "from": "linking",
-     "entity": {
-      "id": "w",
-      "callId": "c2",
-      "reqKey": "agent:c2",
-      "op": "search",
-      "query": "q"
-     },
-     "payload": {
-      "key": "agent:c2",
-      "code": "disconnected",
-      "error": "the browser went away"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c2",
-         "error": "disconnected: the browser went away"
+      "id": "control-an-empty-search-fails-the-call-before-any-page-is-asked",
+      "steps": [
+        {
+          "event": "WEB_SEARCH",
+          "from": "ready",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2"
+          },
+          "payload": {
+            "query": "   "
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c2",
+                  "error": "the query is empty"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_NAVIGATE"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     }
+    },
+    {
+      "id": "a-read-results-page-asks-for-its-links",
+      "steps": [
+        {
+          "event": "PAGE_TEXT_READ",
+          "from": "reading",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2",
+            "op": "search",
+            "query": "notice period"
+          },
+          "payload": {
+            "key": "agent:c2",
+            "url": "https://html.duckduckgo.com/html/?q=notice%20period",
+            "title": "notice period",
+            "lang": "en",
+            "text": "Results text."
+          },
+          "expect": {
+            "fired": true,
+            "state": "linking",
+            "emits": [
+              {
+                "event": "PAGE_LINKS",
+                "payload": {
+                  "key": "agent:c2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-search-answer-names-the-results-page-and-lists-its-links",
+      "steps": [
+        {
+          "event": "PAGE_LINKS_READ",
+          "from": "linking",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2",
+            "op": "search",
+            "query": "notice period",
+            "pageUrl": "https://html.duckduckgo.com/html/?q=notice%20period",
+            "pageTitle": "notice period",
+            "pageLang": "en",
+            "pageText": "Results text."
+          },
+          "payload": {
+            "key": "agent:c2",
+            "links": [
+              {
+                "index": 0,
+                "text": "Notice period",
+                "href": "https://example.org/notice",
+                "download": false,
+                "kind": "link"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c2",
+                  "result": "search: notice period\nurl: https://html.duckduckgo.com/html/?q=notice%20period\ntitle: notice period\n\nResults text.\n\nlinks:\nNotice period → https://example.org/notice"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-links-answer-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "PAGE_LINKS_READ",
+          "from": "linking",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2",
+            "op": "search",
+            "query": "notice period",
+            "pageText": "Results text."
+          },
+          "payload": {
+            "key": "agent:c1",
+            "links": []
+          },
+          "expect": {
+            "fired": false,
+            "state": "linking",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-results-page-over-the-limit-fails-the-search",
+      "config": {
+        "maxToolResultChars": 5
+      },
+      "steps": [
+        {
+          "event": "PAGE_LINKS_READ",
+          "from": "linking",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2",
+            "op": "search",
+            "query": "q",
+            "pageUrl": "https://html.duckduckgo.com/html/?q=q",
+            "pageText": "Results text."
+          },
+          "payload": {
+            "key": "agent:c2",
+            "links": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c2",
+                  "error": "the results page (https://html.duckduckgo.com/html/?q=q) is longer than the limit of 5 characters"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-links-read-ends-the-search-with-tool-failed",
+      "steps": [
+        {
+          "event": "PAGE_FAILED",
+          "from": "linking",
+          "entity": {
+            "id": "w",
+            "callId": "c2",
+            "reqKey": "agent:c2",
+            "op": "search",
+            "query": "q"
+          },
+          "payload": {
+            "key": "agent:c2",
+            "code": "disconnected",
+            "error": "the browser went away"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c2",
+                  "error": "disconnected: the browser went away"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOOL_PENDING stores the call id and the agent key every request of the call carries",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "TOOL_PENDING",
+          "payload": {
+            "callId": "c7",
+            "tool": "InspectorateAgentTools.AgentTools.OPEN_PAGE"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "",
+            "reqKey": "",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "callId": "c7",
+              "reqKey": "agent:c7"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: OPEN_PAGE after a TOOL_PENDING for c7 navigates under agent:c7, not under the previous call's key",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "TOOL_PENDING",
+          "payload": {
+            "callId": "c7",
+            "tool": "x"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "http://127.0.0.1:56464/index.html"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "agent:c7",
+                  "url": "http://127.0.0.1:56464/index.html"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OPEN_PAGE navigates, reads the page and answers title, url, lang and the full text",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "http://127.0.0.1:56464/index.html"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 0,
+                "blocked": false
+              },
+              {
+                "index": 1,
+                "blocked": false
+              },
+              {
+                "index": 2,
+                "blocked": false
+              },
+              {
+                "index": 3,
+                "blocked": false
+              },
+              {
+                "index": 4,
+                "blocked": false
+              },
+              {
+                "index": 5,
+                "blocked": false
+              },
+              {
+                "index": 6,
+                "blocked": false
+              },
+              {
+                "index": 7,
+                "blocked": false
+              },
+              {
+                "index": 8,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "agent:c1",
+                  "url": "http://127.0.0.1:56464/index.html"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "op": "open",
+              "links": []
+            }
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "opening",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "PAGE_TEXT",
+                "payload": {
+                  "key": "agent:c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "reading",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala",
+            "lang": "sl",
+            "text": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "url: http://127.0.0.1:56464/index.html\ntitle: Dobrodošli v Lončarni Mala | Lončarna Mala\nlang: sl\n\nPreskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+                }
+              }
+            ],
+            "entity": {
+              "pageUrl": "http://127.0.0.1:56464/index.html",
+              "pageTitle": "Dobrodošli v Lončarni Mala | Lončarna Mala",
+              "pageLang": "sl",
+              "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a relative url, a file url and plain text are refused before the tab is touched",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "index.html"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the address must start with one of: http://, https://"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_NAVIGATE"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "file:///etc/passwd"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the address must start with one of: http://, https://"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_NAVIGATE"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "javascript:alert(1)"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the address must start with one of: http://, https://"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_NAVIGATE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an https url is accepted whatever its case",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "HTTPS://shop.test/"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "agent:c1",
+                  "url": "HTTPS://shop.test/"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a page longer than maxToolResultChars answers TOOL_FAILED naming FIND_IN_PAGE, and stays open for it",
+      "config": {
+        "rootDir": "work/",
+        "maxToolResultChars": 404,
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "reading",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala",
+            "lang": "sl",
+            "text": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the page \"Dobrodošli v Lončarni Mala | Lončarna Mala\" (http://127.0.0.1:56464/index.html) has 405 characters, over the limit of 404; it is open, so use FIND_IN_PAGE { query } to search it"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "entity": {
+              "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)",
+              "pageUrl": "http://127.0.0.1:56464/index.html"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a page of exactly maxToolResultChars characters is answered whole",
+      "config": {
+        "rootDir": "work/",
+        "maxToolResultChars": 405,
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "reading",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala",
+            "lang": "sl",
+            "text": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "url: http://127.0.0.1:56464/index.html\ntitle: Dobrodošli v Lončarni Mala | Lončarna Mala\nlang: sl\n\nPreskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed navigation answers TOOL_FAILED with the code and the error",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "opening",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "agent:c1",
+            "error": "net::ERR_NAME_NOT_RESOLVED",
+            "code": "navigation-failed"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "navigation-failed: net::ERR_NAME_NOT_RESOLVED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a failure of another call's key is ignored and the navigation goes on",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "opening",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "agent:c2",
+            "error": "e",
+            "code": "c"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "opening",
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "opening",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "PAGE_TEXT",
+                "payload": {
+                  "key": "agent:c1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "key isolation: PAGE_LOADED with a foreign key is ignored while opening",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "opening",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "agent:c2",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "opening",
+            "neverEmits": [
+              "PAGE_TEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "key isolation: PAGE_TEXT_READ with a foreign key is ignored while reading",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "reading",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "agent:c2",
+            "url": "http://127.0.0.1:56464/index.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala",
+            "lang": "sl",
+            "text": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "open",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "reading",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "FIND_IN_PAGE answers the numbered lines that contain the query, ignoring case",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "FIND_IN_PAGE",
+          "payload": {
+            "query": "EUR"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "8: Brezplačna dostava nad 50 EUR.\n14: 24,90 EUR\n20: 9,50 EUR\n26: 12,00 EUR"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a query no line contains answers that, not an empty result",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "FIND_IN_PAGE",
+          "payload": {
+            "query": "bitcoin"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "no line of the page contains \"bitcoin\""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "FIND_IN_PAGE before any page is open answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "FIND_IN_PAGE",
+          "payload": {
+            "query": "eur"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "no page is open; call OPEN_PAGE first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty or blank query is refused even when a page is open",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "FIND_IN_PAGE",
+          "payload": {
+            "query": ""
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the query is empty"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "FIND_IN_PAGE",
+          "payload": {
+            "query": "   "
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the query is empty"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIST_LINKS asks the tab for the links and answers them as numbered lines, marking downloads",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "LIST_LINKS",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "emits": [
+              {
+                "event": "PAGE_LINKS",
+                "payload": {
+                  "key": "agent:c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "listing",
+          "event": "PAGE_LINKS_READ",
+          "payload": {
+            "key": "agent:c1",
+            "links": [
+              {
+                "index": 0,
+                "text": "Preskoči na vsebino",
+                "href": "http://127.0.0.1:56464/index.html#main",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 1,
+                "text": "Domov",
+                "href": "http://127.0.0.1:56464/index.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 2,
+                "text": "Košarica",
+                "href": "http://127.0.0.1:56464/kosarica.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 3,
+                "text": "Izjava o dostopnosti",
+                "href": "http://127.0.0.1:56464/izjava-o-dostopnosti.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 4,
+                "text": "Keramični lonec",
+                "href": "http://127.0.0.1:56464/izdelek-1.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 5,
+                "text": "Skodelica za čaj",
+                "href": "http://127.0.0.1:56464/izdelek-2.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 6,
+                "text": "Krožnik globoki",
+                "href": "http://127.0.0.1:56464/izdelek-3.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 7,
+                "text": "Izjava o dostopnosti",
+                "href": "http://127.0.0.1:56464/izjava-o-dostopnosti.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 8,
+                "text": "Cenik (PDF)",
+                "href": "http://127.0.0.1:56464/docs/cenik.pdf",
+                "download": true,
+                "kind": "link"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "[0] Preskoči na vsebino → http://127.0.0.1:56464/index.html#main\n[1] Domov → http://127.0.0.1:56464/index.html\n[2] Košarica → http://127.0.0.1:56464/kosarica.html\n[3] Izjava o dostopnosti → http://127.0.0.1:56464/izjava-o-dostopnosti.html\n[4] Keramični lonec → http://127.0.0.1:56464/izdelek-1.html\n[5] Skodelica za čaj → http://127.0.0.1:56464/izdelek-2.html\n[6] Krožnik globoki → http://127.0.0.1:56464/izdelek-3.html\n[7] Izjava o dostopnosti → http://127.0.0.1:56464/izjava-o-dostopnosti.html\n[8] Cenik (PDF) → http://127.0.0.1:56464/docs/cenik.pdf (download)"
+                }
+              }
+            ],
+            "entity": {
+              "links": [
+                {
+                  "index": 0,
+                  "blocked": false
+                },
+                {
+                  "index": 1,
+                  "blocked": false
+                },
+                {
+                  "index": 2,
+                  "blocked": false
+                },
+                {
+                  "index": 3,
+                  "blocked": false
+                },
+                {
+                  "index": 4,
+                  "blocked": false
+                },
+                {
+                  "index": 5,
+                  "blocked": false
+                },
+                {
+                  "index": 6,
+                  "blocked": false
+                },
+                {
+                  "index": 7,
+                  "blocked": false
+                },
+                {
+                  "index": 8,
+                  "blocked": false
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: buttons are marked and a button or link on the stop list is remembered as blocked",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "listing",
+          "event": "PAGE_LINKS_READ",
+          "payload": {
+            "key": "agent:c1",
+            "links": [
+              {
+                "index": 0,
+                "text": "Preskoči na vsebino",
+                "href": "http://127.0.0.1:56464/index.html#main",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 1,
+                "text": "Domov",
+                "href": "http://127.0.0.1:56464/index.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 90,
+                "text": "Oddaj naročilo",
+                "href": "",
+                "download": false,
+                "kind": "button"
+              },
+              {
+                "index": 91,
+                "text": "Plačaj",
+                "href": "http://127.0.0.1:56464/placilo.html",
+                "download": false,
+                "kind": "link"
+              }
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "[0] Preskoči na vsebino → http://127.0.0.1:56464/index.html#main\n[1] Domov → http://127.0.0.1:56464/index.html\n[90] Oddaj naročilo →  (button)\n[91] Plačaj → http://127.0.0.1:56464/placilo.html"
+                }
+              }
+            ],
+            "entity": {
+              "links": [
+                {
+                  "index": 0,
+                  "blocked": false
+                },
+                {
+                  "index": 1,
+                  "blocked": false
+                },
+                {
+                  "index": 90,
+                  "blocked": true
+                },
+                {
+                  "index": 91,
+                  "blocked": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a page with no links answers that, not an empty result",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "listing",
+          "event": "PAGE_LINKS_READ",
+          "payload": {
+            "key": "agent:c1",
+            "links": []
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "the page has no links or buttons"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "key isolation: PAGE_LINKS_READ with a foreign key is ignored while listing",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "listing",
+          "event": "PAGE_LINKS_READ",
+          "payload": {
+            "key": "agent:c2",
+            "links": [
+              {
+                "index": 0,
+                "text": "Preskoči na vsebino",
+                "href": "http://127.0.0.1:56464/index.html#main",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 1,
+                "text": "Domov",
+                "href": "http://127.0.0.1:56464/index.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 2,
+                "text": "Košarica",
+                "href": "http://127.0.0.1:56464/kosarica.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 3,
+                "text": "Izjava o dostopnosti",
+                "href": "http://127.0.0.1:56464/izjava-o-dostopnosti.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 4,
+                "text": "Keramični lonec",
+                "href": "http://127.0.0.1:56464/izdelek-1.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 5,
+                "text": "Skodelica za čaj",
+                "href": "http://127.0.0.1:56464/izdelek-2.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 6,
+                "text": "Krožnik globoki",
+                "href": "http://127.0.0.1:56464/izdelek-3.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 7,
+                "text": "Izjava o dostopnosti",
+                "href": "http://127.0.0.1:56464/izjava-o-dostopnosti.html",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 8,
+                "text": "Cenik (PDF)",
+                "href": "http://127.0.0.1:56464/docs/cenik.pdf",
+                "download": true,
+                "kind": "link"
+              }
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "listing",
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "entity": {
+              "links": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed link read answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "listing",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "agent:c1",
+            "error": "no tab",
+            "code": "busy"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "busy: no tab"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CLICK_LINK clicks a listed index, reads the new page and answers its url and title",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "CLICK_LINK",
+          "payload": {
+            "index": 4
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/izjava-o-dostopnosti.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 0,
+                "blocked": false
+              },
+              {
+                "index": 1,
+                "blocked": false
+              },
+              {
+                "index": 2,
+                "blocked": false
+              },
+              {
+                "index": 3,
+                "blocked": false
+              },
+              {
+                "index": 4,
+                "blocked": false
+              },
+              {
+                "index": 5,
+                "blocked": false
+              },
+              {
+                "index": 6,
+                "blocked": false
+              },
+              {
+                "index": 7,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "clicking",
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "agent:c1",
+                  "index": 4
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "clicking",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/povratne-informacije.html",
+            "navigated": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "PAGE_TEXT",
+                "payload": {
+                  "key": "agent:c1"
+                }
+              }
+            ],
+            "entity": {
+              "links": []
+            }
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "reading",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/povratne-informacije.html",
+            "title": "Povratne informacije o dostopnosti | Lončarna Mala",
+            "lang": "sl",
+            "text": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nPovratne informacije o dostopnosti\n\nObrazec za sporočanje nedostopnosti (člen 8 ZDSMA) je v pripravi; do takrat pišite na dostopnost@loncarna-mala.example.\n\nIzjava o dostopnosti · Cenik (PDF)"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "url: http://127.0.0.1:56464/povratne-informacije.html\ntitle: Povratne informacije o dostopnosti | Lončarna Mala"
+                }
+              }
+            ],
+            "entity": {
+              "pageText": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nPovratne informacije o dostopnosti\n\nObrazec za sporočanje nedostopnosti (člen 8 ZDSMA) je v pripravi; do takrat pišite na dostopnost@loncarna-mala.example.\n\nIzjava o dostopnosti · Cenik (PDF)"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CLICK_LINK refuses an index LIST_LINKS did not answer, and never clicks",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "CLICK_LINK",
+          "payload": {
+            "index": 99
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/izjava-o-dostopnosti.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 0,
+                "blocked": false
+              },
+              {
+                "index": 1,
+                "blocked": false
+              },
+              {
+                "index": 2,
+                "blocked": false
+              },
+              {
+                "index": 3,
+                "blocked": false
+              },
+              {
+                "index": 4,
+                "blocked": false
+              },
+              {
+                "index": 5,
+                "blocked": false
+              },
+              {
+                "index": 6,
+                "blocked": false
+              },
+              {
+                "index": 7,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "link 99 is not in the last LIST_LINKS answer for this page; call LIST_LINKS first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_CLICK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CLICK_LINK before any LIST_LINKS refuses, and never clicks",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "CLICK_LINK",
+          "payload": {
+            "index": 0
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "link 0 is not in the last LIST_LINKS answer for this page; call LIST_LINKS first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_CLICK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stop list: a listed link on the stop list is refused with TOOL_FAILED and never clicked",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "CLICK_LINK",
+          "payload": {
+            "index": 91
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 91,
+                "blocked": true
+              },
+              {
+                "index": 4,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "link 91 matches the stop list and is never pressed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_CLICK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the same call on an unblocked index clicks",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "CLICK_LINK",
+          "payload": {
+            "index": 4
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 91,
+                "blocked": true
+              },
+              {
+                "index": 4,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "clicking",
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "agent:c1",
+                  "index": 4
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a stop list given as a knob decides the blocked flag at LIST_LINKS time",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "checkout"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "listing",
+          "event": "PAGE_LINKS_READ",
+          "payload": {
+            "key": "agent:c1",
+            "links": [
+              {
+                "index": 0,
+                "text": "Izjava",
+                "href": "http://x.test/a",
+                "download": false,
+                "kind": "link"
+              },
+              {
+                "index": 1,
+                "text": "Nakup",
+                "href": "http://x.test/CHECKOUT",
+                "download": false,
+                "kind": "link"
+              }
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "links": [
+                {
+                  "index": 0,
+                  "blocked": false
+                },
+                {
+                  "index": 1,
+                  "blocked": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a new page clears the listed links, so a stale index is refused",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "OPEN_PAGE",
+          "payload": {
+            "url": "http://127.0.0.1:56464/x.html"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 4,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "links": []
+            }
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "opening",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/x.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading"
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "reading",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "agent:c1",
+            "url": "http://127.0.0.1:56464/x.html",
+            "title": "Dobrodošli v Lončarni Mala | Lončarna Mala",
+            "lang": "sl",
+            "text": "Preskoči na vsebino\nLončarna Mala\nDomovKošaricaIzjava o dostopnosti\nDobrodošli v Lončarni Mala\n\nRočno izdelana keramika iz Slovenije.\n\nBrezplačna dostava nad 50 EUR.\n\nKeramični lonec\n\nModer keramični lonec, prostornina 2 l.\n\n24,90 EUR\n\nSkodelica za čaj\n\nRočno izdelana skodelica, 3 dl.\n\n9,50 EUR\n\nKrožnik globoki\n\nGlobok krožnik, primeren za pomivalni stroj.\n\n12,00 EUR\n\nIzjava o dostopnosti · Cenik (PDF)"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "CLICK_LINK",
+          "payload": {
+            "index": 4
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "link 4 is not in the last LIST_LINKS answer for this page; call LIST_LINKS first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_CLICK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "key isolation: PAGE_CLICKED with a foreign key is ignored while clicking",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "clicking",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "agent:c2",
+            "url": "u",
+            "navigated": true
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "click",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "clicking",
+            "neverEmits": [
+              "PAGE_TEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed click answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "clicking",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "agent:c1",
+            "error": "element not found",
+            "code": "not-found"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "click",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "not-found: element not found"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "DOWNLOAD saves the file, resolves it under the workspace root, hashes it and answers path, url, size and sha256",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "DOWNLOAD",
+          "payload": {
+            "index": 8
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 0,
+                "blocked": false
+              },
+              {
+                "index": 1,
+                "blocked": false
+              },
+              {
+                "index": 2,
+                "blocked": false
+              },
+              {
+                "index": 3,
+                "blocked": false
+              },
+              {
+                "index": 4,
+                "blocked": false
+              },
+              {
+                "index": 5,
+                "blocked": false
+              },
+              {
+                "index": 6,
+                "blocked": false
+              },
+              {
+                "index": 7,
+                "blocked": false
+              },
+              {
+                "index": 8,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "downloading",
+            "emits": [
+              {
+                "event": "PAGE_DOWNLOAD",
+                "payload": {
+                  "key": "agent:c1",
+                  "index": 8
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "downloading",
+          "event": "PAGE_DOWNLOADED",
+          "payload": {
+            "key": "agent:c1",
+            "path": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "url": "http://127.0.0.1:56464/docs/cenik.pdf",
+            "size": 787
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "entity": {
+              "dlUrl": "http://127.0.0.1:56464/docs/cenik.pdf",
+              "dlPath": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+              "dlSize": 787
+            },
+            "effects": [
+              {
+                "type": "os/realpath",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "resolvingRoot",
+          "event": "DL_ROOT",
+          "payload": {
+            "path": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dlRel": "agent-tools-dl-ywv4s0r_/cenik.pdf"
+            },
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "hashing",
+          "event": "DL_READ",
+          "payload": {
+            "data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyMTUgPj4Kc3RyZWFtCkJUIC9GMSAxNiBUZiA3MiA3NjAgVGQgMjIgVEwKKENlbmlrIC0gTG9uY2FybmEgTWFsYSkgVGogVCoKKEtlcmFtaWNuaSBsb25lYyAuLi4uLi4uLiAyNCw5MCBFVVIpIFRqIFQqCihTa29kZWxpY2EgemEgY2FqIC4uLi4uLiA5LDUwIEVVUikgVGogVCoKKEtyb3puaWsgZ2xvYm9raSAuLi4uLi4uIDEyLDAwIEVVUikgVGogVCoKKENlbmUgdnNlYnVqZWpvIEREVi4pIFRqIFQqCkVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNTA3IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNjA0CiUlRU9GCg=="
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "http://127.0.0.1:56464/docs/cenik.pdf",
+            "dlPath": "",
+            "dlSize": 787,
+            "dlRel": "agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "{\"path\":\"agent-tools-dl-ywv4s0r_/cenik.pdf\",\"url\":\"http://127.0.0.1:56464/docs/cenik.pdf\",\"size\":787,\"sha256\":\"0b87c0d9a5c11bfa5d974a5e85ac99d60833a03fa33de16b3fffe399d017c56b\"}"
+                }
+              }
+            ],
+            "entity": {
+              "sha": "0b87c0d9a5c11bfa5d974a5e85ac99d60833a03fa33de16b3fffe399d017c56b"
+            },
+            "effects": [
+              {
+                "type": "set"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with recordDownloads the hashed download is recorded first and answered only once the record is confirmed",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ],
+        "recordDownloads": true
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "DOWNLOAD",
+          "payload": {
+            "index": 8
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 0,
+                "blocked": false
+              },
+              {
+                "index": 1,
+                "blocked": false
+              },
+              {
+                "index": 2,
+                "blocked": false
+              },
+              {
+                "index": 3,
+                "blocked": false
+              },
+              {
+                "index": 4,
+                "blocked": false
+              },
+              {
+                "index": 5,
+                "blocked": false
+              },
+              {
+                "index": 6,
+                "blocked": false
+              },
+              {
+                "index": 7,
+                "blocked": false
+              },
+              {
+                "index": 8,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "downloading",
+            "emits": [
+              {
+                "event": "PAGE_DOWNLOAD",
+                "payload": {
+                  "key": "agent:c1",
+                  "index": 8
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "downloading",
+          "event": "PAGE_DOWNLOADED",
+          "payload": {
+            "key": "agent:c1",
+            "path": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "url": "http://127.0.0.1:56464/docs/cenik.pdf",
+            "size": 787
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "entity": {
+              "dlUrl": "http://127.0.0.1:56464/docs/cenik.pdf",
+              "dlPath": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+              "dlSize": 787
+            },
+            "effects": [
+              {
+                "type": "os/realpath",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "resolvingRoot",
+          "event": "DL_ROOT",
+          "payload": {
+            "path": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dlRel": "agent-tools-dl-ywv4s0r_/cenik.pdf"
+            },
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "hashing",
+          "event": "DL_READ",
+          "payload": {
+            "data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyMTUgPj4Kc3RyZWFtCkJUIC9GMSAxNiBUZiA3MiA3NjAgVGQgMjIgVEwKKENlbmlrIC0gTG9uY2FybmEgTWFsYSkgVGogVCoKKEtlcmFtaWNuaSBsb25lYyAuLi4uLi4uLiAyNCw5MCBFVVIpIFRqIFQqCihTa29kZWxpY2EgemEgY2FqIC4uLi4uLiA5LDUwIEVVUikgVGogVCoKKEtyb3puaWsgZ2xvYm9raSAuLi4uLi4uIDEyLDAwIEVVUikgVGogVCoKKENlbmUgdnNlYnVqZWpvIEREVi4pIFRqIFQqCkVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNTA3IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNjA0CiUlRU9GCg=="
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "http://127.0.0.1:56464/docs/cenik.pdf",
+            "dlPath": "",
+            "dlSize": 787,
+            "dlRel": "agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "emits": [
+              {
+                "event": "WEB_DOWNLOAD_RECORD",
+                "payload": {
+                  "key": "agent:c1",
+                  "url": "http://127.0.0.1:56464/docs/cenik.pdf",
+                  "path": "agent-tools-dl-ywv4s0r_/cenik.pdf",
+                  "size": 787,
+                  "sha256": "0b87c0d9a5c11bfa5d974a5e85ac99d60833a03fa33de16b3fffe399d017c56b"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "entity": {
+              "sha": "0b87c0d9a5c11bfa5d974a5e85ac99d60833a03fa33de16b3fffe399d017c56b"
+            }
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "recording",
+          "event": "WEB_DOWNLOAD_RECORDED",
+          "payload": {
+            "key": "agent:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "{\"path\":\"agent-tools-dl-ywv4s0r_/cenik.pdf\",\"url\":\"http://127.0.0.1:56464/docs/cenik.pdf\",\"size\":787,\"sha256\":\"0b87c0d9a5c11bfa5d974a5e85ac99d60833a03fa33de16b3fffe399d017c56b\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a record answer keyed for another call is ignored while recording",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ],
+        "recordDownloads": true
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "recording",
+          "event": "WEB_DOWNLOAD_RECORDED",
+          "payload": {
+            "key": "agent:c9"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "http://127.0.0.1:56464/docs/cenik.pdf",
+            "dlPath": "",
+            "dlSize": 787,
+            "dlRel": "agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "sha": "0b87c0d9a5c11bfa5d974a5e85ac99d60833a03fa33de16b3fffe399d017c56b",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "recording",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a download that landed outside the workspace root is refused, and nothing is read or recorded",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "resolvingRoot",
+          "event": "DL_ROOT",
+          "payload": {
+            "path": "/elsewhere/work"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the download was saved outside the workspace"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        },
+        {
+          "trait": "AgentWebTools",
+          "from": "resolvingRoot",
+          "event": "DL_ROOT",
+          "payload": {
+            "path": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed record answers TOOL_FAILED but names where the file is",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ],
+        "recordDownloads": true
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "recording",
+          "event": "WEB_DOWNLOAD_RECORD_FAILED",
+          "payload": {
+            "key": "agent:c1",
+            "error": "disk full"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the download is saved at agent-tools-dl-ywv4s0r_/cenik.pdf but it was not recorded: disk full"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a download that cannot be read back answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "resolvingRoot",
+          "event": "DL_FAILED",
+          "payload": {
+            "error": "no such file"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "no such file"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stop list: DOWNLOAD of a blocked link is refused and never clicks",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "DOWNLOAD",
+          "payload": {
+            "index": 91
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 91,
+                "blocked": true
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "link 91 matches the stop list and is never pressed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_DOWNLOAD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "DOWNLOAD refuses an index LIST_LINKS did not answer",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "DOWNLOAD",
+          "payload": {
+            "index": 99
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "http://127.0.0.1:56464/index.html",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [
+              {
+                "index": 0,
+                "blocked": false
+              },
+              {
+                "index": 1,
+                "blocked": false
+              },
+              {
+                "index": 2,
+                "blocked": false
+              },
+              {
+                "index": 3,
+                "blocked": false
+              },
+              {
+                "index": 4,
+                "blocked": false
+              },
+              {
+                "index": 5,
+                "blocked": false
+              },
+              {
+                "index": 6,
+                "blocked": false
+              },
+              {
+                "index": 7,
+                "blocked": false
+              },
+              {
+                "index": 8,
+                "blocked": false
+              }
+            ],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "link 99 is not in the last LIST_LINKS answer for this page; call LIST_LINKS first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_DOWNLOAD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "key isolation: PAGE_DOWNLOADED with a foreign key is ignored",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "downloading",
+          "event": "PAGE_DOWNLOADED",
+          "payload": {
+            "key": "agent:c2",
+            "path": "/private/var/folders/pt/s0q4b3bn3vj88xddhv0kzvwr0000gn/T/agent-tools-dl-ywv4s0r_/cenik.pdf",
+            "url": "http://127.0.0.1:56464/docs/cenik.pdf",
+            "size": 787
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "downloading",
+            "entity": {
+              "dlPath": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed download answers TOOL_FAILED",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "downloading",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "agent:c1",
+            "error": "download timed out",
+            "code": "timeout"
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "timeout: download timed out"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: LIST_LINKS before any page is open is refused and the tab is not asked",
+      "config": {
+        "rootDir": "work/",
+        "stopPatterns": [
+          "plačaj",
+          "oddaj naročilo",
+          "potrdi naročilo",
+          "naroči",
+          "pay now",
+          "place order",
+          "complete order",
+          "buy now"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentWebTools",
+          "from": "ready",
+          "event": "LIST_LINKS",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "no page is open; call OPEN_PAGE first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_LINKS"
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

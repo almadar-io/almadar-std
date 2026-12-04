@@ -1,0 +1,92 @@
+{
+ "atom": "connect/atoms/std-chrome.lolo",
+ "trait": "ChromeCalls",
+ "spec": "spec/connect/chrome.lolo",
+ "note": "std-chrome ChromeCalls: one row per caller key opens when Chrome takes the request and sends Chrome's answer out from that row, then closes (EXEC-DIST-9: the answer reaches the viewer whose request opened the row).",
+ "cases": [
+  {
+   "id": "an-opened-row-answers-the-page-load-and-closes",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CALL_OPENED",
+     "payload": { "key": "nav-1" },
+     "from": "idle",
+     "entity": { "id": "nav-1" },
+     "expect": { "state": "open" }
+    },
+    {
+     "event": "CALL_LOADED",
+     "payload": { "key": "nav-1", "url": "https://example.test/", "title": "Example" },
+     "from": "open",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PAGE_LOADED", "payload": { "key": "nav-1", "url": "https://example.test/", "title": "Example" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-opened-row-answers-a-failure-and-closes",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CALL_OPENED",
+     "payload": { "key": "txt-1" },
+     "from": "idle",
+     "entity": { "id": "txt-1" },
+     "expect": { "state": "open" }
+    },
+    {
+     "event": "CALL_FAILED",
+     "payload": { "key": "txt-1", "error": "the browser is still starting", "code": "not-ready" },
+     "from": "open",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PAGE_FAILED", "payload": { "key": "txt-1", "error": "the browser is still starting", "code": "not-ready" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-answer-for-a-row-that-never-opened-says-nothing",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CALL_LOADED",
+     "payload": { "key": "nav-9", "url": "https://example.test/", "title": "Example" },
+     "from": "idle",
+     "entity": { "id": "nav-9" },
+     "expect": { "fired": false }
+    }
+   ]
+  },
+  {
+   "id": "edge-a-second-open-of-the-same-key-keeps-the-row-open",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CALL_OPENED",
+     "payload": { "key": "nav-2" },
+     "from": "idle",
+     "entity": { "id": "nav-2" },
+     "expect": { "state": "open" }
+    },
+    {
+     "event": "CALL_OPENED",
+     "payload": { "key": "nav-2" },
+     "from": "open",
+     "expect": { "state": "open" }
+    }
+   ]
+  }
+ ]
+}
