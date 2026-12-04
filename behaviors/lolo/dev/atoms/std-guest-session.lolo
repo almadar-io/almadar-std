@@ -73,6 +73,7 @@ type GuestEnvStatus = { name : string!, set : boolean!, tail : string! }
 type GuestEnvValue = { name : string!, value : string? }
 type GuestCredentialStatus = { name : string!, set : boolean!, tail : string! }
 type GuestDenial = { message : string!, count : number! }
+type GuestIssue = { kind : string?, message : string? }
 type GuestRevealSource = "environment" | "credentials"
 type GuestReach = "mock" | "live"
 type GuestGrantRow = { kind : string!, declared : [string]!, effective : [string]!, missing : [string]! }
@@ -926,10 +927,10 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelThen "")
         (set @entity.guestKernelLeg "")
         (emit GUEST_KERNEL_NEXT {})
-      GUEST_LEG_FAILED -> live when (!= (default ?kind "") "closed")
+      GUEST_LEG_FAILED -> live when (not (array/some (default ?errors []) (fn i (= (default @i.kind "") "closed"))))
         (emit GUEST_LEG_DONE { guest: @entity.guestHandle, leg: @entity.guestLeg, error: ?error })
         (when (= @entity.guestKernel "lolo") (do (set @entity.guestKernelThen "") (set @entity.guestKernelLeg "") (emit GUEST_KERNEL_NEXT {})))
-      GUEST_LEG_FAILED -> live when (= (default ?kind "") "closed")
+      GUEST_LEG_FAILED -> live when (array/some (default ?errors []) (fn i (= (default @i.kind "") "closed")))
         (emit GUEST_LEG_DONE { guest: @entity.guestHandle, leg: @entity.guestLeg, error: ?error })
         (when (= @entity.guestKernel "lolo") (do (set @entity.guestKernelThen "") (set @entity.guestKernelLeg "") (emit GUEST_KERNEL_NEXT {})))
         (when (and (!= @entity.guestHandle "") (!= @entity.guestHandle @entity.guestLostHandle))
@@ -1082,7 +1083,7 @@ orbital GuestSessionOrbital {
       GUEST_KERNEL_WORK -> internal { work : GuestKernelWork! }
       GUEST_KERNEL_NEXT -> internal { }
       GUEST_KERNEL_FAILURE -> internal { error : string! }
-      GUEST_KERNEL_BEGUN -> internal { value : GuestJson }
+      GUEST_KERNEL_BEGUN -> internal { value : GuestJson? }
       GUEST_KERNEL_BOOTED -> internal { rendered : [GuestPaint]!, outcomes : [GuestMove]! }
       GUEST_LEG_FINISHED -> internal { value : GuestJson? }
       GUEST_STEPPED -> internal { value : GuestStepped! }
@@ -1477,7 +1478,7 @@ orbital GuestSessionOrbital {
       }
       GUEST_LEG_FAILED {
         error : string!
-        kind : string?
+        errors : [GuestIssue]?
       }
       GuestStage.GUEST_LAZY -> GUEST_LAZY
       GUEST_LAZY {

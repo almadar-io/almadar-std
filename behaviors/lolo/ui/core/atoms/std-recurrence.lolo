@@ -376,7 +376,7 @@ orbital RecurrenceOrbital {
         (persist update RecurrenceView { id: ?id, status: skipped } {
           emit: { failure: RecurrenceSaveFailed, success: RecurrenceSaved }
         })
-      RESCHEDULE_OCCURRENCE -> loading
+      RESCHEDULE_OCCURRENCE -> loading when (validate/required ?newDate)
         (set @entity.rescheduleDate ?newDate)
         (persist update RecurrenceView {
           date: ?newDate
@@ -467,7 +467,7 @@ orbital RecurrenceOrbital {
         @tier "presentation"
       RESCHEDULE_OCCURRENCE {
         id : string
-        newDate : string
+        newDate : date
       }
         @description "Signals a scheduled occurrence has been moved to a new date/time."
         @synonyms "move, change, update, shift"
@@ -539,7 +539,7 @@ orbital RecurrenceOrbital {
         @tier "presentation"
       RESCHEDULE_OCCURRENCE {
         id : string
-        newDate : string
+        newDate : date
       }
         @description "A scheduled occurrence has been modified."
         @synonyms "update, change, move, shift"
