@@ -46,6 +46,7 @@ orbital DeployHostOrbital {
     firestoreDatabase : string = ""
     database : string @description "The Postgres database and role ensured on the server before the release goes live; empty for none." = ""
     authIssuer : string @description "The issuer written to the client's __/auth.json; empty when the app declares no auth." = ""
+    client : boolean @description "Whether the app has a web client: a hosting site, an auth or a client origin." = false
     googleClientId : string @description "The Google web client id written to the client's __/auth.json." = ""
     stageDir : string = ""
     origin : string = ""
@@ -1153,7 +1154,7 @@ orbital DeployHostOrbital {
       FL_NEXT -> running when (< @payload.index (array/len @payload.apps))
         (let ((a (array/nth @payload.apps @payload.index)))
           (do
-            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin) })
+            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), client: (or (!= (default @a.site "") "") (!= (default (object/get (default @a.auth {}) "issuer") "") "") (!= (default @a.clientOrigin "") "")), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin) })
             (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1) })))
       FL_NEXT -> running when (>= @payload.index (array/len @payload.apps))
       CLIENT_PUBLISHED -> running
@@ -1187,7 +1188,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_PART_BAD -> internal { app : string!  error : string! }
         @tier "internal"
-      FL_APP_START -> internal { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  stageDir : string!  origin : string!  shellOrigin : string! }
+      FL_APP_START -> internal { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  client : boolean!  stageDir : string!  origin : string!  shellOrigin : string! }
         @tier "internal"
     }
 
@@ -1227,7 +1228,8 @@ orbital DeployHostOrbital {
         (set @entity.stageDir @payload.stageDir)
         (set @entity.origin @payload.origin)
         (set @entity.shellOrigin @payload.shellOrigin)
-        (set @entity.pending (+ 1 (if (and (= @payload.site "") (= @payload.authIssuer "")) 0 1) (if (= @payload.firestoreDatabase "") 0 1)))
+        (set @entity.client @payload.client)
+        (set @entity.pending (+ 1 (if @payload.client 1 0) (if (= @payload.firestoreDatabase "") 0 1)))
         (set @entity.failures [])
         (set @entity.version 0)
         (emit FL_SH_RUN { stage: (str/concat @payload.name "|f-prep"), argv: ["-c", "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"", "sh", @payload.stageDir, (str/join (array/map (object/entries (default @payload.env {})) (fn e (str/concat (array/nth @e 0) "=" (let ((v (array/nth @e 1))) (if (or (str/includes @v "\n") (str/includes @v "\r") (str/startsWith @v "\"") (!= (str/trim @v) @v)) (json/stringify @v) @v)) "\n"))) "")] })
@@ -1247,7 +1249,7 @@ orbital DeployHostOrbital {
       INIT -> resolving
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0))
         (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database })
-        (when (or (!= @entity.site "") (!= @entity.authIssuer ""))
+        (when @entity.client
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
         (when (!= @entity.firestoreDatabase "")
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-indexes"), argv: ["firestore-indexes", (str/concat @entity.stageDir "/release/app.orb"), "--out", (str/concat @entity.stageDir "/firestore.indexes.json")] }))
@@ -1327,7 +1329,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      FL_START { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  stageDir : string!  origin : string!  shellOrigin : string! }
+      FL_START { name : string!  program : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  client : boolean!  stageDir : string!  origin : string!  shellOrigin : string! }
         @tier "internal"
       FL_SH_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"

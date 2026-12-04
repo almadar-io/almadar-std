@@ -1902,7 +1902,8 @@
             "origin": "https://central.example/apps/shop",
             "pending": 3,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_ORB_DONE",
           "payload": {
@@ -2053,7 +2054,8 @@
             "origin": "https://central.example/apps/shop",
             "pending": 3,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_ORB_DONE",
           "payload": {
@@ -2120,7 +2122,8 @@
             "origin": "https://central.example/apps/shop",
             "pending": 3,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_SERVER_DONE",
           "payload": {
@@ -2210,7 +2213,8 @@
             "origin": "https://central.example/apps/shop",
             "pending": 3,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_ORB_DONE",
           "payload": {
@@ -5341,7 +5345,8 @@
             "origin": "https://shop.example",
             "pending": 2,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_ORB_DONE",
           "payload": {
@@ -5419,7 +5424,8 @@
             "origin": "https://shop.example",
             "pending": 2,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_SH_DONE",
           "payload": {
@@ -5512,6 +5518,221 @@
             ],
             "neverEmits": [
               "FL_ORB_RUN"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "an app with a client origin and neither site nor auth has a web client",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetPlan",
+          "from": "running",
+          "entity": {
+            "id": "p",
+            "apps": [
+              "shop"
+            ],
+            "results": [],
+            "workDir": "/w/fleet",
+            "apiOrigin": "https://central.example"
+          },
+          "event": "FL_NEXT",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": "https://shop.example"
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "client": true,
+                  "origin": "https://shop.example"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "control: an app with no site, no auth and no client origin has no web client",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetPlan",
+          "from": "running",
+          "entity": {
+            "id": "p",
+            "apps": [
+              "shop"
+            ],
+            "results": [],
+            "workDir": "/w/fleet",
+            "apiOrigin": "https://central.example"
+          },
+          "event": "FL_NEXT",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": ""
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "client": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ]
+    },
+    {
+      "id": "an app with a client origin and no auth compiles its client against that origin",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "resolving",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "lolo/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "stageDir": "/w/fleet/shop",
+            "origin": "https://shop.example",
+            "pending": 2,
+            "version": 0,
+            "failures": [],
+            "client": true
+          },
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-resolve",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "FL_DEPLOY_APP",
+                "payload": {
+                  "app": "shop",
+                  "localDir": "/w/fleet/shop/release"
+                }
+              },
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-client",
+                  "env": {
+                    "ORB_PUBLIC_ORIGIN": "https://shop.example"
+                  }
+                }
+              }
             ]
           }
         }
@@ -5872,7 +6093,8 @@
             "shellOrigin": "https://shell.example",
             "pending": 2,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_ORB_DONE",
           "payload": {
@@ -5954,7 +6176,8 @@
             "shellOrigin": "",
             "pending": 2,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_ORB_DONE",
           "payload": {
@@ -6032,7 +6255,8 @@
             "shellOrigin": "https://shell.example",
             "pending": 2,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_SH_DONE",
           "payload": {
@@ -6102,7 +6326,8 @@
             "shellOrigin": "",
             "pending": 2,
             "version": 0,
-            "failures": []
+            "failures": [],
+            "client": true
           },
           "event": "FL_SH_DONE",
           "payload": {
