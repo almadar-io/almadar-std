@@ -574,9 +574,9 @@ orbital AppLayoutOrbital {
         })
       UnreadRowsLoaded -> idle
         (emit UNREAD_COUNTED { items: (array/map ?data (fn row { id: @row.id, message: (default @row.message ""), createdAt: (if (validate/required @row.recordedAt) (time/format @row.recordedAt "YYYY-MM-DDTHH:mm:ss") ""), read: false, link: (default @row.link "") })) })
-      NOTIFY_OPENED -> idle when (and @config.enabled (validate/required (default ?id "")))
+      NOTIFY_OPENED -> idle when (and @config.enabled (validate/required ?id))
         (persist update AppLayoutUnread { id: ?id, read: true } { emit: { success: UnreadRowRead, failure: UnreadLoadFailed } })
-      NOTIFY_OPENED -> idle when (not (and @config.enabled (validate/required (default ?id ""))))
+      NOTIFY_OPENED -> idle when (not (and @config.enabled (validate/required ?id)))
       UnreadRowRead -> idle
         (fetch AppLayoutUnread {
           limit: @config.maxUnread
