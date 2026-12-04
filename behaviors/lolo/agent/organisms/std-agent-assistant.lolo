@@ -537,8 +537,9 @@ orbital AgentRecordsOrbital {
   }
   entity AgentMessage [persistent: agentMessages] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user!
   }
   entity AgentMemory [persistent: agentMemories] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
@@ -547,9 +548,11 @@ orbital AgentRecordsOrbital {
   }
   entity AgentChat [persistent: agentChats] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @delete (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
-    ownerId : string!
+    ownerId : @user!
     title : string = ""
     startedAt : instant
     lastActiveAt : instant!

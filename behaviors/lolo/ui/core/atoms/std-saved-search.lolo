@@ -16,8 +16,11 @@ orbital SavedSearchOrbital {
 
   entity SavedSearch [persistent: savedsearches] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @delete (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user? @description "Who saved the search; stamped from the signed-in viewer, empty when nobody is signed in." @synonyms "owner, account, saver" = null
     name : string! @description "A user-defined label for the saved search." @synonyms "title, label, search name"
     query : string @description "The text of the search query." @synonyms "search, expression, criteria"
     filters : Map string string @description "Criteria used to define the search." @synonyms "criteria, conditions, constraints" = {}
@@ -149,6 +152,7 @@ orbital SavedSearchOrbital {
           name: (if (validate/required @entity.query) @entity.query @config.defaultSearchName)
           query: @entity.query
           filters: @entity.filters
+          ownerId: @user.id
           userId: @user.id
           createdAt: @now
         } {

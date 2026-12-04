@@ -30,7 +30,7 @@ type CwTr = { f : [string]!, e : string!, to : string!, live : boolean! }
 type CwStrs = Map string [string]
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintComposedWiringCodes = { composedStateUnreachable : LintCodeDecl , composedTransitionUnreachable : LintCodeDecl , stateTrapped : LintCodeDecl , initArmNeverFires : LintCodeDecl }
+type LintComposedWiringCodes = { composedStateUnreachable : LintCodeDecl , composedTransitionUnreachable : LintCodeDecl , stateTrapped : LintCodeDecl , initArmNeverFires : LintCodeDecl , composedSharedAnswer : LintCodeDecl }
 
 type WalkSlot = { kind : string!, args : [number] }
 orbital OrbLintComposedWiringOrbital {
@@ -92,8 +92,27 @@ orbital OrbLintComposedWiringOrbital {
                               (if (= @d null) @nos
                                 (array/map (object/get (tree/index @d [] { prefixes: [""] }) "" []) (fn h (default (as (object/get @h "node") string) "")))))
                             @nos)))))))))))))
-                (prodSet (default (object/fromEntries (array/map @prodList (fn e [@e, true]))) {})))
-            (array/flatten (array/map @orbitals (fn (o oi)
+                (prodSet (default (object/fromEntries (array/map @prodList (fn e [@e, true]))) {}))
+                (allT : [CwTrait] (array/flatten (array/map @orbitals (fn o (object/get @o "traits" @notd)))))
+                (shared : [OrbFinding] (array/flatten (array/map @allT (fn h
+                  (let ((hn (object/get @h "name" "")) (hl (object/get @h "listens" @nolis)))
+                    (if (not (object/has @h "sourceBehavior")) @nof
+                      (let ((reqs : [string] (array/sort (array/unique (array/flatten (array/map @allT (fn a
+                              (let ((an (object/get @a "name" "")))
+                                (if (= @an @hn) @nos
+                                  (if (array/some @hl (fn l (and (array/includes (object/get @entity.byEffect @an @nos) (object/get @l "event" "")) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @an))))) [@an] @nos))))))))))
+                        (if (< (array/len @reqs) 2) @nof
+                          (array/flatten (array/map (array/sort (array/unique (object/get @entity.byEffect @hn @nos))) (fn ev
+                            (let ((lis (array/filter @reqs (fn rn
+                                  (array/some (array/filter @allT (fn x (= (object/get @x "name" "") @rn))) (fn x
+                                    (array/some (object/get @x "listens" @nolis) (fn l
+                                      (and (= (object/get @l "event" "") @ev)
+                                           (not (object/has @l "guard"))
+                                           (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @hn))
+                                           (not (array/some (object/get @x "stateMachine.transitions" @notr) (fn tr (and (= (object/get @tr "event" "") (object/get @l "triggers" "")) (!= (object/get @tr "guard" null) null))))))))))))))
+                              (if (< (array/len @lis) 2) @nof
+                                [{ code: @config.codes.composedSharedAnswer.code, path: (str/concat @hn "." @ev), message: (str/concat "'" @hn "' answers " (str/join (array/map @reqs (fn r (str/concat "'" @r "'"))) ", ") " and its answer " @ev " is listened to by " (str/join (array/map @lis (fn r (str/concat "'" @r "'"))) ", ") " with no payload guard: an answer reaches a requester that did not ask, and an idle requester keeps it and reads it as the answer to its next request (EXEC-QUEUE-14)"), suggestion: (str/concat "compose one " @hn " per requester (each answer has exactly one listener, the one that asked)"), severity: "warning" }]))))))))))))))
+            (array/concat (array/flatten (array/map @orbitals (fn (o oi)
               (array/flatten (array/map (object/get @o "traits" @notd) (fn (t ti)
                 (if (not (object/has @t "stateMachine")) @nof
                   (let ((composed (object/has @t "sourceBehavior")) (tn (object/get @t "name" ""))
@@ -159,7 +178,7 @@ orbital OrbLintComposedWiringOrbital {
                                                     (and @composed (array/some @ex (fn x (and (not (object/has @prodSet (object/get @x "e"))) (not (array/includes @locIn (object/get @x "e"))) (not (array/includes @declared (object/get @x "e"))))))))
                                               @nof
                                               (let ((evs (array/sort (array/unique (array/map (array/filter @ex (fn x (not (array/includes @entity.busExcluded (object/get @x "e"))))) (fn x (object/get @x "e")))))))
-                                                [{ code: @config.codes.stateTrapped.code, path: (str/concat @tp ".stateMachine.states[" @si "]"), message: (str/concat "'" @tn "' can never leave state '" @sn "' once it is there: " "every exit waits on " (str/join @evs ", ") ", which nothing in the program sends (a lifecycle arm such as INIT fires on a mount and is an exit only from the initial state)"), suggestion: (str/concat "fire " (let ((e0 (array/first @evs))) (if (= @e0 null) "an event that leaves the state" @e0)) " from a control the state paints or from an effect, or route it in: `listens { <Trait>.<EVENT> -> " (let ((e0 (array/first @evs))) (if (= @e0 null) "<EVENT>" @e0)) " }` on '" @tn "'"), severity: "error" }])))))))))))))))))))))))))))))
+                                                [{ code: @config.codes.stateTrapped.code, path: (str/concat @tp ".stateMachine.states[" @si "]"), message: (str/concat "'" @tn "' can never leave state '" @sn "' once it is there: " "every exit waits on " (str/join @evs ", ") ", which nothing in the program sends (a lifecycle arm such as INIT fires on a mount and is an exit only from the initial state)"), suggestion: (str/concat "fire " (let ((e0 (array/first @evs))) (if (= @e0 null) "an event that leaves the state" @e0)) " from a control the state paints or from an effect, or route it in: `listens { <Trait>.<EVENT> -> " (let ((e0 (array/first @evs))) (if (= @e0 null) "<EVENT>" @e0)) " }` on '" @tn "'"), severity: "error" }]))))))))))))))))))))))))))) @shared)))
         (emit LINT_FINISH { })
       LINT_TRY -> ready when (not (and (= @entity.progScope @entity.firedScope) @entity.haveBus))
       LINT_FINISH -> ready
@@ -191,7 +210,7 @@ orbital OrbLintComposedWiringOrbital {
     }
 
     config {
-      codes : LintComposedWiringCodes = { composedStateUnreachable: { code: "ORB_COMPOSED_STATE_UNREACHABLE", category: "circuit", description: "A composed trait can never enter some states because nothing in the program sends the events that enter them" }, initArmNeverFires: { code: "ORB_CIRCUIT_INIT_ARM_NEVER_FIRES", category: "circuit", description: "Every INIT arm of a trait's initial state is guarded by a condition that is false for the composition's config and no other arm of that state can fire, so the trait never starts" }, stateTrapped: { code: "ORB_STATE_TRAPPED", category: "composed", description: "A trait can reach a state that no event the program sends can take it out of" }, composedTransitionUnreachable: { code: "ORB_COMPOSED_TRANSITION_UNREACHABLE", category: "composed", description: "A composed trait handles events that nothing in the program ever sends" } }
+      codes : LintComposedWiringCodes = { composedStateUnreachable: { code: "ORB_COMPOSED_STATE_UNREACHABLE", category: "circuit", description: "A composed trait can never enter some states because nothing in the program sends the events that enter them" }, initArmNeverFires: { code: "ORB_CIRCUIT_INIT_ARM_NEVER_FIRES", category: "circuit", description: "Every INIT arm of a trait's initial state is guarded by a condition that is false for the composition's config and no other arm of that state can fire, so the trait never starts" }, composedSharedAnswer: { code: "ORB_COMPOSED_SHARED_ANSWER", category: "wiring", description: "A composed helper answers two or more requesters and the answer is listened to by more than one of them with no payload guard, so an answer reaches a requester that did not ask" }, stateTrapped: { code: "ORB_STATE_TRAPPED", category: "composed", description: "A trait can reach a state that no event the program sends can take it out of" }, composedTransitionUnreachable: { code: "ORB_COMPOSED_TRANSITION_UNREACHABLE", category: "composed", description: "A composed trait handles events that nothing in the program ever sends" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
       overlaySlots : [string] = ["modal", "drawer", "dock", "overlay"]

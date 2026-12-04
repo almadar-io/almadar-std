@@ -13,8 +13,9 @@ orbital StoredFileOrbital {
 
   entity StoredFile [persistent: storedfiles] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user? @description "Who owns the file; the composer that creates the row stamps it from the signed-in viewer." @synonyms "owner, account, uploader" = null
     name : string! @description "The file's display name or title." @synonyms "title, label, filename"
     path : string @description "The location of the file within the storage system." @synonyms "location, filepath, address" = ""
     mimeType : string @description "The file's content type, indicating its format." @synonyms "type, format, media type" = ""
