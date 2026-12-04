@@ -442,7 +442,7 @@ orbital CalendarEventOrbital {
           type: typography
           variant: h4
         }, {
-          entity: (array/filter ?data (fn item @config.rowWhen))
+          entity: (array/sort (array/filter ?data (fn item (and @config.rowWhen (validate/required (object/get @item @config.startField)) (not (time/isBefore (time/toDate (object/get @item @config.startField)) (time/toDate (time/now))))))) @config.startField "asc")
           fields: @config.fields
           itemActions: (array/filter @config.agendaItemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
           look: @config.tableLook

@@ -10,7 +10,7 @@ type NotifyWebhookPayload = { message : string, recipient : string, severity : s
 type PushKeysTarget = { p256dh : string, auth : string }
 type PushTarget = { endpoint : string, keys : PushKeysTarget }
 type NotifyPeople = [string]
-type SubRow = { userId : string, kind : string, token : string, endpoint : string, p256dh : string, auth : string }
+type SubRow = { id : string, userId : string, kind : string, token : string, endpoint : string, p256dh : string, auth : string }
 uses Email from "std/behaviors/std-email"
 uses Twilio from "std/behaviors/std-twilio"
 uses Push from "std/behaviors/std-push"
@@ -51,10 +51,18 @@ orbital NotifyOnEventOrbital {
     pushToken : string @description "Scratch: the fcm or apns device token of the recipient's subscription." = ""
     queue : [string] @description "Scratch: the recipients still waiting in the current dispatch, sent one after another." @synonyms "pending recipients" = []
     onlyList : [string] @description "Scratch: the people the current event narrows its audience to (the onlyField of its data); empty keeps the whole audience." = []
-    forcedChannel : string @description "Scratch: the channel a gated delivery (CHANNEL_DELIVER) sends through; empty on the event path." = ""
-    deliverLink : string @description "Scratch: the in-app path a gated delivery carries into the email body and the push deep link; empty on the event path." = ""
-    emailTo : string @description "Scratch: the address resolved for the current gated email recipient." = ""
-    pushRest : [SubRow] @description "Scratch: the current recipient's push subscriptions still waiting to be sent, one after another." = []
+    sendQueue : [string] @description "Scratch (ChannelSender): the recipients still waiting in the current delivery, sent one after another." = []
+    sendRecipient : string @description "Scratch (ChannelSender): the recipient being sent to." = ""
+    sendChannel : string @description "Scratch (ChannelSender): the channel of the current delivery, email or push." = ""
+    sendMessage : string @description "Scratch (ChannelSender): the message of the current delivery." = ""
+    sendSeverity : string @description "Scratch (ChannelSender): the severity of the current delivery." = info
+    sendLink : string @description "Scratch (ChannelSender): the in-app path of the current delivery, carried into the email body and the push deep link." = ""
+    sendSubject : string @description "Scratch (ChannelSender): the subject the delivery names; blank uses the emailSubject knob." = ""
+    sendTitle : string @description "Scratch (ChannelSender): the push title the delivery names; blank uses the pushTitle knob." = ""
+    sendIcon : string @description "Scratch (ChannelSender): the push icon the delivery names; blank uses the pushIcon knob." = ""
+    sendAddressed : boolean @description "Scratch (ChannelSender): whether the recipients are already email addresses, so no person lookup is needed." = false
+    emailTo : string @description "Scratch (ChannelSender): the address resolved for the current email recipient." = ""
+    pushRest : [SubRow] @description "Scratch (ChannelSender): the current recipient's push subscriptions still waiting to be sent, one after another." = []
   }
 
   entity NotificationPreference [persistent: notificationPreferences] {
@@ -90,7 +98,7 @@ orbital NotifyOnEventOrbital {
 
   trait NotifyEmailApi = Email.traits.EmailSender {
     listens {
-      NotifyOnEventListener.EMAIL_SEND -> EMAIL_SEND
+      ChannelSender.EMAIL_SEND -> EMAIL_SEND
       NotifyEmailApiSendgridHttp.HTTP_REPLIED -> EMAIL_SENDGRID_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) "") }
       NotifyEmailApiSendgridHttp.HTTP_FAILED -> EMAIL_SENDGRID_FAILED with { error: ?error, kind: ?kind }
       NotifyEmailApiResendHttp.HTTP_REPLIED -> EMAIL_RESEND_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) "") }
@@ -150,7 +158,7 @@ orbital NotifyOnEventOrbital {
 
   trait NotifyPushApi = Push.traits.PushClient {
     listens {
-      NotifyOnEventListener.PUSH_SEND -> PUSH_SEND
+      ChannelSender.PUSH_SEND -> PUSH_SEND
       PUSH_CHECKED
       PUSH_SALT_DRAWN {
         value : string!
@@ -220,7 +228,7 @@ orbital NotifyOnEventOrbital {
 
   trait NotifyFcmApi = Push.traits.FcmClient {
     listens {
-      NotifyOnEventListener.FCM_SEND -> FCM_SEND
+      ChannelSender.FCM_SEND -> FCM_SEND
       NotifyFcmHttp.HTTP_REPLIED -> FCM_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") }
       NotifyFcmHttp.HTTP_FAILED -> FCM_HTTP_FAILED with { error: ?error, kind: ?kind }
     }
@@ -284,58 +292,12 @@ orbital NotifyOnEventOrbital {
         (set @entity.severity @config.severity)
         (set @entity.recipient "")
         (set @entity.queue [])
-        (set @entity.forcedChannel "")
-        (set @entity.deliverLink "")
-        (set @entity.emailTo "")
-        (set @entity.pushRest [])
         (set @entity.onlyList (if (= @config.onlyField "") [] (default (as (object/get (default ?data {}) @config.onlyField) NotifyPeople) [])))
         (if (= @config.audience "subscribers") (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_AUDIENCE_LOADED } }) (do (set @entity.queue (array/filter (if (= (array/len @config.recipients) 0) [(if (not (= @config.fallbackRecipient "")) @config.fallbackRecipient @user.id)] @config.recipients) (fn r (and (not (and @config.excludeActor (= @r @user.id))) (or (= (array/len @entity.onlyList) 0) (array/includes @entity.onlyList @r)))))) (emit NOTIFY_NEXT {})))
       NOTIFY_AUDIENCE_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
       NOTIFY_AUDIENCE_LOADED -> idle
         (set @entity.queue (array/unique (array/filter (array/map ?data (fn s (default (object/get @s userId) ""))) (fn r (and (!= @r "") (not (and @config.excludeActor (= @r @user.id))) (or (= (array/len @entity.onlyList) 0) (array/includes @entity.onlyList @r)))))))
-        (emit NOTIFY_NEXT {})
-      CHANNEL_DELIVER -> idle when (and (array/includes ["email", "push"] ?channel) (> (array/len (array/filter (default ?recipients []) (fn r (validate/required @r)))) 0))
-        (set @entity.message ?message)
-        (set @entity.severity (default ?severity "info"))
-        (set @entity.recipient "")
-        (set @entity.forcedChannel ?channel)
-        (set @entity.deliverLink (default ?link ""))
-        (set @entity.emailTo "")
-        (set @entity.pushRest [])
-        (set @entity.queue (array/unique (array/filter ?recipients (fn r (validate/required @r)))))
-        (emit NOTIFY_CHANNEL_NEXT {})
-      NOTIFY_CHANNEL_NEXT -> idle when (> (array/len @entity.queue) 0)
-        (set @entity.recipient (array/first @entity.queue))
-        (set @entity.queue (array/slice @entity.queue 1))
-        (set @entity.channel @entity.forcedChannel)
-        (set @entity.dispatched false)
-        (set @entity.emailTo "")
-        (set @entity.recordedAt @now)
-        (if (array/includes @config.suppressionList @entity.recipient) (emit NOTIFY_SKIPPED {}) (if (= @entity.channel "email") (fetch @config.personEntity { limit: @config.maxPersonRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PERSON_LOADED } }) (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PUSH_SUBS } })))
-      NOTIFY_CHANNEL_NEXT -> idle when (= (array/len @entity.queue) 0)
-      NOTIFY_PERSON_LOADED -> idle when (> ?totalCount (array/len ?data))
-        (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "The person entity has " ?totalCount " rows, over the maxPersonRows cap of " @config.maxPersonRows) })
-      NOTIFY_PERSON_LOADED -> idle
-        (set @entity.emailTo (let ((row (array/first (array/filter ?data (fn p (= (object/get @p id) @entity.recipient)))))) (if (or (= @row null) (= @config.emailField null)) "" (default (object/get @row @config.emailField) ""))))
-        (if (= @entity.emailTo "") (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: "no-email-address"
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (emit EMAIL_SEND {
-          body: (if (= @entity.deliverLink "") @entity.message (str/concat @entity.message "\n" @config.appBaseUrl @entity.deliverLink))
-          subject: (if (= @config.emailSubject "") @entity.message @config.emailSubject)
-          to: @entity.emailTo
-        }))
-      NOTIFY_ADVANCE -> idle when (> (array/len @entity.pushRest) 0)
-        (emit NOTIFY_PUSH_NEXT {})
-      NOTIFY_ADVANCE -> idle when (and (= (array/len @entity.pushRest) 0) (!= @entity.forcedChannel ""))
-        (emit NOTIFY_CHANNEL_NEXT {})
-      NOTIFY_ADVANCE -> idle when (and (= (array/len @entity.pushRest) 0) (= @entity.forcedChannel ""))
         (emit NOTIFY_NEXT {})
       NOTIFY_NEXT -> idle when (> (array/len @entity.queue) 0)
         (set @entity.recipient (array/first @entity.queue))
@@ -360,9 +322,13 @@ orbital NotifyOnEventOrbital {
         })
       NOTIFY_NEXT -> idle when (= (array/len @entity.queue) 0)
       NOTIFY_RECORDED -> idle
-        (emit NOTIFY_ADVANCE {})
+        (emit NOTIFY_NEXT {})
       NOTIFY_SKIPPED -> idle
-        (emit NOTIFY_ADVANCE {})
+        (emit NOTIFY_NEXT {})
+      NOTIFY_HANDED_OFF -> idle
+        (emit NOTIFY_NEXT {})
+      NOTIFY_SEND_FAILED -> idle
+        (notify error (str/concat (if (= ?channel "email") (i18n/t "couldntSendEmailWithError") (i18n/t "couldntSendPushWithError")) " " (default ?message "")))
       NOTIFY_PREFS_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "NotificationPreference has " ?totalCount " rows, over the maxPreferenceRows cap of " @config.maxPreferenceRows) })
       NOTIFY_PREFS_LOADED -> idle
@@ -408,14 +374,32 @@ orbital NotifyOnEventOrbital {
           recipient: @entity.recipient
           recordedAt: @now
           severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (if (= @entity.channel email) (emit EMAIL_SEND {
-          body: @entity.message
-          subject: (if (= @config.emailSubject "") @entity.message @config.emailSubject)
-          to: @entity.recipient
+        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (if (= @entity.channel email) (emit CHANNEL_DELIVER {
+          channel: "email"
+          recipients: [@entity.recipient]
+          message: @entity.message
+          severity: @entity.severity
+          link: ""
+          eventKey: @config.eventKey
+          addressed: true
+          subject: @config.emailSubject
+          title: ""
+          icon: ""
         }) (if (= @entity.channel sms) (emit TWILIO_SEND_SMS {
           body: @entity.message
           to: @entity.recipient
-        }) (if (= @entity.channel push) (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PUSH_SUBS } }) (if (= @config.webhookPath "") (persist create NotificationRecord {
+        }) (if (= @entity.channel push) (emit CHANNEL_DELIVER {
+          channel: "push"
+          recipients: [@entity.recipient]
+          message: @entity.message
+          severity: @entity.severity
+          link: @config.pushDeepLink
+          eventKey: @config.eventKey
+          addressed: false
+          subject: ""
+          title: @config.pushTitle
+          icon: @config.pushIcon
+        }) (if (= @config.webhookPath "") (persist create NotificationRecord {
           channel: @entity.channel
           dispatched: false
           message: @entity.message
@@ -426,65 +410,6 @@ orbital NotifyOnEventOrbital {
           event: @entity.message
           payload: { message: @entity.message, recipient: @entity.recipient, severity: @entity.severity }
         }))))))
-      NOTIFY_PUSH_SUBS -> idle when (> ?totalCount (array/len ?data))
-        (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
-      NOTIFY_PUSH_SUBS -> idle
-        (set @entity.pushRest (array/filter ?data (fn s (and (= (object/get @s userId) @entity.recipient) (array/includes ["webpush", "fcm", "apns"] (object/get @s kind))))))
-        (emit NOTIFY_PUSH_NEXT {})
-      NOTIFY_PUSH_NEXT -> idle
-        (let ((m (array/first @entity.pushRest))) (do (set @entity.pushKind (if (= @m null) "" (object/get @m kind))) (set @entity.pushToken (if (= @m null) "" (default (object/get @m token) ""))) (set @entity.pushEndpoint (if (= @m null) "" (object/get @m endpoint))) (set @entity.pushP256dh (if (= @m null) "" (object/get @m p256dh))) (set @entity.pushAuth (if (= @m null) "" (object/get @m auth)))))
-        (set @entity.pushRest (array/slice @entity.pushRest 1))
-        (if (= @entity.pushKind "") (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: "no-push-subscription"
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (if (= @entity.pushKind "fcm") (emit FCM_SEND {
-          token: @entity.pushToken
-          title: (if (= @config.pushTitle "") @entity.message @config.pushTitle)
-          body: @entity.message
-          url: (if (= @entity.deliverLink "") @config.pushDeepLink @entity.deliverLink)
-        }) (if (= @entity.pushKind "apns") (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: "apns-not-supported"
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (emit PUSH_SEND {
-          subscription: { endpoint: @entity.pushEndpoint, keys: { auth: @entity.pushAuth, p256dh: @entity.pushP256dh } }
-          title: (if (= @config.pushTitle "") @entity.message @config.pushTitle)
-          body: @entity.message
-          url: (if (= @entity.deliverLink "") @config.pushDeepLink @entity.deliverLink)
-          icon: @config.pushIcon
-        }))))
-      NOTIFY_EMAIL_SENT -> idle
-        (set @entity.dispatched true)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: true
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-      NOTIFY_EMAIL_FAILED -> idle
-        (set @entity.dispatched false)
-        (set @entity.error ?message)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: @entity.error
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (str/concat (i18n/t "couldntSendEmailWithError") " " ?message))
       NOTIFY_SMS_SENT -> idle
         (set @entity.dispatched true)
         (persist create NotificationRecord {
@@ -531,29 +456,6 @@ orbital NotifyOnEventOrbital {
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
         (notify error (str/concat (i18n/t "couldntSendWebhookWithError") " " ?message))
-      NOTIFY_PUSH_SENT -> idle
-        (set @entity.dispatched true)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: true
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-      NOTIFY_PUSH_FAILED -> idle
-        (set @entity.dispatched false)
-        (set @entity.error ?message)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: @entity.error
-          message: @entity.message
-          recipient: @entity.recipient
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (notify error (str/concat (i18n/t "couldntSendPushWithError") " " ?message))
       NOTIFY_LOOKUP_FAILED -> idle
         (set @entity.dispatched false)
         (set @entity.error ?error)
@@ -569,7 +471,7 @@ orbital NotifyOnEventOrbital {
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLookUpPreferencesWithError") " " ?error) (i18n/t "couldntLookUpPreferences")))
       NOTIFY_WRITE_FAILED -> idle
         (notify error (str/concat (i18n/t "couldntRecordWithError") " " (default ?error "")))
-        (emit NOTIFY_ADVANCE {})
+        (emit NOTIFY_NEXT {})
     }
 
     emits {
@@ -591,12 +493,6 @@ orbital NotifyOnEventOrbital {
       }
         @description "Rolling 7-day NotificationRecord window loaded; the arm enforces frequencyCapPerWeek then dispatches"
         @tier "secondary"
-      NOTIFY_PUSH_SUBS {
-        data : [SubRow]!
-        totalCount : number!
-      }
-        @description "PushSubscription rows loaded; the arm picks the recipient's subscription and dispatches push.send"
-        @tier "secondary"
       NOTIFY_AUDIENCE_LOADED {
         data : [SubRow]!
         totalCount : number!
@@ -606,21 +502,6 @@ orbital NotifyOnEventOrbital {
       NOTIFY_NEXT { }
         @description "Internal: start the next recipient in the queue, or finish when it is empty"
         @tier "internal"
-      NOTIFY_CHANNEL_NEXT { }
-        @description "Internal: start the next recipient of a gated delivery, or finish when the queue is empty"
-        @tier "internal"
-      NOTIFY_PUSH_NEXT { }
-        @description "Internal: send the recipient's next push subscription"
-        @tier "internal"
-      NOTIFY_ADVANCE { }
-        @description "Internal: a recipient's send is settled, so the next push subscription, gated recipient or event recipient starts"
-        @tier "internal"
-      NOTIFY_PERSON_LOADED {
-        data : [@entity @config.personEntity]!
-        totalCount : number!
-      }
-        @description "Person rows loaded for a gated email delivery; the arm reads the recipient's address from emailField"
-        @tier "secondary"
       NOTIFY_RECORDED {
         id : string!
       }
@@ -629,12 +510,19 @@ orbital NotifyOnEventOrbital {
       NOTIFY_SKIPPED { }
         @description "Internal: a recipient on the suppression list was skipped, so the queue moves on"
         @tier "internal"
-      EMAIL_SEND -> external {
-        to : string!
-        subject : string!
-        body : string!
+      CHANNEL_DELIVER -> external {
+        channel : string!
+        recipients : [string]!
+        message : string!
+        severity : string
+        link : string
+        eventKey : string
+        addressed : boolean
+        subject : string
+        title : string
+        icon : string
       }
-        @description "Ask std-email to send the email-channel notification."
+        @description "Ask the channel sender to deliver the email- or push-channel notification and write its audit row."
         @tier "secondary"
       TWILIO_SEND_SMS -> external {
         to : string!
@@ -647,23 +535,6 @@ orbital NotifyOnEventOrbital {
         payload : NotifyWebhookPayload!
       }
         @description "Ask std-webhook to post the webhook-channel notification."
-        @tier "secondary"
-      PUSH_SEND -> external {
-        subscription : PushTarget!
-        title : string!
-        body : string!
-        url : string
-        icon : string
-      }
-        @description "Ask std-push to send the push-channel notification."
-        @tier "secondary"
-      FCM_SEND -> external {
-        token : string!
-        title : string!
-        body : string!
-        url : string
-      }
-        @description "Ask std-push's FcmClient to send the push-channel notification to an Android device."
         @tier "secondary"
       NOTIFY_LOOKUP_FAILED {
         error : string!
@@ -680,14 +551,10 @@ orbital NotifyOnEventOrbital {
     }
 
     listens {
-      NotifyEmailApi.EMAIL_SENT -> NOTIFY_EMAIL_SENT
-      NotifyEmailApi.EMAIL_SEND_FAILED -> NOTIFY_EMAIL_FAILED
+      ChannelSender.CHANNEL_SETTLED -> NOTIFY_HANDED_OFF
+      ChannelSender.CHANNEL_SEND_FAILED -> NOTIFY_SEND_FAILED
       NotifySmsApi.TWILIO_SMS_RESULT -> NOTIFY_SMS_SENT
       NotifySmsApi.TWILIO_SMS_FAILED -> NOTIFY_SMS_FAILED
-      NotifyPushApi.PUSH_SEND_RESULT -> NOTIFY_PUSH_SENT
-      NotifyPushApi.PUSH_SEND_FAILED -> NOTIFY_PUSH_FAILED
-      NotifyFcmApi.FCM_SEND_RESULT -> NOTIFY_PUSH_SENT
-      NotifyFcmApi.FCM_SEND_FAILED -> NOTIFY_PUSH_FAILED
       NotifyWebhookApi.WEBHOOK_RESULT -> NOTIFY_WEBHOOK_SENT
       NotifyWebhookApi.WEBHOOK_FAILED -> NOTIFY_WEBHOOK_FAILED
       NOTIFY_WEBHOOK_SENT {
@@ -700,22 +567,11 @@ orbital NotifyOnEventOrbital {
         message : string!
         attempts : number!
       }
-      NOTIFY_PUSH_SENT {
-        statusCode : number!
-        ok : boolean!
-        expired : boolean!
+      NOTIFY_HANDED_OFF {
       }
-      NOTIFY_PUSH_FAILED {
-        code : string
-        message : string!
-      }
-      NOTIFY_EMAIL_SENT {
-        id : string
-        status : string!
-      }
-      NOTIFY_EMAIL_FAILED {
-        code : string
-        message : string!
+      NOTIFY_SEND_FAILED {
+        channel : string
+        message : string
       }
       NOTIFY_SMS_SENT {
         sid : string!
@@ -738,29 +594,10 @@ orbital NotifyOnEventOrbital {
         data : [AuditRow]!
         totalCount : number!
       }
-      NOTIFY_PUSH_SUBS {
-        data : [SubRow]!
-        totalCount : number!
-      }
       NOTIFY_AUDIENCE_LOADED {
         data : [SubRow]!
         totalCount : number!
       }
-      NOTIFY_PERSON_LOADED {
-        data : [@entity @config.personEntity]!
-        totalCount : number!
-      }
-      CHANNEL_DELIVER {
-        channel : string!
-        recipients : [string]!
-        message : string!
-        severity : string
-        link : string
-        eventKey : string
-      }
-        @description "A notification already cleared by the recipients' settings, to send outside the app through the named channel (email or push), one recipient after another."
-        @synonyms "send externally, email, push, deliver by channel"
-        @tier "domain"
     }
 
     config {
@@ -896,7 +733,270 @@ orbital NotifyOnEventOrbital {
         @description "Most NotificationRecord rows from the last 7 days one dispatch may read to enforce the frequency cap. The window covers every recipient and channel, and a partial count could let a capped recipient through; a window with more rows refuses the dispatch through the lookup-failed record instead."
         @synonyms "cap window limit, audit window cap"
         @tier "policy"
-      personEntity : entity = NotificationPreference
+      maxSubscriptionRows : number = 10000
+        @label "Push subscription rows per lookup"
+        @description "Most PushSubscription rows one push dispatch may read. The recipient's subscription is picked from the whole table in memory, so a partial read could report no subscription; a table with more rows refuses the dispatch through the lookup-failed record instead."
+        @synonyms "subscription read limit, subscription cap"
+        @tier "policy"
+    }
+  }
+
+  ;; Email and push sending with no UI: one recipient after another, one audit row per send. Hears CHANNEL_DELIVER from the gate (std-notification-preferences DELIVER_EXTERNAL) or from the event listener, and owns the service asks and their results.
+  trait ChannelSender -> NotificationRecord {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CHANNEL_DELIVER -> idle when (and (array/includes ["email", "push"] ?channel) (> (array/len (array/filter (default ?recipients []) (fn r (validate/required @r)))) 0))
+        (set @entity.sendChannel ?channel)
+        (set @entity.sendMessage ?message)
+        (set @entity.sendSeverity (default ?severity "info"))
+        (set @entity.sendLink (default ?link ""))
+        (set @entity.sendSubject (default ?subject ""))
+        (set @entity.sendTitle (default ?title ""))
+        (set @entity.sendIcon (default ?icon ""))
+        (set @entity.sendAddressed (default ?addressed false))
+        (set @entity.sendRecipient "")
+        (set @entity.emailTo "")
+        (set @entity.pushRest [])
+        (set @entity.sendQueue (array/unique (array/filter ?recipients (fn r (validate/required @r)))))
+        (emit SEND_NEXT {})
+      SEND_NEXT -> idle when (> (array/len @entity.sendQueue) 0)
+        (set @entity.sendRecipient (array/first @entity.sendQueue))
+        (set @entity.sendQueue (array/slice @entity.sendQueue 1))
+        (set @entity.emailTo "")
+        (set @entity.recordedAt @now)
+        (if (= @entity.sendChannel "email") (if @entity.sendAddressed (do (set @entity.emailTo @entity.sendRecipient) (emit SEND_ADDRESS_READY {})) (fetch @config.personEntity { limit: @config.maxPersonRows, emit: { failure: SEND_LOOKUP_FAILED, success: SEND_PERSON_LOADED } })) (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: SEND_LOOKUP_FAILED, success: SEND_PUSH_SUBS } }))
+      SEND_NEXT -> idle when (= (array/len @entity.sendQueue) 0)
+        (emit CHANNEL_SETTLED {})
+      SEND_PERSON_LOADED -> idle when (> ?totalCount (array/len ?data))
+        (emit SEND_LOOKUP_FAILED { error: (str/concat "The person entity has " ?totalCount " rows, over the maxPersonRows cap of " @config.maxPersonRows) })
+      SEND_PERSON_LOADED -> idle
+        (set @entity.emailTo (let ((row (array/first (array/filter ?data (fn p (= (object/get @p id) @entity.sendRecipient)))))) (if (or (= @row null) (= @config.emailField null)) "" (default (object/get @row @config.emailField) ""))))
+        (emit SEND_ADDRESS_READY {})
+      SEND_ADDRESS_READY -> idle
+        (if (= @entity.emailTo "") (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: false
+          error: "no-email-address"
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } }) (emit EMAIL_SEND {
+          body: (if (= @entity.sendLink "") @entity.sendMessage (str/concat @entity.sendMessage "\n" @config.appBaseUrl @entity.sendLink))
+          subject: (if (= @entity.sendSubject "") (if (= @config.emailSubject "") @entity.sendMessage @config.emailSubject) @entity.sendSubject)
+          to: @entity.emailTo
+        }))
+      SEND_PUSH_SUBS -> idle when (> ?totalCount (array/len ?data))
+        (emit SEND_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
+      SEND_PUSH_SUBS -> idle
+        (set @entity.pushRest (array/filter ?data (fn s (and (= (object/get @s userId) @entity.sendRecipient) (or (not @config.ownedIdsOnly) (str/startsWith (default (object/get @s id) "") (str/concat @entity.sendRecipient ":"))) (array/includes ["webpush", "fcm", "apns"] (object/get @s kind))))))
+        (emit SEND_PUSH_NEXT {})
+      SEND_PUSH_NEXT -> idle
+        (let ((m (array/first @entity.pushRest))) (do (set @entity.pushKind (if (= @m null) "" (object/get @m kind))) (set @entity.pushToken (if (= @m null) "" (default (object/get @m token) ""))) (set @entity.pushEndpoint (if (= @m null) "" (object/get @m endpoint))) (set @entity.pushP256dh (if (= @m null) "" (object/get @m p256dh))) (set @entity.pushAuth (if (= @m null) "" (object/get @m auth)))))
+        (set @entity.pushRest (array/slice @entity.pushRest 1))
+        (if (= @entity.pushKind "") (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: false
+          error: "no-push-subscription"
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } }) (if (= @entity.pushKind "fcm") (emit FCM_SEND {
+          token: @entity.pushToken
+          title: (if (= @entity.sendTitle "") (if (= @config.pushTitle "") @entity.sendMessage @config.pushTitle) @entity.sendTitle)
+          body: @entity.sendMessage
+          url: (if (= @entity.sendLink "") @config.pushDeepLink @entity.sendLink)
+        }) (if (= @entity.pushKind "apns") (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: false
+          error: "apns-not-supported"
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } }) (emit PUSH_SEND {
+          subscription: { endpoint: @entity.pushEndpoint, keys: { auth: @entity.pushAuth, p256dh: @entity.pushP256dh } }
+          title: (if (= @entity.sendTitle "") (if (= @config.pushTitle "") @entity.sendMessage @config.pushTitle) @entity.sendTitle)
+          body: @entity.sendMessage
+          url: (if (= @entity.sendLink "") @config.pushDeepLink @entity.sendLink)
+          icon: (if (= @entity.sendIcon "") @config.pushIcon @entity.sendIcon)
+        }))))
+      SEND_EMAIL_SENT -> idle
+        (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: true
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } })
+      SEND_PUSH_SENT -> idle
+        (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: true
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } })
+      SEND_EMAIL_FAILED -> idle
+        (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: false
+          error: ?message
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } })
+        (emit CHANNEL_SEND_FAILED { channel: "email", message: ?message })
+      SEND_PUSH_FAILED -> idle
+        (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: false
+          error: ?message
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } })
+        (emit CHANNEL_SEND_FAILED { channel: "push", message: ?message })
+      SEND_LOOKUP_FAILED -> idle
+        (persist create NotificationRecord {
+          channel: @entity.sendChannel
+          dispatched: false
+          error: ?error
+          message: @entity.sendMessage
+          recipient: @entity.sendRecipient
+          recordedAt: @now
+          severity: @entity.sendSeverity
+        } { emit: { failure: SEND_WRITE_FAILED, success: SEND_RECORDED } })
+        (emit CHANNEL_SEND_FAILED { channel: @entity.sendChannel, message: ?error })
+      SEND_RECORDED -> idle when (> (array/len @entity.pushRest) 0)
+        (emit SEND_PUSH_NEXT {})
+      SEND_RECORDED -> idle when (= (array/len @entity.pushRest) 0)
+        (emit SEND_NEXT {})
+      SEND_WRITE_FAILED -> idle when (> (array/len @entity.pushRest) 0)
+        (emit SEND_PUSH_NEXT {})
+      SEND_WRITE_FAILED -> idle when (= (array/len @entity.pushRest) 0)
+        (emit SEND_NEXT {})
+    }
+
+    emits {
+      CHANNEL_SETTLED -> external {
+      }
+        @description "Every recipient of a delivery has been sent to or recorded; the caller may start its next one."
+        @tier "secondary"
+      CHANNEL_SEND_FAILED -> external {
+        channel : string
+        message : string
+      }
+        @description "A send or a lookup failed; its undispatched audit row is already written."
+        @tier "secondary"
+      EMAIL_SEND -> external {
+        to : string!
+        subject : string!
+        body : string!
+      }
+        @description "Ask std-email to send the email-channel notification."
+        @tier "secondary"
+      PUSH_SEND -> external {
+        subscription : PushTarget!
+        title : string!
+        body : string!
+        url : string
+        icon : string
+      }
+        @description "Ask std-push to send the push-channel notification."
+        @tier "secondary"
+      FCM_SEND -> external {
+        token : string!
+        title : string!
+        body : string!
+        url : string
+      }
+        @description "Ask std-push's FcmClient to send the push-channel notification to an Android device."
+        @tier "secondary"
+      SEND_NEXT { }
+        @tier "internal"
+      SEND_ADDRESS_READY { }
+        @tier "internal"
+      SEND_PUSH_NEXT { }
+        @tier "internal"
+      SEND_PERSON_LOADED {
+        data : [@entity @config.personEntity]!
+        totalCount : number!
+      }
+        @description "Person rows loaded for an email delivery; the arm reads the recipient's address from emailField"
+        @tier "secondary"
+      SEND_PUSH_SUBS {
+        data : [SubRow]!
+        totalCount : number!
+      }
+        @description "PushSubscription rows loaded; the arm queues the recipient's subscriptions"
+        @tier "secondary"
+      SEND_RECORDED {
+        id : string!
+      }
+        @tier "internal"
+      SEND_LOOKUP_FAILED {
+        error : string!
+      }
+        @tier "secondary"
+      SEND_WRITE_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      NotifyEmailApi.EMAIL_SENT -> SEND_EMAIL_SENT
+      NotifyEmailApi.EMAIL_SEND_FAILED -> SEND_EMAIL_FAILED
+      NotifyPushApi.PUSH_SEND_RESULT -> SEND_PUSH_SENT
+      NotifyPushApi.PUSH_SEND_FAILED -> SEND_PUSH_FAILED
+      NotifyFcmApi.FCM_SEND_RESULT -> SEND_PUSH_SENT
+      NotifyFcmApi.FCM_SEND_FAILED -> SEND_PUSH_FAILED
+      NotifyOnEventListener.CHANNEL_DELIVER -> CHANNEL_DELIVER
+      SEND_EMAIL_SENT {
+        id : string
+        status : string!
+      }
+      SEND_EMAIL_FAILED {
+        code : string
+        message : string!
+      }
+      SEND_PUSH_SENT {
+        statusCode : number!
+        ok : boolean!
+        expired : boolean!
+      }
+      SEND_PUSH_FAILED {
+        code : string
+        message : string!
+      }
+      CHANNEL_DELIVER {
+        channel : string!
+        recipients : [string]!
+        message : string!
+        severity : string
+        link : string
+        eventKey : string
+        addressed : boolean
+        subject : string
+        title : string
+        icon : string
+      }
+        @description "A notification to send outside the app through the named channel (email or push), one recipient after another. From the gate, the recipients are person ids and have already passed their settings; from the event listener, an email recipient is already an address (addressed)."
+        @synonyms "send externally, email, push, deliver by channel"
+        @tier "domain"
+    }
+
+    config {
+      personEntity : entity = NotificationRecord
         @label "Entity holding people's email addresses"
         @description "The entity whose rows hold each person's address, matched on id = the recipient; read only by a gated email delivery (CHANNEL_DELIVER). Set it to the app's person entity."
         @synonyms "people entity, user entity, directory"
@@ -916,10 +1016,29 @@ orbital NotifyOnEventOrbital {
         @description "Most personEntity rows one gated email delivery may read. The recipient's row is picked from the whole table in memory, so a partial read could miss the address; a table with more rows refuses the delivery through the lookup-failed record instead."
         @synonyms "person read limit, directory cap"
         @tier "policy"
+      emailSubject : string = ""
+        @label "Email subject"
+        @description "Subject line used when the delivery names none; falls back to the message when blank."
+        @tier "presentation"
+      pushTitle : string = ""
+        @label "Push title"
+        @description "Notification title used when the delivery names none; falls back to the message when blank."
+        @tier "presentation"
+      pushDeepLink : string = ""
+        @label "Push deep link"
+        @description "In-app path opened when the recipient clicks the push when the delivery carries no link. Blank = the app root."
+        @tier "presentation"
+      pushIcon : string = ""
+        @label "Push icon"
+        @description "Icon URL shown on the push when the delivery names none. Blank = the browser default."
+        @tier "presentation"
+      ownedIdsOnly : boolean = false
+        @label "Count only subscriptions whose id carries the owner?"
+        @description "On: a PushSubscription row counts for a recipient only when its id starts with the recipient's id and a colon, the id the std PushSubscriber writes. A program whose access rules limit a person to ids with their own prefix turns this on so a row that names someone else in userId reaches no one."
+        @tier "policy"
       maxSubscriptionRows : number = 10000
         @label "Push subscription rows per lookup"
-        @description "Most PushSubscription rows one push dispatch may read. The recipient's subscription is picked from the whole table in memory, so a partial read could report no subscription; a table with more rows refuses the dispatch through the lookup-failed record instead."
-        @synonyms "subscription read limit, subscription cap"
+        @description "Most PushSubscription rows one push delivery may read. The recipient's subscriptions are picked from the whole table in memory, so a partial read could report none; a table with more rows refuses the delivery through the lookup-failed record instead."
         @tier "policy"
     }
   }
@@ -1114,5 +1233,5 @@ orbital NotifyOnEventOrbital {
   }
 
   page boot as InboxDeliveryStart -> InboxDelivery
-  page "/notify-on-event" as NotifyOnEventPage -> InboxList, InboxActions, NotifyOnEventListener, NotifyFcmApi, NotifyFcmHttp, NotifyFcmHttpFrame, NotifyEmailApi, NotifyEmailApiSendgridHttp, NotifyEmailApiResendHttp, NotifyEmailApiTimeout, NotifySmsApi, NotifySmsApiHttp, NotifySmsApiTimeout, NotifyPushApi, NotifyPushFcmHttp, NotifyPushAndroidHttp, NotifyPushMozillaHttp, NotifyPushAppleHttp, NotifyPushWnsHttp, NotifyWebhookApi, NotifyWebhookApiHttp, NotifyWebhookApiTimeout, NotifyWebhookRetry
+  page "/notify-on-event" as NotifyOnEventPage -> InboxList, InboxActions, NotifyOnEventListener, ChannelSender, NotifyFcmApi, NotifyFcmHttp, NotifyFcmHttpFrame, NotifyEmailApi, NotifyEmailApiSendgridHttp, NotifyEmailApiResendHttp, NotifyEmailApiTimeout, NotifySmsApi, NotifySmsApiHttp, NotifySmsApiTimeout, NotifyPushApi, NotifyPushFcmHttp, NotifyPushAndroidHttp, NotifyPushMozillaHttp, NotifyPushAppleHttp, NotifyPushWnsHttp, NotifyWebhookApi, NotifyWebhookApiHttp, NotifyWebhookApiTimeout, NotifyWebhookRetry
 }

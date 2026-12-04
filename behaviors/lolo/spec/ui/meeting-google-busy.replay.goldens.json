@@ -1,0 +1,919 @@
+{
+ "atom": "ui/core/atoms/std-meeting.lolo",
+ "trait": "MeetingGoogleBusy",
+ "note": "std-meeting's MeetingGoogleBusy: hears AVAILABILITY_ASKED, maps people to emails through the person entity, asks Google free/busy through the composed std-google-calendar traits and answers each person with AVAILABILITY_BUSY_LOADED (source google); every failure answers with no intervals. Every positive case is paired with a control.",
+ "cases": [
+  {
+   "id": "an-ask-for-people-reads-their-rows",
+   "note": "AVAILABILITY_ASKED keeps the people and the window and reads the person rows",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_ASK",
+     "payload": {
+      "day": "2026-12-05",
+      "personIds": [
+       "u1",
+       "u2",
+       "u2"
+      ],
+      "dayStart": "2026-12-05T08:00:00.000Z",
+      "dayEnd": "2026-12-05T18:00:00.000Z"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "personIds": [
+        "u1",
+        "u2"
+       ],
+       "dayStart": "2026-12-05T08:00:00.000Z",
+       "dayEnd": "2026-12-05T18:00:00.000Z"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "let"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-ask-for-nobody-reads-nothing",
+   "note": "empty personIds: nothing is read and nothing is asked",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_ASK",
+     "payload": {
+      "day": "2026-12-05",
+      "personIds": [],
+      "dayStart": "2026-12-05T08:00:00.000Z",
+      "dayEnd": "2026-12-05T18:00:00.000Z"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "personIds": []
+      },
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "people-with-emails-are-asked-of-google-by-email",
+   "note": "the loaded rows name the calendars asked for the whole window",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "name": "Ana",
+        "email": "ana@x.si"
+       },
+       {
+        "id": "u2",
+        "name": "Bor",
+        "email": "bor@x.si"
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "emails": [
+        {
+         "personId": "u1",
+         "email": "ana@x.si"
+        },
+        {
+         "personId": "u2",
+         "email": "bor@x.si"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY",
+        "payload": {
+         "calendarIds": [
+          "ana@x.si",
+          "bor@x.si"
+         ],
+         "timeMin": "2026-12-05T08:00:00.000Z",
+         "timeMax": "2026-12-05T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-person-with-no-email-is-not-asked",
+   "note": "u2 has no email: only u1's calendar is asked and only u1 is mapped",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "name": "Ana",
+        "email": "ana@x.si"
+       },
+       {
+        "id": "u2",
+        "name": "Bor",
+        "email": ""
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "emails": [
+        {
+         "personId": "u1",
+         "email": "ana@x.si"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY",
+        "payload": {
+         "calendarIds": [
+          "ana@x.si"
+         ],
+         "timeMin": "2026-12-05T08:00:00.000Z",
+         "timeMax": "2026-12-05T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "nobody-with-an-email-answers-empty-without-asking-google",
+   "note": "no person has an email: every person is answered with no intervals and Google is not asked",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "name": "Ana",
+        "email": ""
+       },
+       {
+        "id": "u2",
+        "name": "Bor"
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": []
+          },
+          {
+           "personId": "u2",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-reply-is-mapped-back-to-each-person-by-email",
+   "note": "busy intervals of each calendar become that person's answer, source google",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "ana@x.si"
+     },
+     {
+      "personId": "u2",
+      "email": "bor@x.si"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_RESULT",
+     "payload": {
+      "calendars": [
+       {
+        "id": "ana@x.si",
+        "busy": [
+         {
+          "start": "2026-12-05T09:00:00Z",
+          "end": "2026-12-05T10:00:00Z"
+         }
+        ],
+        "error": ""
+       },
+       {
+        "id": "bor@x.si",
+        "busy": [],
+        "error": ""
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": [
+            {
+             "start": "2026-12-05T09:00:00.000Z",
+             "end": "2026-12-05T10:00:00.000Z",
+             "source": "google"
+            }
+           ]
+          },
+          {
+           "personId": "u2",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-calendar-google-could-not-read-answers-empty",
+   "note": "a calendar reported with an error contributes no intervals",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "ana@x.si"
+     },
+     {
+      "personId": "u2",
+      "email": "bor@x.si"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_RESULT",
+     "payload": {
+      "calendars": [
+       {
+        "id": "ana@x.si",
+        "busy": [
+         {
+          "start": "2026-12-05T09:00:00Z",
+          "end": "2026-12-05T10:00:00Z"
+         }
+        ],
+        "error": "notFound"
+       },
+       {
+        "id": "bor@x.si",
+        "busy": [
+         {
+          "start": "2026-12-05T11:00:00Z",
+          "end": "2026-12-05T12:00:00Z"
+         }
+        ],
+        "error": ""
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": []
+          },
+          {
+           "personId": "u2",
+           "intervals": [
+            {
+             "start": "2026-12-05T11:00:00.000Z",
+             "end": "2026-12-05T12:00:00.000Z",
+             "source": "google"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-email-is-matched-whatever-its-case",
+   "note": "Google may return the address in another case",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "Ana@X.si"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_RESULT",
+     "payload": {
+      "calendars": [
+       {
+        "id": "ana@x.si",
+        "busy": [
+         {
+          "start": "2026-12-05T09:00:00Z",
+          "end": "2026-12-05T10:00:00Z"
+         }
+        ],
+        "error": ""
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": [
+            {
+             "start": "2026-12-05T09:00:00.000Z",
+             "end": "2026-12-05T10:00:00.000Z",
+             "source": "google"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-person-with-no-email-is-answered-empty-after-a-reply",
+   "note": "u2 has no email mapping: u2 is answered with no intervals so no stale google busy stays",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "ana@x.si"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_RESULT",
+     "payload": {
+      "calendars": [
+       {
+        "id": "ana@x.si",
+        "busy": [
+         {
+          "start": "2026-12-05T09:00:00Z",
+          "end": "2026-12-05T10:00:00Z"
+         }
+        ],
+        "error": ""
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": [
+            {
+             "start": "2026-12-05T09:00:00.000Z",
+             "end": "2026-12-05T10:00:00.000Z",
+             "source": "google"
+            }
+           ]
+          },
+          {
+           "personId": "u2",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-google-failure-still-answers-with-no-intervals",
+   "note": "not connected or a Google error: every person is answered with no intervals",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "ana@x.si"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_FAILED",
+     "payload": {
+      "code": "NOT_CONNECTED",
+      "message": "Google Calendar is not connected"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": []
+          },
+          {
+           "personId": "u2",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-people-read-still-answers-with-no-intervals",
+   "note": "the person rows could not be read: every person is answered with no intervals",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleFailed",
+     "payload": {
+      "error": "x",
+      "code": "E"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": []
+          },
+          {
+           "personId": "u2",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-people-read-over-the-cap-answers-with-no-intervals",
+   "note": "a read holding more rows than the cap is refused through its failure event",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "email": "a@x.si"
+       }
+      ],
+      "totalCount": 5
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GoogleBusyPeopleFailed",
+        "payload": {
+         "code": "MEETING_PEOPLE_OVER_CAP"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "each-answer-is-emitted-for-one-person-with-the-google-source",
+   "note": "the head answer leaves as AVAILABILITY_BUSY_LOADED and the rest follow",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_BUSY_NEXT",
+     "payload": {
+      "answers": [
+       {
+        "personId": "u1",
+        "intervals": [
+         {
+          "start": "2026-12-05T09:00:00.000Z",
+          "end": "2026-12-05T10:00:00.000Z",
+          "source": "google"
+         }
+        ]
+       },
+       {
+        "personId": "u2",
+        "intervals": []
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AVAILABILITY_BUSY_LOADED",
+        "payload": {
+         "personId": "u1",
+         "source": "google",
+         "intervals": [
+          {
+           "start": "2026-12-05T09:00:00.000Z",
+           "end": "2026-12-05T10:00:00.000Z",
+           "source": "google"
+          }
+         ]
+        }
+       },
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u2",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-last-answer-ends-the-chain",
+   "note": "the only answer left is emitted and nothing follows",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_BUSY_NEXT",
+     "payload": {
+      "answers": [
+       {
+        "personId": "u2",
+        "intervals": []
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "AVAILABILITY_BUSY_LOADED",
+        "payload": {
+         "personId": "u2",
+         "source": "google",
+         "intervals": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-answers-left-emits-nothing",
+   "note": "an empty chain emits nothing",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_BUSY_NEXT",
+     "payload": {
+      "answers": []
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": []
+     }
+    }
+   ]
+  }
+ ]
+}

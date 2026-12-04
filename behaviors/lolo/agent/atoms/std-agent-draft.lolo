@@ -1,0 +1,304 @@
+app std-agent-draft [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-agent-draft — an assistant stages a change and the person saves it on the page. The assistant's tool DRAFT_CHANGE { target, kind, title, value, items } keeps one draft row per person, target and kind (a newer draft of the same target and kind replaces the older one) and answers the tool call once the row is kept; it never changes the app's data. A page states what it shows with DRAFT_TARGETS { targets } and AgentDraftBar, embedded in that page's view, draws the drafts of those targets with Save and Discard. Save emits DRAFT_ACCEPTED { id, target, kind, value, items } for the app to commit with its own save; the app answers DRAFT_COMMITTED { id } (the draft row is then deleted) or DRAFT_COMMIT_FAILED { id, error } (the draft stays). Discard deletes the row and emits DRAFT_DISCARDED. Targets and kinds are the app's vocabulary: the `kinds` knob lists the kinds the tool accepts, and the app's assistant instructions say what each target and kind mean.",
+]
+;; @capabilities "assistant drafts a change for the person to save, review agent edits on the page, save or discard an AI suggestion, human approval before an agent writes"
+
+type AgentDraftItem = { label : string!, refs : [string] }
+type AgentDraftRow = { id : string!, ownerId : string!, target : string!, kind : string!, title : string!, value : string!, items : [AgentDraftItem]!, createdAt : instant! }
+
+orbital AgentDraftOrbital {
+  entity AgentDraft [persistent: agentDrafts] {
+    @create none "A substrate atom: the composing program decides who reaches the traits that write these rows, so this atom states no creator of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @index { fields: ["ownerId", "target"] }
+    id : string!
+    ownerId : string! @description "Whose draft this is (the real @user the assistant worked for). Every read of this atom filters on it; the binding organism scopes @read to it." @synonyms "user, owner, account"
+    target : string! @description "What the draft changes, in the app's own words, e.g. a lesson or a course; the page showing it draws the draft." @synonyms "subject, what it changes"
+    kind : string! @description "The kind of change, one of the app's kinds; the app's save reads it." @synonyms "change type"
+    title : string @description "One line saying what the change is, shown above it." @synonyms "summary, headline" = ""
+    value : string @description "The new text the change puts in place." @synonyms "new text, content, body" = ""
+    items : [AgentDraftItem] @description "The listed entries of a change made of entries (modules, people), each with a label and the ids it refers to." @synonyms "entries, list" = []
+    createdAt : instant! @description "When the assistant staged it." @synonyms "time, staged at"
+  }
+
+  entity AgentDraftCall [runtime] {
+    id : string!
+    callId : string @description "The tool call the loop waits on." = ""
+    target : string = ""
+    kind : string = ""
+    title : string = ""
+    value : string = ""
+    items : [AgentDraftItem] = []
+  }
+
+  entity AgentDraftView [runtime] {
+    id : string!
+    targets : [string] @description "The targets the page shows, as it stated them." = []
+    drafts : [AgentDraftRow] @description "The person's drafts of those targets, newest first." = []
+    pendingId : string @description "The draft whose save is in flight." = ""
+  }
+
+  trait AgentDraftTool -> AgentDraftCall [server] {
+    config {
+      kinds : [string] = ["text"]
+        @label "Draft kinds"
+        @description "The kinds of change the assistant may stage; any other kind is refused."
+        @synonyms "change kinds"
+        @tier "domain"
+      maxDrafts : number = 200
+        @label "Most drafts read"
+        @description "Most drafts of one target read whole to replace a draft of the same kind. More than that is refused instead of keeping a second copy."
+        @synonyms "draft cap"
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TOOL_PENDING -> ready
+        (set @entity.callId @payload.callId)
+      DRAFT_CHANGE -> ready when (= @user.role "anonymous")
+        (emit TOOL_FAILED { callId: @entity.callId, error: "only a signed-in person can keep a draft" })
+      DRAFT_CHANGE -> ready when (and (!= @user.role "anonymous") (not (array/includes @config.kinds @payload.kind)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "kind must be one of: " (str/join @config.kinds ", ")) })
+      DRAFT_CHANGE -> ready when (and (!= @user.role "anonymous") (array/includes @config.kinds @payload.kind) (= (str/trim @payload.target) ""))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the target is empty" })
+      DRAFT_CHANGE -> saving when (and (!= @user.role "anonymous") (array/includes @config.kinds @payload.kind) (!= (str/trim @payload.target) ""))
+        (set @entity.target @payload.target)
+        (set @entity.kind @payload.kind)
+        (set @entity.title (default @payload.title ""))
+        (set @entity.value (default @payload.value ""))
+        (set @entity.items (default @payload.items []))
+        (fetch AgentDraft {
+          filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity target) @payload.target))
+          limit: @config.maxDrafts
+          emit: { success: DraftsOfTarget, failure: DraftWriteFailed }
+        })
+    }
+
+    state saving {
+      INIT -> ready
+      TOOL_PENDING -> saving
+      DraftsOfTarget -> ready when (> ?totalCount (array/len ?data))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the target has " ?totalCount " drafts, over the maxDrafts cap of " @config.maxDrafts) })
+      DraftsOfTarget -> saving when (and (<= ?totalCount (array/len ?data)) (> (array/len (array/filter ?data (fn d (= @d.kind @entity.kind)))) 0))
+        (persist update AgentDraft {
+          id: (object/get (default (array/first (array/filter ?data (fn d (= @d.kind @entity.kind)))) { id: "" }) id)
+          title: @entity.title
+          value: @entity.value
+          items: @entity.items
+          createdAt: @now
+        } {
+          emit: { success: DraftKept, failure: DraftWriteFailed }
+        })
+      DraftsOfTarget -> saving when (and (<= ?totalCount (array/len ?data)) (= (array/len (array/filter ?data (fn d (= @d.kind @entity.kind)))) 0))
+        (persist create AgentDraft {
+          ownerId: @user.id
+          target: @entity.target
+          kind: @entity.kind
+          title: @entity.title
+          value: @entity.value
+          items: @entity.items
+          createdAt: @now
+        } {
+          emit: { success: DraftKept, failure: DraftWriteFailed }
+        })
+      DraftKept -> ready
+        (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat "Staged \"" @entity.title "\" as a draft of " @entity.target ". It shows on that page for the person to save or discard; nothing has changed until they save it.") })
+        (emit DRAFT_STAGED { target: @entity.target, kind: @entity.kind })
+      DraftWriteFailed -> ready
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the draft could not be kept: " (default ?error "")) })
+    }
+
+    emits {
+      TOOL_RESULT -> external {
+        callId : string!
+        result : string!
+      }
+        @description "The draft was kept; std-agent-tool-loop hands this back to the model."
+        @tier "internal"
+      TOOL_FAILED -> external {
+        callId : string!
+        error : string!
+      }
+        @description "The draft was refused or could not be kept; std-agent-tool-loop hands the reason back to the model."
+        @tier "internal"
+      DRAFT_STAGED -> external {
+        target : string!
+        kind : string!
+      }
+        @description "A draft of this target was kept, so a page showing it draws it."
+        @tier "secondary"
+    }
+
+    listens {
+      *.TOOL_PENDING -> TOOL_PENDING
+      TOOL_PENDING {
+        callId : string!
+        tool : string!
+      }
+      DRAFT_CHANGE -> input {
+        target : string! @description "What the change is for, exactly as the app names it in your instructions or page context"
+        kind : string! @description "The kind of change, one of the kinds your instructions name"
+        title : string! @description "One short line saying what you changed, for the person to read above the change"
+        value : string? @description "The complete new text, when the change is text (a whole lesson, a message); never a partial snippet"
+        items : [AgentDraftItem]? @description "The complete list, when the change is a list (modules, people): each entry's label and the ids it refers to"
+      }
+        @description "Stage a change for the person to review. Nothing changes until they press Save on the page that shows it, so use this instead of asking them to copy text. Say in your reply what you staged and where they will see it."
+        @synonyms "propose a change, draft an edit, suggest a rewrite"
+        @tier "domain"
+      DraftsOfTarget { data : [AgentDraftRow]!, totalCount : number! }
+      DraftKept { id : string }
+      DraftWriteFailed { error : string }
+    }
+  }
+
+  trait AgentDraftBar -> AgentDraftView [optimistic] {
+    config {
+      maxDrafts : number = 200
+        @label "Most drafts shown"
+        @description "Most drafts of the page's targets read whole. More than that shows an error instead of a partial list."
+        @synonyms "draft cap"
+        @tier "policy"
+      draftsView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: md
+        children: (array/map @entity.drafts (fn d { type: card, padding: md, children: [{ type: stack, direction: vertical, gap: sm, children: [
+          { type: stack, direction: horizontal, gap: xs, align: center, children: [{ type: icon, name: sparkles, color: primary }, { type: typography, variant: caption, color: muted, content: (i18n/t "draftFromAssistant") }] },
+          { type: typography, variant: h4, content: @d.title },
+          (if (= @d.value "") null { type: markdown-content, content: @d.value }),
+          (if (= (array/len @d.items) 0) null { type: stack, direction: vertical, gap: xs, children: (array/map @d.items (fn i { type: typography, variant: body, content: (str/concat "• " @i.label) })) }),
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "discard"), action: DISCARD_DRAFT, actionPayload: { id: @d.id }, disabled: (!= @entity.pendingId "") },
+            { type: button, variant: primary, icon: check, label: (i18n/t "save"), action: SAVE_DRAFT, actionPayload: { id: @d.id }, disabled: (!= @entity.pendingId ""), isLoading: (= @entity.pendingId @d.id) }
+          ] }
+        ] }] }))
+      }
+        @label "Drafts"
+        @tier "internal"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main null)
+      DRAFT_TARGETS -> idle when (= (array/len ?targets) 0)
+        (set @entity.targets [])
+        (set @entity.drafts [])
+        (render-ui main null)
+      DRAFT_TARGETS -> idle when (> (array/len ?targets) 0)
+        (set @entity.targets ?targets)
+        (emit DraftsReload)
+      DRAFT_STAGED -> idle when (array/includes @entity.targets ?target)
+        (emit DraftsReload)
+      DRAFT_STAGED -> idle when (not (array/includes @entity.targets ?target))
+      DraftsReload -> idle
+        (fetch AgentDraft {
+          filter: (and (= (object/get @entity ownerId) @user.id) (array/includes @entity.targets (object/get @entity target)))
+          limit: @config.maxDrafts
+          emit: { success: DraftsLoaded, failure: DraftsLoadFailed }
+        })
+      DraftsLoaded -> idle when (> ?totalCount (array/len ?data))
+        (notify error (i18n/t "tooManyDrafts" { count: ?totalCount }))
+      DraftsLoaded -> idle when (and (<= ?totalCount (array/len ?data)) (= (array/len ?data) 0))
+        (set @entity.drafts [])
+        (render-ui main null)
+      DraftsLoaded -> idle when (and (<= ?totalCount (array/len ?data)) (> (array/len ?data) 0))
+        (set @entity.drafts (array/sort ?data createdAt desc))
+        (render-ui main @config.draftsView)
+      DraftsLoadFailed -> idle
+        (notify error (str/concat (i18n/t "loadFailed") " " (default ?error "")))
+      SAVE_DRAFT -> idle when (and (= @entity.pendingId "") (> (array/len (array/filter @entity.drafts (fn d (= @d.id ?id)))) 0))
+        (set @entity.pendingId ?id)
+        (render-ui main @config.draftsView)
+        (let ((d : AgentDraftRow (default (array/first (array/filter @entity.drafts (fn d (= @d.id ?id)))) { id: "", ownerId: "", target: "", kind: "", title: "", value: "", items: [], createdAt: @now })))
+          (emit DRAFT_ACCEPTED { id: @d.id, target: @d.target, kind: @d.kind, value: @d.value, items: @d.items }))
+      DRAFT_COMMITTED -> idle when (= ?id @entity.pendingId)
+        (persist delete AgentDraft ?id {
+          emit: { success: DraftSaved, failure: DraftDeleteFailed }
+        })
+      DRAFT_COMMIT_FAILED -> idle when (= ?id @entity.pendingId)
+        (set @entity.pendingId "")
+        (render-ui main @config.draftsView)
+        (notify error (str/concat (i18n/t "saveFailed") " " (default ?error "")))
+      DraftSaved -> idle
+        (set @entity.pendingId "")
+        (notify success (i18n/t "saved"))
+        (emit DraftsReload)
+      DISCARD_DRAFT -> idle when (= @entity.pendingId "")
+        (persist delete AgentDraft ?id {
+          emit: { success: DraftDiscarded, failure: DraftDeleteFailed }
+        })
+      DraftDiscarded -> idle
+        (emit DRAFT_DISCARDED { id: ?id })
+        (emit DraftsReload)
+      DraftDeleteFailed -> idle
+        (set @entity.pendingId "")
+        (notify error (str/concat (i18n/t "deleteFailed") " " (default ?error "")))
+        (emit DraftsReload)
+    }
+
+    emits {
+      DRAFT_ACCEPTED -> external {
+        id : string!
+        target : string!
+        kind : string!
+        value : string!
+        items : [AgentDraftItem]!
+      }
+        @description "The person saved a draft: the app commits it with its own save, then answers DRAFT_COMMITTED or DRAFT_COMMIT_FAILED with the same id."
+        @tier "primary"
+      DRAFT_DISCARDED -> external {
+        id : string!
+      }
+        @description "The person discarded a draft."
+        @tier "secondary"
+      DraftsReload
+    }
+
+    listens {
+      DRAFT_TARGETS -> input {
+        targets : [string]!
+      }
+        @description "The targets the page shows; their drafts are drawn."
+        @tier "internal"
+      *.DRAFT_TARGETS -> DRAFT_TARGETS
+      *.DRAFT_STAGED -> DRAFT_STAGED
+      *.DRAFT_COMMITTED -> DRAFT_COMMITTED
+      *.DRAFT_COMMIT_FAILED -> DRAFT_COMMIT_FAILED
+      DRAFT_STAGED { target : string!, kind : string! }
+      DRAFT_COMMITTED -> input {
+        id : string!
+      }
+        @description "The app committed the saved draft."
+        @tier "internal"
+      DRAFT_COMMIT_FAILED -> input {
+        id : string!
+        error : string!
+      }
+        @description "The app could not commit the saved draft."
+        @tier "internal"
+      SAVE_DRAFT -> input {
+        id : string!
+      }
+        @description "Save was pressed on a draft."
+        @tier "internal"
+      DISCARD_DRAFT -> input {
+        id : string!
+      }
+        @description "Discard was pressed on a draft."
+        @tier "internal"
+      DraftsLoaded { data : [AgentDraftRow]!, totalCount : number! }
+      DraftsLoadFailed { error : string }
+      DraftSaved { id : string }
+      DraftDiscarded { id : string }
+      DraftDeleteFailed { error : string }
+    }
+  }
+
+  page boot as AgentDraftToolStart -> AgentDraftTool
+  page "/agent-drafts" as AgentDraftPage -> AgentDraftBar
+}

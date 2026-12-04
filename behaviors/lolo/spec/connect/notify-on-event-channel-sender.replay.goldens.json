@@ -1,0 +1,905 @@
+{
+ "atom": "connect/atoms/std-notify-on-event.lolo",
+ "trait": "ChannelSender",
+ "note": "the UI-free email and push sender: the gate's cleared recipients (person ids) and the event listener's hand-off (addressed email, push by user id) go through one queue, one audit row per send",
+ "cases": [
+  {
+   "id": "a delivery walks its recipients one after another",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "CHANNEL_DELIVER",
+     "payload": {
+      "channel": "email",
+      "recipients": [
+       "a",
+       "b"
+      ],
+      "message": "Budget alert",
+      "severity": "warning",
+      "link": "/budgets",
+      "eventKey": "budget.alert"
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "SEND_NEXT": 3,
+       "CHANNEL_SETTLED": 1
+      },
+      "entity": {
+       "sendChannel": "email",
+       "sendLink": "/budgets",
+       "sendQueue": [],
+       "sendRecipient": "b",
+       "sendMessage": "Budget alert"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a channel outside email and push is not delivered",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "CHANNEL_DELIVER",
+     "payload": {
+      "channel": "in_app",
+      "recipients": [
+       "a",
+       "b"
+      ],
+      "message": "Budget alert",
+      "severity": "warning",
+      "link": "/budgets",
+      "eventKey": "budget.alert"
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a delivery with no recipients is not started",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "CHANNEL_DELIVER",
+     "payload": {
+      "channel": "email",
+      "recipients": [],
+      "message": "Budget alert",
+      "severity": "warning",
+      "link": "/budgets",
+      "eventKey": "budget.alert"
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "an email goes to the person's address with the absolute link",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_PERSON_LOADED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 2,
+      "data": [
+       {
+        "id": "a",
+        "quietHours": "a@x.si"
+       },
+       {
+        "id": "b",
+        "quietHours": "b@x.si"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "EMAIL_SEND",
+        "payload": {
+         "to": "a@x.si",
+         "subject": "Project Friday",
+         "body": "Budget alert\nhttps://app.example.com/budgets"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an addressed delivery emails the recipient itself, with the subject it names and no link",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "CHANNEL_DELIVER",
+     "payload": {
+      "channel": "email",
+      "recipients": [
+       "ops@x.si"
+      ],
+      "message": "Stock low",
+      "addressed": true,
+      "subject": "Low stock",
+      "link": ""
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "EMAIL_SEND",
+        "payload": {
+         "to": "ops@x.si",
+         "subject": "Low stock",
+         "body": "Stock low"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SEND_LOOKUP_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a delivery that is not addressed reads the person table, not the recipient as address",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "CHANNEL_DELIVER",
+     "payload": {
+      "channel": "email",
+      "recipients": [
+       "ops@x.si"
+      ],
+      "message": "Stock low",
+      "addressed": false
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "EMAIL_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a person with no address is recorded undispatched and not emailed",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_PERSON_LOADED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "c",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 2,
+      "data": [
+       {
+        "id": "a",
+        "quietHours": "a@x.si"
+       },
+       {
+        "id": "b",
+        "quietHours": "b@x.si"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "EMAIL_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a person table over the row cap refuses the email delivery",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_PERSON_LOADED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 5,
+      "data": [
+       {
+        "id": "a",
+        "quietHours": "a@x.si"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "EMAIL_SEND"
+      ],
+      "emits": [
+       {
+        "event": "SEND_LOOKUP_FAILED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a push goes to every subscription of the recipient, the link as its deep link",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "defaults": [
+    "NotifyPushApi"
+   ],
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 3,
+      "data": [
+       {
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/1",
+        "p256dh": "k1",
+        "auth": "s1"
+       },
+       {
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/2",
+        "p256dh": "k2",
+        "auth": "s2"
+       },
+       {
+        "userId": "z",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/3",
+        "p256dh": "k3",
+        "auth": "s3"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "PUSH_SEND": 2
+      },
+      "emits": [
+       {
+        "event": "PUSH_SEND",
+        "payload": {
+         "title": "Project Friday",
+         "body": "Budget alert",
+         "url": "/budgets"
+        }
+       }
+      ],
+      "entity": {
+       "pushRest": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an fcm subscription is sent through fcm",
+   "config": {
+    "pushTitle": "Tukaj Lej",
+    "pushDeepLink": "/"
+   },
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Mama: hi",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 1,
+      "data": [
+       {
+        "userId": "a",
+        "kind": "fcm",
+        "token": "tok-a",
+        "endpoint": "",
+        "p256dh": "",
+        "auth": ""
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FCM_SEND",
+        "payload": {
+         "token": "tok-a",
+         "title": "Tukaj Lej",
+         "body": "Mama: hi",
+         "url": "/"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PUSH_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a webpush subscription is sent as web push",
+   "config": {
+    "pushTitle": "Tukaj Lej",
+    "pushDeepLink": "/"
+   },
+   "defaults": [
+    "NotifyPushApi"
+   ],
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Mama: hi",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 1,
+      "data": [
+       {
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/1",
+        "p256dh": "k1",
+        "auth": "s1"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PUSH_SEND",
+        "payload": {
+         "title": "Tukaj Lej",
+         "body": "Mama: hi",
+         "url": "/"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FCM_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an apns subscription is recorded as not supported yet",
+   "config": {},
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 1,
+      "data": [
+       {
+        "userId": "a",
+        "kind": "apns",
+        "token": "dev-a",
+        "endpoint": "",
+        "p256dh": "",
+        "auth": ""
+       }
+      ]
+     },
+     "expect": {
+      "neverEmits": [
+       "PUSH_SEND",
+       "FCM_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a person with no subscription is recorded undispatched",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 1,
+      "data": [
+       {
+        "userId": "z",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/3",
+        "p256dh": "k3",
+        "auth": "s3"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "PUSH_SEND",
+       "FCM_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a recorded send moves to the recipient's next subscription first",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "defaults": [
+    "NotifyPushApi"
+   ],
+   "steps": [
+    {
+     "event": "SEND_RECORDED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [
+       "b"
+      ],
+      "sendLink": "/budgets",
+      "pushRest": [
+       {
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/2",
+        "p256dh": "k2",
+        "auth": "s2"
+       }
+      ],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SEND_PUSH_NEXT"
+       },
+       {
+        "event": "PUSH_SEND",
+        "payload": {
+         "url": "/budgets"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a recorded send with no subscriptions left moves to the next recipient",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_RECORDED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [
+       "b"
+      ],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SEND_NEXT"
+       }
+      ],
+      "neverEmits": [
+       "SEND_PUSH_NEXT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the last recipient settled announces the delivery done",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_RECORDED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHANNEL_SETTLED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed email send announces the failure",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_EMAIL_FAILED",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "message": "bounced"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CHANNEL_SEND_FAILED",
+        "payload": {
+         "channel": "email",
+         "message": "bounced"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a successful email send announces no failure",
+   "config": {
+    "personEntity": "NotificationPreference",
+    "emailField": "quietHours",
+    "appBaseUrl": "https://app.example.com",
+    "emailSubject": "Project Friday",
+    "pushTitle": "Project Friday"
+   },
+   "steps": [
+    {
+     "event": "SEND_EMAIL_SENT",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "email",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "status": "sent"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "CHANNEL_SEND_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ownedIdsOnly skips a row whose id does not carry the recipient",
+   "config": {
+    "ownedIdsOnly": true,
+    "pushTitle": "Project Friday"
+   },
+   "defaults": [
+    "NotifyPushApi"
+   ],
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 2,
+      "data": [
+       {
+        "id": "a:h1",
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/1",
+        "p256dh": "k1",
+        "auth": "s1"
+       },
+       {
+        "id": "evil:h2",
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/2",
+        "p256dh": "k2",
+        "auth": "s2"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "PUSH_SEND": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: without ownedIdsOnly both rows naming the recipient are sent to",
+   "config": {
+    "ownedIdsOnly": false,
+    "pushTitle": "Project Friday"
+   },
+   "defaults": [
+    "NotifyPushApi"
+   ],
+   "steps": [
+    {
+     "event": "SEND_PUSH_SUBS",
+     "entity": {
+      "id": "n1",
+      "sendRecipient": "a",
+      "sendChannel": "push",
+      "sendMessage": "Budget alert",
+      "sendSeverity": "warning",
+      "sendQueue": [],
+      "sendLink": "/budgets",
+      "pushRest": [],
+      "recordedAt": "2026-11-01T00:00:00.000Z"
+     },
+     "payload": {
+      "totalCount": 2,
+      "data": [
+       {
+        "id": "a:h1",
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/1",
+        "p256dh": "k1",
+        "auth": "s1"
+       },
+       {
+        "id": "evil:h2",
+        "userId": "a",
+        "kind": "webpush",
+        "token": "",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/2",
+        "p256dh": "k2",
+        "auth": "s2"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "PUSH_SEND": 2
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

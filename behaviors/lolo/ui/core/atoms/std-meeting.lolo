@@ -1,11 +1,15 @@
 app std-meeting [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-meeting — schedule a meeting with a find-a-time availability view. MeetingSchedule: a Schedule meeting button (or the SCHEDULE_MEETING input) opens a modal form (title, date, start time, duration, attendees, location, notes). Below the attendee picker one lane per person (the signed-in organizer first, then each attendee) spans the chosen day's working hours; busy blocks come from the Meeting rows of those people that day and from busy intervals a composer delivers with AVAILABILITY_BUSY_LOADED (Google free/busy, leave); the proposed slot is highlighted, an 'everyone' row of clickable free slots sets the start time, and a hint says whether everyone is free. Changing the attendees or the day asks AVAILABILITY_ASKED { personIds, dayStart, dayEnd }. Save persists the Meeting with the signed-in user as organizer and emits MEETING_SCHEDULED; MEETING_CANCEL { id } marks a meeting cancelled and emits MEETING_CANCELLED. MeetingCalendar shows the viewer's own meetings (organizer or attendee, not cancelled) by composing std-calendar. Dates and times are the viewer's own clock: the day, the working hours, the lanes and the start time are local, and AVAILABILITY_ASKED and the saved startsAt are instants."
+  egress: ["https://www.googleapis.com"],
+  net: { "www.googleapis.com:443": [tcp] },
+  description: "std-meeting — schedule a meeting with a find-a-time availability view. MeetingSchedule: a Schedule meeting button (or the SCHEDULE_MEETING input) opens a modal form (title, date, start time, duration, attendees, location, notes). Below the attendee picker one lane per person (the signed-in organizer first, then each attendee) spans the chosen day's working hours; busy blocks come from the Meeting rows of those people that day and from busy intervals a composer delivers with AVAILABILITY_BUSY_LOADED (Google free/busy, leave); the proposed slot is highlighted, an 'everyone' row of clickable free slots sets the start time, and a hint says whether everyone is free. Changing the attendees or the day asks AVAILABILITY_ASKED { personIds, dayStart, dayEnd }. Save persists the Meeting with the signed-in user as organizer and emits MEETING_SCHEDULED; MEETING_CANCEL { id } marks a meeting cancelled and emits MEETING_CANCELLED. MeetingCalendar shows the viewer's own meetings (organizer or attendee, not cancelled) by composing std-calendar. Dates and times are the viewer's own clock: the day, the working hours, the lanes and the start time are local, and AVAILABILITY_ASKED and the saved startsAt are instants. Two optional answerers hear AVAILABILITY_ASKED and answer with AVAILABILITY_BUSY_LOADED, one answer per person per source: MeetingGoogleBusy reads each person's email from the person entity and asks Google free/busy as the signed-in viewer (source google; any failure answers with no intervals), MeetingRowBusy reads the rows of a composer-named entity (leave, out-of-office) that pass a busyWhen predicate (source leave)."
 ]
 ;; @capabilities "schedule a meeting, find a time, team availability, free busy, meeting scheduler, book a meeting, invite attendees, meeting calendar"
 uses MeetingBase from "std/behaviors/std-calendar"
+uses CalendarApi from "std/behaviors/std-google-calendar"
 type MeetingInstant = instant
+type MeetingDay = date
 type MeetingInterval = { start : instant!, end : instant!, source : string }
 type MeetingBusyEntry = { personId : string!, start : instant!, end : instant!, source : string }
 type MeetingOption = { value : string!, label : string! }
@@ -14,6 +18,10 @@ type MeetingLaneBlock = { startMin : number!, endMin : number!, local : boolean!
 type MeetingLane = { personId : string!, label : string!, blocks : [MeetingLaneBlock]! }
 type MeetingSlotCell = { startMin : number!, free : boolean! }
 type MeetingPersonRow = Map string string
+type MeetingPersonBusy = { personId : string!, intervals : [MeetingInterval]! }
+type MeetingEmailPair = { personId : string!, email : string! }
+type MeetingRawSlot = { start : string, end : string }
+type MeetingRawCalendar = { id : string, busy : [MeetingRawSlot], error : string }
 orbital MeetingOrbital {
     type MeetingPeopleLoaded = Event { data : [MeetingPersonRow]!, totalCount : number! } "The people who can be invited loaded"
 
@@ -28,6 +36,18 @@ orbital MeetingOrbital {
     type MeetingCancelSaved = Event { id : string! } "The Meeting row was marked cancelled"
 
     type MeetingSaveFailed = Event { error : string, code : string }
+
+    type GoogleBusyPeopleLoaded = Event { data : [MeetingPersonRow]!, totalCount : number! } "The people whose emails Google free/busy is asked for loaded"
+
+    type GoogleBusyPeopleFailed = Event { error : string, code : string }
+
+    type RowBusyLoaded = Event { data : [MeetingBusyRow]!, totalCount : number! } "The rows that mark people busy loaded"
+
+    type RowBusyFailed = Event { error : string, code : string }
+
+    type DayBusyLoaded = Event { data : [MeetingBusyDay]!, totalCount : number! } "The whole-day rows that mark people busy loaded"
+
+    type DayBusyFailed = Event { error : string, code : string }
 
   entity Meeting [persistent: meetings] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -50,6 +70,48 @@ orbital MeetingOrbital {
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string @description "the person's display name" @synonyms "full name, label, display name"
+    email : string @description "the person's Google calendar address" @synonyms "email address, calendar id, mail" = ""
+  }
+
+  entity MeetingBusyRow [persistent: meeting_busy_rows] {
+    @create none "A placeholder busy list: the composing program points busyEntity at its own rows (leave, out of office)."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    personId : string @description "the person the row blocks" @synonyms "person, employee, user" = ""
+    startsAt : instant! @description "when the busy time starts" @synonyms "from, start, begins"
+    endsAt : instant! @description "when the busy time ends" @synonyms "to, end, until"
+  }
+
+  entity MeetingBusyDay [persistent: meeting_busy_days] {
+    @create none "A placeholder whole-day busy list: the composing program points dayEntity at its own rows (leave in whole days)."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    personId : string @description "the person the row blocks" @synonyms "person, employee, user, requester" = ""
+    startDate : date! @description "the first blocked day" @synonyms "from, start, first day"
+    endDate : date! @description "the last blocked day, inclusive" @synonyms "to, end, last day, until"
+  }
+
+  entity MeetingDayAsk [runtime] {
+    id : string
+    personIds : [string] @intrinsic @description "the people asked about" = []
+    day : date! @intrinsic @description "the asked local date" = "1970-01-01"
+    dayStart : instant! @intrinsic @description "start of the asked window" = "1970-01-01T00:00:00.000Z"
+    dayEnd : instant! @intrinsic @description "end of the asked window" = "1970-01-01T00:00:00.000Z"
+  }
+
+  entity MeetingGoogleAsk [runtime] {
+    id : string
+    personIds : [string] @intrinsic @description "the people asked about" = []
+    dayStart : instant! @intrinsic @description "start of the asked window" = "1970-01-01T00:00:00.000Z"
+    dayEnd : instant! @intrinsic @description "end of the asked window" = "1970-01-01T00:00:00.000Z"
+    emails : [MeetingEmailPair] @intrinsic @description "the asked people who have an email" = []
+  }
+
+  entity MeetingRowAsk [runtime] {
+    id : string
+    personIds : [string] @intrinsic @description "the people asked about" = []
+    dayStart : instant! @intrinsic @description "start of the asked window" = "1970-01-01T00:00:00.000Z"
+    dayEnd : instant! @intrinsic @description "end of the asked window" = "1970-01-01T00:00:00.000Z"
   }
 
   entity MeetingDraft [runtime] {
@@ -231,8 +293,9 @@ orbital MeetingOrbital {
       AVAILABILITY_ASK -> open
         (let ((ds (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayStartHour) 2 "0") ":00:00Z"))))
           (let ((de (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayEndHour) 2 "0") ":00:00Z"))))
-            (when (and (!= @ds null) (!= @de null))
-              (emit AVAILABILITY_ASKED { personIds: (array/unique (array/concat [@user.id] @entity.attendees)), dayStart: (time/toInstant (time/subtract @ds @entity.offsetMinutes "minute")), dayEnd: (time/toInstant (time/subtract @de @entity.offsetMinutes "minute")) }))))
+            (let ((dy (as @entity.date MeetingDay)))
+             (when (and (!= @ds null) (!= @de null) (!= @dy null))
+              (emit AVAILABILITY_ASKED { day: @dy, personIds: (array/unique (array/concat [@user.id] @entity.attendees)), dayStart: (time/toInstant (time/subtract @ds @entity.offsetMinutes "minute")), dayEnd: (time/toInstant (time/subtract @de @entity.offsetMinutes "minute")) })))))
       MeetingDayLoaded -> open when (> ?totalCount (array/len ?data))
         (emit MeetingDayFailed { error: (str/concat "The day has " ?totalCount " meetings, over the maxRows cap of " @config.maxRows), code: "MEETING_DAY_OVER_CAP" })
       MeetingDayLoaded -> open
@@ -241,7 +304,7 @@ orbital MeetingOrbital {
       MeetingDayFailed -> open
         (notify error (i18n/t "dayFailed"))
       AVAILABILITY_BUSY_LOADED -> open
-        (set @entity.outsideBusy (array/concat (array/filter @entity.outsideBusy (fn b (!= @b.personId ?personId))) (array/map ?intervals (fn i { personId: ?personId, start: @i.start, end: @i.end, source: (default @i.source "") }))))
+        (set @entity.outsideBusy (array/concat (array/filter @entity.outsideBusy (fn b (not (and (= @b.personId ?personId) (or (= (default ?source "") "") (= @b.source ?source)))))) (array/map ?intervals (fn i { personId: ?personId, start: @i.start, end: @i.end, source: (if (= (default @i.source "") "") (default ?source "") @i.source) }))))
         (emit LANES_REFRESH)
       LANES_REFRESH -> open
         (let ((wl (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayStartHour) 2 "0") ":00:00Z"))))
@@ -290,10 +353,6 @@ orbital MeetingOrbital {
     }
 
     emits {
-      MeetingPeopleLoaded -> internal {
-        data : [MeetingPersonRow]!
-        totalCount : number!
-      }
       MeetingPeopleFailed -> internal {
         error : string
         code : string
@@ -349,11 +408,12 @@ orbital MeetingOrbital {
         @synonyms "meeting canceled, meeting called off, meeting removed"
         @tier "domain"
       AVAILABILITY_ASKED -> external {
+        day : date!
         personIds : [string]!
         dayStart : instant!
         dayEnd : instant!
       }
-        @description "The people or the day in the open form changed: the composer answers each person's busy intervals for [dayStart, dayEnd) with AVAILABILITY_BUSY_LOADED (Google free/busy, leave)."
+        @description "The people or the day in the open form changed (day is the form's local date): the composer answers each person's busy intervals for [dayStart, dayEnd) with AVAILABILITY_BUSY_LOADED (Google free/busy, leave)."
         @synonyms "ask availability, request free busy, who is free, fetch busy times"
         @tier "domain"
     }
@@ -371,9 +431,10 @@ orbital MeetingOrbital {
         @tier "domain"
       AVAILABILITY_BUSY_LOADED {
         personId : string!
+        source : string
         intervals : [MeetingInterval]!
       }
-        @description "One person's busy intervals for the open day, answered by the composer. Replaces what was held for that person."
+        @description "One person's busy intervals for the open day from one source, answered by the composer. With a source it replaces only what that source held for that person, so several sources merge; with no source it replaces everything held for that person."
         @synonyms "busy loaded, free busy answer, calendar busy times"
         @tier "domain"
       CLOCK_ANSWER {
@@ -383,6 +444,9 @@ orbital MeetingOrbital {
         @description "The viewer's clock for the day asked: the day and the minutes their clock runs ahead of UTC on it."
         @tier "internal"
       MeetingClock.CLOCK_ANSWERED -> CLOCK_ANSWER
+      MeetingGoogleBusy.AVAILABILITY_BUSY_LOADED -> AVAILABILITY_BUSY_LOADED
+      MeetingRowBusy.AVAILABILITY_BUSY_LOADED -> AVAILABILITY_BUSY_LOADED
+      MeetingDayBusy.AVAILABILITY_BUSY_LOADED -> AVAILABILITY_BUSY_LOADED
       CANCEL
         @description "The form's Cancel button."
         @tier "presentation"
@@ -577,10 +641,10 @@ orbital MeetingOrbital {
             align: center
             children: [{ className: "shrink-0", style: { width: "8rem" }, type: box }, {
               children: [{
-                children: (array/map (array/range @config.dayStartHour @config.dayEndHour) (fn h { color: muted, content: (str/padStart (str/concat @h) 2 "0"), type: typography, variant: caption })),
-                cols: (- @config.dayEndHour @config.dayStartHour)
+                children: (array/map (array/range @config.dayStartHour @config.dayEndHour) (fn h { children: [{ color: muted, content: (str/padStart (str/concat @h) 2 "0"), type: typography, variant: caption }], style: { flex: "1 1 0%", minWidth: 0 }, type: box })),
+                direction: horizontal
                 gap: none
-                type: simple-grid
+                type: stack
               }]
               style: { flex: "1 1 0%" }
               type: box
@@ -632,17 +696,17 @@ orbital MeetingOrbital {
                   actionPayload: { minute: @cell.startMin }
                   bg: surface
                   border: true
-                  style: { height: "1.75rem", cursor: "pointer" }
+                  style: { flex: "1 1 0%", minWidth: 0, height: "1.75rem", cursor: "pointer" }
                   type: box
                 } {
                   bg: muted
                   border: true
-                  style: { height: "1.75rem" }
+                  style: { flex: "1 1 0%", minWidth: 0, height: "1.75rem" }
                   type: box
                 })))
-                cols: (array/len @entity.slotCells)
+                direction: horizontal
                 gap: none
-                type: simple-grid
+                type: stack
               }]
               style: { flex: "1 1 0%" }
               type: box
@@ -734,6 +798,413 @@ orbital MeetingOrbital {
     }
   }
 
+  trait MeetingGoogleBusy -> MeetingGoogleAsk {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GOOGLE_ASK -> idle when (= (array/len ?personIds) 0)
+      GOOGLE_ASK -> idle
+        (set @entity.personIds (array/unique ?personIds))
+        (set @entity.dayStart ?dayStart)
+        (set @entity.dayEnd ?dayEnd)
+        (set @entity.emails [])
+                (let ((ids (array/unique ?personIds)))
+          (fetch MeetingPerson {
+            emit: { failure: GoogleBusyPeopleFailed, success: GoogleBusyPeopleLoaded }
+            limit: @config.maxRows
+            filter: (array/includes @ids (object/get @entity id))
+          }))
+      GoogleBusyPeopleLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit GoogleBusyPeopleFailed { error: (str/concat "People has " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "MEETING_PEOPLE_OVER_CAP" })
+      GoogleBusyPeopleLoaded -> idle
+        (let ((pairs (array/filter (array/map ?data (fn r { personId: (default (object/get @r id) ""), email: (default (object/get @r @config.personEmailField) "") })) (fn p (!= @p.email ""))))) 
+          (do
+            (set @entity.emails @pairs)
+            (if (> (array/len @pairs) 0)
+              (emit CALENDAR_FREE_BUSY { calendarIds: (array/unique (array/map @pairs (fn p @p.email))), timeMin: (str/concat @entity.dayStart), timeMax: (str/concat @entity.dayEnd) })
+              (do
+                (emit GOOGLE_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: [] })) })))))
+      GoogleBusyPeopleFailed -> idle
+        (emit GOOGLE_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: [] })) })
+      GOOGLE_RESULT -> idle
+        (emit GOOGLE_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: (let ((e (array/find @entity.emails (fn p (= @p.personId @pid))))) (if (= @e null) [] (let ((cal (array/find ?calendars (fn c (= (str/lower (default @c.id "")) (str/lower @e.email)))))) (if (or (= @cal null) (!= (default @cal.error "") "")) [] (array/map (array/filter (default @cal.busy []) (fn s (and (!= (time/parse (default @s.start "")) null) (!= (time/parse (default @s.end "")) null)))) (fn s { start: (time/toInstant (default (time/parse (default @s.start "")) @entity.dayStart)), end: (time/toInstant (default (time/parse (default @s.end "")) @entity.dayEnd)), source: @config.source })))))) })) })
+      GOOGLE_FAILED -> idle
+        (emit GOOGLE_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: [] })) })
+      GOOGLE_BUSY_NEXT -> idle when (> (array/len ?answers) 0)
+        (let ((a (array/first ?answers)))
+          (do
+            (emit AVAILABILITY_BUSY_LOADED { personId: @a.personId, source: @config.source, intervals: @a.intervals })
+            (when (> (array/len ?answers) 1)
+              (emit GOOGLE_BUSY_NEXT { answers: (array/drop ?answers 1) }))))
+    }
+
+    emits {
+      GoogleBusyPeopleFailed -> internal {
+        error : string
+        code : string
+      }
+      GOOGLE_BUSY_NEXT -> internal {
+        answers : [MeetingPersonBusy]!
+      }
+      CALENDAR_FREE_BUSY -> external {
+        calendarIds : [string]!
+        timeMin : string!
+        timeMax : string!
+      }
+        @description "Google free/busy asked for the calendars of the asked people over the asked window; MeetingGoogleApi carries it."
+        @tier "internal"
+      AVAILABILITY_BUSY_LOADED -> external {
+        personId : string!
+        source : string!
+        intervals : [MeetingInterval]!
+      }
+        @description "One person's busy intervals from Google for the asked window; no intervals when the person has no email, Google could not be read or the viewer has not connected Google."
+        @synonyms "google busy loaded, free busy answer"
+        @tier "domain"
+    }
+
+    listens {
+      GOOGLE_ASK {
+        day : date!
+        personIds : [string]!
+        dayStart : instant!
+        dayEnd : instant!
+      }
+        @description "Someone asked for availability."
+        @tier "internal"
+      MeetingSchedule.AVAILABILITY_ASKED -> GOOGLE_ASK
+      GOOGLE_RESULT {
+        calendars : [MeetingRawCalendar]!
+      }
+        @description "Google answered the free/busy query."
+        @tier "internal"
+      MeetingGoogleCall.CALENDAR_FREE_BUSY_RESULT -> GOOGLE_RESULT
+      GOOGLE_FAILED {
+        code : string
+        message : string!
+      }
+        @description "Google could not be asked or did not answer."
+        @tier "internal"
+      MeetingGoogleCall.CALENDAR_FREE_BUSY_FAILED -> GOOGLE_FAILED
+    }
+
+    config {
+      personEntity : entity = MeetingPerson
+        @label "Whose emails?"
+        @description "The entity whose rows are the people; ids match the ids in AVAILABILITY_ASKED."
+        @synonyms "people entity, team, employees, users"
+        @tier "policy"
+      personEmailField : (field (@entity @config.personEntity) string) = email
+        @label "Which field holds the Google calendar address?"
+        @description "The person entity's field carrying the email Google free/busy is asked about; a person with none is answered with no busy time."
+        @synonyms "email field, calendar id field, mail"
+        @tier "domain"
+      source : string = "google"
+        @label "Source name on the answers"
+        @description "The source every interval of this answerer carries; MeetingSchedule replaces only that source's earlier answer."
+        @tier "presentation"
+      maxRows : number = 1000
+        @label "Row cap per read"
+        @description "Most people one read may return; a read holding more is refused and answered with no busy time."
+        @tier "policy"
+    }
+  }
+
+  trait MeetingRowBusy -> MeetingRowAsk {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ROW_ASK -> idle when (= (array/len ?personIds) 0)
+      ROW_ASK -> idle
+        (set @entity.personIds (array/unique ?personIds))
+        (set @entity.dayStart ?dayStart)
+        (set @entity.dayEnd ?dayEnd)
+                (let ((ids (array/unique ?personIds)) (ds ?dayStart) (de ?dayEnd))
+          (fetch MeetingBusyRow {
+            emit: { failure: RowBusyFailed, success: RowBusyLoaded }
+            limit: @config.maxRows
+            filter: (and (array/includes @ids (object/get @entity @config.busyPersonField)) (time/isBefore (object/get @entity @config.busyStartField) @de) (time/isAfter (object/get @entity @config.busyEndField) @ds))
+          }))
+      RowBusyLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit RowBusyFailed { error: (str/concat "The busy rows number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "MEETING_BUSY_OVER_CAP" })
+      RowBusyLoaded -> idle
+        (let ((rows (array/filter (array/filter ?data (fn item @config.busyWhen)) (fn r (and (time/isBefore (object/get @r @config.busyStartField) @entity.dayEnd) (time/isAfter (object/get @r @config.busyEndField) @entity.dayStart))))))
+          (do
+            (emit ROW_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: (array/map (array/filter @rows (fn r (= (object/get @r @config.busyPersonField) @pid))) (fn r { start: (object/get @r @config.busyStartField), end: (object/get @r @config.busyEndField), source: @config.source })) })) })))
+      RowBusyFailed -> idle
+        (emit ROW_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: [] })) })
+      ROW_BUSY_NEXT -> idle when (> (array/len ?answers) 0)
+        (let ((a (array/first ?answers)))
+          (do
+            (emit AVAILABILITY_BUSY_LOADED { personId: @a.personId, source: @config.source, intervals: @a.intervals })
+            (when (> (array/len ?answers) 1)
+              (emit ROW_BUSY_NEXT { answers: (array/drop ?answers 1) }))))
+    }
+
+    emits {
+      RowBusyLoaded -> internal {
+        data : [MeetingBusyRow]!
+        totalCount : number!
+      }
+      RowBusyFailed -> internal {
+        error : string
+        code : string
+      }
+      ROW_BUSY_NEXT -> internal {
+        answers : [MeetingPersonBusy]!
+      }
+      AVAILABILITY_BUSY_LOADED -> external {
+        personId : string!
+        source : string!
+        intervals : [MeetingInterval]!
+      }
+        @description "One person's busy intervals from the busy rows (leave, out of office) overlapping the asked window; no intervals when the person has none or the rows could not be read."
+        @synonyms "leave busy loaded, out of office answer"
+        @tier "domain"
+    }
+
+    listens {
+      ROW_ASK {
+        day : date!
+        personIds : [string]!
+        dayStart : instant!
+        dayEnd : instant!
+      }
+        @description "Someone asked for availability."
+        @tier "internal"
+      MeetingSchedule.AVAILABILITY_ASKED -> ROW_ASK
+    }
+
+    config {
+      busyEntity : entity = MeetingBusyRow
+        @label "Which rows mark people busy?"
+        @description "The entity whose rows block a person's time, for example approved leave or out of office."
+        @synonyms "leave entity, absence entity, time off, out of office"
+        @tier "policy"
+      busyPersonField : (field (@entity @config.busyEntity) string) = personId
+        @label "Which field names the person?"
+        @description "The busy entity's field holding the person id, the same id AVAILABILITY_ASKED carries."
+        @synonyms "person field, employee field"
+        @tier "domain"
+      busyStartField : (field (@entity @config.busyEntity) instant) = startsAt
+        @label "Which field starts the busy time?"
+        @synonyms "start field, from field"
+        @tier "domain"
+      busyEndField : (field (@entity @config.busyEntity) instant) = endsAt
+        @label "Which field ends the busy time?"
+        @synonyms "end field, to field"
+        @tier "domain"
+      busyWhen : SExpr = true
+        @label "Which rows count?"
+        @description "A row predicate over @item: only rows it holds for block time, for example only approved leave."
+        @synonyms "row filter, only approved, counts when"
+        @tier "policy"
+      source : string = "leave"
+        @label "Source name on the answers"
+        @description "The source every interval of this answerer carries; MeetingSchedule replaces only that source's earlier answer."
+        @tier "presentation"
+      maxRows : number = 1000
+        @label "Row cap per read"
+        @description "Most busy rows one read may return; a read holding more is refused and answered with no busy time."
+        @tier "policy"
+    }
+  }
+
+  trait MeetingDayBusy -> MeetingDayAsk {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DAY_ASK -> idle when (= (array/len ?personIds) 0)
+      DAY_ASK -> idle
+        (set @entity.personIds (array/unique ?personIds))
+        (set @entity.day ?day)
+        (set @entity.dayStart ?dayStart)
+        (set @entity.dayEnd ?dayEnd)
+        (let ((ids (array/unique ?personIds)))
+          (fetch MeetingBusyDay {
+            emit: { failure: DayBusyFailed, success: DayBusyLoaded }
+            limit: @config.maxRows
+            filter: (array/includes @ids (object/get @entity @config.dayPersonField))
+          }))
+      DayBusyLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit DayBusyFailed { error: (str/concat "The busy days number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "MEETING_BUSY_OVER_CAP" })
+      DayBusyLoaded -> idle
+        (let ((rows (array/filter (array/filter ?data (fn item @config.dayWhen)) (fn r (and (not (time/isAfter (object/get @r @config.dayStartField) @entity.day)) (not (time/isBefore (object/get @r @config.dayEndField) @entity.day)))))))
+          (emit DAY_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: (if (array/some @rows (fn r (= (object/get @r @config.dayPersonField) @pid))) [{ start: @entity.dayStart, end: @entity.dayEnd, source: @config.source }] []) })) }))
+      DayBusyFailed -> idle
+        (emit DAY_BUSY_NEXT { answers: (array/map @entity.personIds (fn pid { personId: @pid, intervals: [] })) })
+      DAY_BUSY_NEXT -> idle when (> (array/len ?answers) 0)
+        (let ((a (array/first ?answers)))
+          (do
+            (emit AVAILABILITY_BUSY_LOADED { personId: @a.personId, source: @config.source, intervals: @a.intervals })
+            (when (> (array/len ?answers) 1)
+              (emit DAY_BUSY_NEXT { answers: (array/drop ?answers 1) }))))
+    }
+
+    emits {
+      DayBusyLoaded -> internal {
+        data : [MeetingBusyDay]!
+        totalCount : number!
+      }
+      DayBusyFailed -> internal {
+        error : string
+        code : string
+      }
+      DAY_BUSY_NEXT -> internal {
+        answers : [MeetingPersonBusy]!
+      }
+      AVAILABILITY_BUSY_LOADED -> external {
+        personId : string!
+        source : string!
+        intervals : [MeetingInterval]!
+      }
+        @description "One person's busy time from whole-day rows (leave in days): the whole asked window when a counted row covers the asked day, otherwise no intervals."
+        @synonyms "leave days busy loaded, whole day absence answer"
+        @tier "domain"
+    }
+
+    listens {
+      DAY_ASK {
+        day : date!
+        personIds : [string]!
+        dayStart : instant!
+        dayEnd : instant!
+      }
+        @description "Someone asked for availability."
+        @tier "internal"
+      MeetingSchedule.AVAILABILITY_ASKED -> DAY_ASK
+    }
+
+    config {
+      dayEntity : entity = MeetingBusyDay
+        @label "Which whole-day rows mark people busy?"
+        @description "The entity whose rows block a person's whole days, for example leave with a first and last day."
+        @synonyms "leave entity, absence entity, time off, holiday"
+        @tier "policy"
+      dayPersonField : (field (@entity @config.dayEntity) string) = personId
+        @label "Which field names the person?"
+        @description "The day entity's field holding the person id, the same id AVAILABILITY_ASKED carries."
+        @synonyms "person field, requester field"
+        @tier "domain"
+      dayStartField : (field (@entity @config.dayEntity) date) = startDate
+        @label "Which field is the first blocked day?"
+        @synonyms "start date field, from field"
+        @tier "domain"
+      dayEndField : (field (@entity @config.dayEntity) date) = endDate
+        @label "Which field is the last blocked day (inclusive)?"
+        @synonyms "end date field, to field"
+        @tier "domain"
+      dayWhen : SExpr = true
+        @label "Which rows count?"
+        @description "A row predicate over @item: only rows it holds for block the day, for example only approved leave."
+        @synonyms "row filter, only approved, counts when"
+        @tier "policy"
+      source : string = "leave"
+        @label "Source name on the answers"
+        @description "The source every interval of this answerer carries; MeetingSchedule replaces only that source's earlier answer."
+        @tier "presentation"
+      maxRows : number = 1000
+        @label "Row cap per read"
+        @description "Most day rows one read may return; a read holding more is refused and answered with no busy time."
+        @tier "policy"
+    }
+  }
+
+  trait MeetingGoogleApi = CalendarApi.traits.CalendarClient {
+    listens {
+      MeetingGoogleBusy.CALENDAR_FREE_BUSY -> CALENDAR_FREE_BUSY
+    }
+  }
+
+  trait MeetingGoogleCall = CalendarApi.traits.CalendarCall {
+    config {
+      caller: user
+    }
+    listens {
+      CALL_READY {
+        key : string!
+        method : string!
+        target : string!
+        body : string!
+        retry : boolean!
+      }
+      CALENDAR_REPLIED {
+        status : number!
+        headers : Map string string
+        body : string!
+        key : string!
+      }
+      CALENDAR_REQUEST_FAILED {
+        error : string!
+        kind : string!
+        key : string!
+      }
+      CALENDAR_CONNECTED {
+        connected : boolean!
+        label : string
+      }
+      CALENDAR_CONNECT_FAILED {
+        error : string!
+        kind : string!
+      }
+      CALENDAR_ATTEMPT {
+        key : string!
+        attempt : number!
+      }
+      CALENDAR_GAVE_UP {
+        key : string!
+        attempts : number!
+        error : string
+      }
+      CALENDAR_DISPATCH
+      CALENDAR_CLEAR
+      MeetingGoogleApi.CALENDAR_READY -> CALL_READY per @payload.key
+      MeetingGoogleHttp.HTTP_REPLIED -> CALENDAR_REPLIED per @payload.key with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
+      MeetingGoogleHttp.HTTP_FAILED -> CALENDAR_REQUEST_FAILED per @payload.key with { error: ?error, kind: ?kind, key: ?key }
+      MeetingGoogleRetry.ATTEMPT -> CALENDAR_ATTEMPT per @payload.key
+      MeetingGoogleRetry.GAVE_UP -> CALENDAR_GAVE_UP per @payload.key
+    }
+  }
+
+  trait MeetingGoogleKeyed = CalendarApi.traits.CalendarKeyed {
+    listens {
+      MeetingGoogleCall.CALENDAR_HTTP_SEND -> HTTP_SEND
+      MeetingGoogleTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
+      MeetingGoogleKeyed.DELIVERY_REJECTED -> KEY_REFUSED
+    }
+  }
+
+  trait MeetingGoogleHttp = CalendarApi.traits.CalendarHttp {
+    config {
+      credential: "OAUTH_CONNECTION"
+      credentialScope: user
+    }
+    listens {
+      MeetingGoogleKeyed.KEYED_SEND -> HTTP_SEND per @payload.key
+      MeetingGoogleKeyed.KEYED_CANCEL -> HTTP_CANCEL per @payload.key
+    }
+  }
+
+  trait MeetingGoogleTimeout = CalendarApi.traits.CalendarTimeout {
+    listens {
+      MeetingGoogleCall.CALENDAR_HTTP_SEND -> START per @payload.key with { key: (as ?key CallKey) }
+      MeetingGoogleHttp.HTTP_REPLIED -> SUCCEEDED per @payload.key with { key: (as ?key CallKey) }
+      MeetingGoogleHttp.HTTP_FAILED -> FAILED per @payload.key with { key: (as ?key CallKey), error: ?error }
+    }
+  }
+
+  trait MeetingGoogleRetry = CalendarApi.traits.CalendarRetry {
+    listens {
+      MeetingGoogleCall.CALENDAR_RETRY_START -> START per @payload.key
+      MeetingGoogleCall.CALENDAR_RETRY_FAILED -> FAILED per @payload.key
+      MeetingGoogleCall.CALENDAR_RETRY_CANCEL -> CANCEL per @payload.key
+      MeetingGoogleHttp.HTTP_REPLIED -> SUCCEEDED per @payload.key with { key: (as ?key CallKey) } when (and (or (= ?key "list") (str/startsWith ?key "delete:")) (not (or (and (>= ?status 100) (< ?status 200)) (= ?status 408) (= ?status 429) (and (>= ?status 500) (< ?status 600)))))
+    }
+  }
+
   trait MeetingCalendar = MeetingBase.traits.CalendarEventCalendar -> Meeting {
     config {
       searchField: title
@@ -754,5 +1225,6 @@ orbital MeetingOrbital {
     }
   }
 
-  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule, MeetingClock
+  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule, MeetingClock, MeetingGoogleBusy, MeetingRowBusy, MeetingDayBusy
+  page boot as MeetingGoogleBoot -> MeetingGoogleApi, MeetingGoogleCall, MeetingGoogleKeyed, MeetingGoogleHttp, MeetingGoogleTimeout, MeetingGoogleRetry
 }

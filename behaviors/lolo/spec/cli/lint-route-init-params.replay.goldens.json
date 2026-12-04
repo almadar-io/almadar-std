@@ -80,7 +80,7 @@
                       "code": "ORB_P_ROUTE_PARAM_MISSING_FOR_INIT",
                       "path": "orbitals[0].pages[0].path",
                       "message": "Page 'Detail' has path '/items' with no ':id' segment, but trait 'Loader' declares INIT payload field 'id' required: navigating to the page is refused with Payload validation failed for event 'INIT'",
-                      "suggestion": "Add ':id' to the page path (e.g. '/items/:id'), or declare the INIT field optional",
+                      "suggestion": "Add ':id' to the page path (e.g. '/items/:id'), declare it as a query name ('?id'), or declare the INIT field optional",
                       "severity": "error"
                     }
                   ],
@@ -497,7 +497,179 @@
                       "code": "ORB_P_ROUTE_PARAM_MISSING_FOR_INIT",
                       "path": "orbitals[0].pages[0].path",
                       "message": "Page 'Detail' has path '/items/:slug' with no ':id' segment, but trait 'Loader' declares INIT payload field 'id' required: navigating to the page is refused with Payload validation failed for event 'INIT'",
-                      "suggestion": "Add ':id' to the page path (e.g. '/items/:slug/:id'), or declare the INIT field optional",
+                      "suggestion": "Add ':id' to the page path (e.g. '/items/:slug/:id'), declare it as a query name ('?id'), or declare the INIT field optional",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintRouteInitParams"
+        }
+      ]
+    },
+    {
+      "id": "a-declared-query-name-of-a-required-init-field-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Items",
+                  "traits": [
+                    {
+                      "name": "Loader",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "INIT",
+                            "payloadSchema": [
+                              {
+                                "name": "id",
+                                "type": "string",
+                                "nullable": false,
+                                "required": true
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "Detail",
+                      "path": "/items?id&tab",
+                      "traits": [
+                        {
+                          "ref": "Loader"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintRouteInitParams"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "route-init-params",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintRouteInitParams"
+        }
+      ]
+    },
+    {
+      "id": "control-a-query-declaring-another-name-is-still-flagged",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Items",
+                  "traits": [
+                    {
+                      "name": "Loader",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "INIT",
+                            "payloadSchema": [
+                              {
+                                "name": "id",
+                                "type": "string",
+                                "nullable": false,
+                                "required": true
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "Detail",
+                      "path": "/items?tab",
+                      "traits": [
+                        {
+                          "ref": "Loader"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintRouteInitParams"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "route-init-params",
+                  "findings": [
+                    {
+                      "code": "ORB_P_ROUTE_PARAM_MISSING_FOR_INIT",
+                      "path": "orbitals[0].pages[0].path",
+                      "message": "Page 'Detail' has path '/items?tab' with no ':id' segment, but trait 'Loader' declares INIT payload field 'id' required: navigating to the page is refused with Payload validation failed for event 'INIT'",
+                      "suggestion": "Add ':id' to the page path (e.g. '/items/:id'), declare it as a query name ('?id'), or declare the INIT field optional",
                       "severity": "error"
                     }
                   ],
