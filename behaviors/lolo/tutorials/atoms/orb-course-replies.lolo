@@ -6,9 +6,7 @@ app orb-course-replies [
 ;; @capabilities "keep a draft reply, mark a draft reply final, discard a reply, replies to support requests, no sending"
 
 orbital CourseReplies {
-  expects entity Person [identity] {
-    id : string!
-  }
+  expects entity Member [identity]
 
   entity SupportReply [persistent: orbCourseReplies] {
     @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
@@ -17,7 +15,7 @@ orbital CourseReplies {
     @update (= (object/get @entity ownerId) @user.id)
     @delete (= (object/get @entity ownerId) @user.id)
     id : string!
-    ownerId : Person!
+    ownerId : Member!
     requestId : string @description "The id of the support request this reply answers." = ""
     text : string @description "The words of the reply." = ""
     status : "draft" | "final" | "discarded" @description "Where the reply stands: a draft, a final reply or discarded." = draft
