@@ -2,6 +2,7 @@
 # T4 gate: replay every std goldens file, replay-goldens and plain, and ratchet the failures against scripts/gates/known-failures/goldens.txt.
 # A file that is not a readable goldens file, or holds zero cases, is a failure; so is a run that finds no goldens file at all.
 set -u
+. "$(dirname "$0")/ratchet.sh"
 cd "${T4_ROOT:-$(dirname "$0")/../..}"
 ORB=${ORB:-orb}
 G=${GATES_DIR:-scripts/gates}
@@ -25,4 +26,4 @@ for f in $files; do
   fi
 done
 echo "t4 goldens: $count files replayed"
-$ORB gate $G/known-failures/goldens.txt "$obs"
+ratchet $G/known-failures/goldens.txt "$obs"

@@ -1,0 +1,31 @@
+app user-owner-field [
+  version: "1.0.0",
+  description: "user-owner-field — S-W3 fixture: a note owned by the viewer through a `@user` relation field (G-CROSS-951)."
+]
+orbital NoteOrbital {
+  entity Note [persistent: notes] {
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @create (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update none "Notes are written once."
+    @delete none "Notes are kept."
+    id : string!
+    ownerId : @user! @description "Who wrote the note."
+    text : string @description "What the note says." = ""
+  }
+
+  trait NoteWriter -> Note {
+    initial: idle
+    state idle {
+      INIT -> idle
+      WRITE -> idle
+        (persist create Note { ownerId: @user.id, text: @payload.text } { emit: { failure: NOTE_FAILED } })
+      NOTE_FAILED -> idle
+    }
+    listens {
+      WRITE { text : string! } @description "Write a note."
+      NOTE_FAILED { error : string! } @description "The note was not written."
+    }
+  }
+
+  page boot as NotePage -> NoteWriter
+}

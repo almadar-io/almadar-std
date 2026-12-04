@@ -2,6 +2,7 @@
 # T6 gate: the std lint suite run over every std organism (`orb lint all`), ratcheted against scripts/gates/known-failures/lint.txt.
 # The lint rules' own goldens run in t4 (spec/cli/lint-*.replay.goldens.json) and their finding codes in t5.
 set -u
+. "$(dirname "$0")/ratchet.sh"
 cd "${T4_ROOT:-$(dirname "$0")/../..}"
 ORB=${ORB:-orb}
 G=${GATES_DIR:-scripts/gates}
@@ -27,4 +28,4 @@ for f in $files; do
     });' "$f" >> "$obs"
 done
 echo "t6 lint: $count organisms linted"
-$ORB gate $G/known-failures/lint.txt "$obs"
+ratchet $G/known-failures/lint.txt "$obs"

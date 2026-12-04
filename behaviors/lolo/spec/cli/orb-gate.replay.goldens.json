@@ -424,6 +424,149 @@
           }
         }
       ]
+    },
+    {
+      "id": "with-a-ledger-a-known-line-whose-gap-is-not-open-is-refused",
+      "entity": {
+        "knownPath": "gates/known.txt",
+        "observedPath": "obs.txt",
+        "ledgerPath": "docs/gaps.md",
+        "knownText": "a  G-STD-001\nb  G-STD-002\n",
+        "observedText": "a\nb\n",
+        "ledgerText": "# ledger\n\n- **G-STD-001** [mechanical] one\n"
+      },
+      "steps": [
+        {
+          "from": "comparing",
+          "event": "GATE_COMPARE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "GATE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "gate: gates/known.txt:2: G-STD-002 is not an open gap in docs/gaps.md: b  G-STD-002\n1 known-failures lines name no open gap"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-a-ledger-known-lines-whose-gaps-are-open-compare-as-before",
+      "entity": {
+        "knownPath": "gates/known.txt",
+        "observedPath": "obs.txt",
+        "ledgerPath": "docs/gaps.md",
+        "knownText": "a  G-STD-001\nb  G-STD-002\n",
+        "observedText": "a\nb\n",
+        "ledgerText": "# ledger\n\n- **G-STD-001** [mechanical] one\n  continuation\n- **G-STD-002** [mechanical] two\n"
+      },
+      "steps": [
+        {
+          "from": "comparing",
+          "event": "GATE_COMPARE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "GATE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "0 new, 0 fixed, 2 known"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with-a-ledger-a-codeless-line-is-reported-before-a-closed-code",
+      "entity": {
+        "knownPath": "gates/known.txt",
+        "observedPath": "obs.txt",
+        "ledgerPath": "docs/gaps.md",
+        "knownText": "a  G-STD-009\nb\n",
+        "observedText": "a\nb\n",
+        "ledgerText": "# ledger\n\n- **G-STD-001** [mechanical] one\n"
+      },
+      "steps": [
+        {
+          "from": "comparing",
+          "event": "GATE_COMPARE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "GATE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "gate: gates/known.txt:2: no gap code (a line is `<entry>  <GAP-CODE>`): b\n1 known-failures lines without a gap code"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "four-arguments-whose-third-is-not-ledger-is-usage",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GATE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"a\", \"b\", \"--known\", \"c\"], \"cwd\": \"/w\"}"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GATE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-absolute-ledger-path-is-usage",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GATE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"a\", \"b\", \"--ledger\", \"/docs/gaps.md\"], \"cwd\": \"/w\"}"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GATE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

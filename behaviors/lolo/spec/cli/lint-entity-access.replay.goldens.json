@@ -7301,6 +7301,255 @@
      "trait": "OrbLintEntityAccess"
     }
    ]
+  },
+  {
+   "id": "g-cross-951-a-viewer-owned-field-in-a-program-with-no-identity-entity-is-not-an-owner-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "NoteOrbital",
+         "entity": {
+          "name": "Note",
+          "persistence": "persistent",
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "create_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "access_waivers": {
+           "update": "fixture: written once",
+           "delete": "fixture: kept"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-g-cross-951-a-text-owner-field-beside-an-identity-entity-is-still-reported",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "NoteOrbital",
+         "entity": {
+          "name": "Note",
+          "persistence": "persistent",
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "create_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "access_waivers": {
+           "update": "fixture: written once",
+           "delete": "fixture: kept"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_OWNER_FIELD_NOT_IDENTITY_TYPED",
+           "path": "Note.@read[2]",
+           "message": "`Note.ownerId` is compared to `@user.id` but is not a relation to the [identity] entity `Person` — it is `string`. Viewer ids are only ever stamped onto declared relations, so this predicate matches no row and the directive denies everyone.",
+           "entity": "Note",
+           "field": "ownerId",
+           "suggestion": "Type `ownerId` as a relation to Person (`ownerId : Person`), or compare against the field the viewer value actually lives in",
+           "severity": "error"
+          },
+          {
+           "code": "ORB_S_OWNER_FIELD_NOT_IDENTITY_TYPED",
+           "path": "Note.@create[2]",
+           "message": "`Note.ownerId` is compared to `@user.id` but is not a relation to the [identity] entity `Person` — it is `string`. Viewer ids are only ever stamped onto declared relations, so this predicate matches no row and the directive denies everyone.",
+           "entity": "Note",
+           "field": "ownerId",
+           "suggestion": "Type `ownerId` as a relation to Person (`ownerId : Person`), or compare against the field the viewer value actually lives in",
+           "severity": "error"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
   }
  ]
 }

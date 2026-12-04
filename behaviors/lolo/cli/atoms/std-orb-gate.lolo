@@ -2,7 +2,7 @@ app std-orb-gate [
   version: "1.0.0",
   inbound: ["cli-gate"],
   fs: { cwd: "**": [read] },
-  description: "std-orb-gate — the `orb gate <known-failures.txt> <observed.txt>` command, the ratchet a release gate runs. The observed file lists failure ids, one per line; the known-failures file lists `<id>  <GAP-CODE>` (two spaces, a gap code starting with `G-` naming the ledger entry that owns the failure), one per line; a known line with no gap code is refused (status 500, a `gate: <known>:<line>: no gap code` finding per line, then `N known-failures lines without a gap code`). Surrounding whitespace is trimmed, blank lines and lines starting with # are ignored, and a repeated id counts once. An id in observed that is not in known is new; an id in known that is not in observed is fixed but still listed, so fixing a failure means deleting its line. The answer is each `new    <id>` line, then each `fixed  <id>  (remove it from <known>)` line, both sorted, then `N new, M fixed, K known`. Status 200 (exit 0) when nothing is new and nothing fixed is still listed, else 500 (exit 1); fewer or more than two arguments, or an absolute path, answers usage status 400 (exit 2); a read that fails or a file that is not text answers 500 with its error. Both paths are read relative to the working directory."
+  description: "std-orb-gate — the `orb gate <known-failures.txt> <observed.txt>` command, the ratchet a release gate runs. The observed file lists failure ids, one per line; the known-failures file lists `<id>  <GAP-CODE>` (two spaces, a gap code starting with `G-` naming the ledger entry that owns the failure), one per line; a known line with no gap code is refused (status 500, a `gate: <known>:<line>: no gap code` finding per line, then `N known-failures lines without a gap code`). Surrounding whitespace is trimmed, blank lines and lines starting with # are ignored, and a repeated id counts once. An id in observed that is not in known is new; an id in known that is not in observed is fixed but still listed, so fixing a failure means deleting its line. The answer is each `new    <id>` line, then each `fixed  <id>  (remove it from <known>)` line, both sorted, then `N new, M fixed, K known`. Status 200 (exit 0) when nothing is new and nothing fixed is still listed, else 500 (exit 1); fewer or more than two arguments, or an absolute path, answers usage status 400 (exit 2); a read that fails or a file that is not text answers 500 with its error. Both paths are read relative to the working directory. With `--ledger <ledger.md>` after the two paths (four arguments), the ledger (relative to the working directory, a gap ledger whose entries start `- **<GAP-CODE>**`) is read as well, and a known line whose gap code is not an entry of the ledger is refused the same way (status 500, a `gate: <known>:<line>: <code> is not an open gap in <ledger>: <text>` finding per line, then `N known-failures lines name no open gap`), so a known failure is always debt an open gap owns; a codeless line is reported first. Three arguments, four whose third is not --ledger, or more are the usage."
 ]
 uses Spec from "almadar-std/orb-gate"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -14,6 +14,8 @@ orbital GateOrbital {
     observedPath : string = ""
     knownText : string = ""
     observedText : string = ""
+    ledgerPath : string = ""
+    ledgerText : string = ""
   }
 
   trait OrbGate -> GateRun [optimistic] {
@@ -21,10 +23,10 @@ orbital GateOrbital {
 
     state ready {
       INIT -> ready
-      GATE_CALLED -> ready when (let ((args (json/parse @payload.rawBody OrbCommandArgs))) (or (= @args null) (!= (array/len (object/get @args "argv")) 2) (array/some (object/get @args "argv") (fn p (os/path-is-absolute @p)))))
+      GATE_CALLED -> ready when (let ((args (json/parse @payload.rawBody OrbCommandArgs))) (or (= @args null) (not (or (= (array/len (object/get @args "argv")) 2) (and (= (array/len (object/get @args "argv")) 4) (= (array/nth (object/get @args "argv") 2) "--ledger")))) (array/some (object/get @args "argv") (fn p (os/path-is-absolute @p)))))
         (emit GATE_ANSWERED { status: 400, body: "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)" })
-      GATE_CALLED -> reading when (let ((args (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @args null) (= (array/len (object/get @args "argv")) 2) (not (array/some (object/get @args "argv") (fn p (os/path-is-absolute @p))))))
-        (let ((args (json/parse @payload.rawBody OrbCommandArgs))) (if (= @args null) (emit GATE_ANSWERED { status: 400, body: "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)" }) (let ((kp (array/first (object/get @args "argv"))) (op (array/nth (object/get @args "argv") 1))) (if (or (= @kp null) (= @op null)) (emit GATE_ANSWERED { status: 400, body: "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)" }) (do (set @entity.knownPath @kp) (set @entity.observedPath @op) (os/read-file { anchor: "cwd" path: @kp } { key: "known" emit: { success: GATE_KNOWN_READ, failure: GATE_FAILED } }))))))
+      GATE_CALLED -> reading when (let ((args (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @args null) (or (= (array/len (object/get @args "argv")) 2) (and (= (array/len (object/get @args "argv")) 4) (= (array/nth (object/get @args "argv") 2) "--ledger"))) (not (array/some (object/get @args "argv") (fn p (os/path-is-absolute @p))))))
+        (let ((args (json/parse @payload.rawBody OrbCommandArgs))) (if (= @args null) (emit GATE_ANSWERED { status: 400, body: "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)" }) (let ((kp (array/first (object/get @args "argv"))) (op (array/nth (object/get @args "argv") 1))) (if (or (= @kp null) (= @op null)) (emit GATE_ANSWERED { status: 400, body: "usage: orb gate <known-failures.txt> <observed.txt> (paths relative to the working directory)" }) (do (set @entity.knownPath @kp) (set @entity.observedPath @op) (set @entity.ledgerPath (default (array/nth (object/get @args "argv") 3) "")) (os/read-file { anchor: "cwd" path: @kp } { key: "known" emit: { success: GATE_KNOWN_READ, failure: GATE_FAILED } }))))))
     }
 
     state reading {
@@ -36,8 +38,16 @@ orbital GateOrbital {
         (os/read-file { anchor: "cwd" path: @entity.observedPath } { key: "observed" emit: { success: GATE_OBSERVED_READ, failure: GATE_FAILED } })
       GATE_OBSERVED_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit GATE_ANSWERED { status: 500, body: (str/concat "gate: not a text file: " @entity.observedPath) })
-      GATE_OBSERVED_READ -> comparing when (!= (bytes/to-string @payload.value.data) null)
+      GATE_OBSERVED_READ -> comparing when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.ledgerPath ""))
         (set @entity.observedText (default (bytes/to-string @payload.value.data) ""))
+        (emit GATE_COMPARE {})
+      GATE_OBSERVED_READ -> reading when (and (!= (bytes/to-string @payload.value.data) null) (!= @entity.ledgerPath ""))
+        (set @entity.observedText (default (bytes/to-string @payload.value.data) ""))
+        (os/read-file { anchor: "cwd" path: @entity.ledgerPath } { key: "ledger" emit: { success: GATE_LEDGER_READ, failure: GATE_FAILED } })
+      GATE_LEDGER_READ -> ready when (= (bytes/to-string @payload.value.data) null)
+        (emit GATE_ANSWERED { status: 500, body: (str/concat "gate: not a text file: " @entity.ledgerPath) })
+      GATE_LEDGER_READ -> comparing when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.ledgerText (default (bytes/to-string @payload.value.data) ""))
         (emit GATE_COMPARE {})
       GATE_FAILED -> ready
         (emit GATE_ANSWERED { status: 500, body: (str/concat "gate: " (default @payload.error "")) })
@@ -54,6 +64,12 @@ orbital GateOrbital {
               (emit GATE_ANSWERED { status: 500, body: (str/join (array/concat
                 (array/map @bad (fn r (str/concat "gate: " @entity.knownPath ":" (object/get @r "n") ": no gap code (a line is `<entry>  <GAP-CODE>`): " (object/get @r "text"))))
                 [(str/concat (array/len @bad) " known-failures lines without a gap code")]) "\n") })
+              (let ((open (array/map (array/filter (array/map (str/split @entity.ledgerText "\n") (fn l (str/trim @l))) (fn l (str/startsWith @l "- **G-"))) (fn l (default (array/nth (str/split @l "**") 1) ""))))
+                    (closed (if (= @entity.ledgerPath "") [] (array/filter @rows (fn r (not (array/includes @open (object/get @r "code"))))))))
+              (if (> (array/len @closed) 0)
+              (emit GATE_ANSWERED { status: 500, body: (str/join (array/concat
+                (array/map @closed (fn r (str/concat "gate: " @entity.knownPath ":" (object/get @r "n") ": " (object/get @r "code") " is not an open gap in " @entity.ledgerPath ": " (object/get @r "text"))))
+                [(str/concat (array/len @closed) " known-failures lines name no open gap")]) "\n") })
               (let ((known (array/unique (array/map @rows (fn r (object/get @r "entry"))))))
                 (let ((fresh (array/sort (array/filter @observed (fn x (not (array/includes @known @x))))))
                       (fixed (array/sort (array/filter @known (fn x (not (array/includes @observed @x)))))))
@@ -62,7 +78,7 @@ orbital GateOrbital {
                     body: (str/join (array/concat
                       (array/map @fresh (fn x (str/concat "new    " @x)))
                       (array/map @fixed (fn x (str/concat "fixed  " @x "  (remove it from " @entity.knownPath ")")))
-                      [(str/concat (array/len @fresh) " new, " (array/len @fixed) " fixed, " (array/len @known) " known")]) "\n") })))))))
+                      [(str/concat (array/len @fresh) " new, " (array/len @fixed) " fixed, " (array/len @known) " known")]) "\n") })))))))))
     }
 
     emits {
@@ -74,6 +90,9 @@ orbital GateOrbital {
         @tier "internal"
       GATE_OBSERVED_READ { value : { data : bytes! }! }
         @description "The observed-failures file read."
+        @tier "internal"
+      GATE_LEDGER_READ { value : { data : bytes! }! }
+        @description "The gap ledger read (--ledger)."
         @tier "internal"
       GATE_COMPARE {}
         @description "Both lists read; compare them."

@@ -81,6 +81,8 @@ orbital VerifyWalkOrbital {
     gaps : number! = 0
     findings : [WalkCollapsed] = []
     render : boolean = false
+    client : boolean = false
+    refused : number! = 0
     strict : boolean = false
     cost : boolean = false
     validate : boolean = true
@@ -141,15 +143,15 @@ orbital VerifyWalkOrbital {
             (let ((roleAt (if (>= @asAt 0) (+ @asAt 1) (- 0 1))) (nameAt (if (>= @trAt 0) (+ @trAt 1) (- 0 1))))
               (let ((role (if (>= @roleAt 0) (array/nth @argv @roleAt) null))
                     (only (if (>= @nameAt 0) (array/nth @argv @nameAt) null))
-                    (pos (array/filter (array/range 0 (array/len @argv)) (fn i (and (!= @i @asAt) (!= @i @roleAt) (!= @i @trAt) (!= @i @nameAt) (!= (array/nth @argv @i) "--render"))))))
+                    (pos (array/filter (array/range 0 (array/len @argv)) (fn i (and (!= @i @asAt) (!= @i @roleAt) (!= @i @trAt) (!= @i @nameAt) (!= (array/nth @argv @i) "--render") (!= (array/nth @argv @i) "--client") (!= (array/nth @argv @i) "--no-validate"))))))
                 (if (and (= (array/len @pos) 1)
                          (not (str/startsWith (default (array/nth @argv (default (array/first @pos) 0)) "") "--"))
                          (<= (array/len (array/filter @argv (fn a (= @a "--as")))) 1)
                          (<= (array/len (array/filter @argv (fn a (= @a "--trait")))) 1)
                          (or (< @asAt 0) (and (!= @role null) (not (str/startsWith (default @role "") "--"))))
                          (or (< @trAt 0) (and (!= @only null) (not (str/startsWith (default @only "") "--")))))
-                  (emit VERIFY_WALK_START { file: (default (array/nth @argv (default (array/first @pos) 0)) ""), cwd: (object/get @args "cwd"), role: @role, trait: @only, render: (array/includes @argv "--render") })
-                  (emit VERIFY_WALK_ANSWERED { status: 400, body: "usage: orb verify-walk <program.lolo> [--as <role>] [--trait <name>] [--render]" }))))))
+                  (emit VERIFY_WALK_START { file: (default (array/nth @argv (default (array/first @pos) 0)) ""), cwd: (object/get @args "cwd"), role: @role, trait: @only, render: (array/includes @argv "--render"), client: (array/includes @argv "--client"), validate: (not (array/includes @argv "--no-validate")) })
+                  (emit VERIFY_WALK_ANSWERED { status: 400, body: "usage: orb verify-walk <program.lolo> [--as <role>] [--trait <name>] [--render] [--client] [--no-validate]" }))))))
       WALK_ANSWERED -> ready
         (emit VERIFY_WALK_ANSWERED { status: @payload.status, body: @payload.body })
     }
@@ -158,7 +160,7 @@ orbital VerifyWalkOrbital {
       VERIFY_WALK_ANSWERED -> external { status : number!  body : string! }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      VERIFY_WALK_START { file : string!, cwd : string!, viewer : (Map string WalkJson?)?, role : string?, trait : string?, owners : Map string [string], render : boolean, strict : boolean, cost : boolean?, validate : boolean? }
+      VERIFY_WALK_START { file : string!, cwd : string!, viewer : (Map string WalkJson?)?, role : string?, trait : string?, owners : Map string [string], render : boolean, client : boolean, strict : boolean, cost : boolean?, validate : boolean? }
         @description "Internal: walk the program file."
         @tier "internal"
     }
@@ -189,6 +191,7 @@ orbital VerifyWalkOrbital {
         (set @entity.onlyTrait (object/get @payload "trait" null))
         (set @entity.owners (object/get @payload "owners" {}))
         (set @entity.render (object/get @payload "render" false))
+        (set @entity.client (object/get @payload "client" false))
         (set @entity.strict (object/get @payload "strict" false))
         (set @entity.cost (object/get @payload "cost" false))
         (set @entity.validate (object/get @payload "validate" true))
@@ -276,7 +279,7 @@ orbital VerifyWalkOrbital {
         (set @entity.sent (let ((byKey (array/groupBy @entity.machineRows (fn g (str/concat (object/get @g "trait") "|" (object/get @g "from") "|" (object/get @g "event")))))) (array/map @payload.rows (fn r { trait: (object/get @r "trait"), from: (object/get @r "from"), event: (object/get @r "event"), to: (object/get @r "to"), guarded: (object/get @r "guarded"), targets: (array/map (object/get @byKey (str/concat (object/get @r "trait") "|" (object/get @r "from") "|" (object/get @r "event")) []) (fn g (object/get @g "to"))) }))))
         (program/step @entity.program (array/map @payload.rows (fn r
           { orbital: (object/get @r "orbital"), trait: (object/get @r "trait"), from: (object/get @r "from"), event: (object/get @r "event"),
-            payload: (object/get @r "payload"), entity: (object/get @r "entity" null), identity: @entity.viewer
+            payload: (object/get @r "payload"), entity: (object/get @r "entity" null), identity: @entity.viewer, client: @entity.client
           })) { render: @entity.render, renderProps: @entity.render, cost: @entity.cost } { key: "steps" emit: { success: WALK_STEPPED, failure: WALK_FAILED } })
       WALK_STEPPED -> stepping when (!= (array/len @payload.value) (array/len @entity.sent))
         (emit WALK_FAILED { error: "the step answer does not match the rows sent" })
@@ -331,12 +334,13 @@ orbital VerifyWalkOrbital {
                   (let ((ok (and (object/get (object/get @p "result") "transitionFired") (array/includes (object/get @p "targets") (object/get (default (object/get (object/get @p "result") "state") {}) "after" "")) (= (array/len @bad) 0)))
                         (dn (array/flatten (array/map (object/get (object/get @p "result") "effects" []) (fn e (default (tree/fold @e
                           (fn (n k) (array/concat (if (= (object/get @n "code" "") "denied") [(str/concat (default (as (array/nth (object/get @n "args" []) 0) string) "") " " (default (as (array/nth (object/get @n "args" []) 1) string) ""))] []) (array/flatten (object/get @k "nested" []))))
-                          "WalkEffect") []))))))
+                          "WalkEffect") [])))))
+                        (rf (and @entity.client (str/startsWith (default (object/get (object/get @p "result") "failure" null) "") "not-client-sendable"))))
                     [{ trait: (object/get @p "trait"), from: (object/get @p "from"), event: (object/get @p "event"), to: (object/get @p "to"),
                       verdict: (if @ok (if (> (array/len @dn) 0) "denied" "pass")
-                        (if (and (not (object/get (object/get @p "result") "transitionFired")) (object/get @p "guarded")) "guard-blocked" "fail")),
-                      detail: (if (and @ok (> (array/len @dn) 0)) (str/concat "refused by policy for role " (default @entity.role "(none)") ": " (str/join @dn ", "))
-                        (str/join (array/map @bad (fn v (str/concat (object/get @v "name") ": " (object/get @v "detail")))) "; ")) }])))))))
+                        (if @rf "refused" (if (and (not (object/get (object/get @p "result") "transitionFired")) (object/get @p "guarded")) "guard-blocked" "fail"))),
+                      detail: (if @rf (default (object/get (object/get @p "result") "failure" null) "") (if (and @ok (> (array/len @dn) 0)) (str/concat "refused by policy for role " (default @entity.role "(none)") ": " (str/join @dn ", "))
+                        (str/join (array/map @bad (fn v (str/concat (object/get @v "name") ": " (object/get @v "detail")))) "; "))) }])))))))
           (array/map (array/filter @entity.planned (fn r (and (= (object/get @r "unplanned") "") (!= (object/get @r "reply") "")))) (fn r { trait: (object/get @r "trait"), from: (object/get @r "from"), event: (object/get @r "event"), to: (object/get @r "to"),
             verdict: (if (object/has @credited (str/concat (object/get @r "trait") "|" (object/get @r "from") "|" (object/get @r "event"))) "pass" "gap"),
             detail: "reply route, reachable only with a network" }))
@@ -369,13 +373,14 @@ orbital VerifyWalkOrbital {
         (set @entity.gaps (array/len (array/filter @entity.rows (fn r (= (object/get @r "verdict") "gap")))))
         (set @entity.guardBlocked (array/len (array/filter @entity.rows (fn r (= (object/get @r "verdict") "guard-blocked")))))
         (set @entity.denied (array/len (array/filter @entity.rows (fn r (= (object/get @r "verdict") "denied")))))
+        (set @entity.refused (array/len (array/filter @entity.rows (fn r (= (object/get @r "verdict") "refused")))))
         (let ((notesBy (array/groupBy @entity.notes (fn n (str/concat (object/get @n "trait") "|" (object/get @n "from") "|" (object/get @n "event"))))))
         (emit VERIFY_WALK_ANSWERED { status: (if (and (= @entity.failed 0) (= (array/len @entity.findings) 0) (or (not @entity.strict) (and (= @entity.unplanned 0) (= @entity.guardBlocked 0) (= @entity.gaps 0)))) 200 500), body: (str/join (array/concat
           (array/map @entity.rows (fn r (str/concat (object/get @r "verdict") "  " (object/get @r "trait") " " (object/get @r "from") " --" (object/get @r "event") "--> " (object/get @r "to")
             (if (= (object/get @r "verdict") "unplanned") (str/concat "  missing: " (let ((nt (array/first (object/get @notesBy (str/concat (object/get @r "trait") "|" (object/get @r "from") "|" (object/get @r "event")) [])))) (if (= @nt null) "" (object/get @nt "missing"))))
               (if (!= (object/get @r "detail" "") "") (str/concat "  " (object/get @r "detail" "")) "")))))
           (array/map @entity.findings (fn f (str/concat "finding  VERIFY_REPEATED_ASK_COLLAPSED  " (object/get @f "trait") " " (object/get @f "event") " " (json/stringify (object/get @f "payload")) "  the same question was asked twice in one dispatch; the second was skipped (EXEC-QUEUE-4) and its asker is still waiting for the answer")))
-          [(str/concat @entity.passed " passed, " @entity.failed " failed, " @entity.unplanned " unplanned, " @entity.guardBlocked " guard-blocked" (if (> @entity.gaps 0) (str/concat ", " @entity.gaps " gap") "") (if (> @entity.denied 0) (str/concat ", " @entity.denied " denied") "") (if (> (array/len @entity.findings) 0) (str/concat ", " (array/len @entity.findings) " finding") ""))]) "\n") }))
+          [(str/concat @entity.passed " passed, " @entity.failed " failed, " @entity.unplanned " unplanned, " @entity.guardBlocked " guard-blocked" (if (> @entity.gaps 0) (str/concat ", " @entity.gaps " gap") "") (if (> @entity.denied 0) (str/concat ", " @entity.denied " denied") "") (if (> @entity.refused 0) (str/concat ", " @entity.refused " refused") "") (if (> (array/len @entity.findings) 0) (str/concat ", " (array/len @entity.findings) " finding") ""))]) "\n") }))
       WALK_FAILED -> ready
         (emit VERIFY_WALK_ANSWERED { status: 500, body: (str/concat "verify-walk: " (default @payload.error "")) })
     }
@@ -426,7 +431,7 @@ orbital VerifyWalkOrbital {
     }
 
     listens {
-      VERIFY_WALK_START { file : string!, cwd : string!, viewer : (Map string WalkJson?)?, role : string?, trait : string?, owners : Map string [string], render : boolean, strict : boolean, cost : boolean?, validate : boolean? }
+      VERIFY_WALK_START { file : string!, cwd : string!, viewer : (Map string WalkJson?)?, role : string?, trait : string?, owners : Map string [string], render : boolean, client : boolean, strict : boolean, cost : boolean?, validate : boolean? }
         @description "Walk the program file."
       VerifyWalkCli.VERIFY_WALK_START -> VERIFY_WALK_START
       WalkMachine.MACHINE_ANSWERED -> WALK_MACHINE_ANSWERED
