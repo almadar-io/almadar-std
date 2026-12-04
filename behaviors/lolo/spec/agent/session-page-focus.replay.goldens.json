@@ -1,0 +1,26 @@
+{
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentConversation",
+ "note": "About this page: a page that names itself in PAGE_CONTEXT can be made what the next question is about with one button; the question carries the page and the focus.",
+ "cases": [
+  {
+   "id": "about-this-page-makes-the-next-question-about-the-named-page",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    { "trait": "AgentConversation", "event": "PAGE_CONTEXT", "from": "idle", "payload": { "context": "The person is on the lesson page of BEAM VM.", "label": "BEAM VM · Erlang" }, "expect": { "fired": true, "state": "idle" } },
+    { "trait": "AgentConversation", "event": "FOCUS_PAGE", "payload": {}, "expect": { "fired": true, "state": "idle", "entity": { "focus": { "level": "page", "orbital": "", "label": "BEAM VM · Erlang" } } } },
+    { "trait": "AgentConversation", "event": "ASK", "payload": { "message": "what is this about?" }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_SEND", "payload": { "message": "what is this about?", "page": "The person is on the lesson page of BEAM VM.\n\nThe question is about what is on this page (BEAM VM · Erlang): read \"this\" and \"here\" as it." } } ] } }
+   ]
+  },
+  {
+   "id": "control-a-page-that-names-nothing-has-no-page-to-focus",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    { "trait": "AgentConversation", "event": "PAGE_CONTEXT", "from": "idle", "payload": { "context": "The person is on the settings page." }, "expect": { "fired": true, "state": "idle" } },
+    { "trait": "AgentConversation", "event": "FOCUS_PAGE", "payload": {}, "expect": { "fired": false } }
+   ]
+  }
+ ]
+}
