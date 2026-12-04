@@ -62,6 +62,14 @@ orbital JobRunnerOrbital {
     listens {
       JobScheduler.SCHED_ENQUEUE -> ENQUEUE
       JobScheduler.SCHED_CANCEL -> CANCEL
+    }
+  }
+
+  trait JobRefillProducer = Queue.traits.QueueProducer {
+    config {
+      jobEntity: RunnerJob
+    }
+    listens {
       JobRunner.REFILL_ENQUEUE -> ENQUEUE
     }
   }
@@ -581,8 +589,8 @@ orbital JobRunnerOrbital {
         @description "The handler could not finish the job."
         @tier "domain"
       JobScheduler.RUN_KICK -> RUN_KICK
-      JobRunnerProducer.JOB_ENQUEUED -> RefillEnqueued
-      JobRunnerProducer.QUEUE_FAILED -> RefillQueueFailed
+      JobRefillProducer.JOB_ENQUEUED -> RefillEnqueued
+      JobRefillProducer.QUEUE_FAILED -> RefillQueueFailed
       JobRunnerConsumer.JOB_DEQUEUED -> JobLeased
       JobRunnerConsumer.QUEUE_EMPTY -> QueueEmpty
       JobRunnerConsumer.JOB_GAVE_UP -> JobGaveUp
@@ -704,5 +712,5 @@ orbital JobRunnerOrbital {
     }
   }
 
-  page boot as JobRunnerPage -> JobRunnerProducer, JobRunnerConsumer, JobRunnerFinisher, JobRunnerRenewer, JobScheduler, JobRunner
+  page boot as JobRunnerPage -> JobRunnerProducer, JobRefillProducer, JobRunnerConsumer, JobRunnerFinisher, JobRunnerRenewer, JobScheduler, JobRunner
 }

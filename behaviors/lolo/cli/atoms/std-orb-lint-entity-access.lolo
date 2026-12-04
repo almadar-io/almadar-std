@@ -55,15 +55,29 @@ orbital OrbLintEntityAccessOrbital {
   (let ((idDefs (array/filter @allDefs (fn d (object/get @d "identity" false))))
         (hasDecl (or (> (array/len @primIds) 0) (> (array/len @auxIds) 0)))
         (allIdNames (array/unique (array/map (array/concat @primIds @auxIds) (fn e (object/get @e "name" ""))))))
-   (let ((declared (if (> (array/len @primIds) 0) (array/first @primIds) (array/first @auxIds))))
+   (let ((declared (if (> (array/len @primIds) 0) (array/first @primIds) (array/first @auxIds)))
+         (perf (array/flatten (array/map @orbs (fn po (array/flatten (array/map (array/filter (object/get @po "traits" []) (fn pt (object/has @pt "stateMachine"))) (fn pt (array/flatten (array/map (object/get @pt "stateMachine.transitions" []) (fn ptr (array/flatten (array/map (array/filter (object/get @ptr "effects" []) (fn pef (validate/array @pef))) (fn pef (array/flatten (array/map (default (as (json/nodes @pef) AccNodes) []) (fn pnd
+          (let ((pl (default (as @pnd AccNodes) [])))
+           (if (and (>= (array/len @pl) 3) (= (if (validate/string (array/nth @pl 0)) (array/nth @pl 0) "") "persist"))
+            (let ((pop (if (validate/string (array/nth @pl 1)) (array/nth @pl 1) "")))
+             (if (= @pop "batch")
+              (array/flatten (array/map (default (as (json/nodes (array/nth @pl 2)) AccNodes) []) (fn bq
+               (let ((bp (default (as @bq AccNodes) [])))
+                (if (and (>= (array/len @bp) 2) (validate/string (array/nth @bp 0)) (array/includes ["create" "update" "delete" "upsert"] (array/nth @bp 0)) (validate/string (array/nth @bp 1)))
+                 (array/map (if (= (array/nth @bp 0) "upsert") ["create" "update"] [(array/nth @bp 0)]) (fn bo { entity: (array/nth @bp 1), op: @bo }))
+                 [])))))
+              (if (and (array/includes ["create" "update" "delete" "upsert"] @pop) (validate/string (array/nth @pl 2)))
+               (array/map (if (= @pop "upsert") ["create" "update"] [@pop]) (fn so { entity: (array/nth @pl 2), op: @so }))
+               [])))
+            [])))))))))))))))))))
     (array/concat
      (array/flatten (array/map (array/filter @allDefs (fn dd (= (object/get @dd "persistence" "") "persistent"))) (fn dd
       (let ((writes (or (object/has @dd "create_policy") (object/has @dd "update_policy") (object/has @dd "delete_policy") (object/has (object/get @dd "access_waivers" {}) "create_server"))) (coll (object/get @dd "collection" "")))
-      (let ((ops (if @writes ["create" "update" "delete"] ["create"])))
+      (let ((ops (if @writes ["create" "update" "delete"] (array/filter ["create" "update" "delete"] (fn xo (or (= @xo "create") (array/some @perf (fn pp (and (= (object/get @pp "entity" "") (object/get @dd "name" "")) (= (object/get @pp "op" "") @xo))))))))))
        (let ((has (array/filter @ops (fn op (or (object/has @dd (str/concat @op "_policy")) (object/has (object/get @dd "access_waivers" {}) @op) (object/has (object/get @dd "access_waivers" {}) (str/concat @op "_anyone")) (object/has (object/get @dd "access_waivers" {}) (str/concat @op "_server")) (and (!= @coll "") (array/some @allDefs (fn f (and (= (object/get @f "collection" "") @coll) (object/has @f (str/concat @op "_policy")))))))))))
         (array/map (array/filter @ops (fn op (not (array/includes @has @op)))) (fn op
          { code: @config.codes.entityWriteUndeclared.code, path: (str/concat (object/get @dd "name" "") ".@" @op),
-           message: (if @writes (str/concat "persistent entity `" (object/get @dd "name" "") "` declares " (str/join (array/map (array/filter @ops (fn o (or (object/has @dd (str/concat @o "_policy")) (object/has (object/get @dd "access_waivers" {}) (str/concat @o "_server"))))) (fn o (str/concat (quote "@") @o))) " and ") " but no @" @op " — an undeclared policy is ALLOW-ALL, so every visitor may " (if (= @op "create") "create rows" (str/concat @op " every row")) ", and nothing in the program says so") (str/concat "persistent entity `" (object/get @dd "name" "") "` declares no @create — an undeclared policy is ALLOW-ALL, so every visitor, signed in or not, may create rows, and nothing in the program says so")),
+           message: (if @writes (str/concat "persistent entity `" (object/get @dd "name" "") "` declares " (str/join (array/map (array/filter @ops (fn o (or (object/has @dd (str/concat @o "_policy")) (object/has (object/get @dd "access_waivers" {}) (str/concat @o "_server"))))) (fn o (str/concat (quote "@") @o))) " and ") " but no @" @op " — an undeclared policy is ALLOW-ALL, so every visitor may " (if (= @op "create") "create rows" (str/concat @op " every row")) ", and nothing in the program says so") (if (!= @op "create") (str/concat "persistent entity `" (object/get @dd "name" "") "` is written by `persist " @op "` but declares no @" @op " — an undeclared policy is ALLOW-ALL, so every visitor may " @op " every row, and nothing in the program says so") (str/concat "persistent entity `" (object/get @dd "name" "") "` declares no @create — an undeclared policy is ALLOW-ALL, so every visitor, signed in or not, may create rows, and nothing in the program says so"))),
            suggestion: (if (= (array/len @idDefs) 0) (str/concat "this program signs no one in, so anyone may " @op ": state it with `@" @op " none \"<why anyone may " @op ">\"` (a sign-in check would refuse every visitor)") (str/concat "declare who may " @op " " (object/get @dd "name" "") ": `@" @op " <predicate>` (for example the predicate its other write directives use)")),
            severity: "error", entity: (object/get @dd "name" "") }))))))))
      (let ((auE (array/first @idDefs)))

@@ -8028,6 +8028,569 @@
      "trait": "OrbLintEntityAccess"
     }
    ]
+  },
+  {
+   "id": "an-entity-updated-by-a-persist-without-an-update-policy-is-a-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_ENTITY_WRITE_UNDECLARED",
+           "path": "Doc.@update",
+           "message": "persistent entity `Doc` is written by `persist update` but declares no @update — an undeclared policy is ALLOW-ALL, so every visitor may update every row, and nothing in the program says so",
+           "suggestion": "this program signs no one in, so anyone may update: state it with `@update none \"<why anyone may update>\"` (a sign-in check would refuse every visitor)",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-deleted-by-a-persist-batch-without-a-delete-policy-is-a-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "batch",
+                [
+                 "list",
+                 [
+                  "delete",
+                  "Doc",
+                  {
+                   "id": "@payload.id"
+                  }
+                 ]
+                ]
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_ENTITY_WRITE_UNDECLARED",
+           "path": "Doc.@delete",
+           "message": "persistent entity `Doc` is written by `persist delete` but declares no @delete — an undeclared policy is ALLOW-ALL, so every visitor may delete every row, and nothing in the program says so",
+           "suggestion": "this program signs no one in, so anyone may delete: state it with `@delete none \"<why anyone may delete>\"` (a sign-in check would refuse every visitor)",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-upserted-by-a-persist-without-an-update-policy-is-a-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "upsert",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_ENTITY_WRITE_UNDECLARED",
+           "path": "Doc.@update",
+           "message": "persistent entity `Doc` is written by `persist update` but declares no @update — an undeclared policy is ALLOW-ALL, so every visitor may update every row, and nothing in the program says so",
+           "suggestion": "this program signs no one in, so anyone may update: state it with `@update none \"<why anyone may update>\"` (a sign-in check would refuse every visitor)",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-with-update-none-waiver-is-clean",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-op-no-persist-performs-is-not-required",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
   }
  ]
 }

@@ -42,9 +42,10 @@ describe('credential administration effects', () => {
     expect(STD_OPERATORS['credential-rotate'].effect?.produces).toEqual({ kind: 'object', fields: { rotated: 'number', alreadyCurrent: 'number', unreadable: 'number' } });
   });
 
-  it('name the role gate on every changing effect and leave list open', () => {
+  it('name the grant and the std-credential-admin role check on every changing effect and leave list open', () => {
     for (const name of ['credential-set', 'credential-remove', 'credential-test', 'credential-mode', 'credential-rotate'] as const) {
-      expect(STD_OPERATORS[name].description, name).toMatch(/ALMADAR_CREDENTIAL_ADMIN_ROLES/);
+      expect(STD_OPERATORS[name].description, name).toMatch(/credentials: \[admin\]/);
+      expect(STD_OPERATORS[name].description, name).toMatch(/std-credential-admin/);
     }
     expect(STD_OPERATORS['credential-list'].description).toMatch(/role gate are the std-credential-admin program's/i);
     expect(STD_OPERATORS['credential-list'].description).not.toMatch(/ALMADAR_CREDENTIAL_ADMIN_ROLES/);
