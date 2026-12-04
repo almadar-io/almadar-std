@@ -4,14 +4,15 @@ app std-f32 [
 ]
 uses Spec from "almadar-std/f32"
 
-type F32Acc = { bits : [number]!, rounded : [number]!, bad : number!, i : number! }
+type F32Enc = { bits : number!, rounded : number!, over : boolean! }
 
 orbital F32Orbital {
   entity F32Run [runtime] {
     id : string!
     values : [number] = []
     tag : string = ""
-    acc : F32Acc = { bits: [], rounded: [], bad: -1, i: 0 }
+    enc : [F32Enc] = []
+    bad : number = -1
   }
 
   trait F32Encode -> F32Run [client] {
@@ -21,13 +22,14 @@ orbital F32Orbital {
       F32_ENCODE -> idle
         (set @entity.values @payload.values)
         (set @entity.tag (default @payload.tag ""))
-        (set @entity.acc (array/reduce @entity.values { bits: [], rounded: [], bad: -1, i: 0 } (fn fa v (let ((a (math/abs @v)) (ng (if (< @v 0) 1 0)) (ovf { bits: @fa.bits, rounded: @fa.rounded, bad: (if (< @fa.bad 0) @fa.i @fa.bad), i: (+ @fa.i 1) })) (if (<= @a 0) { bits: (array/append @fa.bits 0), rounded: (array/append @fa.rounded 0), bad: @fa.bad, i: (+ @fa.i 1) } (let ((ln (math/ln @a))) (if (== @ln null) @ovf (let ((e0 (math/floor (/ @ln 0.6931471805599453)))) (let ((p0 (math/pow 2 @e0))) (let ((e1 (if (== @p0 null) (- @e0 1) (if (> @p0 @a) (- @e0 1) @e0)))) (let ((p1 (math/pow 2 (+ @e1 1)))) (let ((e (if (== @p1 null) @e1 (if (<= @p1 @a) (+ @e1 1) @e1)))) (let ((ex (math/max @e -126))) (let ((sc (math/pow 2 (- 23 @ex)))) (if (== @sc null) @ovf (let ((t (* @a @sc))) (let ((fl (math/floor @t))) (let ((fr (- @t @fl))) (let ((m0 (+ @fl (if (> @fr 0.5) 1 (if (and (>= @fr 0.5) (<= @fr 0.5) (>= (math/mod @fl 2) 1)) 1 0))))) (let ((cy (>= @m0 16777216))) (let ((e2 (if @cy (+ @ex 1) @ex)) (m (if @cy 8388608 @m0))) (let ((biased (if (>= @m 8388608) (+ @e2 127) 0)) (mant (if (>= @m 8388608) (- @m 8388608) @m))) (let ((rs (math/pow 2 (- @e2 23)))) (if (== @rs null) @ovf (if (>= @biased 255) @ovf { bits: (array/append @fa.bits (+ (* @ng 2147483648) (* @biased 8388608) @mant)), rounded: (array/append @fa.rounded (* (- 1 (* 2 @ng)) @m @rs)), bad: @fa.bad, i: (+ @fa.i 1) })))))))))))))))))))))))))
+        (set @entity.enc (array/map @entity.values (fn v (let ((a (math/abs @v)) (ng (if (< @v 0) 1 0)) (ovf { bits: 0, rounded: 0, over: true })) (if (<= @a 0) { bits: 0, rounded: 0, over: false } (let ((ln (math/ln @a))) (if (== @ln null) @ovf (let ((e0 (math/floor (/ @ln 0.6931471805599453)))) (let ((p0 (math/pow 2 @e0))) (let ((e1 (if (== @p0 null) (- @e0 1) (if (> @p0 @a) (- @e0 1) @e0)))) (let ((p1 (math/pow 2 (+ @e1 1)))) (let ((e (if (== @p1 null) @e1 (if (<= @p1 @a) (+ @e1 1) @e1)))) (let ((ex (math/max @e -126))) (let ((sc (math/pow 2 (- 23 @ex)))) (if (== @sc null) @ovf (let ((t (* @a @sc))) (let ((fl (math/floor @t))) (let ((fr (- @t @fl))) (let ((m0 (+ @fl (if (> @fr 0.5) 1 (if (and (>= @fr 0.5) (<= @fr 0.5) (>= (math/mod @fl 2) 1)) 1 0))))) (let ((cy (>= @m0 16777216))) (let ((e2 (if @cy (+ @ex 1) @ex)) (m (if @cy 8388608 @m0))) (let ((biased (if (>= @m 8388608) (+ @e2 127) 0)) (mant (if (>= @m 8388608) (- @m 8388608) @m))) (let ((rs (math/pow 2 (- @e2 23)))) (if (== @rs null) @ovf (if (>= @biased 255) @ovf { bits: (+ (* @ng 2147483648) (* @biased 8388608) @mant), rounded: (* (- 1 (* 2 @ng)) @m @rs), over: false })))))))))))))))))))))))))
+        (set @entity.bad (array/findIndex @entity.enc (fn e @e.over)))
         (emit F32_DONE { })
 
-      F32_DONE -> idle when (>= @entity.acc.bad 0)
-        (emit F32_REFUSED { index: @entity.acc.bad, reason: "overflow", tag: @entity.tag })
-      F32_DONE -> idle when (< @entity.acc.bad 0)
-        (emit F32_ENCODED { bits: @entity.acc.bits, rounded: @entity.acc.rounded, tag: @entity.tag })
+      F32_DONE -> idle when (>= @entity.bad 0)
+        (emit F32_REFUSED { index: @entity.bad, reason: "overflow", tag: @entity.tag })
+      F32_DONE -> idle when (< @entity.bad 0)
+        (emit F32_ENCODED { bits: (array/map @entity.enc (fn e @e.bits)), rounded: (array/map @entity.enc (fn e @e.rounded)), tag: @entity.tag })
     }
 
     emits {

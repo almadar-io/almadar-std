@@ -1,6 +1,6 @@
 app std-vector-write [
   version: "1.0.0",
-  description: "std-vector-write — write embedding vectors into an ORBVEC user store the way insert_many does. VECTOR_WRITE { path, anchor, model, records } quantizes through std-vector-quantize, creates the directory, takes the writer lock path.lock by exclusive create, reads the store, has std-vector-store validate it, refuses a model or dims that differ from the stored ones (ORB_VECTOR_MODEL_MISMATCH, ORB_VECTOR_DIMS_MISMATCH), merges (an incoming record wins a shared key, a later incoming duplicate wins an earlier one), keeps strictly ascending key order by inserting the sorted incoming records into the existing ones with a binary search, writes path.tmp and renames it over the store, then removes the lock. The store is addressed under the anchor the caller declares, the way std-vector-sources reads it: `anchor` is `env` for the directory ALMADAR_VECTORS_DIR names (each file by its base name under that anchor) and `home` for ~/.almadar/vectors; `path` is the same file as an absolute path, used in messages and answers only. VECTOR_WRITTEN { path, count } carries the total records; VECTOR_WRITE_REFUSED { code, detail } carries any refusal after the lock was released. A held lock is waited on with the Rust backoff (5 ms doubling to 100 ms, delayed through std-delay whose resolution is its 100 ms deadline check) until 180 s, then ORB_VECTOR_LOCKED; a lock older than 120 s or whose recorded pid is gone (kill -0) is renamed aside and removed.",
+  description: "std-vector-write — write embedding vectors into an ORBVEC user store the way insert_many does. VECTOR_WRITE { path, anchor, model, records } quantizes through std-vector-quantize, creates the directory, takes the writer lock path.lock by exclusive create, reads the store, has std-vector-store validate it, refuses a model or dims that differ from the stored ones (ORB_VECTOR_MODEL_MISMATCH, ORB_VECTOR_DIMS_MISMATCH), merges (an incoming record wins a shared key, a later incoming duplicate wins an earlier one), keeps strictly ascending key order by inserting the sorted incoming records into the existing ones with a binary search, checks that the merged bytes fit the header it writes (else ORB_VECTOR_CORRUPT, nothing written), writes path.tmp.<pid> (its own temp file) and renames it over the store, then removes the lock. The store is addressed under the anchor the caller declares, the way std-vector-sources reads it: `anchor` is `env` for the directory ALMADAR_VECTORS_DIR names (each file by its base name under that anchor) and `home` for ~/.almadar/vectors; `path` is the same file as an absolute path, used in messages and answers only. VECTOR_WRITTEN { path, count } carries the total records; VECTOR_WRITE_REFUSED { code, detail } carries any refusal after the lock was released. A held lock is waited on with the Rust backoff (5 ms doubling to 100 ms, delayed through std-delay whose resolution is its 100 ms deadline check) until 180 s, then ORB_VECTOR_LOCKED; a lock whose recorded pid is gone (kill -0), or that records no pid and is older than 120 s (its writer died before stamping it), is renamed aside and removed; a lock held by a live pid is never broken, however old.",
   fs: { "~/.almadar/vectors/**": [read, write, remove, create], env ALMADAR_VECTORS_DIR: "**": [read, write, remove, create] },
   exec: ["kill"]
 ]
@@ -13,7 +13,6 @@ uses Sig6 from "std/behaviors/std-sig6"
 uses BigCmp from "std/behaviors/std-bigcmp"
 
 type VecRecord = { text : string!, vector : [number]! }
-type PlanStep = { row : bytes!, pos : number!, eq : number! }
 
 orbital VectorWriteOrbital {
   entity VectorWriteRun [runtime] {
@@ -30,13 +29,14 @@ orbital VectorWriteOrbital {
     ecount : number = 0
     unreadable : boolean = false
     eoff : number = 0
-    kept : [number] = []
     sorted : [bytes] = []
-    plan : [PlanStep] = []
     total : number = 0
     lockStart : number = 0
     wait : number = 5
     lockPid : number = 0
+    lockMtime : number = 0
+    myPid : number = 0
+    tmp : string = ""
     pendingCode : string = ""
     pendingDetail : string = ""
   }
@@ -139,6 +139,7 @@ orbital VectorWriteOrbital {
 
     state pidding {
       PID_READ -> stamping
+        (set @entity.myPid @payload.pid)
         (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat @payload.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat @payload.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
       PID_FAILED -> stamping
         (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat "0 " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat "0 " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
@@ -150,17 +151,18 @@ orbital VectorWriteOrbital {
     }
 
     state statting {
-      LOCK_STATTED -> breaking when (>= (- (time/diff @now @config.epoch) @payload.mtime) 120000)
-        (emit LOCK_STALE { reason: "age" })
-      LOCK_STATTED -> checking when (< (- (time/diff @now @config.epoch) @payload.mtime) 120000)
+      LOCK_STATTED -> checking
+        (set @entity.lockMtime @payload.mtime)
         (if @entity.viaEnv (os/read-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_PID_READ, failure: LOCK_BUSY } }) (os/read-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_PID_READ, failure: LOCK_BUSY } }))
       LOCK_BUSY -> backoff
         (emit LOCK_RETRY { })
     }
 
     state checking {
-      LOCK_PID_READ -> backoff when (let ((text (bytes/to-string @payload.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
+      LOCK_PID_READ -> backoff when (and (< (- (time/diff @now @config.epoch) @entity.lockMtime) 120000) (let ((text (bytes/to-string @payload.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null))))
         (emit LOCK_RETRY { })
+      LOCK_PID_READ -> breaking when (and (>= (- (time/diff @now @config.epoch) @entity.lockMtime) 120000) (let ((text (bytes/to-string @payload.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null))))
+        (emit LOCK_STALE { reason: "unstamped" })
       LOCK_PID_READ -> probing when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
         (let ((text (bytes/to-string @payload.data)))
           (let ((pid (str/to-int (str/join (array/take (str/split @text " ") 1) ""))))
@@ -248,16 +250,14 @@ orbital VectorWriteOrbital {
         (set @entity.pendingDetail (str/concat "model " @entity.model " has " @entity.edims " dims in one store and " @entity.dims " in the other"))
         (if @entity.viaEnv (os/remove { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_REMOVED, failure: LOCK_REMOVED } }) (os/remove (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_REMOVED, failure: LOCK_REMOVED } }))
       CHECKED -> writing when (and (not @entity.unreadable) (or (== @entity.emodel "") (and (== @entity.emodel @entity.model) (== @entity.edims @entity.dims))))
-        (set @entity.kept (array/filter (array/range 0 (array/len @entity.rows)) (fn i (not (array/some (array/range (+ @i 1) (array/len @entity.rows)) (fn j (bytes/equals (bytes/slice (default (array/nth @entity.rows @i) (bytes/from-string "")) 0 32) (bytes/slice (default (if (>= @j 0) (array/nth @entity.rows @j) null) (bytes/from-string "")) 0 32))))))))
-        (set @entity.sorted (let ((rk (array/map @entity.kept (fn i { i: @i, r: (array/len (array/filter @entity.kept (fn j (< (array/reduce (array/range 0 8) 0 (fn cd cw (if (!= @cd 0) @cd (let ((cx (bytes/read-uint (bytes/slice (default (if (>= @j 0) (array/nth @entity.rows @j) null) (bytes/from-string "")) 0 32) (* 4 @cw) 4 "be")) (cy (bytes/read-uint (bytes/slice (default (if (>= @i 0) (array/nth @entity.rows @i) null) (bytes/from-string "")) 0 32) (* 4 @cw) 4 "be"))) (if (and (validate/required @cx) (validate/required @cy)) (if (< @cx @cy) -1 (if (> @cx @cy) 1 0)) 2))))) 0)))) })))) (array/map (array/range 0 (array/len @rk)) (fn r (default (let ((nxi (object/get (default (array/find @rk (fn z (== @z.r @r))) { i: 0, r: 0 }) "i"))) (if (>= @nxi 0) (array/nth @entity.rows @nxi) null)) (bytes/from-string ""))))))
-        (set @entity.plan (array/map @entity.sorted (fn row (let ((lo (object/get (array/reduce (array/range 0 34) { lo: 0, hi: @entity.ecount } (fn sa sj (if (>= @sa.lo @sa.hi) @sa (let ((mid (math/floor (/ (+ @sa.lo @sa.hi) 2)))) (if (< (array/reduce (array/range 0 8) 0 (fn cd cw (if (!= @cd 0) @cd (let ((cx (bytes/read-uint (bytes/slice @entity.existing (+ @entity.eoff (* @mid (+ 36 @entity.edims))) (+ @entity.eoff (* @mid (+ 36 @entity.edims)) 32)) (* 4 @cw) 4 "be")) (cy (bytes/read-uint (bytes/slice @row 0 32) (* 4 @cw) 4 "be"))) (if (and (validate/required @cx) (validate/required @cy)) (if (< @cx @cy) -1 (if (> @cx @cy) 1 0)) 2))))) 0) { lo: (+ @mid 1), hi: @sa.hi } { lo: @sa.lo, hi: @mid }))))) "lo"))) { row: @row, pos: @lo, eq: (if (and (< @lo @entity.ecount) (== (array/reduce (array/range 0 8) 0 (fn cd cw (if (!= @cd 0) @cd (let ((cx (bytes/read-uint (bytes/slice @entity.existing (+ @entity.eoff (* @lo (+ 36 @entity.edims))) (+ @entity.eoff (* @lo (+ 36 @entity.edims)) 32)) (* 4 @cw) 4 "be")) (cy (bytes/read-uint (bytes/slice @row 0 32) (* 4 @cw) 4 "be"))) (if (and (validate/required @cx) (validate/required @cy)) (if (< @cx @cy) -1 (if (> @cx @cy) 1 0)) 2))))) 0)) 1 0) }))))
-        (set @entity.total (- (+ @entity.ecount (array/len @entity.sorted)) (array/reduce @entity.plan 0 (fn ta tp (+ @ta @tp.eq)))))
-        (let ((end (array/reduce @entity.plan { parts: [], cur: 0 } (fn pa pl { parts: (array/concat @pa.parts [(bytes/slice @entity.existing (+ @entity.eoff (* @pa.cur (+ 36 @entity.edims))) (+ @entity.eoff (* @pl.pos (+ 36 @entity.edims)))) @pl.row]), cur: (+ @pl.pos @pl.eq) }))) (ver (bytes/write-uint 1 2 "le")) (mlen (bytes/write-uint (bytes/length (bytes/from-string @entity.model)) 2 "le")) (dm (bytes/write-uint @entity.dims 2 "le")) (cnt (bytes/write-uint @entity.total 4 "le")))
+        (set @entity.sorted (let ((keyed (array/sort (array/map (array/concat (array/map (array/range 0 @entity.ecount) (fn i { b: (bytes/slice @entity.existing (+ @entity.eoff (* @i (+ 36 @entity.edims))) (+ @entity.eoff (* (+ @i 1) (+ 36 @entity.edims)))), o: 0 })) (array/map (array/range 0 (array/len @entity.rows)) (fn j { b: (default (array/nth @entity.rows @j) (bytes/from-string "")), o: (+ @j 1) }))) (fn it (let ((k (str/join (array/map (array/range 0 8) (fn w (let ((n (str/concat (default (bytes/read-uint @it.b (* 4 @w) 4 "be") 0)))) (str/concat (str/repeat "0" (- 10 (str/len @n))) @n)))) "")) (on (str/concat @it.o))) { b: @it.b, k: @k, s: (str/concat @k (str/repeat "0" (- 10 (str/len @on))) @on) }))) "s"))) (array/map (array/filter (array/range 0 (array/len @keyed)) (fn i (or (== @i (- (array/len @keyed) 1)) (!= (object/get (default (array/nth @keyed @i) { b: (bytes/from-string ""), k: "", s: "" }) "k") (object/get (default (array/nth @keyed (+ @i 1)) { b: (bytes/from-string ""), k: "", s: "" }) "k"))))) (fn i (object/get (default (array/nth @keyed @i) { b: (bytes/from-string ""), k: "", s: "" }) "b")))))
+        (set @entity.total (array/len @entity.sorted))
+        (let ((ver (bytes/write-uint 1 2 "le")) (mlen (bytes/write-uint (bytes/length (bytes/from-string @entity.model)) 2 "le")) (dm (bytes/write-uint @entity.dims 2 "le")) (cnt (bytes/write-uint @entity.total 4 "le")))
           (if (= @ver null) (emit HEADER_REFUSED { code: "ORB_VECTOR_CORRUPT", detail: (str/concat @entity.path ": the store header could not be encoded") })
             (if (= @mlen null) (emit HEADER_REFUSED { code: "ORB_VECTOR_CORRUPT", detail: (str/concat @entity.path ": the store header could not be encoded") })
               (if (= @dm null) (emit HEADER_REFUSED { code: "ORB_VECTOR_CORRUPT", detail: (str/concat @entity.path ": the store header could not be encoded") })
                 (if (= @cnt null) (emit HEADER_REFUSED { code: "ORB_VECTOR_CORRUPT", detail: (str/concat @entity.path ": the store header could not be encoded") })
-                  (emit MERGED { total: @entity.total, bytes: (bytes/concat (array/concat [(bytes/from-string "ORBVEC") @ver @mlen (bytes/from-string @entity.model) @dm @cnt] @end.parts [(bytes/slice @entity.existing (+ @entity.eoff (* @end.cur (+ 36 @entity.edims))) (+ @entity.eoff (* @entity.ecount (+ 36 @entity.edims))))])) }))))))
+                  (emit MERGED { total: @entity.total, bytes: (bytes/concat (array/concat [(bytes/from-string "ORBVEC") @ver @mlen (bytes/from-string @entity.model) @dm @cnt] @entity.sorted)) }))))))
     }
 
     state writing {
@@ -265,13 +265,18 @@ orbital VectorWriteOrbital {
         (set @entity.pendingCode @payload.code)
         (set @entity.pendingDetail @payload.detail)
         (if @entity.viaEnv (os/remove { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_REMOVED, failure: LOCK_REMOVED } }) (os/remove (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_REMOVED, failure: LOCK_REMOVED } }))
-      MERGED -> renaming
-        (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".tmp") } @payload.bytes { emit: { success: TMP_WRITTEN, failure: WRITE_FAILED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".tmp") @payload.bytes { emit: { success: TMP_WRITTEN, failure: WRITE_FAILED } }))
+      MERGED -> renaming when (== (bytes/length @payload.bytes) (+ 16 (bytes/length (bytes/from-string @entity.model)) (* @payload.total (+ 36 @entity.dims))))
+        (set @entity.tmp (str/concat @entity.rel ".tmp." @entity.myPid))
+        (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: @entity.tmp } @payload.bytes { emit: { success: TMP_WRITTEN, failure: WRITE_FAILED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.tmp) @payload.bytes { emit: { success: TMP_WRITTEN, failure: WRITE_FAILED } }))
+      MERGED -> releasing when (not (== (bytes/length @payload.bytes) (+ 16 (bytes/length (bytes/from-string @entity.model)) (* @payload.total (+ 36 @entity.dims)))))
+        (set @entity.pendingCode "ORB_VECTOR_CORRUPT")
+        (set @entity.pendingDetail (str/concat @entity.path ": the merged store is " (bytes/length @payload.bytes) " bytes, but its header counts " @payload.total " records; nothing was written"))
+        (if @entity.viaEnv (os/remove { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_REMOVED, failure: LOCK_REMOVED } }) (os/remove (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_REMOVED, failure: LOCK_REMOVED } }))
     }
 
     state renaming {
       TMP_WRITTEN -> releasing
-        (if @entity.viaEnv (os/rename { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".tmp") } { anchor: { env: "ALMADAR_VECTORS_DIR" } path: @entity.rel } { emit: { success: RENAMED, failure: WRITE_FAILED } }) (os/rename (str/concat "~/.almadar/vectors/" @entity.rel ".tmp") (str/concat "~/.almadar/vectors/" @entity.rel) { emit: { success: RENAMED, failure: WRITE_FAILED } }))
+        (if @entity.viaEnv (os/rename { anchor: { env: "ALMADAR_VECTORS_DIR" } path: @entity.tmp } { anchor: { env: "ALMADAR_VECTORS_DIR" } path: @entity.rel } { emit: { success: RENAMED, failure: WRITE_FAILED } }) (os/rename (str/concat "~/.almadar/vectors/" @entity.tmp) (str/concat "~/.almadar/vectors/" @entity.rel) { emit: { success: RENAMED, failure: WRITE_FAILED } }))
       WRITE_FAILED -> releasing
         (set @entity.pendingCode "ORB_VECTOR_IO")
         (set @entity.pendingDetail (str/concat @entity.path ": " @payload.error))
