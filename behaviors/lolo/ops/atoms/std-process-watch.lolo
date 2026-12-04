@@ -30,7 +30,9 @@ orbital ProcessWatchOrbital {
 
   entity ProcessFlagRecord [persistent: processFlags] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "The atom declares no identity entity, so it cannot name who may read; a flag row carries a command line, and the app that binds its own entity here states who reads it."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The process (pid and start time) and the pattern it matched."
     pid : number! @description "The process id."
     name : string! @description "The process name."

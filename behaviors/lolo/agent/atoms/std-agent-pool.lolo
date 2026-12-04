@@ -87,7 +87,9 @@ orbital AgentPoolOrbital {
 
   entity PoolEntry [persistent: poolEntries] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     pool : string @description "The pool the entry belongs to." = ""
     behavior : string @description "The pooled behavior's specifier, as `program/eval` wrote it." @synonyms "specifier, program" = ""

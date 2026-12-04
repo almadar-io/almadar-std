@@ -13,7 +13,9 @@ orbital VoteOrbital {
 
   entity Vote [persistent: votes] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     targetId : string! @description "Identifier for the item being voted on." @synonyms "reference, item, subject"
     voterId : string! @description "Unique identifier of the user casting the vote." @synonyms "user, author, participant"

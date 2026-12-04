@@ -18,7 +18,9 @@ orbital LifecycleOrbital {
 
   entity LifecycleRunLog [persistent: lifecycle_runs] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     targetEntity : string @description "The entity to which lifecycle rules apply." @synonyms "subject, reference, target" = ""
     recordCount : number @description "The number of records processed." @synonyms "count, size, quantity" = 0

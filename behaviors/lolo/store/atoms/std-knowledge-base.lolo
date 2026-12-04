@@ -114,10 +114,10 @@ orbital KnowledgeBaseOrbital {
   }
 
   entity KbChunk [persistent: knowledge_base_chunks] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    @create none "This program declares no identity entity, so no signed-in viewer exists to own these rows: the app's own server traits create them for every visitor."
-    @update none "This program declares no identity entity, so no signed-in viewer exists to own these rows: the app's own server traits update them for every visitor."
-    @delete none "This program declares no identity entity, so no signed-in viewer exists to own these rows: the app's own server traits delete them for every visitor."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["graphId", "nodeType"], nearest: { field: "embedding", dimension: 1024 } }
     @index { fields: ["docId"] }
     @index { fields: ["kind"] }

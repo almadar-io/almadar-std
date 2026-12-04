@@ -41,7 +41,9 @@ orbital PermissionMatrixOrbital {
   ;; via PermissionGrantQuery's CHECK_GRANT -> GRANT_RESOLVED below.
   entity PermissionGrant [persistent: permission_grants] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     workspaceId : string @description "Workspace the grant applies to; blank = applies to every workspace." @synonyms "workspace, tenant, org, organization" = ""
     role : string! @description "The role the grant applies to (e.g. admin, manager, contractor)." @synonyms "user role, group, team role"
@@ -60,6 +62,8 @@ orbital PermissionMatrixOrbital {
   entity PermissionHolder [persistent: permission_holders] {
     @create none "A substrate atom: the composing program owns the rows that hold permissions (its identity entity) and who creates them."
     @read none "A substrate atom: the composing program rebinds this to its identity entity and states who reads it."
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     role : string @description "The holder's role; the grants of this role become the holder's permissions." @synonyms "user role, group" = ""
     permissions : [string]? @description "The holder's permissions as module:capability texts, written by PermissionHolderSync from the grants of the holder's role; absent while the matrix lists no grant for that role." @synonyms "grants, capabilities, access list"

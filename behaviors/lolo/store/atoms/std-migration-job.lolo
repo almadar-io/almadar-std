@@ -37,7 +37,7 @@ orbital MigrationJobOrbital {
 
   entity MigrationJob [persistent: migration_jobs] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     source : ImportSourceOption @description "ImportSource descriptor of the run (kind + options), supplied by the host; its id names the stored MigrationSourceProfile." = { id: "", kind: "", label: "" }
     files : [MigrationFile]? @description "Client-side file metadata for upload sources (name/size/type/lastModified)." = []
@@ -59,7 +59,7 @@ orbital MigrationJobOrbital {
 
   entity MigrationSourceProfile [persistent: migration_source_profiles] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The source id the profile belongs to (an ImportSourceOption id)."
     adapter : string @description "Adapter that parses the source documents: asana, clockify, slack, markdown or paste." = ""
     accessKind : "http" | "database" @description "How the documents are read; database is a seam: std-postgres reads rows, but a database profile declares no queries yet and the job has no database fetch state." = http

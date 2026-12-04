@@ -1038,7 +1038,7 @@ orbital AgentSuggestionRecordsOrbital {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
-    @read none "Rows are keyed by ownerId and every fetch and write in this atom is scoped to the signed-in owner; the atom declares no identity entity, so the app that binds its own entity here states the @read policy."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId", "status"], orderBy: "createdAt:desc" }
     @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
     @index { fields: ["ownerId"], orderBy: "createdAt" }
@@ -1062,7 +1062,7 @@ orbital AgentSuggestionRecordsOrbital {
   entity AgentSuggestionRun [persistent: agentSuggestionRuns] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
-    @read none "Rows are keyed by ownerId and every fetch and write in this atom is scoped to the signed-in owner; the atom declares no identity entity, so the app that binds its own entity here states the @read policy."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     ownerId : string! @description "Whose run this was (the real @user). The binding organism scopes @read/@create to it." @synonyms "user, owner, account"
     ranAt : instant! @description "When the agent was last asked to look." @synonyms "time, started"
