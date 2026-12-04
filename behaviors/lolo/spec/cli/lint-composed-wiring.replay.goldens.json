@@ -8574,6 +8574,9 @@
              {
               "name": "idle",
               "isInitial": true
+             },
+             {
+              "name": "busy"
              }
             ],
             "transitions": [
@@ -8609,6 +8612,9 @@
              {
               "name": "idle",
               "isInitial": true
+             },
+             {
+              "name": "busy"
              }
             ],
             "transitions": [
@@ -8655,7 +8661,13 @@
              {
               "from": "idle",
               "to": "idle",
-              "event": "ASK"
+              "event": "ASK",
+              "effects": [
+               [
+                "emit",
+                "ANSWERED"
+               ]
+              ]
              }
             ]
            },
@@ -9546,6 +9558,832 @@
         "ASK"
        ],
        "Helper": [
+        "ANSWERED"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LINT_TRY",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_TRY",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "composed-wiring",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "edge-a-peer-broadcast-emitted-on-a-control-is-not-a-finding",
+   "steps": [
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "SEMANTICS_HEARD",
+     "from": "ready",
+     "payload": {
+      "busExcluded": [
+       "INIT",
+       "LOAD"
+      ]
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.orb",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "Fx",
+       "version": "1.0.0",
+       "orbitals": [
+        {
+         "name": "O",
+         "entity": {
+          "name": "Task",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "nullable": false
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "PeerA",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "PICK",
+              "effects": [
+               [
+                "emit",
+                "CHOSEN"
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "CHOSEN"
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "CHOSEN",
+             "triggers": "CHOSEN",
+             "source": {
+              "kind": "trait",
+              "trait": "PeerB"
+             }
+            }
+           ],
+           "dispatch": "client",
+           "sourceBehavior": {
+            "behavior": "std-x",
+            "alias": "X",
+            "originalName": "PeerA"
+           }
+          },
+          {
+           "name": "PeerB",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "PICK",
+              "effects": [
+               [
+                "emit",
+                "CHOSEN"
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "CHOSEN"
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "CHOSEN",
+             "triggers": "CHOSEN",
+             "source": {
+              "kind": "trait",
+              "trait": "PeerA"
+             }
+            }
+           ],
+           "dispatch": "client",
+           "sourceBehavior": {
+            "behavior": "std-x",
+            "alias": "X",
+            "originalName": "PeerB"
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "OStart",
+           "path": "",
+           "protocol": "boot",
+           "traits": [
+            {
+             "ref": "PeerA"
+            },
+            {
+             "ref": "PeerB"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "schemaVersion": 1
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "FIRED_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "byControl": {
+       "PeerA": [
+        "PICK"
+       ],
+       "PeerB": [
+        "PICK"
+       ]
+      },
+      "byEffect": {
+       "PeerA": [
+        "CHOSEN"
+       ],
+       "PeerB": [
+        "CHOSEN"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LINT_TRY",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_TRY",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "composed-wiring",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "red-an-answer-after-an-async-step-reaches-two-requesters-is-a-finding",
+   "steps": [
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "SEMANTICS_HEARD",
+     "from": "ready",
+     "payload": {
+      "busExcluded": [
+       "INIT",
+       "LOAD"
+      ]
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.orb",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "Fx",
+       "version": "1.0.0",
+       "orbitals": [
+        {
+         "name": "O",
+         "entity": {
+          "name": "Task",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "nullable": false
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "ReqA",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "busy"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ANSWERED"
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "ANSWERED",
+             "triggers": "ANSWERED",
+             "source": {
+              "kind": "trait",
+              "trait": "Helper"
+             }
+            }
+           ],
+           "dispatch": "client"
+          },
+          {
+           "name": "ReqB",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "busy"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ANSWERED"
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "ANSWERED",
+             "triggers": "ANSWERED",
+             "source": {
+              "kind": "trait",
+              "trait": "Helper"
+             }
+            }
+           ],
+           "dispatch": "client"
+          },
+          {
+           "name": "Helper",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ASK",
+              "effects": [
+               [
+                "fetch",
+                "Task",
+                {
+                 "emit": {
+                  "success": "ASK_DONE"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ASK_DONE",
+              "effects": [
+               [
+                "emit",
+                "ANSWERED"
+               ]
+              ]
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "ASK",
+             "triggers": "ASK",
+             "source": {
+              "kind": "trait",
+              "trait": "ReqA"
+             }
+            },
+            {
+             "event": "ASK",
+             "triggers": "ASK",
+             "source": {
+              "kind": "trait",
+              "trait": "ReqB"
+             }
+            }
+           ],
+           "dispatch": "client",
+           "sourceBehavior": {
+            "behavior": "std-x",
+            "alias": "X",
+            "originalName": "Helper"
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "OStart",
+           "path": "",
+           "protocol": "boot",
+           "traits": [
+            {
+             "ref": "ReqA"
+            },
+            {
+             "ref": "ReqB"
+            },
+            {
+             "ref": "Helper"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "schemaVersion": 1
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "FIRED_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "byControl": {
+       "ReqA": [],
+       "ReqB": [],
+       "Helper": []
+      },
+      "byEffect": {
+       "ReqA": [
+        "ASK"
+       ],
+       "ReqB": [
+        "ASK"
+       ],
+       "Helper": [
+        "ASK_DONE",
+        "ANSWERED"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LINT_TRY",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_TRY",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "composed-wiring",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_COMPOSED_SHARED_ANSWER",
+           "path": "Helper.ANSWERED",
+           "message": "'Helper' answers 'ReqA', 'ReqB' and its answer ANSWERED is listened to by 'ReqA', 'ReqB' with no payload guard: an answer reaches a requester that did not ask, and an idle requester keeps it and reads it as the answer to its next request (EXEC-QUEUE-14)",
+           "suggestion": "compose one Helper per requester (each answer has exactly one listener, the one that asked)",
+           "severity": "warning"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "edge-a-subscriber-that-handles-the-answer-in-every-state-is-not-a-finding",
+   "steps": [
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "SEMANTICS_HEARD",
+     "from": "ready",
+     "payload": {
+      "busExcluded": [
+       "INIT",
+       "LOAD"
+      ]
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.orb",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "Fx",
+       "version": "1.0.0",
+       "orbitals": [
+        {
+         "name": "O",
+         "entity": {
+          "name": "Task",
+          "persistence": "runtime",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "nullable": false
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "ReqA",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "busy"
+             },
+             {
+              "name": "busy"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ANSWERED"
+             },
+             {
+              "from": "busy",
+              "to": "busy",
+              "event": "ANSWERED"
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "ANSWERED",
+             "triggers": "ANSWERED",
+             "source": {
+              "kind": "trait",
+              "trait": "Helper"
+             }
+            }
+           ],
+           "dispatch": "client"
+          },
+          {
+           "name": "ReqB",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "busy"
+             },
+             {
+              "name": "busy"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ANSWERED"
+             },
+             {
+              "from": "busy",
+              "to": "busy",
+              "event": "ANSWERED"
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "ANSWERED",
+             "triggers": "ANSWERED",
+             "source": {
+              "kind": "trait",
+              "trait": "Helper"
+             }
+            }
+           ],
+           "dispatch": "client"
+          },
+          {
+           "name": "Helper",
+           "linkedEntity": "Task",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "ASK",
+              "effects": [
+               [
+                "emit",
+                "STEP"
+               ]
+              ]
+             },
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "STEP",
+              "effects": [
+               [
+                "emit",
+                "ANSWERED"
+               ]
+              ]
+             }
+            ]
+           },
+           "listens": [
+            {
+             "event": "ASK",
+             "triggers": "ASK",
+             "source": {
+              "kind": "trait",
+              "trait": "ReqA"
+             }
+            },
+            {
+             "event": "ASK",
+             "triggers": "ASK",
+             "source": {
+              "kind": "trait",
+              "trait": "ReqB"
+             }
+            }
+           ],
+           "dispatch": "client",
+           "sourceBehavior": {
+            "behavior": "std-x",
+            "alias": "X",
+            "originalName": "Helper"
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "OStart",
+           "path": "",
+           "protocol": "boot",
+           "traits": [
+            {
+             "ref": "ReqA"
+            },
+            {
+             "ref": "ReqB"
+            },
+            {
+             "ref": "Helper"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "schemaVersion": 1
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "OrbLintComposedWiring",
+     "event": "FIRED_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "byControl": {
+       "ReqA": [],
+       "ReqB": [],
+       "Helper": []
+      },
+      "byEffect": {
+       "ReqA": [
+        "ASK"
+       ],
+       "ReqB": [
+        "ASK"
+       ],
+       "Helper": [
+        "STEP",
         "ANSWERED"
        ]
       }

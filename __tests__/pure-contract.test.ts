@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STD_OPERATORS } from '../registry.js';
 
 const pure = Object.keys(STD_OPERATORS).filter((name) => STD_OPERATORS[name].pure);
+const drawsEntropy = Object.keys(STD_OPERATORS).filter((name) => STD_OPERATORS[name].drawsEntropy);
 const readsLocale = Object.keys(STD_OPERATORS).filter((name) => STD_OPERATORS[name].readsLocale);
 
 describe('the pure flag (EXEC-PERF-2)', () => {
@@ -26,5 +27,40 @@ describe('the pure flag (EXEC-PERF-2)', () => {
 
   it('control: the locale readers are the i18n operators, and none of them is pure', () => {
     expect(readsLocale.sort()).toEqual(['i18n/direction', 'i18n/t']);
+  });
+});
+
+describe('the drawsEntropy flag (G-ORBITAL-CORE-082)', () => {
+  it('is set on exactly the operators that draw entropy', () => {
+    expect([...drawsEntropy].sort()).toEqual([
+      'math/random',
+      'math/randomInt',
+      'array/shuffle',
+      'rsa/sign',
+      'rsa-pss/sign',
+      'ecdh/p256-ephemeral',
+      'prob/seed',
+      'prob/flip',
+      'prob/gaussian',
+      'prob/uniform',
+      'prob/beta',
+      'prob/categorical',
+      'prob/poisson',
+      'prob/condition',
+      'prob/sample',
+      'prob/posterior',
+      'prob/infer',
+      'prob/expected-value',
+      'prob/variance',
+      'prob/histogram',
+      'prob/percentile',
+      'prob/credible-interval',
+    ].sort());
+  });
+
+  it('is never set on a pure operator', () => {
+    for (const name of drawsEntropy) {
+      expect(STD_OPERATORS[name].pure, name).toBeUndefined();
+    }
   });
 });

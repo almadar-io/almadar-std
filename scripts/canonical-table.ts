@@ -104,6 +104,7 @@ export interface CanonicalOperatorEntry {
     pure?: true;
     /** The answer also follows from the viewer's locale and the message catalogs. */
     readsLocale?: true;
+    drawsEntropy?: true;
     /** The orb release each option first exists in (`<param>/<key>`), read by the compiler's E1 check. */
     optionSince?: Record<string, string>;
     /** The AVL circuit form every reader draws this operator with (`operatorVisualForm`). */
@@ -206,6 +207,7 @@ function toCanonicalEntry(
     if (meta.lazyOperands) entry.lazyOperands = meta.lazyOperands;
     if (meta.pure) entry.pure = true;
     if (meta.readsLocale) entry.readsLocale = true;
+    if (meta.drawsEntropy) entry.drawsEntropy = true;
     if (meta.optionSince) entry.optionSince = meta.optionSince;
     if (existing?.valueSourceSlots !== undefined) entry.valueSourceSlots = existing.valueSourceSlots;
     if (existing?.fieldProjection !== undefined) entry.fieldProjection = existing.fieldProjection;

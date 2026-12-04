@@ -518,6 +518,8 @@ export interface StdOperatorMeta extends OperatorMeta {
   pure?: true;
   /** The answer also follows from the viewer's locale and the program's message catalogs (the `i18n/*` readers). */
   readsLocale?: true;
+  /** Two evaluations inside one dispatch can differ: the operator draws entropy (the `prob/*` stream, sealed-entropy random draws, signing that salts). `@now` and `time/*` read the dispatch's one stamp and do not. */
+  drawsEntropy?: true;
   /**
    * Position of the argument naming the target entity (0-indexed), on a data
    * effect: the effect runs where that entity's rows live, so a `runsOn: server`
