@@ -842,7 +842,7 @@ orbital FirestoreOrbital {
       FirestoreTokenHttp.FS_TOKEN_HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
       FirestoreTokenHttp.FS_TOKEN_HTTP_FAILED -> FS_UNREACHABLE with { error: ?error, kind: ?kind, key: ?key }
       FirestoreTimeout.TIMED_OUT -> FS_UNREACHABLE with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key }
-      ROW_READ -> input {
+      ROW_READ {
         key : string!
         entityType : string!
         id : string!
@@ -850,14 +850,14 @@ orbital FirestoreOrbital {
       }
         @description "Read one row of an entity type by id."
         @tier "internal"
-      ROW_LIST -> input {
+      ROW_LIST {
         key : string!
         entityType : string!
         collection : string?
       }
         @description "List every row of an entity type."
         @tier "internal"
-      ROWS_QUERY -> input {
+      ROWS_QUERY {
         key : string!
         entityType : string!
         query : RowQuery!
@@ -870,7 +870,7 @@ orbital FirestoreOrbital {
       }
         @description "A query ask; answered as a structured Firestore query when Firestore can run it, else STORE_UNSUPPORTED. projectId, databaseId and root, when given, stand in for the knobs of the same name for this ask (fromEnv still reads the environment over them), so std-store-copy reads each app where its own binding declares."
         @tier "internal"
-      ROWS_ENSURE_INDEXES -> input {
+      ROWS_ENSURE_INDEXES {
         key : string!
         entityType : string!
         collection : string?
@@ -878,7 +878,7 @@ orbital FirestoreOrbital {
       }
         @description "Declare the index paths of an entity type. Firestore indexes are created by the deployment (orb firestore-indexes), never by the driver, and each query or write verb carries the paths it needs, so the driver only answers."
         @tier "internal"
-      ROWS_WRITE -> input {
+      ROWS_WRITE {
         key : string!
         batch : RowWriteBatch!
         collections : (Map string string)?

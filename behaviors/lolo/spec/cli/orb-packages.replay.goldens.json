@@ -7896,6 +7896,350 @@
      }
     }
    ]
+  },
+  {
+   "id": "add-of-a-bare-name-resolves-the-newest-compatible-version",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_PLANNED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "refused": [],
+      "skipped": [],
+      "lockDirty": false,
+      "args": [
+       "pkg-a"
+      ],
+      "targets": [
+       {
+        "name": "pkg-a",
+        "version": "",
+        "url": "",
+        "integrity": ""
+       }
+      ]
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "os/getenv",
+        "key": "path",
+        "optionsAt": 1
+       }
+      ],
+      "entity": {
+       "refused": [],
+       "targets": [],
+       "subjects": [
+        {
+         "package": "pkg-a",
+         "version": "0.0.0",
+         "missing": true
+        }
+       ]
+      },
+      "neverEmits": [
+       "PACKAGES_ANSWERED",
+       "PKG_TARGET_NEXT"
+      ]
+     }
+    },
+    {
+     "event": "PKG_SAT",
+     "payload": {
+      "requestId": "update",
+      "value": true
+     },
+     "from": "resolving",
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "refused": [],
+      "skipped": [],
+      "lockDirty": false,
+      "args": [
+       "pkg-a"
+      ],
+      "subjects": [
+       {
+        "package": "pkg-a",
+        "version": "0.0.0",
+        "missing": true
+       }
+      ],
+      "cursor": 0,
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "targets": [],
+      "curKey": 0,
+      "cands": [
+       {
+        "version": "1.2.0",
+        "key": 1000002000000,
+        "language": "^1",
+        "provides": "",
+        "url": "https://registry.example/pkg-a/-/pkg-a-1.2.0.tgz",
+        "integrity": "sha512-i"
+       }
+      ],
+      "ci": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_UPGRADE_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PKG_TARGET_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PKG_DOWNLOAD",
+        "payload": {
+         "url": "https://registry.example/pkg-a/-/pkg-a-1.2.0.tgz"
+        }
+       }
+      ],
+      "entity": {
+       "targets": [
+        {
+         "name": "pkg-a",
+         "version": "1.2.0",
+         "url": "https://registry.example/pkg-a/-/pkg-a-1.2.0.tgz",
+         "integrity": "sha512-i",
+         "severity": "normal",
+         "advisory": "",
+         "installedVersion": "0.0.0"
+        }
+       ]
+      },
+      "neverEmits": [
+       "PK_REPLIED"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ]
+  },
+  {
+   "id": "edge-add-of-a-bare-name-with-no-compatible-version-is-refused-naming-each-skipped-version",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_CAND_NEXT",
+     "payload": {
+      "at": 1
+     },
+     "from": "resolving",
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "refused": [],
+      "skipped": [
+       "pkg-a@2.0.0: ORB_PACKAGE_INCOMPATIBLE (language range ^2 is not satisfied by core language 1.0.0)"
+      ],
+      "lockDirty": false,
+      "args": [
+       "pkg-a"
+      ],
+      "subjects": [
+       {
+        "package": "pkg-a",
+        "version": "0.0.0",
+        "missing": true
+       }
+      ],
+      "cursor": 0,
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "targets": [],
+      "curKey": 0,
+      "cands": [
+       {
+        "version": "2.0.0",
+        "key": 2000000000000,
+        "language": "^2",
+        "provides": "",
+        "url": "u",
+        "integrity": "i"
+       }
+      ],
+      "ci": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_UPGRADE_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PKG_TARGET_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PACKAGES_ANSWERED",
+        "payload": {
+         "status": 500,
+         "stderr": "not added:\n  pkg-a: ORB_PACKAGE_NOT_FOUND (no stable, non-deprecated version has a language this orb reads)\npkg-a@2.0.0: ORB_PACKAGE_INCOMPATIBLE (language range ^2 is not satisfied by core language 1.0.0)"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DOWNLOAD"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ]
+  },
+  {
+   "id": "control-add-of-a-range-is-still-refused",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_PLANNED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "refused": [],
+      "skipped": [],
+      "lockDirty": false,
+      "args": [
+       "pkg-a@^1.0.0"
+      ],
+      "targets": [
+       {
+        "name": "pkg-a",
+        "version": "^1.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_TARGET_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PACKAGES_ANSWERED",
+        "payload": {
+         "status": 500,
+         "stderr": "not added:\n  pkg-a: ORB_PACKAGE_RANGE (^1.0.0 is not an exact version)"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DOWNLOAD"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ]
+  },
+  {
+   "id": "control-add-of-an-exact-version-asks-that-version-and-no-packument",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PKG_PLANNED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "refused": [],
+      "skipped": [],
+      "lockDirty": false,
+      "args": [
+       "pkg-a@1.0.0"
+      ],
+      "targets": [
+       {
+        "name": "pkg-a",
+        "version": "1.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "regHost": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_TARGET_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PK_GET",
+        "payload": {
+         "key": "resolve",
+         "target": "/pkg-a/1.0.0"
+        }
+       }
+      ],
+      "entity": {
+       "targets": [
+        {
+         "name": "pkg-a",
+         "version": "1.0.0",
+         "url": "",
+         "integrity": ""
+        }
+       ],
+       "cursor": 0
+      },
+      "neverEmits": [
+       "PKG_UPGRADE_NEXT",
+       "PKG_PATH_READ"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ]
   }
  ]
 }

@@ -342,7 +342,7 @@ orbital HttpRouterOrbital {
         (set @entity.req null)
         (set @entity.wait "")
         (set @entity.ticket "")
-      TICKET_REFUSED -> routing when (and (= (default @payload.ticket "") "") (= @entity.wait "mint"))
+      TICKET_REFUSED -> routing when (and (= (default @payload.ticket "") "") (= @entity.wait "mint") (validate/number @payload.requestId))
         (emit RESPOND { requestId: @payload.requestId, status: 503, headers: (array/append (if (= @entity.req null) [] @entity.req.responseHeaders) { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Stream ticket unavailable", code: "TICKET_UNAVAILABLE" })) })
         (set @entity.req null)
         (set @entity.wait "")
@@ -637,30 +637,30 @@ orbital HttpRouterOrbital {
         window : number!
       }
       IDENTITY_BOUND {
-        requestId : number
+        requestId : number!
       }
       IDENTITY_ANONYMOUS {
-        requestId : number
+        requestId : number!
       }
       IDENTITY_REFUSED {
-        requestId : number
+        requestId : number!
         reason : string!
       }
       BEARER_VERIFIED {
-        requestId : number
+        requestId : number!
         verified : Verified!
       }
       BEARER_ANONYMOUS {
-        requestId : number
+        requestId : number!
       }
       BEARER_REFUSED {
-        requestId : number
+        requestId : number!
         reason : string!
       }
       TICKET_MINTED {
         ticket : string!
         expiresAt : instant!
-        requestId : number
+        requestId : number!
       }
       STREAM_CLOSED {
         requestId : number!
