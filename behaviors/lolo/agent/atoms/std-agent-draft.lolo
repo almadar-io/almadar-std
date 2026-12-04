@@ -12,7 +12,7 @@ orbital AgentDraftOrbital {
   entity AgentDraft [persistent: agentDrafts] {
     @create none "A substrate atom: the composing program decides who reaches the traits that write these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @index { fields: ["ownerId", "target"] }
+    @index { fields: ["ownerId", "target"], orderBy: "createdAt" }
     id : string!
     ownerId : string! @description "Whose draft this is (the real @user the assistant worked for). Every read of this atom filters on it; the binding organism scopes @read to it." @synonyms "user, owner, account"
     target : string! @description "What the draft changes, in the app's own words, e.g. a lesson or a course; the page showing it draws the draft." @synonyms "subject, what it changes"
@@ -40,7 +40,7 @@ orbital AgentDraftOrbital {
     pendingId : string @description "The draft whose save is in flight." = ""
   }
 
-  trait AgentDraftTool -> AgentDraftCall [server] {
+  trait AgentDraftTool -> AgentDraftCall [optimistic] {
     config {
       kinds : [string] = ["text"]
         @label "Draft kinds"
@@ -59,13 +59,11 @@ orbital AgentDraftOrbital {
       INIT -> ready
       TOOL_PENDING -> ready
         (set @entity.callId @payload.callId)
-      DRAFT_CHANGE -> ready when (= @user.role "anonymous")
-        (emit TOOL_FAILED { callId: @entity.callId, error: "only a signed-in person can keep a draft" })
-      DRAFT_CHANGE -> ready when (and (!= @user.role "anonymous") (not (array/includes @config.kinds @payload.kind)))
+      DRAFT_CHANGE -> ready when (not (array/includes @config.kinds @payload.kind))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "kind must be one of: " (str/join @config.kinds ", ")) })
-      DRAFT_CHANGE -> ready when (and (!= @user.role "anonymous") (array/includes @config.kinds @payload.kind) (= (str/trim @payload.target) ""))
+      DRAFT_CHANGE -> ready when (and (array/includes @config.kinds @payload.kind) (= (str/trim @payload.target) ""))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the target is empty" })
-      DRAFT_CHANGE -> saving when (and (!= @user.role "anonymous") (array/includes @config.kinds @payload.kind) (!= (str/trim @payload.target) ""))
+      DRAFT_CHANGE -> saving when (and (array/includes @config.kinds @payload.kind) (!= (str/trim @payload.target) ""))
         (set @entity.target @payload.target)
         (set @entity.kind @payload.kind)
         (set @entity.title (default @payload.title ""))
