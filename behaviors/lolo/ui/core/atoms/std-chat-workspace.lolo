@@ -1443,11 +1443,11 @@ orbital ChatWorkspaceOrbital {
               variant: compact
               look: borderless
               pageSize: 0
-              entity: (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row))))
+              entity: (array/map (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row)))) (fn row (object/merge @row { viewerMayRemove: (and @config.canRemove (!= @row.member @user.id)), viewerIsMember: (= @row.member @user.id) })))
               sortBy: memberName
               fields: [{ name: memberName, variant: avatar }, { name: memberName, variant: h4 }]
               itemClickEvent: MEMBER_ROW
-              itemActions: [{ label: @config.removeLabel, event: MEMBER_REMOVE, icon: user-minus, variant: danger, when: (fn row (and @config.canRemove (!= (object/get @row member) @user.id))) }, { label: @config.leaveLabel, event: MEMBER_REMOVE, icon: log-out, when: (fn row (= (object/get @row member) @user.id)) }]
+              itemActions: [{ label: @config.removeLabel, event: MEMBER_REMOVE, icon: user-minus, variant: danger, when: (fn row (= (object/get @row viewerMayRemove) true)) }, { label: @config.leaveLabel, event: MEMBER_REMOVE, icon: log-out, when: (fn row (= (object/get @row viewerIsMember) true)) }]
             }]
           }]
         })
