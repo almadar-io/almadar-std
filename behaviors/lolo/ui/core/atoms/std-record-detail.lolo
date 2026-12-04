@@ -922,14 +922,14 @@ orbital RecordItemOrbital {
       ;; navigation must never strand an open drawer over the next page
       INIT -> idle
         (render-ui drawer null)
-      META_CHANGE -> showing
+      META_CHANGE -> showing when (!= ?id null)
         (emit META_SAVED { id: ?id, patch: ?patch })
     }
 
     emits {
       META_SAVED -> external {
         id : string!
-        patch : RecordItem
+        patch : RecordItem?
       }
         @description "A property in the settings rail committed in place; patch carries the row id plus the one changed field, ready to hand straight to a persist update. Quiet contract: the host persists without refetching or repainting the open document."
         @synonyms "property saved, metadata changed, field committed, update property"
@@ -964,7 +964,7 @@ orbital RecordItemOrbital {
         @synonyms "dismiss, close drawer, hide details"
         @tier "presentation"
       META_CHANGE {
-        id : string
+        id : string?
         patch : RecordItem
       }
         @description "A property in the rail committed (switch toggled, select changed, text blurred)."

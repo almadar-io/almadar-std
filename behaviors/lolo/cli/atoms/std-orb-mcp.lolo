@@ -180,7 +180,7 @@ orbital OrbMcpOrbital {
         (os/spawn { anchor: "exe" } ["--version"] { cwd: null env: { PATH: (default @payload.value.value "") } stdin: "null" stdout: "pipe" stderr: "null" detached: false } { key: "spawn" emit: { success: MCP_SPAWNED, failure: MCP_START_FAILED } })
       MCP_START_FAILED -> starting
         (emit MCP_ANSWERED { status: 500, body: (str/concat "orb mcp: " (default @payload.error "")) })
-      MCP_SPAWNED -> versioning
+      MCP_SPAWNED -> versioning when (!= ?value.stdout null)
         (set @entity.pid @payload.value.pid)
         (os/read @payload.value.stdout 4096 { key: "version" emit: { success: MCP_VERSION_TEXT, failure: MCP_START_FAILED } })
       MCP_VERSION_TEXT -> versioning when (= (bytes/to-string @payload.value.data) null)
@@ -410,7 +410,7 @@ orbital OrbMcpOrbital {
         @description "os/getenv: the PATH the --version child is given."
         @tier "internal"
       MCP_SPAWNED {
-        value : { pid : number!  stdout : number! }!
+        value : { pid : number!  stdout : number? }!
       }
         @description "os/spawn: the --version child."
         @tier "internal"
@@ -525,7 +525,7 @@ orbital OrbMcpOrbital {
       }
         @description "std-orb-eval's EXPR_EVAL_DONE."
       MCP_EVAL_FAILED {
-        error : string
+        error : string!
       }
         @description "std-orb-eval's EXPR_EVAL_FAILED."
       MCP_ARGS_DONE {

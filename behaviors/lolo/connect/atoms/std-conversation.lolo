@@ -103,7 +103,7 @@ orbital ConversationOrbital {
       ChatMessageReacted -> idle
         (emit MESSAGE_REACTED { messageId: ?id, emoji: @entity.pendingReactionEmoji, userId: @user.id })
       MESSAGE_SAVED -> idle when (> (array/len (default ?mentions [])) 0)
-        (emit MEMBERS_MENTIONED { messageId: ?id, channel: (default ?channel ""), mentions: ?mentions, senderName: (default ?senderName ""), content: (default ?content "") })
+        (emit MEMBERS_MENTIONED { messageId: ?id, channel: (default ?channel ""), mentions: (default ?mentions []), senderName: (default ?senderName ""), content: (default ?content "") })
       ChatMessageSaveFailed -> idle when @config.announceFailure
         (notify error (if (validate/required ?error) (str/concat (i18n/t "messageNotSent") " — " ?error) (i18n/t "messageNotSent")))
         (emit MESSAGE_SAVE_FAILED { error: (default ?error ""), code: (default ?code "") })
@@ -151,7 +151,7 @@ orbital ConversationOrbital {
         @synonyms "stored, persisted, written"
         @tier "domain"
       MEMBERS_MENTIONED -> external {
-        messageId : string
+        messageId : string?
         channel : string
         mentions : [string]!
         senderName : string
@@ -173,7 +173,7 @@ orbital ConversationOrbital {
         @synonyms "pinned, unpinned, starred, highlighted"
         @tier "domain"
       MESSAGE_REACTED -> external {
-        messageId : string!
+        messageId : string?
         emoji : string
         userId : string
       }

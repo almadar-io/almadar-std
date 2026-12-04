@@ -1839,7 +1839,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestAsks (array/concat @entity.guestAsks ?asks))
       GUEST_HOST_ASKS -> idle when (or (!= ?guest @entity.guestHandle) (= (array/len ?asks) 0))
       GUEST_ASK_ANSWERED -> idle when (> (array/len @entity.guestAsks) 0)
-        (emit GUEST_ASK_RETURN { guest: @entity.guestHandle, ask: (default (object/get (array/first @entity.guestAsks) "ask") ""), answer: ?value.answer })
+        (emit GUEST_ASK_RETURN { guest: @entity.guestHandle, ask: (default (object/get (array/first @entity.guestAsks) "ask") ""), answer: ?answer })
         (when (> (array/len @entity.guestAsks) 1) (program/host-ask (default (object/get (array/nth @entity.guestAsks 1) "ask") "") { emit: { success: GUEST_ASK_ANSWERED, failure: GUEST_ASK_FAILED } }))
         (set @entity.guestAsks (array/drop @entity.guestAsks 1))
       GUEST_ASK_ANSWERED -> idle when (= (array/len @entity.guestAsks) 0)
@@ -2101,7 +2101,7 @@ orbital GuestSessionOrbital {
         asks : [GuestHostAsk]!
       }
         @description "The guest's client asks, for this viewer's host to answer, in order."
-      GUEST_ASK_ANSWERED { value : { answer : string! }! }
+      GUEST_ASK_ANSWERED { answer : string! }
         @description "Internal: this viewer's host answered the ask being relayed."
         @tier "internal"
       GUEST_ASK_FAILED { error : string! kind : string }

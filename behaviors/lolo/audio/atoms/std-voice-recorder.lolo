@@ -72,22 +72,22 @@ orbital VoiceRecorderOrbital {
       INIT -> idle
         (cancel-call "recorder")
       MIC_OPEN -> recording when (= @entity.rate 0)
-        (set @entity.rate ?value.rate)
-        (set @entity.channels ?value.channels)
+        (set @entity.rate ?rate)
+        (set @entity.channels ?channels)
         (set @entity.phase "recording")
         (set @entity.take "")
         (set @entity.takeMs 0)
-        (emit WAV_START { rate: ?value.rate, channels: ?value.channels })
+        (emit WAV_START { rate: ?rate, channels: ?channels })
         (emit RECORDER_STATE { phase: "recording", elapsedMs: 0, levels: @entity.levels, take: "", takeMs: 0 })
-      MIC_OPEN -> recording when (and (!= @entity.rate 0) (= ?value.rate @entity.rate) (= ?value.channels @entity.channels))
+      MIC_OPEN -> recording when (and (!= @entity.rate 0) (= ?rate @entity.rate) (= ?channels @entity.channels))
         (set @entity.phase "recording")
         (set @entity.take "")
         (set @entity.takeMs 0)
         (emit RECORDER_STATE { phase: "recording", elapsedMs: (math/round (default (/ (* @entity.samples 1000) @entity.rate) 0)), levels: @entity.levels, take: "", takeMs: 0 })
-      MIC_OPEN -> paused when (and (!= @entity.rate 0) (or (!= ?value.rate @entity.rate) (!= ?value.channels @entity.channels)))
+      MIC_OPEN -> paused when (and (!= @entity.rate 0) (or (!= ?rate @entity.rate) (!= ?channels @entity.channels)))
         (cancel-call "recorder")
         (set @entity.phase "paused")
-        (emit RECORDER_FAILED { error: (str/concat "The microphone now runs at " ?value.rate " Hz and " ?value.channels " channels; the take was recorded at " @entity.rate " Hz and " @entity.channels ".") })
+        (emit RECORDER_FAILED { error: (str/concat "The microphone now runs at " ?rate " Hz and " ?channels " channels; the take was recorded at " @entity.rate " Hz and " @entity.channels ".") })
         (emit RECORDER_STATE { phase: "paused", elapsedMs: (math/round (default (/ (* @entity.samples 1000) @entity.rate) 0)), levels: @entity.levels, take: @entity.take, takeMs: @entity.takeMs })
       MIC_FAILED -> idle when (= @entity.rate 0)
         (set @entity.phase "idle")
@@ -249,7 +249,7 @@ orbital VoiceRecorderOrbital {
       RECORDER_DISCARD { }
         @description "Drop the take."
         @synonyms "delete recording, cancel recording"
-      MIC_OPEN { value : { rate : number!  channels : number! }!, key : string }
+      MIC_OPEN { rate : number!, channels : number!, key : string }
         @description "Internal: the microphone opened at this format."
         @tier "internal"
       MIC_FAILED { error : string, kind : string, key : string }

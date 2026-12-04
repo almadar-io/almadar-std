@@ -194,7 +194,7 @@ orbital AppRouteOrbital {
         (emit RESPOND { requestId: @payload.requestId, status: 200, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { ticket: @payload.ticket })) })
         (set @entity.req null)
 
-      TICKET_REFUSED -> serving when (and (!= @entity.req null) (= (default @payload.ticket "") "") (= (default (object/get @entity.req "kind") "") "mint"))
+      TICKET_REFUSED -> serving when (and (!= @entity.req null) (not (= @payload.requestId null)) (= (default @payload.ticket "") "") (= (default (object/get @entity.req "kind") "") "mint"))
         (emit RESPOND { requestId: @payload.requestId, status: 503, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Stream ticket unavailable", code: "TICKET_UNAVAILABLE" })) })
         (set @entity.req null)
 
@@ -382,7 +382,7 @@ orbital AppRouteOrbital {
       TICKET_MINTED {
         ticket : string!
         expiresAt : instant!
-        requestId : number
+        requestId : number!
       }
         @description "std-stream-ticket minted the ticket of a mint request."
       TICKET_TAKEN {

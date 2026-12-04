@@ -11,7 +11,7 @@ type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr
 orbital NotificationPreferencesOrbital {
     uses Modal from "std/behaviors/std-modal"
 
-    type CHECK_PREFERENCE = Event { personId : string, eventKey : string } "Consult the gate: which channel/mode applies to this person for this event, and is delivery suppressed right now? Blank eventKey falls back to the gate's configured eventKey."
+    type CHECK_PREFERENCE = Event { personId : string!, eventKey : string } "Consult the gate: which channel/mode applies to this person for this event, and is delivery suppressed right now? Blank eventKey falls back to the gate's configured eventKey."
 
     type PREFERENCE_RESOLVED = Event { personId : string, eventKey : string, channel : string, mode : string, suppressed : boolean } "The gate's verdict. Fail-open defaults: no matching row or a failed lookup resolves { channel: in_app, mode: instant, suppressed: false } — absence of a preference never silences a notification."
 
@@ -656,7 +656,7 @@ orbital NotificationPreferencesOrbital {
 
     listens {
       CHECK_PREFERENCE {
-        personId : string
+        personId : string!
         eventKey : string
       }
         @description "Consult the gate for a person's effective notification preference."

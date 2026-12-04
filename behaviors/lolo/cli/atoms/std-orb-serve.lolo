@@ -109,8 +109,8 @@ orbital OrbServeOrbital {
       SERVE_ANSWERED -> internal {
         status : number!
         body : string!
-        stderr : string
-        headers : Map string string
+        stderr : string?
+        headers : (Map string string)?
       }
         @description "Internal: the command's answer, which the cli hook prints; headers carry the bootloader hand-off."
         @tier "internal"
@@ -159,7 +159,7 @@ orbital OrbServeOrbital {
       ArgsCli.ARGS_PARSED -> SERVE_ARGS_DONE
       ServeEngine.SERVE_ANSWERED -> SERVE_DONE
       ServeHandoff.SERVE_ANSWERED -> SERVE_DONE
-      SERVE_DONE { status : number!  body : string!  stderr : string  headers : Map string string }
+      SERVE_DONE { status : number!  body : string!  stderr : string?  headers : (Map string string)? }
         @description "Internal: the engine's answer, relayed to the hook by its handler."
         @tier "internal"
     }
@@ -195,14 +195,14 @@ orbital OrbServeOrbital {
       INIT -> homing
       SERVE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
-      SERVE_HOME -> idle when (= @payload.value.value "")
+      SERVE_HOME -> idle when (= (default @payload.value.value "") "")
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: "Error: HOME is not set; orb serve writes the resolved app under ~/.almadar/serve" })
-      SERVE_HOME -> making when (!= @payload.value.value "")
-        (set @entity.home @payload.value.value)
+      SERVE_HOME -> making when (!= (default @payload.value.value "") "")
+        (set @entity.home (default @payload.value.value ""))
         (set @entity.serveKey (str/concat (str/replaceAll @entity.path "/" "_") ".web"))
-        (set @entity.out (os/path-join @payload.value.value ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".orb")))
+        (set @entity.out (os/path-join (default @payload.value.value "") ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".orb")))
         (set @entity.serverName (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo"))
-        (set @entity.serverPath (os/path-join @payload.value.value ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo")))
+        (set @entity.serverPath (os/path-join (default @payload.value.value "") ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo")))
         (os/mkdir "~/.almadar/serve" true { key: "servedir" emit: { success: SERVE_DIR, failure: SERVE_DIR_FAILED } })
     }
 
@@ -289,8 +289,8 @@ orbital OrbServeOrbital {
       SERVE_ANSWERED -> external {
         status : number!
         body : string!
-        stderr : string
-        headers : Map string string
+        stderr : string?
+        headers : (Map string string)?
       }
         @description "The command's answer, which the cli hook prints; headers carry the bootloader hand-off."
         @tier "internal"
@@ -300,7 +300,7 @@ orbital OrbServeOrbital {
         @description "The app could not be read or the server could not be resolved."
         @tier "internal"
       SERVE_HOME {
-        value : { value : string! }!
+        value : { value : string? }!
       }
         @description "os/getenv: the HOME directory."
         @tier "internal"

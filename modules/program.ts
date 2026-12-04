@@ -216,7 +216,7 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
       entities: list(STRING),
       selected: list(openShape({ orbital: STRING, trait: STRING, event: STRING, address: STRING, payloadSchema: list(openShape({ name: STRING, type: STRING })), parameters: openShape({ type: STRING }) })),
       state: openShape({ orbital: STRING, traits: list(openShape({ trait: STRING, entityId: STRING, state: STRING })) }),
-      stats: shape({ registeredSchemas: NUMBER, registeredTraits: NUMBER, activeInstances: NUMBER, cachedEntities: NUMBER, heldBytes: shape({ rows: NUMBER, frames: NUMBER, guests: NUMBER, arenas: NUMBER }) }),
+      stats: shape({ registeredSchemas: NUMBER, registeredTraits: NUMBER, activeInstances: NUMBER, cachedEntities: NUMBER, heldBytes: shape({ rows: NUMBER, frames: NUMBER, guests: NUMBER, arenas: NUMBER }), traits: list(shape({ trait: STRING, instances: NUMBER, sessions: NUMBER, entities: NUMBER, states: list(shape({ state: STRING, instances: NUMBER })) })) }),
       turns: list(shape({ owner: STRING, entries: NUMBER, waits: NUMBER, waitedMs: NUMBER, heldMs: NUMBER, parkedMs: NUMBER })),
       steps: list(shape({ owner: STRING, trait: STRING, event: STRING, count: NUMBER, ms: NUMBER })),
       tables: list(shape({ table: STRING, entries: NUMBER })),

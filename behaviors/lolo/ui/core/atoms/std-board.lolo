@@ -336,7 +336,7 @@ orbital BoardOrbital {
           (render-ui main @config.bodyContent))
       BoardChildRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " child rows, over the maxRows cap of " @config.maxRows), code: "BOARD_CHILD_ROWS_OVER_CAP" })
-      BoardChildRowsLoaded -> viewing_board
+      BoardChildRowsLoaded -> viewing_board when (validate/required @config.childRowsField)
         (set @entity.childRows ?data)
         (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { childRows: (array/filter ?data (fn c (= (object/get @c @config.childRowsField) (object/get @card id)))) }))) }))))
         (if (= @config.boardLook kanban-classic)

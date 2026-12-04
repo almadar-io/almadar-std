@@ -55,7 +55,7 @@ orbital VoteOrbital {
           limit: @config.maxRows
         })
         (render-ui main { type: skeleton, variant: card })
-      VOTE -> voting when (not (= ?next @entity.direction))
+      VOTE -> voting when (and (validate/required ?next) (not (= ?next @entity.direction)))
         (set @entity.direction ?next)
         (set @entity.targetId ?targetId)
         (persist update Vote (object/set ?data targetId ?targetId) {

@@ -112,11 +112,11 @@ orbital AgentFixLoopOrbital {
         (render-ui main <typography content={(str/concat "Valid: " (object/get ?value behavior))} variant="caption" />)
         (emit PROGRAM_VALID { behavior: (object/get ?value behavior) })
       PROGRAM_INVALID -> fixing
-        (set @entity.issues ?errors)
+        (set @entity.issues (default ?errors []))
         (set @entity.status fixing)
         (render-ui main <typography content={(str/concat "Does not validate: " ?error)} variant="caption" />)
         (emit LLM_GENERATE {
-          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map ?errors (fn issue (str/concat (object/get @issue code) ": " (object/get @issue message)))) "\n"))
+          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (default ?errors []) (fn issue (str/concat (object/get @issue code) ": " (object/get @issue message)))) "\n"))
         })
     }
 
@@ -171,7 +171,7 @@ orbital AgentFixLoopOrbital {
       }
       PROGRAM_INVALID {
         error : string!
-        errors : [FixIssue]!
+        errors : [FixIssue]
       }
       LLM_GENERATE -> external {
         userPrompt : string!

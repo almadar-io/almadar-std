@@ -48,7 +48,7 @@ orbital StreamTicketOrbital {
       TOKEN_MINTED -> idle when (= ?expiresAt null)
         (emit TICKET_REFUSED { code: "store", message: "the minted ticket has no expiry", requestId: @entity.mintRequest })
         (set @entity.mintRequest 0)
-      TOKEN_MINTED -> idle
+      TOKEN_MINTED -> idle when (not (= ?expiresAt null))
         (emit TICKET_MINTED { ticket: ?token, expiresAt: ?expiresAt, requestId: @entity.mintRequest })
         (set @entity.mintRequest 0)
       TOKEN_REFUSED -> idle
@@ -79,7 +79,7 @@ orbital StreamTicketOrbital {
       TICKET_MINTED -> external {
         ticket : string!
         expiresAt : instant!
-        requestId : number
+        requestId : number!
       }
         @description "A ticket was minted and stored; hand it to the stream client once."
         @synonyms "stream ticket minted, ticket created"

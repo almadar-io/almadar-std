@@ -6,7 +6,7 @@ orbital RaceOrbital {
   entity RaceRun [runtime] {
     id : string!
     runningKeys : [CallKey] @description "Keys started and not yet settled." = []
-    lastError : string @description "The latest failure's error." = ""
+    lastError : string? @description "The latest failure's error." = ""
   }
 
   trait Race -> @rebindable RaceRun [optimistic] {
@@ -53,13 +53,13 @@ orbital RaceOrbital {
         @tier "domain"
       LOST -> external {
         key : CallKey!
-        error : string
+        error : string?
       }
         @description "This key failed first and failures are not ignored."
         @synonyms "first failure, aborted"
         @tier "domain"
       ALL_FAILED -> external {
-        error : string
+        error : string?
       }
         @description "Every key failed; error is the last failure's."
         @synonyms "none won, everything failed"

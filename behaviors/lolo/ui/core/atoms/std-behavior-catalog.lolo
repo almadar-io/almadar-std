@@ -189,14 +189,14 @@ orbital BehaviorCatalogOrbital {
     state loading {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
@@ -270,14 +270,14 @@ orbital BehaviorCatalogOrbital {
     state ready {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
@@ -325,14 +325,14 @@ orbital BehaviorCatalogOrbital {
     state searching {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
@@ -381,14 +381,14 @@ orbital BehaviorCatalogOrbital {
     state describing {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
@@ -417,14 +417,14 @@ orbital BehaviorCatalogOrbital {
     state failed {
       SCOPE -> loading when (not @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when @config.prefetch
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
@@ -445,13 +445,13 @@ orbital BehaviorCatalogOrbital {
         behavior : string!
         description : string
         trait : trait
-        value : behavior
+        value : behavior?
       }
       TOGGLED -> external {
         behavior : string!
         checked : boolean!
         topic : string!
-        value : behavior
+        value : behavior?
       }
       CATALOG_SHOWN
       CATALOG_SETTLED
@@ -723,16 +723,16 @@ orbital BehaviorCatalogOrbital {
         @tier "internal"
       CATALOG_PICK {
         behavior : string!
-        description : string
-        trait : string
-        value : behavior
+        description : string?
+        trait : string?
+        value : behavior?
       }
         @tier "internal"
       CATALOG_TOGGLE {
         behavior : string!
         checked : boolean!
-        topic : string
-        value : behavior
+        topic : string?
+        value : behavior?
       }
         @tier "internal"
       CATALOG_DESCRIBE {

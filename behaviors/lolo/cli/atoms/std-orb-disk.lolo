@@ -221,8 +221,10 @@ orbital OrbDiskOrbital {
 
     state measuring {
       INIT -> measuring
-      DISK_HOME -> measuring
+      DISK_HOME -> measuring when (!= ?value.value null)
         (set @entity.home @payload.value.value)
+        (os/uname { key: "uname" emit: { success: DISK_UNAME, failure: DISK_HOST_FAILED } })
+      DISK_HOME -> measuring when (= ?value.value null)
         (os/uname { key: "uname" emit: { success: DISK_UNAME, failure: DISK_HOST_FAILED } })
       DISK_UNAME -> measuring
         (set @entity.linux (!= @payload.value.sysname "Darwin"))
@@ -512,7 +514,7 @@ orbital OrbDiskOrbital {
       DISK_RM_NEXT { }
         @description "Internal: remove the next path of the rm target."
         @tier "internal"
-      DISK_HOME { value : { value : string! }! }
+      DISK_HOME { value : { value : string }! }
         @description "Internal: the os/getenv answer for HOME."
         @tier "internal"
       DISK_HOST_FAILED { error : string }

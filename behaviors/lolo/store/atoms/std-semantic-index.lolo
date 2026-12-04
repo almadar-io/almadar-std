@@ -234,13 +234,13 @@ orbital SemanticIndexOrbital {
         (set @entity.semTexts (array/filter ?items (fn it (= (object/get @it vector null) null))))
         (emit SemanticStage)
 
-      SemanticEmbedded -> loadingPending
+      SemanticEmbedded -> loadingPending when (!= ?key null)
         (set @entity.semReply "ok")
         (set @entity.semKey ?key)
         (set @entity.semModel (default ?model ""))
         (set @entity.semEmbeddings ?embeddings)
         (fetch SemanticPending { filter: (= (object/get @entity id) ?key), limit: 1, emit: { success: SemanticPendingLoaded, failure: SemanticStoreFailed } })
-      SemanticEmbedFailed -> loadingPending
+      SemanticEmbedFailed -> loadingPending when (!= ?key null)
         (set @entity.semReply "failed")
         (set @entity.semKey ?key)
         (set @entity.semReplyMessage ?message)
@@ -535,7 +535,7 @@ orbital SemanticIndexOrbital {
       SemanticIndexLlm.LLM_FAILED -> SemanticEmbedFailed
       SemanticEmbedded {
         embeddings : [[number]]
-        key : string
+        key : string?
         model : string
       }
       SemanticStage
@@ -559,7 +559,7 @@ orbital SemanticIndexOrbital {
       SemanticEmbedFailed {
         code : string
         message : string!
-        key : string
+        key : string?
       }
       SEMANTIC_INDEX {
         items : [SemanticItem]!

@@ -928,7 +928,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.tagScope ?tagKind)
         (set @entity.draft (str/concat (default @entity.draft "") (if (or (= (default @entity.draft "") "") (str/endsWith (default @entity.draft "") " ")) "" " ") (quote "@")))
         (emit SUGGEST { })
-      DRAFT_CHANGED -> ready
+      DRAFT_CHANGED -> ready when (!= ?value null)
         (set @entity.draft ?value)
         (emit SUGGEST { })
       SUGGEST -> ready
@@ -1032,7 +1032,7 @@ orbital ChatWorkspaceOrbital {
 
     listens {
       DRAFT_CHANGED {
-        value : string
+        value : string?
       }
         @tier "presentation"
       EMOJI_PICKED {
@@ -1228,7 +1228,7 @@ orbital ChatWorkspaceOrbital {
             children: [{ type: stack, direction: vertical, gap: none, className: "flex-1 min-w-0", children: [{ type: input-group, inputType: text, placeholder: @config.replyPlaceholder, value: @entity.threadDraft, onChange: REPLY_DRAFT, action: REPLY_SEND }] }, { type: button, variant: primary, size: sm, icon: send, label: "", "aria-label": @config.sendLabel, action: REPLY_SEND }]
           }]
         })
-      REPLY_DRAFT -> thread
+      REPLY_DRAFT -> thread when (!= ?value null)
         (set @entity.threadDraft ?value)
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
         (emit SEND_MESSAGE { data: { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot, isReply: true } })
@@ -1357,7 +1357,7 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       REPLY_DRAFT {
-        value : string
+        value : string?
       }
         @tier "presentation"
       REPLY_SEND {
@@ -1667,7 +1667,7 @@ orbital ChatWorkspaceOrbital {
       QUERY_CHANGED -> open
         (set @entity.searchQuery (default ?value ""))
       SEARCH_RUN -> open when (!= (str/trim (default ?value "")) "")
-        (set @entity.searchQuery ?value)
+        (set @entity.searchQuery (default ?value ""))
         (fetch WorkspaceMessage {
           limit: @config.maxResults
           emit: { failure: SearchLoadFailed, success: SearchRowsLoaded }

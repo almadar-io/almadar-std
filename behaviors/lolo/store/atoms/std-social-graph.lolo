@@ -229,7 +229,7 @@ orbital SocialGraphOrbital {
       TokensStored
         @tier "internal"
       PeerFailed {
-        error : string
+        error : string!
       }
         @tier "internal"
     }
@@ -262,7 +262,7 @@ orbital SocialGraphOrbital {
       }
       TokensStored
       PeerFailed {
-        error : string
+        error : string!
       }
     }
 
@@ -387,9 +387,9 @@ orbital SocialGraphOrbital {
         (fetch SocialPending { filter: (= (object/get @entity id) ?key), limit: 1, emit: { success: PendingLoaded, failure: ConnFailed } })
       PendingDeleted -> idle
       TokenDeleted -> idle
-      PendingStored -> idle when (= ?kind "badges")
+      PendingStored -> idle when (and (= ?kind "badges") (!= ?originKind null) (!= ?originId null))
         (emit SOCIAL_BADGES_REQUESTED { key: (as ?id CallKey), originKind: ?originKind, originId: ?originId })
-      PendingStored -> idle when (= ?kind "moderation")
+      PendingStored -> idle when (and (= ?kind "moderation") (!= ?messageId null) (!= ?content null) (!= ?badgeLabel null))
         (emit SOCIAL_MODERATION_REQUESTED { key: (as ?id CallKey), messageId: ?messageId, content: ?content, badgeLabel: ?badgeLabel })
       ConnFailed -> idle
         (emit SOCIAL_CONNECTION_FAILED { error: ?error, askKey: @entity.reqAskKey })
@@ -654,11 +654,11 @@ orbital SocialGraphOrbital {
       PendingStored {
         id : string!
         kind : string
-        originKind : string
-        originId : string
-        messageId : string
-        content : string
-        badgeLabel : string
+        originKind : string?
+        originId : string?
+        messageId : string?
+        content : string?
+        badgeLabel : string?
       }
         @tier "internal"
       PendingLoaded {
@@ -697,7 +697,7 @@ orbital SocialGraphOrbital {
         @tier "internal"
       MessagesLoaded {
         data : [SocialMessage]!
-        totalCount : number
+        totalCount : number!
       }
         @tier "internal"
       BadgeStored
@@ -799,11 +799,11 @@ orbital SocialGraphOrbital {
       PendingStored {
         id : string!
         kind : string
-        originKind : string
-        originId : string
-        messageId : string
-        content : string
-        badgeLabel : string
+        originKind : string?
+        originId : string?
+        messageId : string?
+        content : string?
+        badgeLabel : string?
       }
       PendingLoaded {
         data : [SocialPending]!
@@ -830,7 +830,7 @@ orbital SocialGraphOrbital {
       ConnReady
       MessagesLoaded {
         data : [SocialMessage]!
-        totalCount : number
+        totalCount : number!
       }
       BadgeStored
       MessageCreated {

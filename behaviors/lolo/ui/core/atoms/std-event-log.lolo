@@ -220,7 +220,7 @@ orbital EventLogOrbital {
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
         })
-      APPLY_FILTER -> viewing when (or (= @config.searchRelation null) (= @entity.eventLogSearchTerm ""))
+      APPLY_FILTER -> viewing when (and (!= ?tabId null) (or (= @config.searchRelation null) (= @entity.eventLogSearchTerm "")))
         (set @entity.filterKind ?tabId)
         (set @entity.eventLogPage 1)
         (fetch EventLogView {
@@ -231,7 +231,7 @@ orbital EventLogOrbital {
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
         })
-      APPLY_FILTER -> viewing when (and (!= @config.searchRelation null) (!= @entity.eventLogSearchTerm ""))
+      APPLY_FILTER -> viewing when (and (!= ?tabId null) (!= @config.searchRelation null) (!= @entity.eventLogSearchTerm ""))
         (set @entity.filterKind ?tabId)
         (set @entity.eventLogPage 1)
         (fetch @config.relatedEntity {
@@ -578,7 +578,7 @@ orbital EventLogOrbital {
         @synonyms "related loaded, relation matched"
         @tier "internal"
       APPLY_FILTER {
-        tabId : string
+        tabId : string?
       }
         @description "Signals a filter has been applied to the event log."
         @synonyms "filter, refine, narrow, update"
@@ -626,7 +626,7 @@ orbital EventLogOrbital {
 
     listens {
       APPLY_FILTER {
-        tabId : string
+        tabId : string?
       }
         @description "Signals a filter has been applied to the event feed."
         @synonyms "filter, refine, change view"

@@ -76,6 +76,7 @@ orbital LlmOrbital {
     envEmbedBasePath : string = "/api/v1"
     envEmbedModel : string = "baai/bge-base-en-v1.5"
     envError : string = ""
+    envInvalid : boolean = false
     embedWaiting : [string] = []
     streamed : [LlmStreamed] = []
     fbArmed : [LlmFirstByte] = []
@@ -104,6 +105,8 @@ orbital LlmOrbital {
         (set @entity.envEmbedModel @config.embedModel)
         (os/getenv "LLM_PROVIDER" { emit: { success: LLM_ENV_PROVIDER, failure: LLM_ENV_FAILED } })
 
+      LLM_GENERATE -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_GENERATE -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
@@ -120,6 +123,8 @@ orbital LlmOrbital {
           })
         })
 
+      LLM_CLASSIFY -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CLASSIFY -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
@@ -134,6 +139,8 @@ orbital LlmOrbital {
           })
         })
 
+      LLM_SUMMARIZE -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_SUMMARIZE -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
@@ -151,6 +158,8 @@ orbital LlmOrbital {
           })
         })
 
+      LLM_CLASSIFY_MANY -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CLASSIFY_MANY -> idle when (!= (array/len (array/unique (array/map @payload.items (fn it @it.id)))) (array/len @payload.items))
         (emit LLM_FAILED {
           code: "VALIDATION_ERROR",
@@ -692,6 +701,8 @@ orbital LlmOrbital {
         (when (!= (object/get (default (json/parse @payload.job LlmJob) {}) ck "") "")
           (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.job LlmJob) {}) ck ""), result: @payload.json }))
 
+      LLM_CHOOSE -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: "" })
       LLM_CHOOSE -> idle when (< (array/len @payload.options) 2)
         (emit LLM_FAILED { code: "", message: "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 2,\n    \"type\": \"array\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"choose needs at least two options\",\n    \"path\": [\n      \"options\"\n    ]\n  }\n]" })
       LLM_CHOOSE -> idle when (and (>= (array/len @payload.options) 2) (!= (array/len (array/unique (array/map @payload.options (fn o @o.value)))) (array/len @payload.options)))
@@ -740,6 +751,8 @@ orbital LlmOrbital {
           confidence: (object/get (object/get (object/get (default (json/parse @payload.body JevReply) {}) answers {}) pick {}) confidence 0)
         })
 
+      LLM_EXTRACT -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_EXTRACT -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
@@ -755,6 +768,8 @@ orbital LlmOrbital {
           })
         })
 
+      LLM_CALL_TOOLS -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CALL_TOOLS -> idle when (and (!= @payload.maxSteps null) (or (<= @payload.maxSteps 0) (!= (math/mod @payload.maxSteps 1) 0)))
         (emit LLM_FAILED {
           code: "",
@@ -976,6 +991,8 @@ orbital LlmOrbital {
           calls: (array/map (object/get (default (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) messages [])) {}) tool_calls []) (fn c { id: @c.id, name: @c.function.name, arguments: (if (= (str/trim (default @c.function.arguments "")) "") {} (default (json/parse (default @c.function.arguments "") ToolArguments) {})) }))
         })
 
+      LLM_TOOLS_ANSWERED -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: "" })
       LLM_TOOLS_ANSWERED -> idle when (or (= (json/parse @payload.session ToolsSession) null)
           (let ((s (json/parse @payload.session ToolsSession)))
             (let ((calls (object/get (default (array/last @s.messages) {}) tool_calls [])))
@@ -1014,6 +1031,8 @@ orbital LlmOrbital {
       LLM_TOOLS_REPORT -> idle when (let ((s (json/parse @payload.session ToolsSession))) (>= @payload.index (array/len @s.steps)))
         (emit LLM_TOOLS_SEND { session: @payload.session })
 
+      LLM_EMBED -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_EMBED -> idle when (= (array/len @payload.texts) 0)
         (emit LLM_EMBED_RESULT { embeddings: [], usage: { promptTokens: 0, totalTokens: 0 }, key: (default @payload.key ""), model: (if (and (!= @payload.model null) (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envEmbedModel @config.embedModel)) })
       LLM_EMBED -> idle when (> (array/len @payload.texts) 0)
@@ -1064,6 +1083,8 @@ orbital LlmOrbital {
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "EmbeddingClient: the request could not be written: " @payload.error), key: (object/get (default (json/parse @payload.key EmbedJob) {}) callKey "") })
       LLM_EMBED_WIRE_REFUSED -> idle
+      LLM_CANCEL -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CANCEL -> idle when (> (array/count @entity.embedInflight (fn c (= @c.key @payload.key))) 0)
         (emit LLM_EMBED_WIRE_CANCEL { key: (object/get (default (array/find @entity.embedInflight (fn c (= @c.key @payload.key))) {}) wireKey "") })
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.key @payload.key))))
@@ -1158,8 +1179,9 @@ orbital LlmOrbital {
       LLM_ENV_PROVIDER -> configuring when (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value "")))
         (set @entity.envProvider (if (= (str/trim (default @payload.value.value "")) "") @config.provider (as (str/trim (default @payload.value.value "")) LlmProvider)))
         (os/getenv "LLM_BASE_PATH" { emit: { success: LLM_ENV_BASE_PATH, failure: LLM_ENV_FAILED } })
-      LLM_ENV_PROVIDER -> misconfigured when (not (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value ""))))
+      LLM_ENV_PROVIDER -> idle when (not (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value ""))))
         (set @entity.envError (str/concat "LLM_PROVIDER \"" (str/trim (default @payload.value.value "")) "\" is not one of openai, anthropic, deepseek, kimi, openrouter, orbgen, masar, lmstudio"))
+        (set @entity.envInvalid true)
       LLM_ENV_BASE_PATH -> configuring
         (set @entity.envBasePath (if (= (str/trim (default @payload.value.value "")) "") @config.basePath (str/trim (default @payload.value.value ""))))
         (os/getenv "LLM_MODEL" { emit: { success: LLM_ENV_MODEL, failure: LLM_ENV_FAILED } })
@@ -1169,38 +1191,17 @@ orbital LlmOrbital {
       LLM_ENV_EMBED_PROVIDER -> configuring when (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value "")))
         (set @entity.envEmbedProvider (if (= (str/trim (default @payload.value.value "")) "") @config.embedProvider (as (str/trim (default @payload.value.value "")) LlmEmbedProvider)))
         (os/getenv "EMBED_BASE_PATH" { emit: { success: LLM_ENV_EMBED_BASE_PATH, failure: LLM_ENV_FAILED } })
-      LLM_ENV_EMBED_PROVIDER -> misconfigured when (not (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value ""))))
+      LLM_ENV_EMBED_PROVIDER -> idle when (not (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value ""))))
         (set @entity.envError (str/concat "EMBED_PROVIDER \"" (str/trim (default @payload.value.value "")) "\" is not one of openrouter, openai, lmstudio"))
+        (set @entity.envInvalid true)
       LLM_ENV_EMBED_BASE_PATH -> configuring
         (set @entity.envEmbedBasePath (if (= (str/trim (default @payload.value.value "")) "") @config.embedBasePath (str/trim (default @payload.value.value ""))))
         (os/getenv "EMBED_MODEL" { emit: { success: LLM_ENV_EMBED_MODEL, failure: LLM_ENV_FAILED } })
       LLM_ENV_EMBED_MODEL -> idle
         (set @entity.envEmbedModel (if (= (str/trim (default @payload.value.value "")) "") @config.embedModel (str/trim (default @payload.value.value ""))))
-      LLM_ENV_FAILED -> misconfigured
+      LLM_ENV_FAILED -> idle
         (set @entity.envError (str/concat "the LLM settings could not be read from the environment: " @payload.error))
-    }
-
-    state misconfigured {
-      LLM_GENERATE -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_CLASSIFY -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_CLASSIFY_MANY -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_SUMMARIZE -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_EMBED -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_CHOOSE -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: "" })
-      LLM_EXTRACT -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_CALL_TOOLS -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
-      LLM_TOOLS_ANSWERED -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: "" })
-      LLM_CANCEL -> misconfigured
-        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
+        (set @entity.envInvalid true)
     }
 
     emits {

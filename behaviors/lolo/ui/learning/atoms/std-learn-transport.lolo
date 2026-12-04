@@ -189,7 +189,7 @@ orbital LearnTransportOrbital {
         }] })
         (emit LEARN_RESET { })
 
-      SPEED_SET -> idle when (== @entity.active true)
+      SPEED_SET -> idle when (and (== @entity.active true) (!= ?speed null))
         (set @entity.speed ?speed)
         (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
@@ -234,7 +234,7 @@ orbital LearnTransportOrbital {
 
     listens {
       SPEED_SET {
-        speed : number
+        speed : number?
       }
         @description "The learner picked a playback speed; the clock steps that many times faster."
         @tier "presentation"

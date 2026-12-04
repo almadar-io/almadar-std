@@ -448,7 +448,7 @@ orbital LearnScatterFitOrbital {
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
 
-      GUESS_LINE -> idle when (== @entity.active true)
+      GUESS_LINE -> idle when (and (== @entity.active true) (!= ?value null))
         (let (
             (gSlope (if (== ?param "slope") ?value @entity.guessSlope))
             (gIntercept (if (== ?param "intercept") ?value @entity.guessIntercept))
@@ -799,7 +799,7 @@ orbital LearnScatterFitOrbital {
         @tier "domain"
       GUESS_LINE {
         param : string
-        value : number
+        value : number?
       }
         @description "Learner dragged a guess-the-line slider — param is slope or intercept; the guess is scored against the least-squares fit."
         @tier "domain"

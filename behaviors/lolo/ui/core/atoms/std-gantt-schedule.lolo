@@ -3,11 +3,12 @@ app std-gantt-schedule [
   locales: [en, ar, sl],
   description: "std-gantt-schedule — GENERIC view-only Gantt/timeline atom: fetches a task collection on INIT and renders it as bars on a day-scale axis via the gantt pattern, with group headers, dependency arrows, and a today marker. Fully rebindable: a host overrides the linked entity and points the field-mapping configs (labelField/startField/endField/durationField/statusField/groupField) at its own columns; clicking a bar emits the config-named onBarClick event with the row id. No drag-edit, no zoom — schedule viewing only."
 ]
+type GanttZoom = "week" | "month" | "quarter"
 type GanttLinkSpec = { from : string!, to : string! }
 type GanttFilterSelection = { field : string!, value : string! }
 orbital GanttScheduleOrbital {
   type BarColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
-    type TaskLoaded = Event { data : [GanttItem] } "Fired when GanttItem finishes loading; payload.data holds the tasks"
+    type TaskLoaded = Event { data : [GanttItem]! } "Fired when GanttItem finishes loading; payload.data holds the tasks"
 
     type TaskLoadFailed = Event { error : string, code : string } "Fired when GanttItem fails to load"
 
@@ -21,7 +22,7 @@ orbital GanttScheduleOrbital {
     ganttParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
     rows : [GanttItem] @intrinsic @description "The loaded rows, kept so a zoom change redraws without reading again." = []
     filterSelections : [GanttFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; the chart reloads the rows matching all of them." = []
-    zoom : "week" | "month" | "quarter" @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
+    zoom : GanttZoom @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
   }
 
   trait TaskGanttSchedule -> @rebindable GanttItem [optimistic] {
@@ -167,7 +168,7 @@ orbital GanttScheduleOrbital {
           include: @config.include
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId))
         })
-      SET_ZOOM -> chart when @config.zoomable
+      SET_ZOOM -> chart when (and @config.zoomable (!= ?zoom null))
         (set @entity.zoom ?zoom)
         (render-ui main {
           children: [{
@@ -404,7 +405,7 @@ orbital GanttScheduleOrbital {
         @synonyms "filters applied, filter by person, filter by project, filter by status"
         @tier "presentation"
       SET_ZOOM {
-        zoom : "week" | "month" | "quarter"
+        zoom : GanttZoom?
       }
         @description "A zoom button was pressed: the chart redraws at that scale."
         @synonyms "zoom, week view, month view, quarter view"

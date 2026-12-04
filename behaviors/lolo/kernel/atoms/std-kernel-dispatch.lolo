@@ -41,7 +41,7 @@ type KOpenAnswer = { guest : string!, outcomes : [KNativeOutcome]! }
 type KRun = { q : [KItem]!, states : Map string string!, frames : Map string KFrame!, outcomes : [KOutcome]!, emitted : [KEmit]!, collapsed : [KCollapsed]!, seen : [string]!, pending : [string]!, later : [KItem]!, scopes : [string]!, refused : string!, next : [KItem]!, nextPending : [string]!, held : [KItem]!, paints : [KPaint]!, navs : [KNav]!, directives : [KDirective]! }
 type KStepEmit = { event : string!, payload : SExpr?, completion : boolean?, seen : SExpr? }
 type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean?, session : string?, now : number | string, request : boolean?, route : string?, mount : [KSeed]?, end : boolean? }
-type KTickRan = { trait : string!, tick : string!, rows : [string], session : string?, asker : string? }
+type KTickRan = { trait : string!, tick : string!, rows : [string], session : string? }
 type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]!, rendered : [KPaint] }
 type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean?, ownerId : string?, session : string? }
 type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], rendered : [KPaint] }
@@ -305,8 +305,8 @@ orbital KernelDispatchOrbital {
         (emit KERNEL_RUN { items: [], pending: [],
           next: (array/flatten (array/map ?ticks (fn t
                   (array/concat
-                    (array/map (array/take (default @t.rows []) 1) (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session, asker: @t.asker, fresh: true }))
-                    (array/map (array/drop (default @t.rows []) 1) (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session, asker: @t.asker })))))) })
+                    (array/map (array/take (default @t.rows []) 1) (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session, fresh: true }))
+                    (array/map (array/drop (default @t.rows []) 1) (fn row { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session })))))) })
       KERNEL_LEG -> ready
         (set @entity.runs (+ @entity.runs 1))
         (when (= ?run.kind "mount") (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?run.session ""))))))

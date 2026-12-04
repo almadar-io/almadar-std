@@ -8,7 +8,7 @@ orbital ApiKeysOrbital {
 
     type API_KEY_MINTED = Event { plaintext : string!, keyHash : string!, lastFour : string! } "A key was minted and its row persisted; plaintext is shown to its owner once and never stored."
 
-    type API_KEY_FAILED = Event { code : string, message : string! } "No key was minted: the salt credential is missing or not hex, the draw failed or the row could not be written."
+    type API_KEY_FAILED = Event { code : string?, message : string! } "No key was minted: the salt credential is missing or not hex, the draw failed or the row could not be written."
 
   entity ApiKeyRecord [persistent: api_keys] {
     @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
@@ -86,7 +86,7 @@ orbital ApiKeysOrbital {
         @synonyms "api key created, key minted, new api key"
         @tier "primary"
       API_KEY_FAILED -> external {
-        code : string
+        code : string?
         message : string!
       }
         @description "No key was minted: the salt credential is missing or not hex, the CSPRNG draw failed, or the row could not be written."
