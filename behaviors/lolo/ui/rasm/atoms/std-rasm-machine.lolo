@@ -371,7 +371,7 @@ orbital RasmMachineOrbital {
                                    animation: (if @entity.reduced null { durationMs: @d, startMs: @fm, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: @a0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }) }])))))))))) [{ type: draw-group, id: (str/concat @config.id "-g"), position: { x: @ox, y: @oy, z: @config.z }, scale: @s, items: (array/concat
                   (array/flatten (array/map @entity.edges (fn e
                     (let ((g (array/find @entity.groups (fn g (= @g.id @e.id)))))
-                      (let ((isLit (= @e.id @firedId)) (isNext (and (!= @g null) (= @g.from @entity.active))))
+                      (let ((isLit (= @e.id @firedId)) (isNext (and (!= @g null) (= @g.from @entity.active) (array/some @g.segs (fn sg (not (array/includes @config.passive @sg.event)))))))
                         (let ((wl (if @isLit @wLit (if @isNext @wNext @wIdle)))
                               (pts (array/map @e.points (fn p { x: (if @rtl (- @lw @p.x) @p.x), y: @p.y }))))
                           (let ((d (str/concat "M" (str/join (array/map @pts (fn q (str/concat @q.x " " @q.y))) " L")))
@@ -393,7 +393,7 @@ orbital RasmMachineOrbital {
                   (array/flatten (array/map @entity.edges (fn e
                     (let ((g (array/find @entity.groups (fn g (= @g.id @e.id)))))
                       (if (= @g null) @nothing
-                        (let ((isLit (= @e.id @firedId)) (isNext (= @g.from @entity.active)) (isRef (= @e.id @refusedId)))
+                        (let ((isLit (= @e.id @firedId)) (isNext (and (= @g.from @entity.active) (array/some @g.segs (fn sg (not (array/includes @config.passive @sg.event)))))) (isRef (= @e.id @refusedId)))
                           (let ((pl (if @isLit @pLit (if @isNext @pNext @pIdle)))
                                 (px (if @rtl (if @rtl (- @lw (+ @e.labelX @e.labelWidth)) (+ @e.labelX @e.labelWidth)) (if @rtl (- @lw @e.labelX) @e.labelX)))
                                 (py @e.labelY)

@@ -1,6 +1,6 @@
 app std-auth-issuer [
   version: "1.0.0",
-  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks"],
+  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token"],
   env: [],
   net: { "www.googleapis.com:443": [tcp], "api.resend.com:443": [tcp] },
   egress: ["https://www.googleapis.com", "https://api.resend.com"],
@@ -24,6 +24,11 @@ type LinkCompleteBody = { app : string!, email : string!, code : string! }
 type PasswordSetBody = { app : string!, email : string!, code : string!, password : string! }
 type RefreshBody = { app : string!, refreshToken : string! }
 type SignOutBody = { refreshToken : string! }
+type OAuthRegisterBody = { redirect_uris : [string]!, client_name : string? }
+type OAuthCodeBody = { app : string!, idToken : string!, clientId : string!, redirectUri : string!, codeChallenge : string!, codeChallengeMethod : string! }
+type OAuthTokenAsk = { grantType : string!, code : string!, verifier : string!, clientId : string!, redirectUri : string!, refreshToken : string! }
+type OAuthVerifyFailure = { error : string!, kind : string! }
+type OAuthForm = Map string string
 
 orbital AuthIssuerOrbital {
   entity AuthAccount [persistent: auth_accounts] {
@@ -55,6 +60,10 @@ orbital AuthIssuerOrbital {
     email : string @description "The email the code was mailed to." = ""
     purpose : string @description "What the code is for: link or password-set." = ""
     app : string @description "The app the code was asked for." = ""
+    uid : string @description "An oauth code: the account it signs in." = ""
+    clientId : string @description "An oauth code: the client it was issued to." = ""
+    redirectUri : string @description "An oauth code: the redirect URI it was issued for." = ""
+    challenge : string @description "An oauth code: the PKCE S256 code challenge." = ""
   }
 
   entity AuthRefresh [persistent: auth_refresh] {
@@ -83,6 +92,9 @@ orbital AuthIssuerOrbital {
     requestId : number @description "The request number the Google verifier answers under." = 0
     seq : number @description "On the hook's own frame: the last request number issued; each request gets its own row, r<seq>." = 0
     continueUrl : string @description "Where a link sends the person back to." = ""
+    clientId : string @description "An oauth request: the client id." = ""
+    redirectUri : string @description "An oauth request: the redirect URI." = ""
+    verifier : string @description "An oauth token request: the PKCE code verifier, held only while its row is in flight." = ""
   }
 
   trait AuthIssuer -> IssuerRun {
@@ -161,6 +173,29 @@ orbital AuthIssuerOrbital {
         (emit RUN_SIGN_OUT { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
       RUN_REPLIED -> idle
         (emit ISSUER_ANSWERED { status: @payload.status, body: @payload.body })
+      OAUTH_REGISTER_CALLED -> idle when (or (= @payload.body null) (= (array/len (default @payload.body.redirect_uris [])) 0) (array/some (default @payload.body.redirect_uris []) (fn u (not (array/some @config.oauthRedirectPrefixes (fn p (str/startsWith @u @p)))))))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid_redirect_uri" }) })
+      OAUTH_REGISTER_CALLED -> idle when (and (!= @payload.body null) (> (array/len (default @payload.body.redirect_uris [])) 0) (not (array/some (default @payload.body.redirect_uris []) (fn u (not (array/some @config.oauthRedirectPrefixes (fn p (str/startsWith @u @p))))))))
+        (emit ISSUER_ANSWERED { status: 201, body: (json/stringify { client_id: (str/concat "mcp-" (default (hash/sha 256 (json/stringify @payload.body.redirect_uris) "hex") "")), client_name: (default @payload.body.client_name ""), redirect_uris: @payload.body.redirect_uris, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }) })
+      OAUTH_CODE_CALLED -> idle when (= @payload.body null)
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid_request" }) })
+      OAUTH_CODE_CALLED -> idle when (and (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "unknown-app" }) })
+      OAUTH_CODE_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (or (!= @payload.body.codeChallengeMethod "S256") (= @payload.body.codeChallenge "") (= @payload.body.clientId "") (not (let ((u @payload.body.redirectUri)) (array/some @config.oauthRedirectPrefixes (fn p (str/startsWith @u @p)))))))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid_request" }) })
+      OAUTH_CODE_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (= @payload.body.codeChallengeMethod "S256") (!= @payload.body.codeChallenge "") (!= @payload.body.clientId "") (let ((u @payload.body.redirectUri)) (array/some @config.oauthRedirectPrefixes (fn p (str/startsWith @u @p)))))
+        (set @entity.seq (+ @entity.seq 1))
+        (emit RUN_OAUTH_CODE { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
+      OAUTH_TOKEN_CALLED -> idle
+        (emit OAUTH_FORM { form: (as (object/fromEntries (array/map (array/filter (str/split (default @payload.rawBody "") "&") (fn pair (!= @pair ""))) (fn pair (let ((parts (str/split @pair "="))) [(default (str/decode-uri-component (str/replaceAll (default (array/nth @parts 0) "") "+" " ")) ""), (default (str/decode-uri-component (str/replaceAll (str/join (array/slice @parts 1) "=") "+" " ")) "")])))) OAuthForm) })
+      OAUTH_FORM -> idle when (and (= (default (object/get @payload.form "grant_type") "") "authorization_code") (!= (default (object/get @payload.form "code") "") "") (!= (default (object/get @payload.form "code_verifier") "") "") (!= (default (object/get @payload.form "client_id") "") "") (!= (default (object/get @payload.form "redirect_uri") "") ""))
+        (set @entity.seq (+ @entity.seq 1))
+        (emit RUN_OAUTH_TOKEN { key: (str/concat "r" @entity.seq), requestId: @entity.seq, ask: { grantType: "authorization_code", code: (default (object/get @payload.form "code") ""), verifier: (default (object/get @payload.form "code_verifier") ""), clientId: (default (object/get @payload.form "client_id") ""), redirectUri: (default (object/get @payload.form "redirect_uri") ""), refreshToken: "" } })
+      OAUTH_FORM -> idle when (and (= (default (object/get @payload.form "grant_type") "") "refresh_token") (!= (default (object/get @payload.form "refresh_token") "") ""))
+        (set @entity.seq (+ @entity.seq 1))
+        (emit RUN_OAUTH_TOKEN { key: (str/concat "r" @entity.seq), requestId: @entity.seq, ask: { grantType: "refresh_token", code: "", verifier: "", clientId: (default (object/get @payload.form "client_id") ""), redirectUri: "", refreshToken: (default (object/get @payload.form "refresh_token") "") } })
+      OAUTH_FORM -> idle when (and (not (and (= (default (object/get @payload.form "grant_type") "") "authorization_code") (!= (default (object/get @payload.form "code") "") "") (!= (default (object/get @payload.form "code_verifier") "") "") (!= (default (object/get @payload.form "client_id") "") "") (!= (default (object/get @payload.form "redirect_uri") "") ""))) (not (and (= (default (object/get @payload.form "grant_type") "") "refresh_token") (!= (default (object/get @payload.form "refresh_token") "") ""))))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: (if (array/includes ["authorization_code", "refresh_token"] (default (object/get @payload.form "grant_type") "")) "invalid_request" "unsupported_grant_type") }) })
 
       GOOGLE_RUN -> busy
         (set @entity.requestId @payload.requestId)
@@ -257,6 +292,29 @@ orbital AuthIssuerOrbital {
         (set @entity.continueUrl "")
         (emit REFRESH_RESOLVE { key: @entity.id, token: @payload.body.refreshToken })
 
+      OAUTH_CODE_RUN -> busy
+        (set @entity.flow "oauth-code")
+        (set @entity.app @payload.body.app)
+        (set @entity.clientId @payload.body.clientId)
+        (set @entity.redirectUri @payload.body.redirectUri)
+        (let ((v (jws/verify @payload.body.idToken [{ kty: "EC", crv: "P-256", x: @config.keyX, y: @config.keyY, kid: @config.keyId }] { issuer: @config.issuer, audience: @payload.body.app })))
+          (if (object/has @v "kind")
+            (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid_token" }) })
+            (let ((who { subject: (default (as (object/get @v "subject") string) "") }))
+              (do
+              (set @entity.uid @who.subject)
+              (emit CODE_MINT { key: @entity.id, fields: [{ name: "purpose", value: "oauth" }, { name: "app", value: @payload.body.app }, { name: "uid", value: @who.subject }, { name: "clientId", value: @payload.body.clientId }, { name: "redirectUri", value: @payload.body.redirectUri }, { name: "challenge", value: @payload.body.codeChallenge }], ttlMs: @config.oauthCodeMs })))))
+
+      OAUTH_TOKEN_RUN -> busy when (= @payload.ask.grantType "authorization_code")
+        (set @entity.flow "oauth-token")
+        (set @entity.clientId @payload.ask.clientId)
+        (set @entity.redirectUri @payload.ask.redirectUri)
+        (set @entity.verifier @payload.ask.verifier)
+        (emit CODE_RESOLVE { key: @entity.id, token: @payload.ask.code })
+      OAUTH_TOKEN_RUN -> busy when (= @payload.ask.grantType "refresh_token")
+        (set @entity.flow "oauth-refresh")
+        (emit REFRESH_RESOLVE { key: @entity.id, token: @payload.ask.refreshToken })
+
       SIGN_OUT_RUN -> busy
         (set @entity.flow "sign-out")
         (set @entity.app "")
@@ -283,6 +341,9 @@ orbital AuthIssuerOrbital {
         (set @entity.attempt "")
         (set @entity.password "")
         (set @entity.continueUrl "")
+        (set @entity.clientId "")
+        (set @entity.redirectUri "")
+        (set @entity.verifier "")
         (set @entity.requestId 0)
     }
 
@@ -302,6 +363,9 @@ orbital AuthIssuerOrbital {
         (set @entity.attempt "")
         (set @entity.password "")
         (set @entity.continueUrl "")
+        (set @entity.clientId "")
+        (set @entity.redirectUri "")
+        (set @entity.verifier "")
         (set @entity.requestId 0)
       ACCOUNT_FAILED -> idle
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
@@ -353,17 +417,28 @@ orbital AuthIssuerOrbital {
         (emit RUN_FINISH { status: 403, body: (json/stringify { error: "password-reset-required" }) })
       CODE_MINT_REFUSED -> idle when (= @entity.flow "link-send")
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
-      CODE_MINT_REFUSED -> idle when (!= @entity.flow "link-send")
+      CODE_MINTED -> idle when (= @entity.flow "oauth-code")
+        (emit RUN_FINISH { status: 200, body: (json/stringify { code: @payload.token }) })
+      CODE_MINT_REFUSED -> idle when (= @entity.flow "oauth-code")
+        (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
+      CODE_MINT_REFUSED -> idle when (and (!= @entity.flow "link-send") (!= @entity.flow "oauth-code"))
         (emit RUN_FINISH { status: 403, body: (json/stringify { error: "password-reset-required" }) })
       CODE_TAKEN -> busy when (and (= @entity.flow "link-complete") (= @payload.row.purpose "link") (= @payload.row.email @entity.email) (= @payload.row.app @entity.app))
         (fetch AuthAccount { filter: { email: @entity.email }, limit: 1, emit: { success: LINK_ACCOUNT_READ, failure: ACCOUNT_FAILED } })
       CODE_TAKEN -> busy when (and (= @entity.flow "password-set") (= @payload.row.purpose "password-set") (= @payload.row.email @entity.email) (= @payload.row.app @entity.app))
         (fetch AuthAccount { filter: { email: @entity.email }, limit: 1, emit: { success: SET_ACCOUNT_READ, failure: ACCOUNT_FAILED } })
-      CODE_TAKEN -> idle when (not (or (and (= @entity.flow "link-complete") (= @payload.row.purpose "link") (= @payload.row.email @entity.email) (= @payload.row.app @entity.app)) (and (= @entity.flow "password-set") (= @payload.row.purpose "password-set") (= @payload.row.email @entity.email) (= @payload.row.app @entity.app))))
+      CODE_TAKEN -> busy when (and (= @entity.flow "oauth-token") (= @payload.row.purpose "oauth") (= @payload.row.clientId @entity.clientId) (= @payload.row.redirectUri @entity.redirectUri) (= @payload.row.challenge (str/replaceAll (str/replaceAll (str/replaceAll (default (hash/sha 256 @entity.verifier "base64") "") "+" "-") "/" "_") "=" "")))
+        (set @entity.app @payload.row.app)
+        (fetch AuthAccount { id: @payload.row.uid, emit: { success: REFRESH_ACCOUNT_READ, failure: REFRESH_ACCOUNT_ABSENT } })
+      CODE_TAKEN -> idle when (and (= @entity.flow "oauth-token") (not (and (= @entity.flow "oauth-token") (= @payload.row.purpose "oauth") (= @payload.row.clientId @entity.clientId) (= @payload.row.redirectUri @entity.redirectUri) (= @payload.row.challenge (str/replaceAll (str/replaceAll (str/replaceAll (default (hash/sha 256 @entity.verifier "base64") "") "+" "-") "/" "_") "=" "")))))
+        (emit RUN_FINISH { status: 400, body: (json/stringify { error: "invalid_grant" }) })
+      CODE_TAKEN -> idle when (and (!= @entity.flow "oauth-token") (not (or (and (= @entity.flow "link-complete") (= @payload.row.purpose "link") (= @payload.row.email @entity.email) (= @payload.row.app @entity.app)) (and (= @entity.flow "password-set") (= @payload.row.purpose "password-set") (= @payload.row.email @entity.email) (= @payload.row.app @entity.app)))))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid-code" }) })
       CODE_REFUSED -> idle when (= @payload.code "store")
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
-      CODE_REFUSED -> idle when (!= @payload.code "store")
+      CODE_REFUSED -> idle when (and (!= @payload.code "store") (= @entity.flow "oauth-token"))
+        (emit RUN_FINISH { status: 400, body: (json/stringify { error: "invalid_grant" }) })
+      CODE_REFUSED -> idle when (and (!= @payload.code "store") (!= @entity.flow "oauth-token"))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid-code" }) })
       LINK_ACCOUNT_READ -> busy when (and (> (array/len @payload.data) 0) (= (default (object/get (default (array/first @payload.data) { id: "" }) "emailVerified") false) true))
         (let ((row (default (array/first @payload.data) { id: "" })))
@@ -388,13 +463,18 @@ orbital AuthIssuerOrbital {
         (emit RUN_FINISH { status: 200, body: (json/stringify { ok: true }) })
       REFRESH_TAKEN -> busy when (and (= @entity.flow "refresh") (= @payload.row.app @entity.app))
         (fetch AuthAccount { id: @payload.row.uid, emit: { success: REFRESH_ACCOUNT_READ, failure: REFRESH_ACCOUNT_ABSENT } })
-      REFRESH_TAKEN -> idle when (and (!= @entity.flow "sign-out") (not (and (= @entity.flow "refresh") (= @payload.row.app @entity.app))))
+      REFRESH_TAKEN -> busy when (= @entity.flow "oauth-refresh")
+        (set @entity.app @payload.row.app)
+        (fetch AuthAccount { id: @payload.row.uid, emit: { success: REFRESH_ACCOUNT_READ, failure: REFRESH_ACCOUNT_ABSENT } })
+      REFRESH_TAKEN -> idle when (and (!= @entity.flow "sign-out") (!= @entity.flow "oauth-refresh") (not (and (= @entity.flow "refresh") (= @payload.row.app @entity.app))))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid-refresh-token" }) })
       REFRESH_REFUSED -> idle when (= @entity.flow "sign-out")
         (emit RUN_FINISH { status: 200, body: (json/stringify { ok: true }) })
       REFRESH_REFUSED -> idle when (and (!= @entity.flow "sign-out") (= @payload.code "store"))
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
-      REFRESH_REFUSED -> idle when (and (!= @entity.flow "sign-out") (!= @payload.code "store"))
+      REFRESH_REFUSED -> idle when (and (= @entity.flow "oauth-refresh") (!= @payload.code "store"))
+        (emit RUN_FINISH { status: 400, body: (json/stringify { error: "invalid_grant" }) })
+      REFRESH_REFUSED -> idle when (and (!= @entity.flow "sign-out") (!= @entity.flow "oauth-refresh") (!= @payload.code "store"))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid-refresh-token" }) })
       REFRESH_ACCOUNT_READ -> busy
         (set @entity.uid @payload.data.id)
@@ -403,17 +483,26 @@ orbital AuthIssuerOrbital {
         (set @entity.name (default @payload.data.name ""))
         (set @entity.picture (default @payload.data.picture ""))
         (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @payload.data.id }, { name: "app", value: @entity.app }], ttlMs: @config.refreshMs })
-      REFRESH_ACCOUNT_ABSENT -> idle
+      REFRESH_ACCOUNT_ABSENT -> idle when (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh"))
+        (emit RUN_FINISH { status: 400, body: (json/stringify { error: "invalid_grant" }) })
+      REFRESH_ACCOUNT_ABSENT -> idle when (not (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh")))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid-refresh-token" }) })
       REFRESH_MINT_REFUSED -> idle
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
-      REFRESH_MINTED -> idle
+      REFRESH_MINTED -> idle when (not (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh")))
         (let ((iat (time/diff @now @config.epoch "second")))
           (let ((signingInput (str/concat (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify { alg: "ES256", kid: @config.keyId, typ: "JWT" }))) "+" "-") "/" "_") "=" "") "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify (object/merge { iss: @config.issuer, aud: @entity.app, sub: @entity.uid, email: @entity.email, email_verified: @entity.emailVerified, auth_time: @iat, iat: @iat, exp: (+ @iat @config.idTokenSeconds) } (if (!= @entity.name "") { name: @entity.name } {}) (if (!= @entity.picture "") { picture: @entity.picture } {}))))) "+" "-") "/" "_") "=" ""))))
             (let ((signature (ecdsa/p256-sign @config.signingKey @signingInput)))
               (if (= @signature null)
                 (emit RUN_FINISH { status: 500, body: (json/stringify { error: "signing-key" }) })
                 (emit RUN_FINISH { status: 200, body: (json/stringify { idToken: (str/concat @signingInput "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @signature (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), refreshToken: @payload.token, expiresIn: @config.idTokenSeconds, user: (object/merge { uid: @entity.uid, email: @entity.email, emailVerified: @entity.emailVerified } (if (!= @entity.name "") { name: @entity.name } {}) (if (!= @entity.picture "") { picture: @entity.picture } {})) }) })))))
+      REFRESH_MINTED -> idle when (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh"))
+        (let ((iat (time/diff @now @config.epoch "second")))
+          (let ((signingInput (str/concat (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify { alg: "ES256", kid: @config.keyId, typ: "JWT" }))) "+" "-") "/" "_") "=" "") "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify (object/merge { iss: @config.issuer, aud: @entity.app, sub: @entity.uid, email: @entity.email, email_verified: @entity.emailVerified, auth_time: @iat, iat: @iat, exp: (+ @iat @config.idTokenSeconds) } (if (!= @entity.name "") { name: @entity.name } {}) (if (!= @entity.picture "") { picture: @entity.picture } {}))))) "+" "-") "/" "_") "=" ""))))
+            (let ((signature (ecdsa/p256-sign @config.signingKey @signingInput)))
+              (if (= @signature null)
+                (emit RUN_FINISH { status: 500, body: (json/stringify { error: "signing-key" }) })
+                (emit RUN_FINISH { status: 200, body: (json/stringify { access_token: (str/concat @signingInput "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @signature (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), token_type: "Bearer", expires_in: @config.idTokenSeconds, refresh_token: @payload.token }) })))))
 
       SIGN_UP_READ -> idle when (> (array/len @payload.data) 0)
         (emit RUN_FINISH { status: 409, body: (json/stringify { error: "email-taken" }) })
@@ -639,6 +728,25 @@ orbital AuthIssuerOrbital {
       }
         @description "Internal: the request is accepted; its own row carries it from here."
         @tier "internal"
+      RUN_OAUTH_CODE -> external {
+        key : string!
+        requestId : number!
+        body : OAuthCodeBody!
+      }
+        @description "Internal: the request is accepted; its own row carries it from here."
+        @tier "internal"
+      RUN_OAUTH_TOKEN -> external {
+        key : string!
+        requestId : number!
+        ask : OAuthTokenAsk!
+      }
+        @description "Internal: the request is accepted; its own row carries it from here."
+        @tier "internal"
+      OAUTH_FORM {
+        form : Map string string!
+      }
+        @description "Internal: the token request's form fields, decoded."
+        @tier "internal"
       RUN_FINISH {
         status : number!
         body : string!
@@ -716,6 +824,23 @@ orbital AuthIssuerOrbital {
         rawBody : string
       }
         @description "Revoke a refresh token."
+      OAUTH_REGISTER_CALLED -> inbound "oauth-register" answers ISSUER_ANSWERED {
+        headers : Map string string
+        body : OAuthRegisterBody?
+        rawBody : string
+      }
+        @description "OAuth dynamic client registration (RFC 7591) for a public client such as an MCP coding agent: loopback redirect URIs only."
+      OAUTH_CODE_CALLED -> inbound "oauth-code" answers ISSUER_ANSWERED {
+        headers : Map string string
+        body : OAuthCodeBody?
+        rawBody : string
+      }
+        @description "An app's consent page turns the signed-in person's own ID token into a one-time OAuth authorization code for a client, bound to its redirect URI and PKCE S256 challenge."
+      OAUTH_TOKEN_CALLED -> inbound "oauth-token" answers ISSUER_ANSWERED {
+        headers : Map string string
+        rawBody : string
+      }
+        @description "The OAuth token endpoint (form-encoded): authorization_code with PKCE, or refresh_token; answers access_token (the issuer's ID token), token_type, expires_in and refresh_token."
       GoogleBearer.BEARER_VERIFIED -> GOOGLE_OK per (str/concat "r" @payload.requestId)
       GOOGLE_OK {
         requestId : number
@@ -821,6 +946,18 @@ orbital AuthIssuerOrbital {
         requestId : number!
         body : RefreshBody!
       }
+      AuthIssuer.RUN_OAUTH_CODE -> OAUTH_CODE_RUN per @payload.key
+      OAUTH_CODE_RUN {
+        key : string!
+        requestId : number!
+        body : OAuthCodeBody!
+      }
+      AuthIssuer.RUN_OAUTH_TOKEN -> OAUTH_TOKEN_RUN per @payload.key
+      OAUTH_TOKEN_RUN {
+        key : string!
+        requestId : number!
+        ask : OAuthTokenAsk!
+      }
       AuthIssuer.RUN_SIGN_OUT -> SIGN_OUT_RUN per @payload.key
       SIGN_OUT_RUN {
         key : string!
@@ -877,6 +1014,10 @@ orbital AuthIssuerOrbital {
         @description "How long a refresh token works: 30 days."
         @tier "policy"
       codeMinutes : number = 900000
+      oauthCodeMs : number = 600000
+        @description "How long an OAuth authorization code works: 10 minutes."
+      oauthRedirectPrefixes : [string] = ["http://localhost:", "http://127.0.0.1:", "http://localhost/", "http://127.0.0.1/"]
+        @description "The only redirect URI prefixes an OAuth client may register or be sent to: loopback, for native clients such as coding agents (RFC 8252)."
         @label "Email code lifetime, milliseconds"
         @description "How long a sign-in or set-password code works: 15 minutes."
         @tier "policy"

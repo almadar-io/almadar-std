@@ -11,6 +11,7 @@ orbital DetailLayoutOrbital {
   entity DetailLayoutData [runtime] {
     id : string!
     trail : [TrailEntry] @description "The navigation trail std-nav-stack keeps for this orbital; the band's breadcrumb and back read it." = []
+    routeId : string @intrinsic @description "The record id the detail route opened (the page INIT's id); the hideParent knob can compare it." = ""
   }
 
   uses NavStack from "std/behaviors/std-nav-stack"
@@ -31,6 +32,7 @@ orbital DetailLayoutOrbital {
 
     state composing {
       INIT -> composing
+        (set @entity.routeId (default ?id ""))
         (render-ui main {
           type: stack
           direction: vertical
@@ -49,10 +51,10 @@ orbital DetailLayoutOrbital {
               icon: arrow-left
               label: @config.backLabel
               action: BACK
-              className: "md:hidden"
+              className: (if @config.hideParent "hidden" "md:hidden")
             }, {
               type: breadcrumb
-              items: (array/map @entity.trail (fn e { label: (if (!= @e.labelKey null) (i18n/t @e.labelKey) (default @e.label "")), href: @e.href }))
+              items: (array/map (if @config.hideParent (array/drop @entity.trail (- (array/len @entity.trail) 1)) @entity.trail) (fn e { label: (if (!= @e.labelKey null) (i18n/t @e.labelKey) (default @e.label "")), href: @e.href }))
               itemEvent: CRUMB_NAV
               className: "hidden md:flex"
             }]
@@ -79,10 +81,10 @@ orbital DetailLayoutOrbital {
               icon: arrow-left
               label: @config.backLabel
               action: BACK
-              className: "md:hidden"
+              className: (if @config.hideParent "hidden" "md:hidden")
             }, {
               type: breadcrumb
-              items: (array/map @entity.trail (fn e { label: (if (!= @e.labelKey null) (i18n/t @e.labelKey) (default @e.label "")), href: @e.href }))
+              items: (array/map (if @config.hideParent (array/drop @entity.trail (- (array/len @entity.trail) 1)) @entity.trail) (fn e { label: (if (!= @e.labelKey null) (i18n/t @e.labelKey) (default @e.label "")), href: @e.href }))
               itemEvent: CRUMB_NAV
               className: "hidden md:flex"
             }]
@@ -120,9 +122,19 @@ orbital DetailLayoutOrbital {
         @synonyms "trail changed, navigation trail"
         @tier "internal"
       Trail.TRAIL -> TRAIL_IS
+      INIT {
+        id : string
+      }
+        @description "The detail route's record id, kept so the hideParent knob can compare it."
+        @tier "internal"
     }
 
     config {
+      hideParent : boolean = false
+        @label "Hide the parent crumbs"
+        @description "When true the band shows only the current page's crumb and no back button: this page is the top of its own trail. An expression over @entity.routeId and @user, e.g. the viewer's own record."
+        @synonyms "root crumb only, no back link, own page"
+        @tier "presentation"
       contentTrait : trait
         @label "Content trait"
         @description "The detail trait rendered below the navigation band (the DetailPanel + sections view)."

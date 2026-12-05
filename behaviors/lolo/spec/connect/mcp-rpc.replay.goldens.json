@@ -1,0 +1,37 @@
+{
+  "atom": "connect/atoms/std-mcp-rpc.lolo",
+  "trait": "McpRpc",
+  "note": "std-mcp-rpc: a tool call that never answers gets an error once the time limit passes, and the server takes calls again.",
+  "cases": [
+    {
+      "id": "a-tool-call-past-the-time-limit-answers-an-error-and-frees-the-server",
+      "config": { "toolTimeoutMs": 10000 },
+      "steps": [
+        {
+          "event": "CALL_WAITED", "payload": {}, "from": "calling",
+          "entity": { "id": "default", "name": "t", "rid": 4, "waited": 5000, "tools": [], "prompts": [], "callable": ["slow"] },
+          "expect": { "fired": true, "state": "ready", "emits": [{ "event": "MCP_REPLY", "payload": { "text": "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"The tool did not answer in 10 seconds.\"}],\"isError\":true}}", "notification": false } }] }
+        },
+        {
+          "event": "MCP_MESSAGE", "payload": { "text": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}" }, "from": "ready",
+          "expect": { "fired": true, "state": "ready", "emits": [{ "event": "MCP_REPLY", "payload": { "text": "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}", "notification": false } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-tool-call-inside-the-time-limit-keeps-waiting",
+      "config": { "toolTimeoutMs": 10000 },
+      "steps": [
+        {
+          "event": "CALL_WAITED", "payload": {}, "from": "calling",
+          "entity": { "id": "default", "name": "t", "rid": 4, "waited": 0, "tools": [], "prompts": [], "callable": ["slow"] },
+          "expect": { "fired": true, "state": "calling", "neverEmits": ["MCP_REPLY"] }
+        },
+        {
+          "event": "MCP_TOOL_RESULT", "payload": { "result": "done" }, "from": "calling",
+          "expect": { "fired": true, "state": "ready" }
+        }
+      ]
+    }
+  ]
+}

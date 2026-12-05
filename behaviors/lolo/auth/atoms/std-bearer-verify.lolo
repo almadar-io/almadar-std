@@ -121,10 +121,12 @@ orbital BearerVerifyOrbital {
       BEARER_VERIFY -> idle when (and @entity.ready (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled))
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> idle when (and @entity.ready (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled)))
+        (log "bearer.api-key-refused: keys-disabled (ALMADAR_API_KEY_SALT was not set at boot)" warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "keys-disabled" })
       API_KEY_VERIFIED -> idle
         (emit BEARER_KEY_VERIFIED { requestId: (default @payload.requestId 0), owner: @payload.owner, claims: @payload.claims })
       API_KEY_REFUSED -> idle
+        (log (str/concat "bearer.api-key-refused: " @payload.reason) warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: (str/concat "api-key-" @payload.reason) })
       BEARER_VERIFY -> idle when (and @entity.ready (and (not (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix))) (< (array/len @entity.queue) @config.maxQueue)))
         (set @entity.queue (array/append @entity.queue { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization ""), attempt: (default @payload.attempt 1) }))
@@ -198,10 +200,12 @@ orbital BearerVerifyOrbital {
       BEARER_VERIFY -> fetching when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled)
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> fetching when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled))
+        (log "bearer.api-key-refused: keys-disabled (ALMADAR_API_KEY_SALT was not set at boot)" warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "keys-disabled" })
       API_KEY_VERIFIED -> fetching
         (emit BEARER_KEY_VERIFIED { requestId: (default @payload.requestId 0), owner: @payload.owner, claims: @payload.claims })
       API_KEY_REFUSED -> fetching
+        (log (str/concat "bearer.api-key-refused: " @payload.reason) warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: (str/concat "api-key-" @payload.reason) })
       BEARER_VERIFY -> fetching when (and (not (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix))) (< (array/len @entity.queue) @config.maxQueue))
         (set @entity.queue (array/append @entity.queue { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization ""), attempt: (default @payload.attempt 1) }))
@@ -254,10 +258,12 @@ orbital BearerVerifyOrbital {
       BEARER_VERIFY -> certifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled)
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> certifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled))
+        (log "bearer.api-key-refused: keys-disabled (ALMADAR_API_KEY_SALT was not set at boot)" warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "keys-disabled" })
       API_KEY_VERIFIED -> certifying
         (emit BEARER_KEY_VERIFIED { requestId: (default @payload.requestId 0), owner: @payload.owner, claims: @payload.claims })
       API_KEY_REFUSED -> certifying
+        (log (str/concat "bearer.api-key-refused: " @payload.reason) warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: (str/concat "api-key-" @payload.reason) })
       BEARER_VERIFY -> certifying when (and (not (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix))) (< (array/len @entity.queue) @config.maxQueue))
         (set @entity.queue (array/append @entity.queue { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization ""), attempt: (default @payload.attempt 1) }))
@@ -301,6 +307,7 @@ orbital BearerVerifyOrbital {
       BEARER_VERIFY -> verifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled)
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> verifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled))
+        (log "bearer.api-key-refused: keys-disabled (ALMADAR_API_KEY_SALT was not set at boot)" warn)
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "keys-disabled" })
       API_KEY_VERIFIED -> verifying
         (emit BEARER_KEY_VERIFIED { requestId: (default @payload.requestId 0), owner: @payload.owner, claims: @payload.claims })

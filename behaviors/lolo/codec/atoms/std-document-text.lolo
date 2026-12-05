@@ -2,7 +2,7 @@ app std-document-text [
   version: "1.0.0",
   exec: ["pdftotext", "pdftoppm", "tesseract", "pandoc"],
   fs: { cwd: "**": [read], "~/.almadar/ocr/**": [read, write, create, remove], "~/.almadar/ocr": [read, create] },
-  description: "std-document-text — the one owner for turning a file into text by pages, composing std-pdf-text, std-ocr and the file read. DOC_TEXT_READ { key, path } chooses by the path's extension, compared case-insensitively against three declared lists: a path in pdfExtensions is read by pdftotext through std-pdf-text and answers DOC_TEXT with method pdftotext, and when the PDF carries no text layer it is read by OCR through std-ocr and answers method ocr; a path in imageExtensions is read by OCR and answers method ocr; a path in textExtensions is read as UTF-8 text and answers one page with method text; a path in docxExtensions (Word documents) is read by the pandoc command through std-cli as `pandoc --to plain --wrap none <path>` and answers one page, the command's stdout, with method docx. DOC_TEXT { key, pages, method } numbers the pages from 1 in document order, nothing truncated. DOC_TEXT_FAILED { key, error, code } answers doc_unsupported (the extension is in no list), doc_not_text (a text file that is not valid UTF-8), doc_unreadable (a text file that could not be read), doc_no_text (OCR found no text on any page) and doc_busy (a read while another is in flight); a Word document pandoc could not read (it exited non-zero, could not be run, or the path starts with a dash) answers doc_unreadable with the command error; a failure of the composed readers passes through with its own pdf_unreadable, pdf_command_failed, ocr_unreadable, ocr_command_failed or ocr_unsupported code. The pdftotext, pdftoppm, tesseract and pandoc exec grants and the OCR work directory grant are this atom's own; the path is opened by the child or by the host relative to the working directory, so the composer decides which files it can name and may narrow the cwd read grant."
+  description: "std-document-text — the one owner for turning a file into text by pages, composing std-pdf-text, std-ocr and the file read. DOC_TEXT_READ { key, path } chooses by the path's extension, compared case-insensitively against three declared lists: a path in pdfExtensions is read by pdftotext through std-pdf-text and answers DOC_TEXT with method pdftotext, and when the PDF carries no text layer it is read by OCR through std-ocr and answers method ocr; a path in imageExtensions is read by OCR and answers method ocr; a path in textExtensions is read as UTF-8 text and answers one page with method text; a path in docxExtensions (Word documents) is read by the pandoc command through std-cli as `pandoc --to plain --wrap none <path>` and answers one page, the command's stdout, with method docx; a path in sheetExtensions (spreadsheets) is read the same way and answers method sheet. DOC_TEXT { key, pages, method } numbers the pages from 1 in document order, nothing truncated. DOC_TEXT_FAILED { key, error, code } answers doc_unsupported (the extension is in no list), doc_not_text (a text file that is not valid UTF-8), doc_unreadable (a text file that could not be read), doc_no_text (OCR found no text on any page) and doc_busy (a read while another is in flight); a Word document pandoc could not read (it exited non-zero, could not be run, or the path starts with a dash) answers doc_unreadable with the command error; a failure of the composed readers passes through with its own pdf_unreadable, pdf_command_failed, ocr_unreadable, ocr_command_failed or ocr_unsupported code. The pdftotext, pdftoppm, tesseract and pandoc exec grants and the OCR work directory grant are this atom's own; the path is opened by the child or by the host relative to the working directory, so the composer decides which files it can name and may narrow the cwd read grant."
 ]
 ;; @capabilities "turn a PDF, a scanned PDF, an image or a text file into text, page by page, with OCR as the fallback for pages without a text layer"
 uses Spec from "almadar-std/document-text"
@@ -31,6 +31,9 @@ orbital DocumentTextOrbital {
     failed : boolean @description "The vision read has failed; the rendered pages are released, then the failure is answered." = false
     error : string @description "The failure message of the vision read." = ""
     code : string @description "The failure code of the vision read." = ""
+    method : string @description "How the pandoc read in flight is answered: docx (a Word document) or sheet (a spreadsheet)." = "docx"
+    upload : string @description "The base64 body of the upload being saved, held while its folder is made; blank otherwise." = ""
+    uploadName : string @description "The saved upload's file name inside uploadDir: its sha256 and extension." = ""
   }
 
   trait PdfCli = Pdf.traits.PdfCli {
@@ -235,6 +238,15 @@ orbital DocumentTextOrbital {
         @description "Path extensions, lower case with the dot, read as Word documents by the pandoc command and answered as one page. Compared case-insensitively against the end of the path."
         @synonyms "word documents, docx files, letters"
         @tier "domain"
+      sheetExtensions : [string] = [".xlsx"]
+        @label "Spreadsheet extensions"
+        @description "Path extensions, lower case with the dot, read as spreadsheets by the pandoc command (pandoc 3 or later) and answered as one page, every sheet in order. Compared case-insensitively against the end of the path."
+        @synonyms "excel, xlsx files, sheets, workbooks"
+        @tier "domain"
+      uploadDir : string = "~/.almadar/ocr/"
+        @label "Upload directory"
+        @description "The directory, ending in a slash, an upload (DOC_TEXT_UPLOAD) is saved to before it is read; the composing program's fs grant must cover it."
+        @synonyms "upload folder, saved uploads"
       workDir : string = "~/.almadar/ocr"
         @label "Work directory"
         @description "The directory the vision reader reads the rendered page images from: it must equal the PageRenderer work directory, which std-ocr writes them to, and the composing program's fs grant must cover it."
@@ -265,6 +277,14 @@ orbital DocumentTextOrbital {
     state ready {
       INIT -> ready
         (set @entity.key "")
+      DOC_TEXT_UPLOAD -> ready when (= (array/first (str/find-pattern @payload.dataUrl "^data:[^;,]*;base64,")) null)
+        (emit DOC_TEXT_FAILED { key: @payload.key, error: "the upload is not a base64 data URL", code: "doc_unreadable" })
+      DOC_TEXT_UPLOAD -> saving when (!= (array/first (str/find-pattern @payload.dataUrl "^data:[^;,]*;base64,")) null)
+        (set @entity.key @payload.key)
+        (set @entity.path (str/concat @config.uploadDir "upload-" (default (hash/sha 256 (default (bytes/from-base64 (str/slice @payload.dataUrl (object/get (array/first (str/find-pattern @payload.dataUrl "^data:[^;,]*;base64,")) end) (str/len @payload.dataUrl))) (bytes/from-string "")) "hex" "bytes") "") (default (array/first (array/map (str/find-pattern (str/lower @payload.name) "\\.[a-z0-9]+$") (fn m @m.text))) "")))
+        (set @entity.uploadName (str/concat "upload-" (default (hash/sha 256 (default (bytes/from-base64 (str/slice @payload.dataUrl (object/get (array/first (str/find-pattern @payload.dataUrl "^data:[^;,]*;base64,")) end) (str/len @payload.dataUrl))) (bytes/from-string "")) "hex" "bytes") "") (default (array/first (array/map (str/find-pattern (str/lower @payload.name) "\\.[a-z0-9]+$") (fn m @m.text))) "")))
+        (set @entity.upload (str/slice @payload.dataUrl (object/get (array/first (str/find-pattern @payload.dataUrl "^data:[^;,]*;base64,")) end) (str/len @payload.dataUrl)))
+        (os/mkdir @config.uploadDir true { emit: { success: DOC_UPLOAD_DIR, failure: DOC_UPLOAD_FAILED } })
       DOC_TEXT_READ -> pdf when (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))
         (set @entity.key @payload.key)
         (set @entity.path @payload.path)
@@ -291,14 +311,34 @@ orbital DocumentTextOrbital {
         (set @entity.key @payload.key)
         (set @entity.path @payload.path)
         (os/read-file { anchor: "cwd", path: @payload.path } { key: "text", emit: { success: DOC_FILE_READ, failure: DOC_FILE_FAILED } })
-      DOC_TEXT_READ -> ready when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (array/some @config.docxExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) (str/startsWith @payload.path "-"))
+      DOC_TEXT_READ -> ready when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (or (array/some @config.docxExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) (array/some @config.sheetExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (str/startsWith @payload.path "-"))
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "a path may not start with a dash", code: "doc_unreadable" })
-      DOC_TEXT_READ -> docx when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (array/some @config.docxExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) (not (str/startsWith @payload.path "-")))
+      DOC_TEXT_READ -> docx when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (or (array/some @config.docxExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) (array/some @config.sheetExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (str/startsWith @payload.path "-")))
         (set @entity.key @payload.key)
         (set @entity.path @payload.path)
+        (set @entity.method (if (array/some @config.sheetExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) "sheet" "docx"))
         (emit DOCX_EXEC { stage: @payload.key, argv: ["--to" "plain" "--wrap" "none" @payload.path] })
-      DOC_TEXT_READ -> ready when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.docxExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))))
-        (emit DOC_TEXT_FAILED { key: @payload.key, error: "the file extension is in none of the pdf, image, text or Word lists", code: "doc_unsupported" })
+      DOC_TEXT_READ -> ready when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.docxExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.sheetExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))))
+        (emit DOC_TEXT_FAILED { key: @payload.key, error: "the file extension is in none of the pdf, image, text, Word or spreadsheet lists", code: "doc_unsupported" })
+    }
+
+    state saving {
+      DOC_UPLOAD_DIR -> saving
+        (os/write-file (str/concat @config.uploadDir @entity.uploadName) (default (bytes/from-base64 @entity.upload) (bytes/from-string "")) { emit: { success: DOC_UPLOAD_WROTE, failure: DOC_UPLOAD_FAILED } })
+        (set @entity.upload "")
+      INIT -> saving
+      DOC_TEXT_READ -> saving
+        (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
+      DOC_TEXT_UPLOAD -> saving
+        (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
+      DOC_UPLOAD_WROTE -> saving
+        (os/realpath (str/concat @config.uploadDir @entity.uploadName) { emit: { success: DOC_UPLOAD_RESOLVED, failure: DOC_UPLOAD_FAILED } })
+      DOC_UPLOAD_RESOLVED -> ready
+        (emit DOC_TEXT_READ { key: @entity.key, path: @payload.path })
+      DOC_UPLOAD_FAILED -> ready
+        (set @entity.upload "")
+        (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "the upload could not be saved to " @entity.path ": " (default @payload.error "")), code: "doc_unreadable" })
+        (set @entity.key "")
     }
 
     state docx {
@@ -309,7 +349,7 @@ orbital DocumentTextOrbital {
         (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "pandoc exited " @payload.exitCode ": " (str/trim @payload.stderr)), code: "doc_unreadable" })
         (set @entity.key "")
       DOC_DOCX_RAN -> ready when (== @payload.exitCode 0)
-        (emit DOC_TEXT { key: @entity.key, pages: [{ page: 1, text: @payload.stdout }], method: "docx" })
+        (emit DOC_TEXT { key: @entity.key, pages: [{ page: 1, text: @payload.stdout }], method: @entity.method })
         (set @entity.key "")
       DOC_DOCX_CLI_FAILED -> ready
         (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "pandoc could not be run: " @payload.error), code: "doc_unreadable" })
@@ -437,12 +477,18 @@ orbital DocumentTextOrbital {
     }
 
     emits {
+      DOC_TEXT_READ {
+        key : string!
+        path : string!
+      }
+        @description "Internal: an upload was saved under the work directory; read it like any file."
+        @tier "internal"
       DOC_TEXT -> external {
         key : string!
         pages : [DocPage]!
         method : string!
       }
-        @description "The file was read: one entry per page, numbered from 1 in document order, and the method that produced the text: text (a plain text file), docx (a Word document read by pandoc), pdftotext (the PDF's text layer) or ocr (recognized from page images)."
+        @description "The file was read: one entry per page, numbered from 1 in document order, and the method that produced the text: text (a plain text file), docx (a Word document read by pandoc), sheet (a spreadsheet read by pandoc, every sheet in order), pdftotext (the PDF's text layer) or ocr (recognized from page images)."
         @synonyms "document pages, extracted text, file text"
         @tier "domain"
       DOC_TEXT_FAILED -> external {
@@ -499,6 +545,19 @@ orbital DocumentTextOrbital {
       }
         @description "Read the text of the file at path, page by page, choosing the reader by the path's extension; key names the read in the answer."
         @synonyms "read document, file to text, extract text, ocr or pdf text"
+      DOC_TEXT_UPLOAD -> input {
+        key : string!
+        name : string!
+        dataUrl : string!
+      }
+        @description "Read the text of an uploaded file given as a base64 data URL (a drop zone's dataUrl): it is saved under the work directory by its SHA-256 and its name's extension, then read like DOC_TEXT_READ, answered with DOC_TEXT or DOC_TEXT_FAILED under key."
+        @synonyms "read upload, uploaded file to text, dropped document"
+      DOC_UPLOAD_DIR {}
+        @description "Internal: the upload folder exists; the file is written next."
+      DOC_UPLOAD_WROTE {}
+      DOC_UPLOAD_RESOLVED { path : string! }
+        @description "Internal: the saved upload's full path, with ~ resolved, for the external readers."
+      DOC_UPLOAD_FAILED { error : string? }
       DocxCli.CLI_DONE -> DOC_DOCX_RAN
       DocxCli.CLI_FAILED -> DOC_DOCX_CLI_FAILED
       PdfText.PDF_TEXT -> DOC_PDF_TEXT

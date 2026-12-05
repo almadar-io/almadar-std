@@ -30,7 +30,9 @@ orbital McpHttpOrbital {
 
     state open {
       INIT -> open
-      MCP_POSTED -> open
+      MCP_POSTED -> open when (and (!= @config.resourceMetadata "") (= @user.role "anonymous"))
+        (emit MCP_ANSWERED { status: 401 body: (json/stringify { error: "invalid_token", error_description: "Sign in: this MCP server needs a bearer token." }) headers: { "content-type": "application/json", "www-authenticate": (str/concat "Bearer resource_metadata=\"" @config.resourceMetadata "\"") } })
+      MCP_POSTED -> open when (or (= @config.resourceMetadata "") (!= @user.role "anonymous"))
         (set @entity.served (+ @entity.served 1))
         (emit MCP_SERVE { name: @config.name version: @config.version instructions: @config.instructions tools: @config.tools prompts: @config.prompts callable: [] })
         (emit MCP_MESSAGE { text: ?rawBody })
@@ -72,6 +74,8 @@ orbital McpHttpOrbital {
         @description "What the server is for, sent to the agent on initialize."
       tools : [McpTool] = []
         @description "The tools tools/list shows; tools/call for any of them reaches the composing program as MCP_TOOL_CALL."
+      resourceMetadata : string = ""
+        @description "The URL of this server's OAuth protected resource metadata (std-oauth-resource). Set, a POST with no signed-in viewer answers 401 with WWW-Authenticate: Bearer resource_metadata=<url>, the MCP authorization start; empty, every POST is served."
       prompts : [McpPrompt] = []
         @description "The prompts prompts/list shows; {{argument}} in a prompt's text is replaced by the given argument or its default."
     }
