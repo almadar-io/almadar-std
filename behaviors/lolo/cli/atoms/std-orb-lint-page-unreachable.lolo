@@ -79,7 +79,7 @@ orbital OrbLintPageUnreachableOrbital {
                               (pays (array/filter (array/map (array/filter (array/map (array/filter (array/concat
                                         (array/flatten (array/map (object/get (object/get @tr "stateMachine" {}) "transitions" []) (fn t (object/get @t "effects" []))))
                                         (array/flatten (array/map (object/get @tr "ticks" []) (fn k (object/get @k "effects" []))))) (fn r (not (validate/object @r)))) (fn x (if (validate/array @x) (default (as @x ReachEffect) []) []))) (fn e (and (validate/array @e) (> (array/len @e) 2) (validate/string (array/first @e)) (= (array/first @e) "render-ui")))) (fn e (array/nth @e 2))) (fn v (!= @v null)))))
-                          (default (tree/fold { cfg: @cfgs, pay: @pays } (fn (n kids)
+                          (array/map (default (tree/fold { cfg: @cfgs, pay: @pays } (fn (n kids)
                                   (array/concat
                                     (if (and (validate/object @n) (not (validate/array @n)))
                                       (array/flatten (array/map ["href" "navigatesTo" "primaryHref"] (fn k
@@ -99,8 +99,8 @@ orbital OrbLintPageUnreachableOrbital {
                                                         [@joined]
                                                         @nostr)))))))))))))
                                       [])
-                                    (if (validate/array @n) (array/flatten (array/filter @kids (fn r (!= @r null)))) (if (validate/object @n) (array/flatten (array/filter (object/values @kids) (fn r (!= @r null)))) [])))) ReachVal) [])))))))
-                      (navs (array/concat
+                                    (if (validate/array @n) (array/flatten (array/filter @kids (fn r (!= @r null)))) (if (validate/object @n) (array/flatten (array/filter (object/values @kids) (fn r (!= @r null)))) [])))) ReachVal) []) (fn q (default (array/first (str/split @q "?")) "")))))))))
+                      (navs (array/map (array/concat
                               (if (= @signIn "") [] [@signIn])
                               (object/get (object/get @payload.program "site" {}) "entries" [])
                               (array/flatten (array/map @effects (fn v
@@ -115,7 +115,7 @@ orbital OrbLintPageUnreachableOrbital {
                                           (if (and (validate/array @tg) (> (array/len @tg) 1) (= (array/first @tg) "str/concat") (validate/string (array/nth @tg 1)))
                                             [(array/nth @tg 1)]
                                             [])))))
-                                      []))))))))))
+                                      []))))))))) (fn q (default (array/first (str/split @q "?")) ""))))
                       (sigil (= (tree/fold { app: @appCfgDefaults, orb: @orbCfg, tr: @trCfg, eff: @transEffects } (fn (n kids)
                                       (if (validate/string @n)
                                         (= @n (quote "@pages"))
@@ -136,15 +136,15 @@ orbital OrbLintPageUnreachableOrbital {
                               (array/map (array/range 0 (array/len @entries)) (fn n
                                 (let ((en (array/nth @entries @n)))
                                   (let ((pth (object/get @en "path")) (isParam (array/some (str/split (object/get @en "path") "/") (fn seg (str/startsWith @seg ":")))))
-                                    { loc: (object/get @en "loc"), path: @pth, lazy: false, skip: @isParam, root: (or (= @n 0) @isParam),
+                                    { loc: (object/get @en "loc"), path: (array/first (str/split @pth "?")), full: @pth, lazy: false, skip: @isParam, root: (or (= @n 0) @isParam),
                                       pre: (or (and @sigil (object/get @en "labelled")) (array/includes @navs @pth) (array/some @navs (fn tg (and (> (str/len @tg) 1) (str/startsWith @pth @tg))))),
                                       links: (array/flatten (array/map (array/range 0 (array/len @trx)) (fn i (let ((x (array/nth @trx @i))) (if (and (= (object/get @x "oi") (object/get @en "oi")) (array/includes (object/get @en "refs") (object/get @x "nm"))) (array/nth @trLinks @i) []))))) }))))
                               (array/map (array/range 0 (array/len @lzs)) (fn k
                                 (let ((lz (array/nth @lzs @k)))
                                   (let ((lpth (object/get @lz "path" "")))
-                                    { loc: (str/concat "lazyPages[" @k "]"), path: @lpth, lazy: true, skip: (array/some (str/split @lpth "/") (fn seg (str/startsWith @seg ":"))), root: false,
+                                    { loc: (str/concat "lazyPages[" @k "]"), path: (array/first (str/split @lpth "?")), full: @lpth, lazy: true, skip: (array/some (str/split @lpth "/") (fn seg (str/startsWith @seg ":"))), root: false,
                                       pre: (or (array/includes @navs @lpth) (array/some @navs (fn tg (and (> (str/len @tg) 1) (str/startsWith @lpth @tg))))),
-                                      links: (object/get @lz "links" []) }))))))) 
+                                      links: (array/map (object/get @lz "links" []) (fn q (default (array/first (str/split @q "?")) ""))) }))))))) 
                         (let ((reached (array/reduce (array/range 0 (+ (array/len @items) 1))
                                           (array/unique (array/concat @globalLinks (array/flatten (array/map (array/filter @items (fn it (object/get @it "root"))) (fn it (object/get @it "links"))))))
                                           (fn (acc pass)
@@ -154,7 +154,7 @@ orbital OrbLintPageUnreachableOrbital {
                           (array/flatten (array/map @items (fn it
                             (if (or (object/get @it "skip") (object/get @it "root") (object/get @it "pre") (array/includes @reached (object/get @it "path")))
                               []
-                              [{ code: @config.codes.pageUnreachable.code, path: (object/get @it "loc"), message: (str/concat "page '" (object/get @it "path") "' is declared but appears in no link, navItems entry or navigate effect"), suggestion: (str/concat "add an href to a nav/footer/link component, or a navigate effect, targeting '" (object/get @it "path") "', or remove the " (if (object/get @it "lazy") "`uses lazy` page" "page") " if nothing should reach it"), severity: "error" }])))))))))))))
+                              [{ code: @config.codes.pageUnreachable.code, path: (object/get @it "loc"), message: (str/concat "page '" (object/get @it "full") "' is declared but appears in no link, navItems entry or navigate effect"), suggestion: (str/concat "add an href to a nav/footer/link component, or a navigate effect, targeting '" (object/get @it "full") "', or remove the " (if (object/get @it "lazy") "`uses lazy` page" "page") " if nothing should reach it"), severity: "error" }])))))))))))))
 [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_INDEX or LINT_UNITS, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_INDEX or LINT_UNITS before LINT_INPUT; this rule did not hear it", severity: "error" }]))
         (set @entity.indexHeard false)
         (set @entity.unitsHeard false)

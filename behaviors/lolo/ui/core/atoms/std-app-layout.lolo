@@ -65,6 +65,8 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
           }]
         })
+        (when (and @config.assistantContext (!= @config.currentPath ""))
+          (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the page " @config.currentPath ".") label: @config.currentPath }))
       INIT -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
         (fetch AppLayoutData {
           limit: @config.maxRows
@@ -264,6 +266,13 @@ orbital AppLayoutOrbital {
     }
 
     emits {
+      ASSISTANT_PAGE_CONTEXT -> external {
+        context : string!
+        label : string!
+      }
+        @description "Where the person is, for the docked assistant: the page's path, stated when the frame mounts. A page that knows more states its own context after it, and that wins."
+        @synonyms "page context, current page, where I am"
+        @tier "secondary"
       LANGUAGE_CHOSEN -> external {
         code : string!
       }
@@ -503,6 +512,11 @@ orbital AppLayoutOrbital {
         @label "Where should navigation be placed?"
         @description "sidebar = left rail; topnav = top bar; bottomnav = mobile tab bar; minimal = no nav; drawer = navigation behind a menu button at every width, content full width."
         @synonyms "nav position, navigation style, menu placement, layout style"
+        @tier "presentation"
+      assistantContext : boolean = true
+        @label "Tell the assistant the page"
+        @description "On: when the frame mounts it states the page to the assistant (ASSISTANT_PAGE_CONTEXT, from currentPath), so a question asked on any page is about that page. Off: only pages that state their own context do."
+        @synonyms "page context for the assistant, assistant knows the page"
         @tier "presentation"
       currentPath : string = ""
         @label "Current path"

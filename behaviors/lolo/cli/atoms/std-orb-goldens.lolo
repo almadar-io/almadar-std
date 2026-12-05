@@ -10,7 +10,7 @@ type GoldenValue = string | number | boolean | [GoldenValue?] | Map string Golde
 type GoldenPayload = Map string GoldenValue?
 type GoldenEmit = { event : string!, payload : GoldenPayload, optionsAt : number }
 type GoldenEmitted = { type : string!, payload : GoldenPayload }
-type GoldenExpect = { fired : boolean, state : string, emits : [GoldenEmit], neverEmits : [string], exactEmits : [GoldenEmit], emitCounts : Map string number, effects : [GoldenEffect], rendered : [GoldenPayload], entity : GoldenPayload }
+type GoldenExpect = { fired : boolean, state : string, emits : [GoldenEmit], neverEmits : [string], neverEffects : [string], exactEmits : [GoldenEmit], emitCounts : Map string number, effects : [GoldenEffect], rendered : [GoldenPayload], entity : GoldenPayload }
 type GoldenIdentity = Map string GoldenValue?
 type GoldenAnswerError = { kind : string!, message : string! }
 type GoldenAnswer = { operator : string!, ok : GoldenValue?, error : GoldenAnswerError }
@@ -195,7 +195,7 @@ orbital GoldensOrbital {
           (array/flatten (array/reduce (object/get @cc "steps") [] (fn acc s
             (array/append @acc (array/concat
               (array/map (array/filter (object/keys @s) (fn k (not (array/includes ["answers", "keep", "keepField", "now", "identity", "session", "entity", "trait", "orbital", "from", "event", "payload", "options", "expect"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown step key: " @k)))
-              (array/map (array/filter (object/keys (object/get @s "expect" {})) (fn k (not (array/includes ["fired", "state", "emits", "neverEmits", "exactEmits", "emitCounts", "effects", "rendered", "entity"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown expect key: " @k)))
+              (array/map (array/filter (object/keys (object/get @s "expect" {})) (fn k (not (array/includes ["fired", "state", "emits", "neverEmits", "neverEffects", "exactEmits", "emitCounts", "effects", "rendered", "entity"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown expect key: " @k)))
               (if (object/has @s "options")
                 (let ((op (as (object/get @s "options") GoldenPayload)))
                   (if (= @op null)
@@ -264,6 +264,7 @@ orbital GoldensOrbital {
                 (let ((want (object/get @ex "emits" [])) (hit (object/get (array/reduce @allEm { k: 0 } (fn m a (if (and (< (object/get @m "k") (array/len (object/get @ex "emits" []))) (let ((x (default (array/nth (object/get @ex "emits" []) (object/get @m "k")) @ne))) (and (= (object/get @a "type") (object/get @x "event")) (array/every (object/keys (object/get @x "payload" {})) (fn key (let ((av (tree/fold (object/get (object/get @a "payload" {}) @key) (fn (n k) (if (validate/object @n) (as (object/filter @k (fn (pk pv) (!= @pv null))) GoldenValue) (if (validate/array @n) (as @k GoldenValue) (as @n GoldenValue)))) GoldenValue)) (xv (tree/fold (object/get (object/get @x "payload" {}) @key) (fn (n k) (if (validate/object @n) (as (object/filter @k (fn (pk pv) (!= @pv null))) GoldenValue) (if (validate/array @n) (as @k GoldenValue) (as @n GoldenValue)))) GoldenValue))) (= @av @xv))))))) { k: (+ (object/get @m "k") 1) } @m))) "k")))
                   (if (< @hit (array/len @want)) [(str/concat "step " (array/len @acc) ": emit " @hit " " (object/get (default (array/nth @want @hit) @ne) "event") " " (json/stringify (object/get (default (array/nth @want @hit) @ne) "payload" {})) " not found in order; actual: " (if (= (array/len @allEm) 0) (str/concat "nothing emitted, answer " (json/stringify (object/pick @rr ["transitionFired", "guard", "firedArm", "failure", "state"]))) (str/join (array/map @allEm (fn a (str/concat (object/get @a "type") " " (json/stringify (object/get @a "payload" {}))))) "; ")))] []))
                 (array/map (array/filter (object/keys (object/get @ex "emitCounts" {})) (fn n (!= (array/len (array/filter @allEm (fn em (= (object/get @em "type") @n)))) (object/get (object/get @ex "emitCounts" {}) @n 0)))) (fn n (str/concat "step " (array/len @acc) ": emitCounts " @n " expected " (object/get (object/get @ex "emitCounts" {}) @n 0) " got " (array/len (array/filter @allEm (fn em (= (object/get @em "type") @n)))))))
+                (array/map (array/filter (object/get @ex "neverEffects" []) (fn n (array/some (object/get @rr "effects" []) (fn ef (= (object/get @ef "type") @n))))) (fn n (str/concat "step " (array/len @acc) ": ran the " @n " effect; actual effects: " (json/stringify (object/get @rr "effects" [])))))
                 (let ((wantE (object/get @ex "effects" null)) (gotE (object/get @rr "effects" [])))
                   (if (== @wantE null)
                     []

@@ -16147,6 +16147,330 @@
         "seedOrbital": "SeedOrbital",
         "seedTrait": "MockSeed"
       }
+    },
+    {
+      "id": "owner-a-name-in-an-owner-relation-cell-is-blanked-so-the-owner-link-pass-picks-a-real-identity-row",
+      "steps": [
+        {
+          "event": "DS_LINKS",
+          "from": "ready",
+          "payload": {
+            "at": 0
+          },
+          "entity": {
+            "dsMode": "plan",
+            "dsLinks": [
+              {
+                "store": "doc",
+                "field": "approvedBy",
+                "target": "person",
+                "scalar": true,
+                "isOwner": true,
+                "required": false
+              }
+            ],
+            "dsStores": {
+              "person": [
+                {
+                  "id": "P1"
+                }
+              ],
+              "doc": [
+                {
+                  "id": "D1",
+                  "approvedBy": "Maja Horvat"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "entity": {
+              "dsStores": {
+                "person": [
+                  {
+                    "id": "P1"
+                  }
+                ],
+                "doc": [
+                  {
+                    "id": "D1",
+                    "approvedBy": ""
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-owner-a-seeded-identity-row-id-in-an-owner-relation-cell-is-kept",
+      "steps": [
+        {
+          "event": "DS_LINKS",
+          "from": "ready",
+          "payload": {
+            "at": 0
+          },
+          "entity": {
+            "dsMode": "plan",
+            "dsLinks": [
+              {
+                "store": "doc",
+                "field": "approvedBy",
+                "target": "person",
+                "scalar": true,
+                "isOwner": true,
+                "required": false
+              }
+            ],
+            "dsStores": {
+              "person": [
+                {
+                  "id": "P1"
+                }
+              ],
+              "doc": [
+                {
+                  "id": "D1",
+                  "approvedBy": "P1"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "entity": {
+              "dsStores": {
+                "person": [
+                  {
+                    "id": "P1"
+                  }
+                ],
+                "doc": [
+                  {
+                    "id": "D1",
+                    "approvedBy": "P1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "write-an-optional-owner-relation-cell-the-link-pass-left-empty-is-omitted-never-written-as-an-empty-string",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "dsMode": "seed",
+            "dsIdStore": "person",
+            "dsLinks": [
+              {
+                "store": "doc",
+                "field": "approvedBy",
+                "target": "person",
+                "scalar": true,
+                "isOwner": false,
+                "required": false
+              }
+            ],
+            "dsStores": {
+              "person": [
+                {
+                  "id": "P1"
+                }
+              ],
+              "doc": [
+                {
+                  "id": "D1",
+                  "approvedBy": ""
+                }
+              ]
+            }
+          },
+          "expect": {
+            "entity": {
+              "dsStores": {
+                "person": [
+                  {
+                    "id": "P1"
+                  }
+                ],
+                "doc": [
+                  {
+                    "id": "D1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-write-a-required-relation-cell-left-empty-is-kept-so-the-store-refuses-it-loudly",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "dsMode": "seed",
+            "dsIdStore": "person",
+            "dsLinks": [
+              {
+                "store": "doc",
+                "field": "approvedBy",
+                "target": "person",
+                "scalar": true,
+                "isOwner": false,
+                "required": true
+              }
+            ],
+            "dsStores": {
+              "person": [
+                {
+                  "id": "P1"
+                }
+              ],
+              "doc": [
+                {
+                  "id": "D1",
+                  "approvedBy": ""
+                }
+              ]
+            }
+          },
+          "expect": {
+            "entity": {
+              "dsStores": {
+                "person": [
+                  {
+                    "id": "P1"
+                  }
+                ],
+                "doc": [
+                  {
+                    "id": "D1",
+                    "approvedBy": ""
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "write-an-identity-row-relation-to-a-store-written-after-it-is-omitted",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "dsMode": "seed",
+            "dsIdStore": "person",
+            "dsLinks": [
+              {
+                "store": "person",
+                "field": "clientId",
+                "target": "acct",
+                "scalar": true,
+                "isOwner": false,
+                "required": false
+              }
+            ],
+            "dsStores": {
+              "person": [
+                {
+                  "id": "P1",
+                  "clientId": "A1"
+                }
+              ],
+              "acct": [
+                {
+                  "id": "A1"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "entity": {
+              "dsStores": {
+                "person": [
+                  {
+                    "id": "P1"
+                  }
+                ],
+                "acct": [
+                  {
+                    "id": "A1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-write-a-non-identity-row-relation-to-the-identity-store-keeps-its-value",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "dsMode": "seed",
+            "dsIdStore": "person",
+            "dsLinks": [
+              {
+                "store": "doc",
+                "field": "templateKey",
+                "target": "person",
+                "scalar": true,
+                "isOwner": false,
+                "required": false
+              }
+            ],
+            "dsStores": {
+              "person": [
+                {
+                  "id": "P1"
+                }
+              ],
+              "doc": [
+                {
+                  "id": "D1",
+                  "templateKey": "P1"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "entity": {
+              "dsStores": {
+                "person": [
+                  {
+                    "id": "P1"
+                  }
+                ],
+                "doc": [
+                  {
+                    "id": "D1",
+                    "templateKey": "P1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@ app std-board [
   description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
-type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string }
+type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string, statuses : [string] }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type BoardItemsRelatedRow = { id : string! }
 type BoardFilterSelection = { field : string!, value : string! }
@@ -64,16 +64,16 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
         })
         (render-ui main { type: skeleton, variant: card })
       BoardItemsLoaded -> loading when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " cards, over the maxRows cap of " @config.maxRows), code: "BOARD_OVER_CAP" })
       BoardItemsLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
-          count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
+          count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -98,7 +98,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
       ;; Same refresh, different contract: a delete emits { id, deleted }, not
@@ -108,7 +108,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
       BoardItemsSaveFailed -> error
         (set @entity.errorMessage ?error)
@@ -129,7 +129,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
         })
         (render-ui main { type: skeleton, variant: card })
       OPEN_CARD -> viewing_card
@@ -246,7 +246,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
       REORDER_POSITION -> viewing_board
         (persist update BoardView { id: ?id, position: ?position } {
@@ -257,7 +257,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
       ;; REFETCH_* issue no render-ui; the BoardItemsLoaded arm below draws the
       ;; recomputed columns (a set with no draw keeps the old paint, G-CROSS-699).
@@ -267,7 +267,7 @@ orbital BoardOrbital {
           include: @config.include
           limit: @config.maxRows
           ;; no search field means nothing matches the term
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))))))
         })
       REFETCH_QUERY -> viewing_board when (and (validate/required @config.searchRelation) (!= ?searchTerm ""))
         (fetch @config.relatedEntity {
@@ -282,14 +282,14 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))))))
         })
       REFETCH_FILTER -> viewing_board
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (or (= ?value "") (= (object/get @entity ?field) ?value)))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (or (= ?value "") (= (object/get @entity ?field) ?value)))))
         })
       APPLY_FILTERS -> viewing_board
         (set @entity.filterSelections ?selections)
@@ -297,7 +297,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))))
         })
       BoardFiltersReapplied -> viewing_board
         (set @entity.filterSelections ?selections)
@@ -305,7 +305,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))))
         })
       ;; A board's columns are not a paged list — paging the underlying fetch
       ;; would show only one page's worth of items spread across all columns,
@@ -318,15 +318,15 @@ orbital BoardOrbital {
           include: @config.include
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
       BoardItemsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " cards, over the maxRows cap of " @config.maxRows), code: "BOARD_OVER_CAP" })
       BoardItemsLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
-          count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
+          count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -352,9 +352,9 @@ orbital BoardOrbital {
           (render-ui main @config.bodyContent))
       BoardItemsPageLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
-          count: (array/len (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))))
+          count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (= (object/get @item @config.groupByField) (object/get @col key)))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -377,7 +377,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
         })
         (render-ui main { type: skeleton, variant: card })
       CLOSE_CARD -> loading
@@ -385,7 +385,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
       MOVE_CARD -> loading
@@ -417,7 +417,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
         })
         (render-ui main { type: skeleton, variant: card })
       SAVE_CARD -> loading
@@ -850,6 +850,11 @@ orbital BoardOrbital {
         @description "The event a card's Open button sends with { id, row, title, description, stage, notes }. OPEN_CARD (the default) shows the board's own card panel; another event hands the card to the app, for example to open it in a side panel."
         @synonyms "open card, card click, open in panel"
         @tier "presentation"
+      cardBodyOpens : boolean = false
+        @label "Does clicking a card open it?"
+        @description "true makes a click on the card's body send the same event as its Open button (openEvent, with the same payload); false keeps the Open button the only way in, the default."
+        @synonyms "card click, click to open, row opens record, open on click"
+        @tier "presentation"
       cardQuickEdit : boolean = false
         @label "Show an Edit button on each card?"
         @description "true adds an Edit button beside Open on every card; it emits QUICK_EDIT_CARD with the card's id and row, which the consumer wires to its edit form. false keeps the single Open button."
@@ -1079,7 +1084,7 @@ orbital BoardOrbital {
                 fields: []
                 gap: sm
                 positionEvent: REORDER_POSITION
-                renderItem: (fn item {
+                renderItem: (fn item (object/merge {
                   children: [{
                     children: (array/concat [{
                       content: @config.cardTitleBinding
@@ -1150,7 +1155,7 @@ orbital BoardOrbital {
                   }]
                   look: @config.cardLook
                   type: card
-                })
+                } (if @config.cardBodyOpens { action: @config.openEvent, actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding } } {})))
                 reorderEvent: REORDER_CARD
                 sortable: @config.draggable
                 itemEnter: @config.cardEnter
@@ -1316,7 +1321,7 @@ orbital BoardOrbital {
                 fields: []
                 gap: sm
                 positionEvent: REORDER_POSITION
-                renderItem: (fn item {
+                renderItem: (fn item (object/merge {
                   children: [{
                     children: (array/concat [{
                       align: start
@@ -1407,7 +1412,7 @@ orbital BoardOrbital {
                   look: @config.cardLook
                   padding: sm
                   type: card
-                })
+                } (if @config.cardBodyOpens { action: @config.openEvent, actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding } } {})))
                 reorderEvent: REORDER_CARD
                 sortable: @config.draggable
                 itemEnter: @config.cardEnter

@@ -1,245 +1,848 @@
 {
-  "atom": "../ui/core/atoms/std-record-drawer.lolo",
-  "trait": "RecordDrawer",
-  "cases": [
+ "atom": "../ui/core/atoms/std-record-drawer.lolo",
+ "trait": "RecordDrawer",
+ "cases": [
+  {
+   "id": "a-row-opens-its-record-in-the-drawer",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
     {
-      "id": "a-row-opens-its-record-in-the-drawer",
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "t1"
+     },
+     "expect": {
+      "state": "open",
       "entity": {
-        "id": "x"
+       "recordId": "t1",
+       "fromList": "",
+       "expanded": false
       },
-      "steps": [
-        {
-          "from": "closed",
-          "event": "VIEW",
-          "payload": {
-            "id": "t1"
-          },
-          "expect": {
-            "state": "open",
-            "entity": {
-              "recordId": "t1",
-              "fromList": "",
-              "expanded": false
-            },
-            "emits": [
-              {
-                "event": "OPEN_RECORD",
-                "payload": {
-                  "id": "t1"
-                }
-              }
-            ]
-          }
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "t1"
         }
+       }
       ]
-    },
-    {
-      "id": "a-record-opened-from-a-list-remembers-the-list",
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "closed",
-          "event": "VIEW",
-          "payload": {
-            "id": "t2",
-            "from": "Blocked"
-          },
-          "expect": {
-            "state": "open",
-            "entity": {
-              "recordId": "t2",
-              "fromList": "Blocked"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "back-returns-to-the-list-it-came-from",
-      "entity": {
-        "id": "x",
-        "recordId": "t2",
-        "fromList": "Blocked"
-      },
-      "steps": [
-        {
-          "from": "open",
-          "event": "BACK",
-          "payload": {},
-          "expect": {
-            "state": "closed",
-            "emits": [
-              {
-                "event": "BACK_TO_LIST",
-                "payload": {
-                  "list": "Blocked"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-closing-never-goes-back-to-a-list",
-      "entity": {
-        "id": "x",
-        "recordId": "t2",
-        "fromList": "Blocked"
-      },
-      "steps": [
-        {
-          "from": "open",
-          "event": "CLOSE",
-          "payload": {},
-          "expect": {
-            "state": "closed",
-            "neverEmits": [
-              "BACK_TO_LIST"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "expand-widens-the-drawer",
-      "entity": {
-        "id": "x",
-        "recordId": "t1",
-        "expanded": false
-      },
-      "steps": [
-        {
-          "from": "open",
-          "event": "EXPAND",
-          "payload": {},
-          "expect": {
-            "state": "open",
-            "entity": {
-              "expanded": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "expand-again-narrows-it",
-      "entity": {
-        "id": "x",
-        "recordId": "t1",
-        "expanded": true
-      },
-      "steps": [
-        {
-          "from": "open",
-          "event": "EXPAND",
-          "payload": {},
-          "expect": {
-            "state": "open",
-            "entity": {
-              "expanded": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "open-full-page-goes-to-the-records-page",
-      "entity": {
-        "id": "x",
-        "recordId": "t1"
-      },
-      "steps": [
-        {
-          "from": "open",
-          "event": "OPEN_PAGE",
-          "payload": {},
-          "expect": {
-            "state": "closed",
-            "emits": [
-              {
-                "event": "OPEN_FULL_PAGE",
-                "payload": {
-                  "id": "t1"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-page-landing-with-open-shows-that-record",
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "closed",
-          "event": "INIT",
-          "payload": {
-            "open": "t9"
-          },
-          "expect": {
-            "state": "open",
-            "entity": {
-              "recordId": "t9"
-            },
-            "emits": [
-              {
-                "event": "OPEN_RECORD",
-                "payload": {
-                  "id": "t9"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-page-landing-without-open-stays-closed",
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "closed",
-          "event": "INIT",
-          "payload": {},
-          "expect": {
-            "state": "closed",
-            "neverEmits": [
-              "OPEN_RECORD"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-record-without-a-page-never-navigates",
-      "config": {
-        "openPage": false
-      },
-      "entity": {
-        "id": "x",
-        "recordId": "t1"
-      },
-      "steps": [
-        {
-          "from": "open",
-          "event": "OPEN_PAGE",
-          "payload": {},
-          "expect": {
-            "state": "open",
-            "neverEmits": [
-              "OPEN_FULL_PAGE"
-            ]
-          }
-        }
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "a-record-opened-from-a-list-remembers-the-list",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "t2",
+      "from": "Blocked"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "t2",
+       "fromList": "Blocked"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-returns-to-the-list-it-came-from",
+   "entity": {
+    "id": "x",
+    "recordId": "t2",
+    "fromList": "Blocked"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "BACK",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "BACK_TO_LIST",
+        "payload": {
+         "list": "Blocked"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-closing-never-goes-back-to-a-list",
+   "entity": {
+    "id": "x",
+    "recordId": "t2",
+    "fromList": "Blocked"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "neverEmits": [
+       "BACK_TO_LIST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "expand-widens-the-drawer",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "expanded": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "EXPAND",
+     "payload": {},
+     "expect": {
+      "state": "open",
+      "entity": {
+       "expanded": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "expand-again-narrows-it",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "expanded": true
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "EXPAND",
+     "payload": {},
+     "expect": {
+      "state": "open",
+      "entity": {
+       "expanded": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "open-full-page-goes-to-the-records-page",
+   "entity": {
+    "id": "x",
+    "recordId": "t1"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OPEN_PAGE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "OPEN_FULL_PAGE",
+        "payload": {
+         "id": "t1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-page-landing-with-open-shows-that-record",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {
+      "open": "t9"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "t9"
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "t9"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-page-landing-without-open-stays-closed",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "neverEmits": [
+       "OPEN_RECORD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-record-without-a-page-never-navigates",
+   "config": {
+    "openPage": false
+   },
+   "entity": {
+    "id": "x",
+    "recordId": "t1"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OPEN_PAGE",
+     "payload": {},
+     "expect": {
+      "state": "open",
+      "neverEmits": [
+       "OPEN_FULL_PAGE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "push-then-back-returns-to-the-first-entry",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "p1",
+      "kind": "project",
+      "label": "Alpha"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "p1",
+       "recordKind": "project",
+       "stack": [
+        {
+         "kind": "project",
+         "id": "p1",
+         "label": "Alpha"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "p1",
+         "kind": "project"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "open",
+     "event": "PUSH",
+     "payload": {
+      "id": "t1",
+      "kind": "task",
+      "label": "Fix"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "t1",
+       "recordKind": "task",
+       "stack": [
+        {
+         "kind": "project",
+         "id": "p1",
+         "label": "Alpha"
+        },
+        {
+         "kind": "task",
+         "id": "t1",
+         "label": "Fix"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "t1",
+         "kind": "task"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "open",
+     "event": "BACK",
+     "payload": {},
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "p1",
+       "recordKind": "project",
+       "stack": [
+        {
+         "kind": "project",
+         "id": "p1",
+         "label": "Alpha"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "p1",
+         "kind": "project"
+        }
+       }
+      ],
+      "neverEmits": [
+       "BACK_TO_LIST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-with-one-entry-and-a-list-returns-to-the-list",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "t2",
+      "from": "Blocked",
+      "kind": "task",
+      "label": "Fix"
+     },
+     "expect": {
+      "state": "open"
+     }
+    },
+    {
+     "from": "open",
+     "event": "BACK",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "BACK_TO_LIST",
+        "payload": {
+         "list": "Blocked"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-back-with-one-entry-and-no-list-does-nothing",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "stack": [
+     {
+      "kind": "task",
+      "id": "t1",
+      "label": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "BACK",
+     "payload": {},
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "BACK_TO_LIST",
+       "OPEN_RECORD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "view-resets-the-stack",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "recordKind": "task",
+    "stack": [
+     {
+      "kind": "project",
+      "id": "p1",
+      "label": "Alpha"
+     },
+     {
+      "kind": "task",
+      "id": "t1",
+      "label": "Fix"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "VIEW",
+     "payload": {
+      "id": "p9",
+      "kind": "project",
+      "label": "Beta"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "p9",
+       "recordKind": "project",
+       "stack": [
+        {
+         "kind": "project",
+         "id": "p9",
+         "label": "Beta"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-push-keeps-the-trail-view-does-not",
+   "entity": {
+    "id": "x",
+    "recordId": "p1",
+    "recordKind": "project",
+    "stack": [
+     {
+      "kind": "project",
+      "id": "p1",
+      "label": "Alpha"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "PUSH",
+     "payload": {
+      "id": "t1",
+      "kind": "task",
+      "label": "Fix"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "stack": [
+        {
+         "kind": "project",
+         "id": "p1",
+         "label": "Alpha"
+        },
+        {
+         "kind": "task",
+         "id": "t1",
+         "label": "Fix"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-open-with-a-kind-opens-that-kind",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {
+      "open": "task:t1"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "t1",
+       "recordKind": "task",
+       "stack": [
+        {
+         "kind": "task",
+         "id": "t1",
+         "label": ""
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "t1",
+         "kind": "task"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-init-open-with-a-bare-id-is-the-empty-kind",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {
+      "open": "t9"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "t9",
+       "recordKind": "",
+       "stack": [
+        {
+         "kind": "",
+         "id": "t9",
+         "label": ""
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "open-full-page-names-the-shown-kind",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "recordKind": "task"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OPEN_PAGE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "OPEN_FULL_PAGE",
+        "payload": {
+         "id": "t1",
+         "kind": "task"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "closing-clears-the-trail",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "stack": [
+     {
+      "kind": "task",
+      "id": "t1",
+      "label": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "entity": {
+       "stack": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "url-view-replaces-the-address-with-the-shown-record",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "t1",
+      "kind": "task"
+     },
+     "expect": {
+      "state": "open",
+      "effects": [
+       {
+        "type": "navigate",
+        "arg0": [
+         "str/concat",
+         "?open=",
+         "@entity.recordKind",
+         ":",
+         "@entity.recordId"
+        ],
+        "arg2": {
+         "replace": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "url-push-replaces-the-address-with-the-pushed-record",
+   "entity": {
+    "id": "x",
+    "recordId": "p1",
+    "recordKind": "project",
+    "stack": [
+     {
+      "kind": "project",
+      "id": "p1",
+      "label": "A"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "PUSH",
+     "payload": {
+      "id": "t1",
+      "kind": "task",
+      "label": "F"
+     },
+     "expect": {
+      "state": "open",
+      "effects": [
+       {
+        "type": "navigate",
+        "arg0": [
+         "str/concat",
+         "?open=",
+         "@entity.recordKind",
+         ":",
+         "@entity.recordId"
+        ],
+        "arg2": {
+         "replace": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "url-back-replaces-the-address-with-the-previous-record",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "recordKind": "task",
+    "stack": [
+     {
+      "kind": "project",
+      "id": "p1",
+      "label": "A"
+     },
+     {
+      "kind": "task",
+      "id": "t1",
+      "label": "F"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "BACK",
+     "payload": {},
+     "expect": {
+      "state": "open",
+      "effects": [
+       {
+        "type": "navigate",
+        "arg0": [
+         "str/concat",
+         "?open=",
+         "@entity.recordKind",
+         ":",
+         "@entity.recordId"
+        ],
+        "arg2": {
+         "replace": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "url-close-clears-the-open-address",
+   "entity": {
+    "id": "x",
+    "recordId": "t1",
+    "recordKind": "task",
+    "stack": [
+     {
+      "kind": "task",
+      "id": "t1",
+      "label": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "effects": [
+       {
+        "type": "navigate",
+        "arg0": "?",
+        "arg2": {
+         "replace": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-to-the-list-reads-back-to-its-name",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "t2",
+      "from": "Blocked"
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "children.0.children.0.label": "Back to Blocked"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-single-kind-drawer-with-openPage-off-hides-the-page-icon",
+   "config": {
+    "openPage": false
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "VIEW",
+     "payload": {
+      "id": "t2"
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "headerActions.children.0.action": "EXPAND"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }

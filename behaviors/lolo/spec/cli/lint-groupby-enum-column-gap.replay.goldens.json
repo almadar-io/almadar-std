@@ -1,7 +1,7 @@
 {
   "atom": "cli/atoms/std-orb-lint-groupby-enum-column-gap.lolo",
   "trait": "OrbLintGroupbyEnumColumnGap",
-  "note": "Cases mirror validate_groupby_enum_column_gap (types/config_type.rs): the hidden enum values of a groupByField/columns pair, with paired controls for each early exit. Expectations are the compiler's findings on the same program (orb validate --json). Entities are named Task (not Card) to avoid the unrelated UI-name collision error.",
+  "note": "Cases mirror validate_groupby_enum_column_gap (types/config_type.rs): the hidden enum values of a groupByField/columns pair, with paired controls for each early exit. Expectations are the compiler's findings on the same program (orb validate --json). Entities are named Task (not Card) to avoid the unrelated UI-name collision error. Board columns may declare statuses: [string]; those values count as covered (std-board's column spec).",
   "cases": [
     {
       "id": "hidden-enum-value",
@@ -125,7 +125,7 @@
                     {
                       "code": "ORB_RENDER_GROUPBY_ENUM_COLUMN_GAP",
                       "path": "Board.config.groupByField",
-                      "message": "Board buckets Task rows by 'status' into columns [todo, doing, done], but the field's enum also allows [cancelled] \u2014 rows with those values match no column and silently disappear",
+                      "message": "Board buckets Task rows by 'status' into columns [todo, doing, done], but the field's enum also allows [cancelled] — rows with those values match no column and silently disappear",
                       "suggestion": "add a column entry for each missing key (cancelled) or narrow the Task.status enum",
                       "severity": "error"
                     }
@@ -256,7 +256,7 @@
                     {
                       "code": "ORB_RENDER_GROUPBY_ENUM_COLUMN_GAP",
                       "path": "Board.config.groupByField",
-                      "message": "Board buckets Task rows by 'status' into columns [todo, doing], but the field's enum also allows [done, cancelled] \u2014 rows with those values match no column and silently disappear",
+                      "message": "Board buckets Task rows by 'status' into columns [todo, doing], but the field's enum also allows [done, cancelled] — rows with those values match no column and silently disappear",
                       "suggestion": "add a column entry for each missing key (done, cancelled) or narrow the Task.status enum",
                       "severity": "error"
                     }
@@ -1372,7 +1372,7 @@
                     {
                       "code": "ORB_RENDER_GROUPBY_ENUM_COLUMN_GAP",
                       "path": "Board.config.groupByField",
-                      "message": "Board buckets Task rows by 'status' into columns [todo], but the field's enum also allows [doing, done, cancelled] \u2014 rows with those values match no column and silently disappear",
+                      "message": "Board buckets Task rows by 'status' into columns [todo], but the field's enum also allows [doing, done, cancelled] — rows with those values match no column and silently disappear",
                       "suggestion": "add a column entry for each missing key (doing, done, cancelled) or narrow the Task.status enum",
                       "severity": "error"
                     }
@@ -1767,11 +1767,404 @@
                     {
                       "code": "ORB_RENDER_GROUPBY_ENUM_COLUMN_GAP",
                       "path": "Board.config.groupByField",
-                      "message": "Board buckets Task rows by 'status' into columns [todo, doing], but the field's enum also allows [done, cancelled] \u2014 rows with those values match no column and silently disappear",
+                      "message": "Board buckets Task rows by 'status' into columns [todo, doing], but the field's enum also allows [done, cancelled] — rows with those values match no column and silently disappear",
                       "suggestion": "add a column entry for each missing key (done, cancelled) or narrow the Task.status enum",
                       "severity": "error"
                     }
                   ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "statuses-cover-hidden-value",
+      "steps": [
+        {
+          "trait": "OrbLintGroupbyEnumColumnGap",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": "enum",
+                        "values": [
+                          "todo",
+                          "doing",
+                          "done",
+                          "cancelled"
+                        ]
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Board",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          }
+                        ]
+                      },
+                      "linkedEntity": "Task",
+                      "config": {
+                        "groupByField": {
+                          "type": "string",
+                          "default": "status"
+                        },
+                        "columns": {
+                          "type": "[Col]",
+                          "default": [
+                            {
+                              "key": "todo"
+                            },
+                            {
+                              "key": "doing",
+                              "statuses": [
+                                "cancelled"
+                              ]
+                            },
+                            {
+                              "key": "done"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "AP",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "Board"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintGroupbyEnumColumnGap",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "groupby-enum-column-gap",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-statuses-uncovered-value",
+      "steps": [
+        {
+          "trait": "OrbLintGroupbyEnumColumnGap",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": "enum",
+                        "values": [
+                          "todo",
+                          "doing",
+                          "done",
+                          "cancelled"
+                        ]
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Board",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          }
+                        ]
+                      },
+                      "linkedEntity": "Task",
+                      "config": {
+                        "groupByField": {
+                          "type": "string",
+                          "default": "status"
+                        },
+                        "columns": {
+                          "type": "[Col]",
+                          "default": [
+                            {
+                              "key": "todo"
+                            },
+                            {
+                              "key": "doing",
+                              "statuses": []
+                            },
+                            {
+                              "key": "done"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "AP",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "Board"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintGroupbyEnumColumnGap",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "groupby-enum-column-gap",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_RENDER_GROUPBY_ENUM_COLUMN_GAP",
+                      "path": "Board.config.groupByField",
+                      "message": "Board buckets Task rows by 'status' into columns [todo, doing, done], but the field's enum also allows [cancelled] — rows with those values match no column and silently disappear",
+                      "suggestion": "add a column entry for each missing key (cancelled) or narrow the Task.status enum",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "plain-full-columns",
+      "steps": [
+        {
+          "trait": "OrbLintGroupbyEnumColumnGap",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": "enum",
+                        "values": [
+                          "todo",
+                          "doing",
+                          "done",
+                          "cancelled"
+                        ]
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Board",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          }
+                        ]
+                      },
+                      "linkedEntity": "Task",
+                      "config": {
+                        "groupByField": {
+                          "type": "string",
+                          "default": "status"
+                        },
+                        "columns": {
+                          "type": "[Col]",
+                          "default": [
+                            {
+                              "key": "todo"
+                            },
+                            {
+                              "key": "doing"
+                            },
+                            {
+                              "key": "done"
+                            },
+                            {
+                              "key": "cancelled"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "AP",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "Board"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintGroupbyEnumColumnGap",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "groupby-enum-column-gap",
+                  "scope": "",
+                  "findings": []
                 }
               }
             ]

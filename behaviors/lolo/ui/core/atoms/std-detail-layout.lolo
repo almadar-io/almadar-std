@@ -5,7 +5,7 @@ app std-detail-layout [
 ]
 ;; @capabilities "detail page shell, breadcrumb trail, back navigation, record detail chrome, navigation stack, drill-down hierarchy"
 orbital DetailLayoutOrbital {
-  type TrailEntry = { href : string!, label : string }
+  type TrailEntry = { href : string!, label : string, labelKey : MessageKey? }
   type TrailAncestor = { path : string!, page : string!, label : string }
 
   entity DetailLayoutData [runtime] {
@@ -21,7 +21,7 @@ orbital DetailLayoutOrbital {
       $MOUNT -> MOUNTED
       BACK { }
       CRUMB_NAV { href : string!  label : string  index : number }
-      RELABEL { label : string }
+      RELABEL { label : string  labelKey : MessageKey? }
       *.CRUMB_LABEL -> RELABEL
     }
   }
@@ -52,7 +52,7 @@ orbital DetailLayoutOrbital {
               className: "md:hidden"
             }, {
               type: breadcrumb
-              items: (array/map @entity.trail (fn e { label: (default @e.label ""), href: @e.href }))
+              items: (array/map @entity.trail (fn e { label: (if (!= @e.labelKey null) (i18n/t @e.labelKey) (default @e.label "")), href: @e.href }))
               itemEvent: CRUMB_NAV
               className: "hidden md:flex"
             }]
@@ -82,7 +82,7 @@ orbital DetailLayoutOrbital {
               className: "md:hidden"
             }, {
               type: breadcrumb
-              items: (array/map @entity.trail (fn e { label: (default @e.label ""), href: @e.href }))
+              items: (array/map @entity.trail (fn e { label: (if (!= @e.labelKey null) (i18n/t @e.labelKey) (default @e.label "")), href: @e.href }))
               itemEvent: CRUMB_NAV
               className: "hidden md:flex"
             }]

@@ -1,0 +1,169 @@
+{
+ "atom": "../spec/ui/core/fixtures/record-drawer-kinds.lolo",
+ "trait": "KindDrawer",
+ "cases": [
+  {
+   "id": "a record of the first kind opens with its kind and renders the drawer",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": {
+      "id": "x"
+     },
+     "event": "VIEW",
+     "payload": {
+      "id": "r1",
+      "kind": "alpha"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "r1",
+       "recordKind": "alpha"
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "r1",
+         "kind": "alpha"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "drawer"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a record of the second kind opens with the second kind",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": {
+      "id": "x"
+     },
+     "event": "VIEW",
+     "payload": {
+      "id": "r2",
+      "kind": "beta"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "recordId": "r2",
+       "recordKind": "beta"
+      },
+      "emits": [
+       {
+        "event": "OPEN_RECORD",
+        "payload": {
+         "id": "r2",
+         "kind": "beta"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "navigate",
+        "arg2": {
+         "replace": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a kind that allows its own page shows the open-as-page icon and fires OPEN_FULL_PAGE",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": {
+      "id": "x"
+     },
+     "event": "VIEW",
+     "payload": {
+      "id": "r1",
+      "kind": "alpha"
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "headerActions.children.1.action": "OPEN_PAGE"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "open",
+     "entity": {
+      "id": "x",
+      "recordId": "r1",
+      "recordKind": "alpha"
+     },
+     "event": "OPEN_PAGE",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "OPEN_FULL_PAGE",
+        "payload": {
+         "id": "r1",
+         "kind": "alpha"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a kind with openPage false has no open-as-page icon in the drawer",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": {
+      "id": "x"
+     },
+     "event": "VIEW",
+     "payload": {
+      "id": "g1",
+      "kind": "gamma"
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "headerActions.children.0.action": "EXPAND",
+         "headerActions.children.1": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

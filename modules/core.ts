@@ -671,7 +671,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 3,
     description:
-      'Navigate to a route: (navigate path payload? options?) — options carries { crumb } labelling the navigation-stack entry for the target page',
+      'Navigate to a route: (navigate path payload? options?) — options carries { crumb } labelling the navigation-stack entry for the target page, and { replace: true } to rewrite the address bar in place without remounting the page (a path starting with "?" is the current path with that query)',
     hasSideEffects: true,
     runsOn: 'client',
     forwardedToClient: true,
@@ -686,8 +686,8 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
       {
         name: 'options',
-        type: openShape({ crumb: STRING }),
-        description: 'Optional navigation options: { crumb } labels the navigation-stack entry for the target page',
+        type: openShape({ crumb: STRING, replace: BOOLEAN }),
+        description: 'Optional navigation options: { crumb } labels the navigation-stack entry for the target page; { replace } (default false) rewrites the address bar in place and keeps the mounted page: no new INIT, no navigation-stack push',
         optional: true,
       },
     ],

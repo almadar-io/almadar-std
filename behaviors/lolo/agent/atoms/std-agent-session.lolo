@@ -141,7 +141,7 @@ orbital AgentConversationOrbital {
     entries : [AgentFeedEntry] @description "The conversation as shown: messages with the assistant's steps between them." = []
     working : boolean @description "The assistant is answering." = false
     pageContext : string @description "Where the person is in the app now, as the page last stated it (PAGE_CONTEXT); sent with each question." = ""
-    pageLabel : string @description "What the page is called, as it last named itself (PAGE_CONTEXT); the About this page button shows when it is set." = ""
+    pageLabel : string @description "What the page is called, as it last named itself (PAGE_CONTEXT); the chat bar shows it as the focus of the next question." = ""
     chatInstructions : string @description "The ephemeral conversation's own instructions (empty: the assistant's configured ones)." = ""
     chatTools : [AgentToolData] @description "The ephemeral conversation's own tools (empty: none)." = []
     chatHasLive : boolean @description "The ephemeral conversation was started with a `live` flag, so each ask forwards it; absent stays absent." = false
@@ -170,10 +170,6 @@ orbital AgentConversationOrbital {
       actions : [AgentAction] = []
         @label "Header actions"
         @description "The app's own buttons in the conversation's header (icon, with the label as its accessible name); pressing one emits ASSISTANT_ACTION { id } for the composing app. Empty shows none."
-        @tier "presentation"
-      pageFocusLabel : string = (i18n/t "aboutThisPage")
-        @label "About this page button"
-        @description "Shown in the header when the page names itself: makes the next question about that page, shown as its chip in the chat bar."
         @tier "presentation"
       links : [AgentLink] = [{ label: (i18n/t "allConversations"), href: "/agent-session/chats" }, { label: (i18n/t "storedMessages"), href: "/agent-session/messages" }]
         @label "Links above the conversation"
@@ -237,7 +233,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -281,7 +277,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -326,7 +322,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -359,12 +355,13 @@ orbital AgentConversationOrbital {
           gap: sm
           type: stack
         })
-      PAGE_CONTEXT -> idle
+      PAGE_CONTEXT -> idle when (!= (default ?label "") @entity.pageLabel)
         (set @entity.pageContext (default ?context ""))
         (set @entity.pageLabel (default ?label ""))
-      FOCUS_PAGE -> idle when (!= @entity.pageLabel "")
-        (set @entity.focus { level: "page", orbital: "", label: @entity.pageLabel })
-        (set @entity.focusText (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it."))
+        (set @entity.focus (if (= (default ?label "") "") null { level: "page", orbital: "", label: (default ?label "") }))
+        (set @entity.focusText (if (= (default ?label "") "") "" (str/concat "The question is about what is on this page (" (default ?label "") "): read \"this\" and \"here\" as it.")))
+      PAGE_CONTEXT -> idle when (= (default ?label "") @entity.pageLabel)
+        (set @entity.pageContext (default ?context ""))
       FOCUS -> idle
         (set @entity.focus ?focus)
         (set @entity.focusText ?text)
@@ -378,8 +375,8 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (set @entity.working true)
         (emit ASSISTANT_SEND { message: ?message, page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText)) })
-        (set @entity.focus null)
-        (set @entity.focusText "")
+        (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: @entity.pageLabel }))
+        (set @entity.focusText (if (= @entity.pageLabel "") "" (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it.")))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
@@ -390,7 +387,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -444,7 +441,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -499,7 +496,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -553,7 +550,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -598,7 +595,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -644,7 +641,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -690,7 +687,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -736,7 +733,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -837,7 +834,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -934,7 +931,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -980,7 +977,7 @@ orbital AgentConversationOrbital {
               size: sm
               type: button
               variant: secondary
-            }] [(if (= @entity.pageLabel "") null { type: button, variant: ghost, size: sm, icon: map-pin, label: @config.pageFocusLabel, aria-label: (str/concat @config.pageFocusLabel ": " @entity.pageLabel), action: FOCUS_PAGE })] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) [(if (= @config.entryPoints none) null {
               type: menu
               position: bottom-end
               trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
@@ -1088,11 +1085,6 @@ orbital AgentConversationOrbital {
         row : AgentChatRow
       }
         @description "Reopen the picked conversation."
-        @tier "presentation"
-      FOCUS_PAGE {
-      }
-        @description "Make the next question about the page the person is on."
-        @synonyms "this page, about this page, this course, this lesson"
         @tier "presentation"
       ASK {
         message : string!

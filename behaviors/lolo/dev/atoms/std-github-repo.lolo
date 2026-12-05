@@ -139,13 +139,13 @@ orbital GithubRepoOrbital {
       GITHUB_TREE_ASK -> ready when (and (object/has @entity.trees ?repo) (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default (object/get @entity.heads ?repo null) { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000))))
         (emit GITHUB_TREE_KEPT { key: ?key, repo: ?repo, dir: ?dir, want: ?want })
       GITHUB_TREE_ASK -> ready when (not (and (object/has @entity.trees ?repo) (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default (object/get @entity.heads ?repo null) { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000)))))
-        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir ?repo ".head.json") } { key: (str/concat ?want "|" ?key "|" ?repo "|" ?dir), emit: { success: HEAD_FILE, failure: HEAD_FILE_MISSED } })
+        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir ?repo "~" @config.branch ".head.json") } { key: (str/concat ?want "|" ?key "|" ?repo "|" ?dir), emit: { success: HEAD_FILE, failure: HEAD_FILE_MISSED } })
       HEAD_FILE -> ready
         (let ((none : GithubHead { commit: "", etag: "", at: 0 }))
           (emit HEAD_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?data) "") GithubHead) @none), key: ?key }))
       HEAD_CACHED -> ready when (and ?found (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default ?value { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000))))
         (let ((head : GithubHead (default ?value { commit: "", etag: "", at: 0 })))
-          (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") ".tree.json") } { key: (str/concat ?key "|" @head.commit "|" @head.at "|" @head.etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))
+          (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") "~" @config.branch ".tree.json") } { key: (str/concat ?key "|" @head.commit "|" @head.at "|" @head.etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))
       HEAD_CACHED -> ready when (not (and ?found (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default ?value { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000)))))
         (let (
             (head : GithubHead (default ?value { commit: "", etag: "", at: 0 }))
@@ -197,8 +197,8 @@ orbital GithubRepoOrbital {
               (at (time/epoch-ms (time/now)))
             )
             (do
-              (emit CACHE_WRITE { name: (str/concat @repo ".head.json"), text: (json/stringify { commit: @commit, etag: ?etag, at: @at }) })
-              (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir @repo ".tree.json") } { key: (str/concat (str/join (array/take (array/drop @parts 1) 4) "|") "|" @commit "|" @at "|" ?etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))))
+              (emit CACHE_WRITE { name: (str/concat @repo "~" @config.branch ".head.json"), text: (json/stringify { commit: @commit, etag: ?etag, at: @at }) })
+              (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir @repo "~" @config.branch ".tree.json") } { key: (str/concat (str/join (array/take (array/drop @parts 1) 4) "|") "|" @commit "|" @at "|" ?etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))))
       TREE_REPLIED -> ready when (and (str/startsWith ?key "head|") (= ?status 200) (not (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) "")))))
         (let ((parts (str/split ?key "|")))
           (emit TREE_FETCH { key: (str/concat (str/join (array/take (array/drop @parts 1) 4) "|") "|" (str/trim ?body) "|0|" ?etag) }))
@@ -218,8 +218,8 @@ orbital GithubRepoOrbital {
               (do
                 (set @entity.trees (object/set @entity.trees @repo @got))
                 (set @entity.heads (object/set @entity.heads @repo { commit: @commit, etag: @etag, at: @at }))
-                (emit CACHE_WRITE { name: (str/concat @repo ".tree.json"), text: (json/stringify @got) })
-                (emit CACHE_WRITE { name: (str/concat @repo ".head.json"), text: (json/stringify { commit: @commit, etag: @etag, at: @at }) })
+                (emit CACHE_WRITE { name: (str/concat @repo "~" @config.branch ".tree.json"), text: (json/stringify @got) })
+                (emit CACHE_WRITE { name: (str/concat @repo "~" @config.branch ".head.json"), text: (json/stringify { commit: @commit, etag: @etag, at: @at }) })
                 (os/list-dir { anchor: "cwd" path: @config.cacheDir } { key: @repo, emit: { success: TEXTS_LISTED, failure: CACHE_FAILED } })
                 (emit GITHUB_TREE_KEPT { key: (default (array/nth @parts 2) ""), repo: @repo, dir: (default (array/nth @parts 4) ""), want: (default (array/nth @parts 1) "") })))))
       TREE_REPLIED -> ready when (not (or (and (str/startsWith ?key "head|") (or (and (= ?status 304) (!= (default (array/nth (str/split ?key "|") 5) "") "")) (and (= ?status 200) (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) "")))))) (and (str/startsWith ?key "head|") (= ?status 200) (not (and (!= (default (array/nth (str/split ?key "|") 5) "") "") (= (str/trim ?body) (default (array/nth (str/split ?key "|") 5) ""))))) (and (str/startsWith ?key "tree|") (= ?status 200))))
@@ -237,7 +237,7 @@ orbital GithubRepoOrbital {
                 (set @entity.heads (object/set @entity.heads @repo { commit: @head.commit, etag: @head.etag, at: (time/epoch-ms (time/now)) }))
                 (emit GITHUB_TREE_KEPT { key: (default (array/nth @parts 1) ""), repo: @repo, dir: (default (array/nth @parts 3) ""), want: (default (array/nth @parts 0) "") })))))
       TREE_FALLBACK -> ready when (not (object/has @entity.trees (default (array/nth (str/split ?key "|") 2) "")))
-        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") ".tree.json") } { key: (str/concat ?key "|" ?error), emit: { success: STALE_FILE, failure: STALE_FILE_MISSED } })
+        (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") "~" @config.branch ".tree.json") } { key: (str/concat ?key "|" ?error), emit: { success: STALE_FILE, failure: STALE_FILE_MISSED } })
       STALE_CACHED -> ready when ?found
         (let (
             (parts (str/split ?key "|"))
