@@ -6215,6 +6215,187 @@
    ]
   },
   {
+   "id": "settle-network-almost-idle-goes-on-at-the-almost-idle-event-of-the-navigated-frame",
+   "note": "A page that holds a live stream open never reaches networkIdle; networkAlmostIdle (at most two requests in flight) is the lifecycle event it waits for.",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    },
+    "waitFor": "networkAlmostIdle",
+    "settleMs": 250
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PAGE_NAVIGATE",
+     "payload": {
+      "key": "k1",
+      "url": "http://127.0.0.1:55292/shop/index.html"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "stage": "nav-lc",
+       "navUrl": "http://127.0.0.1:55292/shop/index.html"
+      },
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "nav-lc",
+         "method": "Page.setLifecycleEventsEnabled",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"enabled\":true}"
+        }
+       },
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "op",
+         "delayMs": 30000
+        }
+       }
+      ],
+      "neverEmits": [
+       "PAGE_LOADED"
+      ]
+     }
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "nav-lc",
+      "method": "Page.setLifecycleEventsEnabled",
+      "frame": "{\"id\":1,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "stage": "nav"
+      },
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "nav",
+         "method": "Page.navigate",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"url\":\"http://127.0.0.1:55292/shop/index.html\"}"
+        }
+       }
+      ]
+     },
+     "from": "busy"
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "nav",
+      "method": "Page.navigate",
+      "frame": "{\"id\":16,\"result\":{\"frameId\":\"F0FA88D58EEA3C0C49F9A7330DCEDF9D\",\"loaderId\":\"F4910899072F35F46CEB79B0EFD63854\",\"isDownload\":false},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "stage": "nav-wait",
+       "frameId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D"
+      },
+      "neverEmits": [
+       "PAGE_LOADED",
+       "CHROME_FAIL"
+      ]
+     },
+     "from": "busy"
+    },
+    {
+     "event": "CHROME_EVENT",
+     "payload": {
+      "method": "Page.loadEventFired",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "frame": "{\"method\":\"Page.loadEventFired\",\"params\":{\"timestamp\":318041.215883},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "stage": "nav-idle"
+      },
+      "neverEmits": [
+       "CDP_COMMAND",
+       "CHROME_TIMER_CANCEL"
+      ]
+     },
+     "from": "busy"
+    },
+    {
+     "event": "CHROME_EVENT",
+     "payload": {
+      "method": "Page.lifecycleEvent",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "frame": "{\"method\":\"Page.lifecycleEvent\",\"params\":{\"frameId\":\"OTHERFRAME\",\"loaderId\":\"L1\",\"name\":\"networkAlmostIdle\",\"timestamp\":1.5},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "stage": "nav-idle"
+      },
+      "neverEmits": [
+       "CDP_COMMAND"
+      ]
+     },
+     "from": "busy"
+    },
+    {
+     "event": "CHROME_EVENT",
+     "payload": {
+      "method": "Page.lifecycleEvent",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "frame": "{\"method\":\"Page.lifecycleEvent\",\"params\":{\"frameId\":\"F0FA88D58EEA3C0C49F9A7330DCEDF9D\",\"loaderId\":\"L1\",\"name\":\"networkAlmostIdle\",\"timestamp\":1.5},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "stage": "nav-fonts"
+      },
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "nav-fonts",
+         "method": "Runtime.evaluate",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"expression\":\"document.fonts.ready.then(() => true)\",\"awaitPromise\":true,\"returnByValue\":true}"
+        }
+       }
+      ]
+     },
+     "from": "busy"
+    }
+   ]
+  },
+  {
    "id": "settle-network-idle-with-zero-settle-reads-the-location-right-after-fonts",
    "config": {
     "scriptDir": "node_modules/",

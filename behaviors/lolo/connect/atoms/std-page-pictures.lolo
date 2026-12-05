@@ -1,0 +1,117 @@
+app std-page-pictures [
+  version: "1.0.0",
+  description: "std-page-pictures — photographs pages in a headless browser and keeps each picture as a row of the caller's entity. PICTURES_TAKE { items } queues pages ({ id, url, fullPage }); an item whose id is already queued replaces it. One page at a time, it asks the browser to open the url (PAGE_NAVIGATE), size the window (PAGE_VIEWPORT, the viewport knobs), and take a picture (PAGE_SCREENSHOT), all under the key knob, so the composer wires them to a std-chrome Chrome trait and wires its PAGE_LOADED, PAGE_VIEWPORT_SET, PAGE_SCREENSHOT_TAKEN and PAGE_FAILED back. The picture is upserted as base64 PNG in the imageField of the row of pictureEntity whose id is the item's id. A page that fails is tried once more at the end of the queue, then logged and skipped; a row that cannot be written is logged and skipped. When the queue is empty it answers PICTURES_TAKEN { taken, failed }."
+]
+type PagePicture = { id : string!, url : string!, fullPage : boolean, retried : boolean }
+
+orbital PagePicturesOrbital {
+  entity PagePictureRecord [persistent: page_pictures] {
+    @read none "A substrate atom: the composing program decides who reads its pictures through its own entity."
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows."
+    id : string!
+    png : string @description "The picture, base64 PNG." = ""
+  }
+
+  entity PagePicturesRun [runtime] {
+    id : string!
+    queue : [PagePicture] @description "The pages still to photograph, the current one first." = []
+    taken : number @description "Pictures stored in this run." = 0
+    failed : number @description "Pages given up on in this run." = 0
+  }
+
+  trait PagePictures -> PagePicturesRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURES_TAKE -> shooting when (> (array/len ?items) 0)
+        (set @entity.queue (array/map ?items (fn i { id: @i.id, url: @i.url, fullPage: (default @i.fullPage false), retried: false })))
+        (set @entity.taken 0)
+        (set @entity.failed 0)
+        (emit PICTURE_NEXT {})
+      PICTURES_TAKE -> idle
+        (emit PICTURES_TAKEN { taken: 0, failed: 0 })
+    }
+
+    state shooting {
+      INIT -> idle
+        (set @entity.queue [])
+      PICTURES_TAKE -> shooting
+        (set @entity.queue (array/concat (array/filter @entity.queue (fn q (not (array/some ?items (fn i (= @i.id @q.id)))))) (array/map ?items (fn i { id: @i.id, url: @i.url, fullPage: (default @i.fullPage false), retried: false }))))
+      PICTURE_NEXT -> idle when (= (array/len @entity.queue) 0)
+        (emit PICTURES_TAKEN { taken: @entity.taken, failed: @entity.failed })
+      PICTURE_NEXT -> shooting when (> (array/len @entity.queue) 0)
+        (emit PAGE_NAVIGATE { key: @config.key, url: (default (array/first (array/map @entity.queue (fn q @q.url))) "") })
+      PICTURE_LOADED -> shooting when (= ?key @config.key)
+        (emit PAGE_VIEWPORT { key: @config.key, width: @config.width, height: @config.height, deviceScaleFactor: 1, mobile: false, textZoom: 1 })
+      PICTURE_SIZED -> shooting when (= ?key @config.key)
+        (emit PAGE_SCREENSHOT { key: @config.key, fullPage: (array/some (array/take @entity.queue 1) (fn q (default @q.fullPage false))) })
+      PICTURE_SHOT -> shooting when (= ?key @config.key)
+        (persist upsert @config.pictureEntity (object/set { id: (default (array/first (array/map @entity.queue (fn q @q.id))) "") } @config.imageField (bytes/to-base64 ?png)) { emit: { success: PICTURE_SAVED, failure: PICTURE_UNSAVED } })
+      PICTURE_SAVED -> shooting
+        (set @entity.taken (+ @entity.taken 1))
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit PICTURE_NEXT {})
+      PICTURE_UNSAVED -> shooting
+        (log (str/concat "std-page-pictures.unsaved: " (default (array/first (array/map @entity.queue (fn q @q.id))) "") " " (default ?error "")) warn)
+        (set @entity.failed (+ @entity.failed 1))
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit PICTURE_NEXT {})
+      PICTURE_FAILED -> shooting when (and (= ?key @config.key) (array/some (array/take @entity.queue 1) (fn q (default @q.retried false))))
+        (log (str/concat "std-page-pictures.failed: " (default (array/first (array/map @entity.queue (fn q @q.id))) "") " " ?code " " ?error) warn)
+        (set @entity.failed (+ @entity.failed 1))
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit PICTURE_NEXT {})
+      PICTURE_FAILED -> shooting when (= ?key @config.key)
+        (log (str/concat "std-page-pictures.retry: " (default (array/first (array/map @entity.queue (fn q @q.id))) "") " " ?code " " ?error) warn)
+        (set @entity.queue (array/concat (array/drop @entity.queue 1) (array/map (array/take @entity.queue 1) (fn q { id: @q.id, url: @q.url, fullPage: (default @q.fullPage false), retried: true }))))
+        (emit PICTURE_NEXT {})
+    }
+
+    emits {
+      PICTURES_TAKEN -> external { taken : number!, failed : number! }
+        @description "The queue is empty: how many pictures were stored and how many pages were given up on."
+        @tier "primary"
+      PAGE_NAVIGATE -> external { key : string!, url : string! }
+        @description "Open the page in the headless browser; wire to std-chrome's PAGE_NAVIGATE."
+      PAGE_VIEWPORT -> external { key : string!, width : number!, height : number!, deviceScaleFactor : number!, mobile : boolean!, textZoom : number! }
+        @description "Size the browser window; wire to std-chrome's PAGE_VIEWPORT."
+      PAGE_SCREENSHOT -> external { key : string!, fullPage : boolean! }
+        @description "Take the page's picture; wire to std-chrome's PAGE_SCREENSHOT."
+      PICTURE_NEXT {}
+        @description "Internal: photograph the next page in the queue."
+        @tier "internal"
+    }
+
+    listens {
+      PICTURES_TAKE { items : [PagePicture]! }
+        @description "Pages to photograph: { id, url, fullPage }; the id names the picture's row."
+      PICTURE_NEXT {}
+      PICTURE_LOADED { key : string!, url : string!, title : string! }
+        @description "The browser opened the page: wire std-chrome's PAGE_LOADED here."
+      PICTURE_SIZED { key : string! }
+        @description "The window is sized: wire std-chrome's PAGE_VIEWPORT_SET here."
+      PICTURE_SHOT { key : string!, png : bytes! }
+        @description "The picture: wire std-chrome's PAGE_SCREENSHOT_TAKEN here."
+      PICTURE_FAILED { key : string!, error : string!, code : string! }
+        @description "The browser failed: wire std-chrome's PAGE_FAILED here."
+      PICTURE_SAVED {}
+      PICTURE_UNSAVED { error : string }
+    }
+
+    config {
+      pictureEntity : entity = PagePictureRecord
+        @description "The persisted entity a picture's row lives in; its id is the item's id."
+      imageField : string = "png"
+        @description "The string field of pictureEntity that holds the picture, base64 PNG."
+      key : string = "page-pictures"
+        @description "The browser key this atom's asks and answers carry."
+      width : number = 1280
+        @description "The window width, in CSS pixels."
+      height : number = 860
+        @description "The window height, in CSS pixels."
+    }
+  }
+
+  page boot as PagePicturesStart -> PagePictures
+}

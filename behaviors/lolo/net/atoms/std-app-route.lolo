@@ -9,7 +9,7 @@ type AppRouteBody = { event : string, targetTrait : string, entityId : string, p
 type AppRouteOptions = Map string AppRouteJson?
 type AppRouteHook = { inbound : string!, body : string!, headers : Map string string }
 type AppRouteAddress = string | AppRouteHook
-type AppRouteHookAnswer = { status : number!, body : string! }
+type AppRouteHookAnswer = { status : number!, body : string!, headers : Map string string }
 type AppRouteRequest = { key : string!, app : string!, address : AppRouteAddress!, payload : AppRouteJson, options : AppRouteOptions, clientId : string, mounting : boolean! }
 type AppRoutePending = { requestId : number!, key : string!, valid : boolean!, app : string!, orbital : string!, body : bytes!, responseHeaders : [AppRouteHeader]!, authorization : string!, awaitingAuth : boolean!, request : AppRouteRequest!, kind : string, ticket : string, clientId : string, since : string, hook : string, hookHeaders : Map string string }
 
@@ -239,8 +239,8 @@ orbital AppRouteOrbital {
         (set @entity.req (object/merge @entity.req { awaitingAuth: false }))
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.key @payload.key))
-        (let ((r (as @payload.result AppRouteHookAnswer)))
-          (emit RESPOND { requestId: @entity.req.requestId, status: @r.status, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string @r.body) }))
+        (let ((r (as @payload.result AppRouteHookAnswer)) (own (default @r.headers {})) (names (object/keys @own)))
+          (emit RESPOND { requestId: @entity.req.requestId, status: @r.status, headers: (array/concat @entity.req.responseHeaders (if (array/some @names (fn k (= (str/lower @k) "content-type"))) [] [{ name: "content-type", value: "application/json" }]) (array/map @names (fn k { name: @k, value: (object/get @own @k "") }))), body: (bytes/from-string @r.body) }))
         (set @entity.req null)
 
       APP_FAILED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.key @payload.key))

@@ -1,0 +1,674 @@
+{
+ "atom": "connect/atoms/std-page-pictures.lolo",
+ "trait": "PagePictures",
+ "note": "std-page-pictures PagePictures: a queue of pages photographed one at a time through std-chrome's asks, each picture upserted into the caller's entity; every positive case has a control.",
+ "cases": [
+  {
+   "id": "take-queues-the-pages-and-starts",
+   "note": "PICTURES_TAKE queues the items and starts with the first",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURES_TAKE",
+     "payload": {
+      "items": [
+       {
+        "id": "a",
+        "url": "http://x/a"
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true
+       }
+      ]
+     },
+     "from": "idle",
+     "entity": {
+      "id": "t",
+      "queue": [],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "state": "shooting",
+      "entity": {
+       "queue": [
+        {
+         "id": "a",
+         "url": "http://x/a",
+         "fullPage": false,
+         "retried": false
+        },
+        {
+         "id": "b",
+         "url": "http://x/b",
+         "fullPage": true,
+         "retried": false
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "PICTURE_NEXT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-take-with-no-pages-answers-at-once",
+   "note": "an empty PICTURES_TAKE answers PICTURES_TAKEN 0/0 and stays idle",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURES_TAKE",
+     "payload": {
+      "items": []
+     },
+     "from": "idle",
+     "entity": {
+      "id": "t",
+      "queue": [],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PICTURES_TAKEN",
+        "payload": {
+         "taken": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "take-while-shooting-replaces-a-queued-id",
+   "note": "a page already queued is replaced, a new one appended",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURES_TAKE",
+     "payload": {
+      "items": [
+       {
+        "id": "a",
+        "url": "http://x/a2"
+       },
+       {
+        "id": "c",
+        "url": "http://x/c"
+       }
+      ]
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "state": "shooting",
+      "entity": {
+       "queue": [
+        {
+         "id": "b",
+         "url": "http://x/b",
+         "fullPage": true,
+         "retried": false
+        },
+        {
+         "id": "a",
+         "url": "http://x/a2",
+         "fullPage": false,
+         "retried": false
+        },
+        {
+         "id": "c",
+         "url": "http://x/c",
+         "fullPage": false,
+         "retried": false
+        }
+       ]
+      },
+      "neverEmits": [
+       "PICTURE_NEXT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "next-opens-the-first-page",
+   "note": "PICTURE_NEXT asks the browser for the first queued url under the key",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_NEXT",
+     "payload": {},
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "state": "shooting",
+      "emits": [
+       {
+        "event": "PAGE_NAVIGATE",
+        "payload": {
+         "key": "page-pictures",
+         "url": "http://x/a"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-next-on-an-empty-queue-answers-the-run",
+   "note": "PICTURE_NEXT with nothing queued answers PICTURES_TAKEN and goes idle",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_NEXT",
+     "payload": {},
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [],
+      "taken": 2,
+      "failed": 1
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PICTURES_TAKEN",
+        "payload": {
+         "taken": 2,
+         "failed": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "loaded-sizes-the-window",
+   "note": "the page loaded under the key: size the window from the knobs",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_LOADED",
+     "payload": {
+      "key": "page-pictures",
+      "url": "http://x/a",
+      "title": "A"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PAGE_VIEWPORT",
+        "payload": {
+         "key": "page-pictures",
+         "width": 1280,
+         "height": 860,
+         "deviceScaleFactor": 1,
+         "mobile": false,
+         "textZoom": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-another-keys-load-is-ignored",
+   "note": "an answer under another key is not this atom's",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_LOADED",
+     "payload": {
+      "key": "other",
+      "url": "http://x/a",
+      "title": "A"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "sized-takes-a-full-page-picture-only-when-asked",
+   "note": "fullPage follows the current item",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_SIZED",
+     "payload": {
+      "key": "page-pictures"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       },
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PAGE_SCREENSHOT",
+        "payload": {
+         "key": "page-pictures",
+         "fullPage": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-sized-takes-the-window-picture",
+   "note": "an item without fullPage takes the window",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_SIZED",
+     "payload": {
+      "key": "page-pictures"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PAGE_SCREENSHOT",
+        "payload": {
+         "key": "page-pictures",
+         "fullPage": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "shot-upserts-the-picture-row",
+   "note": "the picture is upserted into pictureEntity",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_SHOT",
+     "payload": {
+      "key": "page-pictures",
+      "png": "iVBORw0KGgo="
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "upsert",
+        "arg1": "PagePictureRecord"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "saved-moves-on",
+   "note": "a stored picture counts and the next page goes",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_SAVED",
+     "payload": {},
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "entity": {
+       "queue": [
+        {
+         "id": "b",
+         "url": "http://x/b",
+         "fullPage": true,
+         "retried": false
+        }
+       ],
+       "taken": 1
+      },
+      "emits": [
+       {
+        "event": "PICTURE_NEXT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-unsaved-counts-a-failure-and-moves-on",
+   "note": "a row that could not be written is skipped, counted as failed",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_UNSAVED",
+     "payload": {
+      "error": "store down"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "entity": {
+       "queue": [
+        {
+         "id": "b",
+         "url": "http://x/b",
+         "fullPage": true,
+         "retried": false
+        }
+       ],
+       "taken": 0,
+       "failed": 1
+      },
+      "emits": [
+       {
+        "event": "PICTURE_NEXT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-page-is-tried-once-more-at-the-end",
+   "note": "the first failure requeues the page at the back, marked retried",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_FAILED",
+     "payload": {
+      "key": "page-pictures",
+      "error": "timeout",
+      "code": "timeout"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": false
+       },
+       {
+        "id": "b",
+        "url": "http://x/b",
+        "fullPage": true,
+        "retried": false
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "entity": {
+       "queue": [
+        {
+         "id": "b",
+         "url": "http://x/b",
+         "fullPage": true,
+         "retried": false
+        },
+        {
+         "id": "a",
+         "url": "http://x/a",
+         "fullPage": false,
+         "retried": true
+        }
+       ],
+       "failed": 0
+      },
+      "emits": [
+       {
+        "event": "PICTURE_NEXT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-retried-page-is-given-up",
+   "note": "the second failure drops the page and counts it",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PICTURE_FAILED",
+     "payload": {
+      "key": "page-pictures",
+      "error": "timeout",
+      "code": "timeout"
+     },
+     "from": "shooting",
+     "entity": {
+      "id": "t",
+      "queue": [
+       {
+        "id": "a",
+        "url": "http://x/a",
+        "fullPage": false,
+        "retried": true
+       }
+      ],
+      "taken": 0,
+      "failed": 0
+     },
+     "expect": {
+      "entity": {
+       "queue": [],
+       "failed": 1
+      },
+      "emits": [
+       {
+        "event": "PICTURE_NEXT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

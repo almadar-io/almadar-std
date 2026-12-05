@@ -425,7 +425,7 @@ orbital ChromeOrbital {
         (set @entity.op "navigate") (set @entity.callerKey @payload.key) (set @entity.stage "nav") (set @entity.loadSeen false) (set @entity.navSeen false)
         (emit CDP_COMMAND { key: "nav" method: "Page.navigate" sessionId: @entity.sessionId paramsJson: (json/stringify { url: @payload.url }) })
         (emit CHROME_TIMER_ARM { key: "op" delayMs: @config.navigationTimeoutMs })
-      PAGE_NAVIGATE -> busy when (= @config.waitFor "networkIdle")
+      PAGE_NAVIGATE -> busy when (!= @config.waitFor "load")
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "navigate") (set @entity.callerKey @payload.key) (set @entity.stage "nav-lc") (set @entity.loadSeen false) (set @entity.navSeen false) (set @entity.navUrl @payload.url)
         (emit CDP_COMMAND { key: "nav-lc" method: "Page.setLifecycleEventsEnabled" sessionId: @entity.sessionId paramsJson: (json/stringify { enabled: true }) })
@@ -595,7 +595,7 @@ orbital ChromeOrbital {
               (do
                 (set @entity.frameId @r.result.frameId)
                 (if @entity.loadSeen
-                  (if (= @config.waitFor "networkIdle")
+                  (if (!= @config.waitFor "load")
                     (set @entity.stage "nav-idle")
                     (do (emit CHROME_TIMER_CANCEL { key: "op" }) (set @entity.stage "nav-info") (emit CDP_COMMAND { key: "nav-info" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: @config.infoScript returnByValue: true }) })))
                   (set @entity.stage "nav-wait"))))))
@@ -604,11 +604,11 @@ orbital ChromeOrbital {
         (emit CDP_COMMAND { key: "nav" method: "Page.navigate" sessionId: @entity.sessionId paramsJson: (json/stringify { url: @entity.navUrl }) })
       CHROME_EVENT -> busy when (and (= @payload.method "Page.loadEventFired") (= (default @payload.sessionId "") (default @entity.sessionId "")) (= @entity.stage "nav"))
         (set @entity.loadSeen true)
-      CHROME_EVENT -> busy when (and (= @payload.method "Page.loadEventFired") (= (default @payload.sessionId "") (default @entity.sessionId "")) (= @entity.stage "nav-wait") (= @config.waitFor "networkIdle"))
+      CHROME_EVENT -> busy when (and (= @payload.method "Page.loadEventFired") (= (default @payload.sessionId "") (default @entity.sessionId "")) (= @entity.stage "nav-wait") (!= @config.waitFor "load"))
         (set @entity.stage "nav-idle")
       CHROME_EVENT -> busy when (and (= @payload.method "Page.lifecycleEvent") (= (default @payload.sessionId "") (default @entity.sessionId "")) (= @entity.stage "nav-idle"))
         (let ((e (json/parse @payload.frame LifecycleEvent)))
-          (when (and (!= @e null) (= @e.params.name "networkIdle") (= @e.params.frameId @entity.frameId))
+          (when (and (!= @e null) (= @e.params.name @config.waitFor) (= @e.params.frameId @entity.frameId))
             (do (set @entity.stage "nav-fonts") (emit CDP_COMMAND { key: "nav-fonts" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: @config.fontsScript awaitPromise: true returnByValue: true }) }))))
       CHROME_REPLY -> busy when (= @payload.key "nav-fonts")
         (let ((r (json/parse @payload.frame InjectReply)))
@@ -1124,13 +1124,13 @@ orbital ChromeOrbital {
         @label "Navigation timeout (ms)"
         @description "How long PAGE_NAVIGATE waits for the load event before answering PAGE_FAILED navigation-timeout. Resolution is the 100ms deadline check of std-delay."
         @tier "domain"
-      waitFor : "load" | "networkIdle" = "load"
+      waitFor : "load" | "networkIdle" | "networkAlmostIdle" = "load"
         @label "Navigation settle mode"
-        @description "What PAGE_NAVIGATE waits for. load answers PAGE_LOADED at the load event. networkIdle also enables Page.setLifecycleEventsEnabled, waits for a Page.lifecycleEvent named networkIdle of the navigated frame after the load event, evaluates fontsScript, then waits settleMs; the whole wait is inside navigationTimeoutMs."
+        @description "What PAGE_NAVIGATE waits for. load answers PAGE_LOADED at the load event. networkIdle (no request in flight for 500 ms) and networkAlmostIdle (at most two, for a page that holds a live stream open) also enable Page.setLifecycleEventsEnabled, wait for the Page.lifecycleEvent of that name on the navigated frame after the load event, evaluate fontsScript, then wait settleMs; the whole wait is inside navigationTimeoutMs."
         @tier "domain"
       settleMs : number = 0
         @label "Settle wait (ms)"
-        @description "With waitFor networkIdle, how long PAGE_NAVIGATE waits after network idle and fonts ready before it reads the location and answers PAGE_LOADED; it has no effect with waitFor load."
+        @description "With waitFor networkIdle or networkAlmostIdle, how long PAGE_NAVIGATE waits after that lifecycle event and fonts ready before it reads the location and answers PAGE_LOADED; it has no effect with waitFor load."
         @tier "domain"
       fontsScript : string = "document.fonts.ready.then(() => true)"
         @label "Fonts-ready expression"

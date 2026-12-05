@@ -391,6 +391,80 @@
       ]
     },
     {
+      "id": "bell-with-notifications-path-emits-and-navigates",
+      "config": { "notificationsPath": "/notifications" },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NOTIFY_PICKED",
+          "entity": { "id": "e" },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "emitCounts": { "NOTIFY_CLICK": 1 },
+            "effects": [
+              { "type": "navigate", "arg0": ["str/concat", "/", ["str/slice", "/notifications", 1]] }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-bell-without-notifications-path-emits-only",
+      "config": { "notificationsPath": "" },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NOTIFY_PICKED",
+          "entity": { "id": "e" },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "emitCounts": { "NOTIFY_CLICK": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "bell-popover-off-reaches-the-render-props",
+      "config": { "bellPopover": false },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              { "slot": "main", "props": { "children.0.notificationPopover": false } }
+            ]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control-bell-popover-defaults-on",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              { "slot": "main", "props": { "children.0.notificationPopover": true } }
+            ]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
       "id": "search-with-search-path-navigates-to-the-results-page",
       "note": "a submitted query also opens <searchPath>/<encoded query>",
       "config": {

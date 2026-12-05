@@ -23,7 +23,8 @@
           "expect": {
             "fired": true,
             "neverEmits": [
-              "DS_FAIL_MARKED"
+              "DS_FAIL_MARKED",
+              "DATASET_FAILED"
             ],
             "entity": {
               "dsToMark": [],
@@ -131,7 +132,8 @@
           "expect": {
             "fired": true,
             "neverEmits": [
-              "DS_FAIL_MARKED"
+              "DS_FAIL_MARKED",
+              "DATASET_FAILED"
             ],
             "emits": [
               {
@@ -244,7 +246,7 @@
       ]
     },
     {
-      "id": "control-a-refused-chunk-records-nothing",
+      "id": "a-refused-chunk-of-two-entities-splits-per-entity-so-the-allowed-one-is-still-written",
       "steps": [
         {
           "event": "DS_CHUNK_DONE",
@@ -253,6 +255,73 @@
             "dsMode": "seed",
             "dsWrittenLabels": [],
             "dsToMark": [],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  ["create", "Person", {"id": "p1"}],
+                  ["create", "Ticket", {"id": "t1"}]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_REFUSED",
+                  "payload": {
+                    "error": "denied"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 2
+                }
+              }
+            ],
+            "entity": {
+              "dsWrites": [
+                {"owner": "", "ops": [["create", "Person", {"id": "p1"}]]},
+                {"owner": "", "ops": [["create", "Ticket", {"id": "t1"}]]}
+              ]
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-chunk-records-nothing-written-and-keeps-the-seed-going-with-the-refusal-as-its-reason",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWriteAll": [
+              {
+                "store": "service_types",
+                "i": 0,
+                "label": "ServiceType",
+                "entity": "ServiceType",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
             "dsWrites": [
               {
                 "owner": "",
@@ -286,14 +355,22 @@
             "fired": true,
             "emits": [
               {
-                "event": "DATASET_FAILED",
+                "event": "DS_WRITE_NEXT",
                 "payload": {
-                  "error": "chunk written as '' (ServiceType): denied"
+                  "at": 0
                 }
               }
             ],
+            "entity": {
+              "dsWrittenLabels": [],
+              "dsRefusals": {
+                "ServiceType": "denied",
+                "store:service_types": "denied"
+              }
+            },
             "neverEmits": [
-              "DS_FAIL_MARKED"
+              "DS_FAIL_MARKED",
+              "DATASET_FAILED"
             ]
           }
         }

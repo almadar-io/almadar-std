@@ -72,6 +72,84 @@
       ]
     },
     {
+      "id": "channel-first-opening-asks-for-the-channel-row-and-writes-no-membership",
+      "config": { "channelFirst": true },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "OPEN_DM",
+          "payload": { "id": "u2", "name": "Bor" },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+          "expect": {
+            "state": "requesting",
+            "entity": { "dmChannel": "dm-u1-u2" },
+            "emits": [{ "event": "DM_CHANNEL_REQUESTED", "payload": { "channel": "dm-u1-u2", "name": "dm-u1-u2", "isDirect": true } }],
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "channel-first-the-channel_ready-answer-writes-both-memberships",
+      "config": { "channelFirst": true },
+      "entity": { "id": "x", "dmChannel": "dm-u1-u2", "dmTarget": "u2", "dmTargetName": "Bor" },
+      "steps": [
+        {
+          "from": "requesting",
+          "event": "DM_CHANNEL_READY",
+          "payload": { "id": "dm-u1-u2" },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+          "expect": {
+            "state": "opening",
+            "effects": [
+              { "type": "persist", "arg0": "upsert", "arg1": "ConversationMember" },
+              { "type": "persist", "arg0": "upsert", "arg1": "ConversationMember" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "channel-first-a-failed-channel-write-reports-the-open-failure",
+      "config": { "channelFirst": true },
+      "entity": { "id": "x", "dmChannel": "dm-u1-u2", "dmTarget": "u2", "dmTargetName": "Bor" },
+      "steps": [
+        {
+          "from": "requesting",
+          "event": "DM_CHANNEL_FAILED",
+          "payload": { "error": "boom", "code": "x" },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+          "expect": {
+            "state": "opening",
+            "emits": [{ "event": "DM_OPEN_FAILED", "payload": { "error": "boom", "code": "x" } }],
+            "neverEmits": ["DM_OPENED"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-the-knob-the-memberships-are-written-at-once",
+      "config": { "channelFirst": false },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "OPEN_DM",
+          "payload": { "id": "u2", "name": "Bor" },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+          "expect": {
+            "state": "opening",
+            "neverEmits": ["DM_CHANNEL_REQUESTED"],
+            "effects": [
+              { "type": "persist", "arg0": "upsert", "arg1": "ConversationMember" },
+              { "type": "persist", "arg0": "upsert", "arg1": "ConversationMember" }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control-the-first-membership-write-only-records-itself",
       "config": {},
       "entity": { "id": "x", "dmChannel": "dm-u1-u2", "dmTarget": "u2", "dmTargetName": "Bor", "dmSelfReady": false, "dmPeerReady": false },
