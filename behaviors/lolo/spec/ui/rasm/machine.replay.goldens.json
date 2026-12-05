@@ -3,7 +3,7 @@
  "trait": "RasmMachine",
  "cases": [
   {
-   "id": "describe-groups-transitions-by-pair",
+   "id": "describe-gives-each-event-between-two-states-its-own-wire",
    "now": 1700000000000,
    "config": {
     "id": "m",
@@ -545,6 +545,811 @@
         }
        }
       ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-quiet-emit-draws-no-chip-and-no-note",
+   "now": 1700000000000,
+   "config": {
+    "id": "m",
+    "nowLabel": "machine.now",
+    "quietEmits": [
+     "DONE"
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 600,
+     "h": 400
+    },
+    "looks": {
+     "machine/state/idle": {
+      "fill": "#111",
+      "stroke": "#222",
+      "strokeWidth": 1,
+      "textColor": "#eee",
+      "font": "14px sans"
+     },
+     "machine/state/active": {
+      "fill": "#121",
+      "stroke": "#2a2",
+      "strokeWidth": 2,
+      "textColor": "#efe",
+      "font": "14px sans"
+     },
+     "machine/state/visited": {
+      "fill": "#112",
+      "stroke": "#22a",
+      "strokeWidth": 1,
+      "textColor": "#eef",
+      "font": "14px sans"
+     },
+     "machine/event/idle": {
+      "textColor": "#ccc",
+      "font": "12px sans"
+     },
+     "machine/event/lit": {
+      "textColor": "#fff",
+      "font": "12px sans"
+     },
+     "machine/wire/idle": {
+      "stroke": "#555",
+      "strokeWidth": 1
+     },
+     "machine/wire/next": {
+      "stroke": "#88a",
+      "strokeWidth": 1
+     },
+     "machine/wire/lit": {
+      "stroke": "#fa0",
+      "strokeWidth": 2
+     },
+     "machine/pill/idle": {
+      "fill": "#333",
+      "stroke": "#444",
+      "strokeWidth": 1
+     },
+     "machine/pill/next": {
+      "fill": "#336",
+      "stroke": "#447",
+      "strokeWidth": 1
+     },
+     "machine/pill/lit": {
+      "fill": "#630",
+      "stroke": "#740",
+      "strokeWidth": 1
+     },
+     "machine/pill/hovered": {
+      "fill": "#444"
+     },
+     "machine/guard/idle": {
+      "fill": "#aa0",
+      "stroke": "#bb0",
+      "strokeWidth": 1
+     },
+     "machine/guard/refused": {
+      "fill": "#a00",
+      "stroke": "#b00"
+     },
+     "machine/badge/idle": {
+      "fill": "#0a0",
+      "stroke": "#0b0",
+      "strokeWidth": 1,
+      "textColor": "#000",
+      "font": "10px sans"
+     },
+     "machine/token/idle": {
+      "fill": "#fff",
+      "stroke": "#eee",
+      "strokeWidth": 1
+     },
+     "machine/bloom/idle": {
+      "stroke": "#0f0",
+      "strokeWidth": 2
+     },
+     "machine/effect/set": {
+      "fill": "#f0f",
+      "stroke": "#e0e",
+      "strokeWidth": 1
+     },
+     "machine/effect/other": {
+      "fill": "#999",
+      "stroke": "#888",
+      "strokeWidth": 1
+     }
+    },
+    "from": "",
+    "fired": "",
+    "firedMs": 0,
+    "refused": "",
+    "refusedMs": 0,
+    "hovered": "",
+    "direction": "ltr",
+    "reduced": false,
+    "extentH": -1,
+    "error": ""
+   },
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DESCRIBED",
+     "payload": {
+      "result": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          },
+          {
+           "name": "b",
+           "isInitial": false
+          },
+          {
+           "name": "c",
+           "isInitial": false
+          }
+         ],
+         "transitions": [
+          {
+           "from": "a",
+           "to": "b",
+           "event": "GO",
+           "guard": [
+            "validate/required",
+            "@payload.x"
+           ],
+           "effects": [
+            [
+             "set",
+             "@entity.x",
+             "@payload.x"
+            ],
+            [
+             "emit",
+             "DONE"
+            ]
+           ]
+          },
+          {
+           "from": "a",
+           "to": "a",
+           "event": "GO",
+           "guard": null,
+           "effects": [
+            [
+             "emit",
+             "REFUSED"
+            ]
+           ]
+          },
+          {
+           "from": "b",
+           "to": "c",
+           "event": "NEXT",
+           "guard": null,
+           "effects": [
+            [
+             "render-ui",
+             "main",
+             null
+            ]
+           ]
+          },
+          {
+           "from": "c",
+           "to": "a",
+           "event": "RESET",
+           "guard": null,
+           "effects": []
+          },
+          {
+           "from": "b",
+           "to": "a",
+           "event": "RESET",
+           "guard": null,
+           "effects": []
+          }
+         ]
+        }
+       }
+      }
+     },
+     "expect": {
+      "state": "measuring",
+      "entity": {
+       "groups": [
+        {
+         "id": "g0",
+         "from": "a",
+         "to": "b",
+         "segs": [
+          {
+           "event": "GO",
+           "guarded": true,
+           "heads": [
+            "set"
+           ],
+           "notes": [
+            "set @entity.x"
+           ]
+          }
+         ]
+        },
+        {
+         "id": "g1",
+         "from": "a",
+         "to": "a",
+         "segs": [
+          {
+           "event": "GO",
+           "guarded": false,
+           "heads": [
+            "emit"
+           ],
+           "notes": [
+            "emit REFUSED"
+           ]
+          }
+         ]
+        },
+        {
+         "id": "g2",
+         "from": "b",
+         "to": "c",
+         "segs": [
+          {
+           "event": "NEXT",
+           "guarded": false,
+           "heads": [
+            "render-ui"
+           ],
+           "notes": [
+            "render-ui main"
+           ]
+          }
+         ]
+        },
+        {
+         "id": "g3",
+         "from": "c",
+         "to": "a",
+         "segs": [
+          {
+           "event": "RESET",
+           "guarded": false,
+           "heads": [],
+           "notes": []
+          }
+         ]
+        },
+        {
+         "id": "g4",
+         "from": "b",
+         "to": "a",
+         "segs": [
+          {
+           "event": "RESET",
+           "guarded": false,
+           "heads": [],
+           "notes": []
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "from": "measuring",
+     "event": "MACHINE_PAINT",
+     "payload": {
+      "n": 2
+     },
+     "expect": {
+      "state": "measuring",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "m",
+         "z": 3,
+         "texts": [],
+         "nodes": [
+          {
+           "type": "draw-text",
+           "id": "m-m-s-a",
+           "text": "a",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 3
+           },
+           "align": "left",
+           "baseline": "top",
+           "color": "rgba(0,0,0,0)",
+           "font": "14px sans",
+           "measure": true,
+           "hit": false
+          },
+          {
+           "type": "draw-text",
+           "id": "m-m-s-b",
+           "text": "b",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 3
+           },
+           "align": "left",
+           "baseline": "top",
+           "color": "rgba(0,0,0,0)",
+           "font": "14px sans",
+           "measure": true,
+           "hit": false
+          },
+          {
+           "type": "draw-text",
+           "id": "m-m-s-c",
+           "text": "c",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 3
+           },
+           "align": "left",
+           "baseline": "top",
+           "color": "rgba(0,0,0,0)",
+           "font": "14px sans",
+           "measure": true,
+           "hit": false
+          },
+          {
+           "type": "draw-text",
+           "id": "m-m-e-GO",
+           "text": "GO",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 3
+           },
+           "align": "left",
+           "baseline": "top",
+           "color": "rgba(0,0,0,0)",
+           "font": "12px sans",
+           "measure": true,
+           "hit": false
+          },
+          {
+           "type": "draw-text",
+           "id": "m-m-e-NEXT",
+           "text": "NEXT",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 3
+           },
+           "align": "left",
+           "baseline": "top",
+           "color": "rgba(0,0,0,0)",
+           "font": "12px sans",
+           "measure": true,
+           "hit": false
+          },
+          {
+           "type": "draw-text",
+           "id": "m-m-e-RESET",
+           "text": "RESET",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 3
+           },
+           "align": "left",
+           "baseline": "top",
+           "color": "rgba(0,0,0,0)",
+           "font": "12px sans",
+           "measure": true,
+           "hit": false
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two-events-between-the-same-states-get-a-wire-each",
+   "now": 1700000000000,
+   "config": {
+    "id": "m",
+    "nowLabel": "machine.now"
+   },
+   "entity": {
+    "id": "m",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 600,
+     "h": 400
+    },
+    "looks": {
+     "machine/state/idle": {
+      "fill": "#111",
+      "stroke": "#222",
+      "strokeWidth": 1,
+      "textColor": "#eee",
+      "font": "14px sans"
+     },
+     "machine/state/active": {
+      "fill": "#121",
+      "stroke": "#2a2",
+      "strokeWidth": 2,
+      "textColor": "#efe",
+      "font": "14px sans"
+     },
+     "machine/state/visited": {
+      "fill": "#112",
+      "stroke": "#22a",
+      "strokeWidth": 1,
+      "textColor": "#eef",
+      "font": "14px sans"
+     },
+     "machine/event/idle": {
+      "textColor": "#ccc",
+      "font": "12px sans"
+     },
+     "machine/event/lit": {
+      "textColor": "#fff",
+      "font": "12px sans"
+     },
+     "machine/wire/idle": {
+      "stroke": "#555",
+      "strokeWidth": 1
+     },
+     "machine/wire/next": {
+      "stroke": "#88a",
+      "strokeWidth": 1
+     },
+     "machine/wire/lit": {
+      "stroke": "#fa0",
+      "strokeWidth": 2
+     },
+     "machine/pill/idle": {
+      "fill": "#333",
+      "stroke": "#444",
+      "strokeWidth": 1
+     },
+     "machine/pill/next": {
+      "fill": "#336",
+      "stroke": "#447",
+      "strokeWidth": 1
+     },
+     "machine/pill/lit": {
+      "fill": "#630",
+      "stroke": "#740",
+      "strokeWidth": 1
+     },
+     "machine/pill/hovered": {
+      "fill": "#444"
+     },
+     "machine/guard/idle": {
+      "fill": "#aa0",
+      "stroke": "#bb0",
+      "strokeWidth": 1
+     },
+     "machine/guard/refused": {
+      "fill": "#a00",
+      "stroke": "#b00"
+     },
+     "machine/badge/idle": {
+      "fill": "#0a0",
+      "stroke": "#0b0",
+      "strokeWidth": 1,
+      "textColor": "#000",
+      "font": "10px sans"
+     },
+     "machine/token/idle": {
+      "fill": "#fff",
+      "stroke": "#eee",
+      "strokeWidth": 1
+     },
+     "machine/bloom/idle": {
+      "stroke": "#0f0",
+      "strokeWidth": 2
+     },
+     "machine/effect/set": {
+      "fill": "#f0f",
+      "stroke": "#e0e",
+      "strokeWidth": 1
+     },
+     "machine/effect/other": {
+      "fill": "#999",
+      "stroke": "#888",
+      "strokeWidth": 1
+     }
+    },
+    "from": "",
+    "fired": "",
+    "firedMs": 0,
+    "refused": "",
+    "refusedMs": 0,
+    "hovered": "",
+    "direction": "ltr",
+    "reduced": false,
+    "extentH": -1,
+    "error": ""
+   },
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DESCRIBED",
+     "payload": {
+      "result": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          },
+          {
+           "name": "b",
+           "isInitial": false
+          }
+         ],
+         "transitions": [
+          {
+           "from": "a",
+           "to": "b",
+           "event": "GO",
+           "guard": null,
+           "effects": []
+          },
+          {
+           "from": "a",
+           "to": "b",
+           "event": "SKIP",
+           "guard": null,
+           "effects": []
+          }
+         ]
+        }
+       }
+      }
+     },
+     "expect": {
+      "state": "measuring",
+      "entity": {
+       "groups": [
+        {
+         "id": "g0",
+         "from": "a",
+         "to": "b",
+         "segs": [
+          {
+           "event": "GO",
+           "guarded": false,
+           "heads": [],
+           "notes": []
+          }
+         ]
+        },
+        {
+         "id": "g1",
+         "from": "a",
+         "to": "b",
+         "segs": [
+          {
+           "event": "SKIP",
+           "guarded": false,
+           "heads": [],
+           "notes": []
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-two-arms-of-one-event-share-its-wire",
+   "now": 1700000000000,
+   "config": {
+    "id": "m",
+    "nowLabel": "machine.now"
+   },
+   "entity": {
+    "id": "m",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 600,
+     "h": 400
+    },
+    "looks": {
+     "machine/state/idle": {
+      "fill": "#111",
+      "stroke": "#222",
+      "strokeWidth": 1,
+      "textColor": "#eee",
+      "font": "14px sans"
+     },
+     "machine/state/active": {
+      "fill": "#121",
+      "stroke": "#2a2",
+      "strokeWidth": 2,
+      "textColor": "#efe",
+      "font": "14px sans"
+     },
+     "machine/state/visited": {
+      "fill": "#112",
+      "stroke": "#22a",
+      "strokeWidth": 1,
+      "textColor": "#eef",
+      "font": "14px sans"
+     },
+     "machine/event/idle": {
+      "textColor": "#ccc",
+      "font": "12px sans"
+     },
+     "machine/event/lit": {
+      "textColor": "#fff",
+      "font": "12px sans"
+     },
+     "machine/wire/idle": {
+      "stroke": "#555",
+      "strokeWidth": 1
+     },
+     "machine/wire/next": {
+      "stroke": "#88a",
+      "strokeWidth": 1
+     },
+     "machine/wire/lit": {
+      "stroke": "#fa0",
+      "strokeWidth": 2
+     },
+     "machine/pill/idle": {
+      "fill": "#333",
+      "stroke": "#444",
+      "strokeWidth": 1
+     },
+     "machine/pill/next": {
+      "fill": "#336",
+      "stroke": "#447",
+      "strokeWidth": 1
+     },
+     "machine/pill/lit": {
+      "fill": "#630",
+      "stroke": "#740",
+      "strokeWidth": 1
+     },
+     "machine/pill/hovered": {
+      "fill": "#444"
+     },
+     "machine/guard/idle": {
+      "fill": "#aa0",
+      "stroke": "#bb0",
+      "strokeWidth": 1
+     },
+     "machine/guard/refused": {
+      "fill": "#a00",
+      "stroke": "#b00"
+     },
+     "machine/badge/idle": {
+      "fill": "#0a0",
+      "stroke": "#0b0",
+      "strokeWidth": 1,
+      "textColor": "#000",
+      "font": "10px sans"
+     },
+     "machine/token/idle": {
+      "fill": "#fff",
+      "stroke": "#eee",
+      "strokeWidth": 1
+     },
+     "machine/bloom/idle": {
+      "stroke": "#0f0",
+      "strokeWidth": 2
+     },
+     "machine/effect/set": {
+      "fill": "#f0f",
+      "stroke": "#e0e",
+      "strokeWidth": 1
+     },
+     "machine/effect/other": {
+      "fill": "#999",
+      "stroke": "#888",
+      "strokeWidth": 1
+     }
+    },
+    "from": "",
+    "fired": "",
+    "firedMs": 0,
+    "refused": "",
+    "refusedMs": 0,
+    "hovered": "",
+    "direction": "ltr",
+    "reduced": false,
+    "extentH": -1,
+    "error": ""
+   },
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DESCRIBED",
+     "payload": {
+      "result": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          },
+          {
+           "name": "b",
+           "isInitial": false
+          }
+         ],
+         "transitions": [
+          {
+           "from": "a",
+           "to": "b",
+           "event": "GO",
+           "guard": [
+            "validate/required",
+            "@payload.x"
+           ],
+           "effects": []
+          },
+          {
+           "from": "a",
+           "to": "b",
+           "event": "GO",
+           "guard": null,
+           "effects": []
+          }
+         ]
+        }
+       }
+      }
+     },
+     "expect": {
+      "state": "measuring",
+      "entity": {
+       "groups": [
+        {
+         "id": "g0",
+         "from": "a",
+         "to": "b",
+         "segs": [
+          {
+           "event": "GO",
+           "guarded": true,
+           "heads": [],
+           "notes": []
+          }
+         ]
+        }
+       ]
+      }
      }
     }
    ]
@@ -1930,7 +2735,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -1963,7 +2768,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -2550,7 +3355,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -2583,7 +3388,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -3491,7 +4296,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#88a",
              "opacity": 1,
              "hit": false
@@ -3524,7 +4329,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -4631,7 +5436,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -4667,7 +5472,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#88a",
              "opacity": 1,
              "hit": false
@@ -5894,7 +6699,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -5927,7 +6732,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -7207,6 +8012,390 @@
    ]
   },
   {
+   "id": "a-passive-event-is-drawn-but-pressing-it-picks-nothing",
+   "now": 1700000000000,
+   "config": {
+    "id": "m",
+    "nowLabel": "machine.now",
+    "passive": [
+     "GO"
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 600,
+     "h": 400
+    },
+    "looks": {
+     "machine/state/idle": {
+      "fill": "#111",
+      "stroke": "#222",
+      "strokeWidth": 1,
+      "textColor": "#eee",
+      "font": "14px sans"
+     },
+     "machine/state/active": {
+      "fill": "#121",
+      "stroke": "#2a2",
+      "strokeWidth": 2,
+      "textColor": "#efe",
+      "font": "14px sans"
+     },
+     "machine/state/visited": {
+      "fill": "#112",
+      "stroke": "#22a",
+      "strokeWidth": 1,
+      "textColor": "#eef",
+      "font": "14px sans"
+     },
+     "machine/event/idle": {
+      "textColor": "#ccc",
+      "font": "12px sans"
+     },
+     "machine/event/lit": {
+      "textColor": "#fff",
+      "font": "12px sans"
+     },
+     "machine/wire/idle": {
+      "stroke": "#555",
+      "strokeWidth": 1
+     },
+     "machine/wire/next": {
+      "stroke": "#88a",
+      "strokeWidth": 1
+     },
+     "machine/wire/lit": {
+      "stroke": "#fa0",
+      "strokeWidth": 2
+     },
+     "machine/pill/idle": {
+      "fill": "#333",
+      "stroke": "#444",
+      "strokeWidth": 1
+     },
+     "machine/pill/next": {
+      "fill": "#336",
+      "stroke": "#447",
+      "strokeWidth": 1
+     },
+     "machine/pill/lit": {
+      "fill": "#630",
+      "stroke": "#740",
+      "strokeWidth": 1
+     },
+     "machine/pill/hovered": {
+      "fill": "#444"
+     },
+     "machine/guard/idle": {
+      "fill": "#aa0",
+      "stroke": "#bb0",
+      "strokeWidth": 1
+     },
+     "machine/guard/refused": {
+      "fill": "#a00",
+      "stroke": "#b00"
+     },
+     "machine/badge/idle": {
+      "fill": "#0a0",
+      "stroke": "#0b0",
+      "strokeWidth": 1,
+      "textColor": "#000",
+      "font": "10px sans"
+     },
+     "machine/token/idle": {
+      "fill": "#fff",
+      "stroke": "#eee",
+      "strokeWidth": 1
+     },
+     "machine/bloom/idle": {
+      "stroke": "#0f0",
+      "strokeWidth": 2
+     },
+     "machine/effect/set": {
+      "fill": "#f0f",
+      "stroke": "#e0e",
+      "strokeWidth": 1
+     },
+     "machine/effect/other": {
+      "fill": "#999",
+      "stroke": "#888",
+      "strokeWidth": 1
+     }
+    },
+    "from": "",
+    "fired": "",
+    "firedMs": 0,
+    "refused": "",
+    "refusedMs": 0,
+    "hovered": "",
+    "direction": "ltr",
+    "reduced": false,
+    "extentH": 250,
+    "error": "",
+    "states": [
+     {
+      "name": "a",
+      "isInitial": true
+     },
+     {
+      "name": "b",
+      "isInitial": false
+     },
+     {
+      "name": "c",
+      "isInitial": false
+     }
+    ],
+    "groups": [
+     {
+      "id": "g0",
+      "from": "a",
+      "to": "b",
+      "segs": [
+       {
+        "event": "GO",
+        "guarded": true,
+        "heads": [
+         "set",
+         "emit"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g1",
+      "from": "a",
+      "to": "a",
+      "segs": [
+       {
+        "event": "GO",
+        "guarded": false,
+        "heads": [
+         "emit"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g2",
+      "from": "b",
+      "to": "c",
+      "segs": [
+       {
+        "event": "NEXT",
+        "guarded": false,
+        "heads": [
+         "render-ui"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g3",
+      "from": "c",
+      "to": "a",
+      "segs": [
+       {
+        "event": "RESET",
+        "guarded": false,
+        "heads": []
+       }
+      ]
+     },
+     {
+      "id": "g4",
+      "from": "b",
+      "to": "a",
+      "segs": [
+       {
+        "event": "RESET",
+        "guarded": false,
+        "heads": []
+       }
+      ]
+     }
+    ],
+    "widths": {
+     "m-m-s-a": 10,
+     "m-m-s-b": 20,
+     "m-m-s-c": 30,
+     "m-m-e-GO": 40,
+     "m-m-e-NEXT": 50,
+     "m-m-e-RESET": 60
+    },
+    "active": "a",
+    "visited": [
+     "a"
+    ],
+    "paints": 1,
+    "nodes": [
+     {
+      "id": "a",
+      "label": "a",
+      "width": 64,
+      "height": 44,
+      "x": 0,
+      "y": 0,
+      "rank": 0
+     },
+     {
+      "id": "b",
+      "label": "b",
+      "width": 64,
+      "height": 44,
+      "x": 200,
+      "y": 0,
+      "rank": 1
+     },
+     {
+      "id": "c",
+      "label": "c",
+      "width": 74,
+      "height": 44,
+      "x": 200,
+      "y": 120,
+      "rank": 2
+     }
+    ],
+    "edges": [
+     {
+      "id": "g0",
+      "source": "a",
+      "target": "b",
+      "label": "g0",
+      "labelWidth": 90,
+      "labelHeight": 24,
+      "points": [
+       {
+        "x": 64,
+        "y": 22
+       },
+       {
+        "x": 200,
+        "y": 22
+       }
+      ],
+      "labelX": 100,
+      "labelY": 10,
+      "reversed": false
+     },
+     {
+      "id": "g2",
+      "source": "b",
+      "target": "c",
+      "label": "g2",
+      "labelWidth": 80,
+      "labelHeight": 24,
+      "points": [
+       {
+        "x": 232,
+        "y": 44
+       },
+       {
+        "x": 232,
+        "y": 120
+       }
+      ],
+      "labelX": 240,
+      "labelY": 70,
+      "reversed": false
+     },
+     {
+      "id": "g3",
+      "source": "c",
+      "target": "a",
+      "label": "g3",
+      "labelWidth": 80,
+      "labelHeight": 24,
+      "points": [
+       {
+        "x": 200,
+        "y": 142
+       },
+       {
+        "x": 32,
+        "y": 142
+       },
+       {
+        "x": 32,
+        "y": 44
+       }
+      ],
+      "labelX": 60,
+      "labelY": 130,
+      "reversed": true
+     }
+    ],
+    "layoutW": 300,
+    "layoutH": 200
+   },
+   "steps": [
+    {
+     "from": "showing",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "m-ev-g0-GO",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "state": "showing",
+      "neverEmits": [
+       "MACHINE_PICK"
+      ]
+     }
+    },
+    {
+     "from": "showing",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "m-ev-g2-NEXT",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "state": "showing",
+      "neverEmits": [
+       "MACHINE_PICK"
+      ]
+     }
+    },
+    {
+     "from": "showing",
+     "event": "RASM_ACCESS",
+     "payload": {
+      "target": "m-ev-g0-GO",
+      "action": "activate"
+     },
+     "expect": {
+      "state": "showing",
+      "neverEmits": [
+       "MACHINE_PICK"
+      ]
+     }
+    },
+    {
+     "from": "showing",
+     "event": "RASM_ACCESS",
+     "payload": {
+      "target": "m-ev-g2-NEXT",
+      "action": "activate"
+     },
+     "expect": {
+      "state": "showing",
+      "neverEmits": [
+       "MACHINE_PICK"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "rtl-mirrors",
    "now": 1700000000000,
    "config": {
@@ -7649,7 +8838,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L7 -4 L7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -7682,7 +8871,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L7 -4 L7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -8596,7 +9785,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#88a",
              "opacity": 1,
              "hit": false
@@ -8629,7 +9818,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -13244,7 +14433,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -13277,7 +14466,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -13864,7 +15053,7 @@
               "y": 120,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 -7 L4 -7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false
@@ -13897,7 +15086,7 @@
               "y": 44,
               "z": 3
              },
-             "d": "M0 0 L-7 -4 L-7 4 Z",
+             "d": "M0 0 L-4 7 L4 7 Z",
              "fill": "#555",
              "opacity": 1,
              "hit": false

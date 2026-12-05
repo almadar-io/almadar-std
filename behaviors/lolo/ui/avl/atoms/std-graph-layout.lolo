@@ -137,10 +137,13 @@ orbital GraphLayoutOrbital {
                                       points: [{ x: @cx, y: (+ @sy @sh) }, { x: @cx, y: @ty }],
                                       labelX: (- @cx (math/floor (/ @f.lw 2))), labelY: (+ @sy @sh @config.rankGap) }
                                     (if (= @f.kind "self")
-                                      (let ((xr (+ (- @cx (math/floor (/ @sw 2))) @sw)))
-                                        { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
-                                          points: [{ x: @xr, y: (+ @sy (math/floor (* @sh 0.3))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (* @sh 0.3))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (* @sh 0.7))) }, { x: @xr, y: (+ @sy (math/floor (* @sh 0.7))) }],
-                                          labelX: (+ @xr @loop @config.edgeGap), labelY: (+ @sy (math/floor (/ (- @sh @f.lh) 2))) })
+                                      (let ((xr (+ (- @cx (math/floor (/ @sw 2))) @sw))
+                                            (mates (array/filter @info (fn o (and (= @o.kind "self") (= @o.s @f.s)))))
+                                            (k (array/findIndex (array/filter @info (fn o (and (= @o.kind "self") (= @o.s @f.s)))) (fn o (= @o.id @e.id)))))
+                                        (let ((n (array/len @mates)) (mid (+ @sy (/ @sh 2))) (row (+ @f.lh @config.edgeGap)))
+                                          { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
+                                            points: [{ x: @xr, y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.3)) @n) 0))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.3)) @n) 0))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.7)) @n) 0))) }, { x: @xr, y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.7)) @n) 0))) }],
+                                            labelX: (+ @xr @loop @config.edgeGap), labelY: (math/floor (- (+ @mid (* (- @k (/ (- @n 1) 2)) @row)) (/ @f.lh 2))) }))
                                       (if (= @f.kind "left")
                                         (let ((lk (math/max 0 (array/findIndex (object/get @left "lanes") (fn L (array/some @L (fn m (= @m.id @e.id))))))))
                                          (let ((lx (- @colLeft (default (array/nth @leftOff @lk) 0)))

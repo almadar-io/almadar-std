@@ -173,9 +173,19 @@ orbital AppRouteOrbital {
         (emit TICKET_WAIT { key: (str/concat "atkt-" (default @entity.req.ticket "")), requestId: @entity.req.requestId })
         (emit APP_STREAM_TAKE { requestId: @entity.req.requestId, ticket: (default @entity.req.ticket "") })
 
-      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook"))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.authorization ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
         (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
+
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (!= @entity.req.authorization ""))
+        (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders, clientId: (str/concat "hook-" @entity.req.requestId) }))
+        (emit APP_REQUEST { key: (str/concat @entity.req.key "-hookauth"), app: @entity.req.app, address: "BEARER_PRESENT", mounting: false, clientId: (str/concat "hook-" @entity.req.requestId), payload: { requestId: @entity.req.requestId, authorization: @entity.req.authorization, clientId: (str/concat "hook-" @entity.req.requestId) }, options: { entityId: (str/concat "bind-" @entity.req.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
+
+      APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key))
+        (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, clientId: (default @entity.req.clientId ""), address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
+
+      APP_FAILED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key))
+        (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, clientId: (default @entity.req.clientId ""), address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (= (str/concat @entity.req.key "-mintauth") @payload.key))
         (emit APP_TICKET_MINT { requestId: @entity.req.requestId, clientId: (default @entity.req.clientId "") })
