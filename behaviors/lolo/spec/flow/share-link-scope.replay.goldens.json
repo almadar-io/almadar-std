@@ -1,0 +1,294 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "LinkScope",
+  "note": "The one resolver another page composes: a link token becomes the link id and the scope it opens, or a refusal; the hash check is LinkResolve's.",
+  "cases": [
+    {
+      "id": "a-token-is-handed-to-the-link-resolver-under-the-callers-key",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "key": ""
+          },
+          "event": "SCOPE_ASK",
+          "payload": {
+            "key": "take",
+            "token": "abc"
+          },
+          "expect": {
+            "state": "asking",
+            "entity": {
+              "key": "take"
+            },
+            "emits": [
+              {
+                "event": "LINK_SCOPE_RESOLVE",
+                "payload": {
+                  "key": "take",
+                  "token": "abc"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-token-is-refused-without-asking-the-resolver",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "key": ""
+          },
+          "event": "SCOPE_ASK",
+          "payload": {
+            "key": "take",
+            "token": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_SCOPE_REFUSED",
+                "payload": {
+                  "key": "take",
+                  "code": "unknown"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LINK_SCOPE_RESOLVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-open-hub-link-answers-its-id-and-scope",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take"
+          },
+          "event": "SCOPE_RESOLVED",
+          "payload": {
+            "key": "take",
+            "id": "L1",
+            "row": {
+              "id": "L1",
+              "targetId": "c1",
+              "title": "Zeleni dom",
+              "status": "open",
+              "linkKind": "hub",
+              "scopeId": "c1",
+              "holderEmail": "marko@x.si",
+              "invitedBy": "Tina"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_SCOPE_FOUND",
+                "payload": {
+                  "key": "take",
+                  "linkId": "L1",
+                  "scopeId": "c1",
+                  "holderEmail": "marko@x.si",
+                  "invitedBy": "Tina"
+                }
+              }
+            ],
+            "emitCounts": {
+              "LINK_SCOPE_FOUND": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-revoked-link-is-closed",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take"
+          },
+          "event": "SCOPE_RESOLVED",
+          "payload": {
+            "key": "take",
+            "id": "L1",
+            "row": {
+              "id": "L1",
+              "targetId": "c1",
+              "title": "Zeleni dom",
+              "status": "revoked",
+              "linkKind": "hub",
+              "scopeId": "c1",
+              "holderEmail": "",
+              "invitedBy": ""
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_SCOPE_REFUSED",
+                "payload": {
+                  "key": "take",
+                  "code": "closed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LINK_SCOPE_FOUND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-one-item-link-has-no-hub-scope",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take"
+          },
+          "event": "SCOPE_RESOLVED",
+          "payload": {
+            "key": "take",
+            "id": "L2",
+            "row": {
+              "id": "L1",
+              "targetId": "c1",
+              "title": "Zeleni dom",
+              "status": "open",
+              "linkKind": "item",
+              "scopeId": "c1",
+              "holderEmail": "",
+              "invitedBy": ""
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_SCOPE_REFUSED",
+                "payload": {
+                  "key": "take",
+                  "code": "scope"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LINK_SCOPE_FOUND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-forged-token-is-refused-as-unknown",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take"
+          },
+          "event": "SCOPE_REFUSED",
+          "payload": {
+            "key": "take",
+            "code": "unknown",
+            "message": "no such token"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_SCOPE_REFUSED",
+                "payload": {
+                  "key": "take",
+                  "code": "unknown"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-expired-token-is-refused-as-expired",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take"
+          },
+          "event": "SCOPE_REFUSED",
+          "payload": {
+            "key": "take",
+            "code": "expired",
+            "message": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_SCOPE_REFUSED",
+                "payload": {
+                  "key": "take",
+                  "code": "expired"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-answer-to-another-caller-s-key-is-ignored",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take"
+          },
+          "event": "SCOPE_RESOLVED",
+          "payload": {
+            "key": "review",
+            "id": "L1",
+            "row": {
+              "id": "L1",
+              "targetId": "c1",
+              "title": "Zeleni dom",
+              "status": "open",
+              "linkKind": "hub",
+              "scopeId": "c1",
+              "holderEmail": "",
+              "invitedBy": ""
+            }
+          },
+          "expect": {
+            "state": "asking",
+            "neverEmits": [
+              "LINK_SCOPE_FOUND",
+              "LINK_SCOPE_REFUSED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

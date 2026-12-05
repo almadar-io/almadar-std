@@ -525,7 +525,7 @@ orbital AgentCoordinatorOrbital {
         (emit TASK_FAILED { taskId: ?taskId, index: -1, error: (str/concat "busy with task " @entity.taskId) })
       StepStoreFailed -> failing
         (set @entity.failIndex @entity.index)
-        (set @entity.failError (str/concat "the step's result could not be stored: " ?error))
+        (set @entity.failError (str/concat "the step's result could not be stored: " (default ?error "the store gave no reason")))
         (emit TASK_FAIL {})
       StepStored -> working
         (emit TASK_PROGRESS { taskId: @entity.taskId, index: @entity.index, total: @entity.total, status: "done" })
@@ -552,7 +552,7 @@ orbital AgentCoordinatorOrbital {
         (emit TASK_DONE { taskId: @entity.taskId, answer: @entity.pendingResult, steps: @entity.total })
       AnswerStoreFailed -> failing
         (set @entity.failIndex -1)
-        (set @entity.failError (str/concat "the answer could not be stored: " ?error))
+        (set @entity.failError (str/concat "the answer could not be stored: " (default ?error "the store gave no reason")))
         (emit TASK_FAIL {})
       LlmFailed -> failing
         (set @entity.failIndex -1)

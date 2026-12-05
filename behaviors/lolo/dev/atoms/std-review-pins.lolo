@@ -15,6 +15,7 @@ type ReviewOrbitalTraits = { traits : [ReviewTraitName] }
 type ReviewProgramTraits = { orbitals : [ReviewOrbitalTraits] }
 type ReviewLeaf = { package : string!, topic : string!, behavior : string!, kind : string!, value : behavior! }
 type ReviewMediaPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
+type ReviewPinsBySubject = { subject : string!, pins : [ReviewMediaPin]! }
 type ReviewPinAction = { id : string!, label : string!, icon : string, roles : [string]!, compose : boolean, selection : boolean }
 type ReviewPinState = { pin : string!, status : string!, label : string!, detail : string, actions : [string]! }
 
@@ -29,7 +30,11 @@ orbital ReviewPinsOrbital {
     y : number! @description "Vertical position of the pin, as a percentage of the view's height." = 0
     kind : "feedback" | "question"! @description "Whether the pin is feedback or a question." @synonyms "type, category" = feedback
     body : string! @description "The text the reviewer wrote." @synonyms "comment, text, message" = ""
-    authorId : string! @description "The signed-in viewer who wrote it." @synonyms "author, reviewer, user id" = ""
+    authorId : string! @description "Who wrote it: the signed-in viewer's id, or for a link holder the id of the link's token." @synonyms "author, reviewer, user id" = ""
+    authorKind : "user" | "link"! @description "Which kind of author wrote it: a signed-in viewer, or a link holder with no account (typed name and the id of the link's token)." @synonyms "author type, reviewer kind" = user
+    tokenId : string @description "For a link holder, the id of the link's token (its SHA-256); empty for a signed-in viewer." = ""
+    timeSec : number @description "For a pin on a video, the second it was left at; 0 on an image." @synonyms "timestamp, video time" = 0
+    resolvedBy : string @description "The name of whoever resolved the pin; empty while it is open." @synonyms "resolver" = ""
     authorName : string! @description "The author's display name." @synonyms "author name, reviewer name" = ""
     status : "open" | "resolved"! @description "Whether the pin still needs an answer." @synonyms "state, resolved" = open
     parentId : string! @description "The pin a reply answers; empty on a pin itself." @synonyms "thread, reply to" = ""
@@ -48,6 +53,7 @@ orbital ReviewPinsOrbital {
     actionOffers : [string] @update server "written only by ReviewPinStateStore from its composer's PIN_STATES" @description "The actions the pin offers in that state." = []
     rows : [ReviewPinRow] @intrinsic @description "The subject's pins and replies, as last read." = []
     viewSubject : string @intrinsic @description "The subject the board shows." = ""
+    askedSubjects : [string] @intrinsic @description "The subjects a link holder's last read asked for." = []
     viewRoute : string @intrinsic @description "The route the reviewed view is on." = ""
     viewGuest : string @intrinsic @description "The guest that shows the reviewed view, as ROUTE_SEEN named it; a pin on another route asks it to go there." = ""
     placing : boolean @intrinsic @description "Waiting for one click on the view to drop a new pin; the click ends it." = false
@@ -269,7 +275,7 @@ orbital ReviewPinsOrbital {
         (set @entity.states (array/concat (array/filter @entity.states (fn st (not (array/some ?states (fn n (= @n.pin @st.pin)))))) ?states))
         (emit PINS_PAINT {})
       PIN_STATUS -> ready
-        (persist update ReviewPin { id: ?id, status: ?status } { emit: { success: STATUS_WRITTEN, failure: PIN_WRITE_FAILED } })
+        (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: (if (= ?status "resolved") (default @user.name "") "") } { emit: { success: STATUS_WRITTEN, failure: PIN_WRITE_FAILED } })
       STATUS_WRITTEN -> ready
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
 
@@ -685,6 +691,105 @@ orbital ReviewPinsOrbital {
     }
   }
 
+  ;; Pins of a link holder: the share-link page asks for the pins of subjects and leaves one for the typed name; it resolves the token first and names the subjects itself.
+  trait ReviewLinkPins -> ReviewPin [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINK_PINS_ASK -> ready
+        (set @entity.askedSubjects ?subjects)
+        (fetch ReviewPin { filter: (array/includes ?subjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: LINK_PINS_READ, failure: LINK_PINS_UNREAD } })
+      LINK_PIN_ADD -> ready when (and (validate/required ?subject) (validate/required ?tokenId) (validate/required ?authorName) (validate/required ?body))
+        (set @entity.askedSubjects [?subject])
+        (persist create ReviewPin { subject: ?subject, route: "", x: (default ?x 0), y: (default ?y 0), timeSec: (default ?timeSec 0), kind: feedback, body: (str/trim ?body), authorKind: link, authorId: ?tokenId, tokenId: ?tokenId, authorName: (str/trim ?authorName), status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: LINK_PIN_WRITTEN, failure: LINK_PIN_NOT_WRITTEN } })
+      LINK_PIN_ADD -> ready
+        (emit LINK_PIN_REFUSED { subject: (default ?subject ""), message: @config.refusedText })
+      LINK_PIN_WRITTEN -> ready
+        (fetch ReviewPin { filter: (array/includes @entity.askedSubjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: LINK_PINS_READ, failure: LINK_PINS_UNREAD } })
+      LINK_PINS_READ -> ready
+        (emit LINK_PINS { subjects: (array/map @entity.askedSubjects (fn s { subject: @s, pins: (array/map (array/filter ?data (fn r (and (= @r.parentId "") (= @r.subject @s)))) (fn r { id: @r.id, x: @r.x, y: @r.y, time: @r.timeSec, label: (str/concat @r.authorName ": " @r.body), resolved: (= @r.status "resolved") })) })) })
+      LINK_PINS_UNREAD -> ready
+        (emit LINK_PIN_REFUSED { subject: "", message: @config.unreadText })
+      LINK_PIN_NOT_WRITTEN -> ready
+        (emit LINK_PIN_REFUSED { subject: "", message: @config.unwrittenText })
+    }
+
+    emits {
+      LINK_PINS -> external {
+        subjects : [ReviewPinsBySubject]!
+      }
+        @description "The pins of each asked subject as a media view draws them (x, y, time, label, resolved)."
+        @tier "domain"
+      LINK_PIN_REFUSED -> external {
+        subject : string
+        message : string!
+      }
+        @description "A link holder's pin was not written, or pins were not read."
+        @tier "secondary"
+      LINK_PINS_READ {
+        data : [ReviewPin]!
+      }
+        @tier "internal"
+      LINK_PINS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      LINK_PIN_WRITTEN
+        @tier "internal"
+      LINK_PIN_NOT_WRITTEN {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      LINK_PINS_ASK {
+        subjects : [string]!
+      }
+        @description "Read the pins of these subjects for a link holder."
+        @tier "domain"
+      LINK_PIN_ADD {
+        subject : string!
+        tokenId : string!
+        authorName : string!
+        body : string!
+        x : number?
+        y : number?
+        timeSec : number?
+      }
+        @description "A link holder leaves a pin on an image (x, y) or a video (x, y, timeSec) under the name they typed."
+        @tier "domain"
+      LINK_PINS_READ {
+        data : [ReviewPin]!
+      }
+        @tier "internal"
+      LINK_PINS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      LINK_PIN_WRITTEN { }
+        @tier "internal"
+      LINK_PIN_NOT_WRITTEN {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      pinLimit : number = 500
+        @label "Pins read"
+        @description "The most pins one read returns."
+        @tier "policy"
+      refusedText : string = "A pin needs a name and a comment."
+        @tier "presentation"
+      unreadText : string = "The comments could not be read."
+        @tier "presentation"
+      unwrittenText : string = "The comment could not be saved."
+        @tier "presentation"
+    }
+  }
+
   entity ReviewOpenerView [runtime] {
     id : string!
     wanted : string @description "The behavior the review link names, until the catalog lists it." = ""
@@ -918,6 +1023,6 @@ orbital ReviewPinsOrbital {
   }
 
   page "/review/:name/:version" as ReviewPage -> ReviewOpener, ReviewPinsBoard, ReviewProgramFile, ReviewPinsRefresh
-  page boot as ReviewPinStatesBoot -> ReviewPinStateStore
+  page boot as ReviewPinStatesBoot -> ReviewPinStateStore, ReviewLinkPins
   page "/review" as ReviewIndexPage -> ReviewIndex
 }

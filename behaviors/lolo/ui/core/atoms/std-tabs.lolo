@@ -1,14 +1,15 @@
 app std-tabs [
   version: "2.1.0",
-  description: "std-tabs — embeddable tab-navigation atom. Renders a tabs strip from @config.tabs ([{id, label, icon?, badge?, content?}]); clicking a tab updates @entity.activeTab so only the matching @trait.X content shows. Events remap at the call site for routing, persistence, analytics."
+  description: "std-tabs — embeddable tab-navigation atom. Renders a tabs strip from @config.tabs ([{id, label, icon?, badge?, content?}]); with linkTabs on, tabLinks ([{id, href}]) names the page each tab goes to and navigation reads only tabLinks. Clicking a tab updates @entity.activeTab so only the matching @trait.X content shows. Events remap at the call site for routing, persistence, analytics."
 ]
 orbital TabsItemOrbital {
     type TabSpec = { id : string!, label : string!, icon : string, badge : string, content : trait }
+    type TabLink = { id : string!, href : string! }
 
   entity TabsItem [runtime] {
     id : string!
     activeTab : string @description "The currently selected tab's identifier." @synonyms "selection, currentTab, highlightedTab" = ""
-    items : [TabSpec] @description "A collection of tab specifications defining the tab structure." @synonyms "tabs, tab list, tab definitions" = []
+    items : [TabSpec] @description "Unused; the strip renders straight from @config.tabs so tab labels may be translated." @synonyms "tabs, tab list, tab definitions" = []
   }
 
   trait TabsItemTabs -> @rebindable TabsItem {
@@ -16,13 +17,14 @@ orbital TabsItemOrbital {
 
     state idle {
       INIT -> idle
-        (set @entity.items @config.tabs)
         (set @entity.activeTab @config.defaultTab)
         (render-ui main @config.bodyContent)
-      TAB_CHANGED -> idle
-        (set @entity.items @config.tabs)
+      TAB_CHANGED -> idle when (not @config.linkTabs)
         (set @entity.activeTab ?tabId)
         (render-ui main @config.bodyContent)
+      TAB_CHANGED -> idle when (and @config.linkTabs (!= ?tabId @entity.activeTab) (!= (object/get (default (array/first (array/filter @config.tabLinks (fn t (= @t.id ?tabId)))) { id: "" }) href "") ""))
+        (navigate (object/get (default (array/first (array/filter @config.tabLinks (fn t (= @t.id ?tabId)))) { id: "" }) href ""))
+      TAB_CHANGED -> idle when (and @config.linkTabs (or (= ?tabId @entity.activeTab) (= (object/get (default (array/first (array/filter @config.tabLinks (fn t (= @t.id ?tabId)))) { id: "" }) href "") "")))
     }
 
     emits {
@@ -60,9 +62,17 @@ orbital TabsItemOrbital {
         @label "Tabs"
         @description "Tab entries with id, label, icon, badge, and optional content trait"
         @tier "presentation"
+      tabLinks : [TabLink] = []
+        @label "Tab pages"
+        @description "With linkTabs on: the page (href) each tab id goes to. Navigation reads only this list, never tabs, so tab labels may be translated."
+        @tier "presentation"
       defaultTab : string = overview
         @label "Default tab"
         @description "Tab id selected on first render"
+        @tier "presentation"
+      linkTabs : boolean = false
+        @label "Do the tabs go to pages?"
+        @description "On: each tab is a page of its own (tabLinks href); the page names its tab in defaultTab and choosing another tab goes to that tab's page."
         @tier "presentation"
       variant : "default" | "pills" | "underline" = default
         @label "Tab style"
@@ -74,14 +84,14 @@ orbital TabsItemOrbital {
         @tier "presentation"
       bodyContent : render-ui = {
         activeTab: @entity.activeTab
-        items: @entity.items
+        items: @config.tabs
         orientation: @config.orientation
         tabChangeEvent: TAB_CHANGED
         type: tabs
         variant: @config.variant
       }
         @label "Body content tree"
-        @description "Render-ui SExpr rendered for the tabs surface. Default is the canonical tabs pattern bound to @entity.items / @entity.activeTab. Layer 3 variants override this with their own tree (segmented-pill bar, vertical sidebar rail, etc.) while inheriting the same trait, state machine, emits, and listens."
+        @description "Render-ui SExpr rendered for the tabs surface. Default is the canonical tabs pattern bound to @config.tabs / @entity.activeTab. Layer 3 variants override this with their own tree (segmented-pill bar, vertical sidebar rail, etc.) while inheriting the same trait, state machine, emits, and listens."
         @tier "internal"
     }
   }

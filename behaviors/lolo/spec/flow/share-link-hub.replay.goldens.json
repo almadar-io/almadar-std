@@ -1,0 +1,835 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "ReviewLinkGuest",
+  "note": "A hub link lists only the requests of its token scope, opens each item under the same token, refuses anything outside the scope, and lets the holder invite a colleague with a second token for the same scope.",
+  "cases": [
+    {
+      "id": "a-hub-link-opens-the-hub-and-reads-only-its-scope",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_FOUND",
+          "from": "opening",
+          "payload": {
+            "key": "review",
+            "id": "h1",
+            "row": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "open",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "reviewerName": "",
+              "decisionNote": "",
+              "linkKind": "hub",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewRequest"
+              }
+            ]
+          },
+          "entity": {
+            "wantedItem": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-revoked-hub-link-opens-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_FOUND",
+          "from": "opening",
+          "payload": {
+            "key": "review",
+            "id": "h1",
+            "row": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "revoked",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "reviewerName": "",
+              "decisionNote": "",
+              "linkKind": "hub",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "neverEmits": [
+              "HUB_PAINT"
+            ]
+          },
+          "entity": {
+            "wantedItem": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-expired-hub-link-opens-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_REFUSED",
+          "from": "opening",
+          "payload": {
+            "key": "review",
+            "code": "expired",
+            "message": "the token has expired"
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed"
+          },
+          "entity": {
+            "wantedItem": "post-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-forged-hub-token-opens-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_REFUSED",
+          "from": "opening",
+          "payload": {
+            "key": "review",
+            "code": "unknown",
+            "message": "no such token"
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "neverEmits": [
+              "HUB_PAINT"
+            ]
+          },
+          "entity": {
+            "wantedItem": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-hub-keeps-only-the-requests-of-the-token-scope",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "REQUESTS_READ",
+          "from": "hub",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              },
+              {
+                "id": "r2",
+                "scopeId": "client-2",
+                "itemId": "other",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "emits": [
+              {
+                "event": "HUB_PAINT"
+              }
+            ],
+            "entity": {
+              "requests": [
+                {
+                  "id": "r1",
+                  "scopeId": "client-1",
+                  "itemId": "banner",
+                  "version": 1,
+                  "kind": "creative",
+                  "title": "Banner",
+                  "description": "",
+                  "status": "waiting",
+                  "decision": "none",
+                  "body": "",
+                  "mediaUrl": "",
+                  "mediaType": "none"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "h1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-of-the-scope-opens-its-own-page-under-the-same-token",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "OPEN_REQUEST",
+          "from": "hub",
+          "payload": {
+            "itemId": "banner"
+          },
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "effects": [
+              {
+                "type": "navigate"
+              }
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "requests": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-item-outside-the-scope-is-not-opened-from-the-hub",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "OPEN_REQUEST",
+          "from": "hub",
+          "payload": {
+            "itemId": "other"
+          },
+          "expect": {
+            "fired": false
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "requests": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-resolved-token-opens-no-item",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "OPEN_REQUEST",
+          "from": "hub",
+          "payload": {
+            "itemId": "banner"
+          },
+          "expect": {
+            "fired": false
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "",
+            "openToken": "",
+            "requests": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-hub-link-opens-one-item-in-its-scope-through-a-scoped-read",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_FOUND",
+          "from": "opening",
+          "payload": {
+            "key": "review",
+            "id": "h1",
+            "row": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "open",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "reviewerName": "",
+              "decisionNote": "",
+              "linkKind": "hub",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "loadingItem",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewRequest"
+              }
+            ]
+          },
+          "entity": {
+            "wantedItem": "banner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-item-link-refuses-another-item-of-the-route",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_FOUND",
+          "from": "opening",
+          "payload": {
+            "key": "review",
+            "id": "h1",
+            "row": {
+              "id": "h1",
+              "targetId": "asset-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "open",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "reviewerName": "",
+              "decisionNote": "",
+              "linkKind": "item",
+              "scopeId": "asset-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "neverEmits": [
+              "PAINT"
+            ]
+          },
+          "entity": {
+            "wantedItem": "asset-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-item-outside-the-token-scope-reads-as-not-found",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "REQUESTS_READ",
+          "from": "loadingItem",
+          "payload": {
+            "data": [
+              {
+                "id": "r9",
+                "scopeId": "client-2",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "neverEmits": [
+              "PAINT",
+              "LINK_PINS_ASK"
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "linkKind": "hub",
+            "openHash": "h1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-item-in-scope-loads-its-versions-newest-first-with-the-previous-one",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "REQUESTS_READ",
+          "from": "loadingItem",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "done",
+                "decision": "changes-requested",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              },
+              {
+                "id": "r2",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 2,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "https://cdn.example/b2.png",
+                "mediaType": "image"
+              },
+              {
+                "id": "r3",
+                "scopeId": "client-2",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "loadingDecisions",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewDecision"
+              }
+            ],
+            "entity": {
+              "curId": "r2",
+              "prevId": "r1",
+              "viewVersion": 2,
+              "viewOpen": true,
+              "viewSubject": "r2",
+              "viewMediaType": "image"
+            }
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "linkKind": "hub",
+            "openHash": "h1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-decided-version-is-shown-closed-for-decisions",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "REQUESTS_READ",
+          "from": "loadingItem",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "done",
+                "decision": "approved",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "loadingDecisions",
+            "entity": {
+              "curId": "r1",
+              "prevId": "",
+              "viewOpen": false
+            }
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "linkKind": "hub",
+            "openHash": "h1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-decision-history-and-both-versions-pins-are-read-once-decisions-arrive",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "DECISIONS_READ",
+          "from": "loadingDecisions",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "requestId": "r1",
+                "version": 1,
+                "decision": "changes-requested",
+                "reviewerName": "Petra Kos",
+                "note": "Logo bigger",
+                "tokenId": "h1"
+              },
+              {
+                "id": "d2",
+                "scopeId": "client-2",
+                "itemId": "banner",
+                "requestId": "x",
+                "version": 1,
+                "decision": "approved",
+                "reviewerName": "Other",
+                "note": "",
+                "tokenId": "z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "PAINT"
+              },
+              {
+                "event": "LINK_PINS_ASK",
+                "payload": {
+                  "subjects": [
+                    "r2",
+                    "r1"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "decisions": [
+                {
+                  "id": "d1",
+                  "version": 1,
+                  "decision": "changes-requested",
+                  "reviewerName": "Petra Kos",
+                  "note": "Logo bigger"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "curId": "r2",
+            "prevId": "r1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-colleague-is-invited-with-a-second-token-for-the-same-scope",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INVITE_COLLEAGUE",
+          "from": "hub",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "inviting",
+            "emits": [
+              {
+                "event": "COLLEAGUE_ASK",
+                "payload": {
+                  "token": "tok123",
+                  "email": "marko@zelenidom.example",
+                  "invitedBy": "Tina"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "viewTitle": "Zeleni dom",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "draftName": "Tina",
+            "inviteEmail": "marko@zelenidom.example",
+            "openToken": "tok123"
+          }
+        },
+        {
+          "event": "COLLEAGUE_MINTED",
+          "from": "inviting",
+          "payload": {
+            "key": "colleague",
+            "token": "tok-marko",
+            "id": "h2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "emits": [
+              {
+                "event": "COLLEAGUE_INVITED",
+                "payload": {
+                  "email": "marko@zelenidom.example",
+                  "url": "/review-link/tok-marko",
+                  "scopeId": "client-1",
+                  "invitedBy": "Tina"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-colleague-needs-a-valid-email",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INVITE_COLLEAGUE",
+          "from": "hub",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "neverEmits": [
+              "COLLEAGUE_ASK"
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "inviteEmail": "not-an-email"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-colleague-is-invited-without-a-resolved-token",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INVITE_COLLEAGUE",
+          "from": "hub",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "neverEmits": [
+              "COLLEAGUE_ASK"
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "",
+            "inviteEmail": "marko@zelenidom.example"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-with-an-open-path-opens-its-own-page",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "OPEN_REQUEST",
+          "from": "hub",
+          "payload": {
+            "itemId": "banner"
+          },
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "effects": [
+              {
+                "type": "let"
+              }
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "requests": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none",
+                "openPath": "/questionnaire/"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-request-without-an-open-path-opens-the-generic-review-page",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "OPEN_REQUEST",
+          "from": "hub",
+          "payload": {
+            "itemId": "banner"
+          },
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "effects": [
+              {
+                "type": "navigate"
+              }
+            ]
+          },
+          "entity": {
+            "scopeId": "client-1",
+            "linkKind": "hub",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "requests": [
+              {
+                "id": "r1",
+                "scopeId": "client-1",
+                "itemId": "banner",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "",
+                "mediaType": "none"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3689,6 +3689,888 @@
      }
     }
    ]
+  },
+  {
+   "id": "typing-an-outside-address-keeps-the-text-and-asks-nothing",
+   "note": "control of the add: only the text is kept",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OUTSIDE_EMAIL_CHANGED",
+     "payload": {
+      "value": "Petra@Aria.si"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "outsideEmailText": "Petra@Aria.si"
+      },
+      "neverEmits": [
+       "AVAILABILITY_ASKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "adding-an-outside-address-invites-it-and-asks-its-availability",
+   "note": "the typed address is trimmed, lower-cased, kept, and availability is asked for it by e-mail",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": " Petra@Aria.si ",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OUTSIDE_EMAIL_ADDED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "outsideEmails": [
+        "petra@aria.si"
+       ],
+       "outsideEmailText": ""
+      },
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED",
+        "payload": {
+         "day": "2026-12-10",
+         "personIds": [
+          "u1",
+          "u2"
+         ],
+         "outsideEmails": [
+          "petra@aria.si"
+         ],
+         "dayStart": "2026-12-10T08:00:00.000Z",
+         "dayEnd": "2026-12-10T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-address-that-is-not-an-email-is-refused",
+   "note": "no e-mail shape: nothing kept, nothing asked",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "petra",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OUTSIDE_EMAIL_ADDED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "outsideEmails": [],
+       "outsideEmailText": "petra"
+      },
+      "neverEmits": [
+       "AVAILABILITY_ASKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-same-outside-address-twice-is-kept-once",
+   "note": "a repeated address is not invited twice",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "outsideEmailText": "PETRA@aria.si",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OUTSIDE_EMAIL_ADDED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "outsideEmails": [
+        "petra@aria.si"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "removing-an-outside-address-asks-availability-again",
+   "note": "the chip is clicked: the address leaves the invitation and the ask is repeated without it",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "outsideEmailText": "",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OUTSIDE_EMAIL_REMOVED",
+     "payload": {
+      "email": "petra@aria.si"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "outsideEmails": []
+      },
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED",
+        "payload": {
+         "day": "2026-12-10",
+         "personIds": [
+          "u1",
+          "u2"
+         ],
+         "outsideEmails": [],
+         "dayStart": "2026-12-10T08:00:00.000Z",
+         "dayEnd": "2026-12-10T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-attendee-ask-carries-the-outside-addresses",
+   "note": "adding a person after an outside address still asks for both",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "outsideEmailText": "",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ATTENDEE_ADDED",
+     "payload": {
+      "value": "u2"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "AVAILABILITY_ASKED",
+        "payload": {
+         "day": "2026-12-10",
+         "personIds": [
+          "u1",
+          "u2"
+         ],
+         "outsideEmails": [
+          "petra@aria.si"
+         ],
+         "dayStart": "2026-12-10T08:00:00.000Z",
+         "dayEnd": "2026-12-10T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-meet-switch-flips-the-draft",
+   "note": "MEET_LINK_TOGGLED turns the Meet link on",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "MEET_LINK_TOGGLED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "addMeetLink": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-meet-switch-flips-back",
+   "note": "a second flip turns it off",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "",
+    "addMeetLink": true
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "MEET_LINK_TOGGLED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "addMeetLink": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "opening-the-form-starts-the-meet-switch-from-the-knob",
+   "note": "meetOn true: a new form starts with the Meet switch on and no outside addresses",
+   "config": {
+    "syncOn": true,
+    "meetOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [
+     "old@x.si"
+    ],
+    "outsideEmailText": "x",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SCHEDULE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "outsideEmails": [],
+       "outsideEmailText": "",
+       "addMeetLink": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-opening-the-form-with-the-knob-off-starts-the-switch-off",
+   "note": "meetOn false: the switch starts off",
+   "config": {
+    "syncOn": true,
+    "meetOn": false
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "",
+    "addMeetLink": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SCHEDULE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "addMeetLink": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "booking-keeps-the-outside-addresses-and-the-meet-request",
+   "note": "googleSync on: the saved row carries outsideEmails and wantsMeetLink, and MEETING_SCHEDULED hands them to MeetingGoogleInsert",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "outsideEmailText": "",
+    "addMeetLink": true
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SAVE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEETING_SCHEDULED",
+        "payload": {
+         "meetingId": "Meeting-1",
+         "title": "Aria weekly",
+         "startsAt": "2026-12-10T09:00:00.000Z",
+         "durationMinutes": 30,
+         "attendees": [
+          "u2"
+         ],
+         "organizerId": "u1",
+         "location": "",
+         "notes": "",
+         "outsideEmails": [
+          "petra@aria.si"
+         ],
+         "wantsMeetLink": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-booking-with-googleSync-off-never-asks-for-a-meet-link",
+   "note": "googleSync off: wantsMeetLink is false whatever the draft holds",
+   "config": {
+    "syncOn": false
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "",
+    "addMeetLink": true
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SAVE_MEETING",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MEETING_SCHEDULED",
+        "payload": {
+         "meetingId": "Meeting-1",
+         "title": "Aria weekly",
+         "startsAt": "2026-12-10T09:00:00.000Z",
+         "durationMinutes": 30,
+         "attendees": [
+          "u2"
+         ],
+         "organizerId": "u1",
+         "location": "",
+         "notes": "",
+         "outsideEmails": [],
+         "wantsMeetLink": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-outside-address-has-its-own-availability-lane",
+   "note": "the lanes hold the organizer, the attendee and the outside address (labelled by the address)",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [
+     {
+      "personId": "petra@aria.si",
+      "start": "2026-12-10T09:00:00.000Z",
+      "end": "2026-12-10T10:00:00.000Z",
+      "source": "google"
+     }
+    ],
+    "offsetMinutes": 0,
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "outsideEmailText": "",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Luka",
+         "blocks": []
+        },
+        {
+         "personId": "petra@aria.si",
+         "label": "petra@aria.si",
+         "blocks": [
+          {
+           "startMin": 60,
+           "endMin": 120,
+           "local": false,
+           "title": "google"
+          }
+         ]
+        }
+       ],
+       "busyIds": [
+        "petra@aria.si"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-no-outside-address-there-are-only-the-teams-lanes",
+   "note": "no outside address: two lanes",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "d",
+    "title": "Aria weekly",
+    "date": "2026-12-10",
+    "startTime": "09:00",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2"
+    ],
+    "people": [
+     {
+      "value": "u1",
+      "label": "Ana"
+     },
+     {
+      "value": "u2",
+      "label": "Luka"
+     }
+    ],
+    "dayMeetings": [],
+    "outsideBusy": [],
+    "offsetMinutes": 0,
+    "outsideEmails": [],
+    "outsideEmailText": "",
+    "addMeetLink": false
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LANES_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "lanes": [
+        {
+         "personId": "u1",
+         "label": "Ana",
+         "blocks": []
+        },
+        {
+         "personId": "u2",
+         "label": "Luka",
+         "blocks": []
+        }
+       ]
+      }
+     }
+    }
+   ]
   }
  ]
 }

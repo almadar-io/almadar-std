@@ -1,0 +1,259 @@
+{
+  "atom": "store/atoms/std-file-upload.lolo",
+  "trait": "FileUpload",
+  "note": "A consumer receives the stored result: when storage answers the chosen file's key, address, name, size and type come out as FILE_UPLOADED; a failure gives none.",
+  "cases": [
+    {
+      "id": "choosing-a-file-remembers-its-name-type-and-size",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "UPLOAD",
+          "payload": {
+            "files": [
+              {
+                "name": "banner.png",
+                "size": 2048,
+                "type": "image/png",
+                "content": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "uploading",
+            "entity": {
+              "fileName": "banner.png",
+              "fileType": "image/png",
+              "fileSize": 2048
+            },
+            "emits": [
+              {
+                "event": "STORAGE_UPLOAD"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stored-file-reports-its-result",
+      "entity": {
+        "id": "x",
+        "fileName": "banner.png",
+        "fileType": "image/png",
+        "fileSize": 2048
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "FILE_STORED",
+          "payload": {
+            "key": "files/k-banner.png",
+            "url": "https://files.example/k-banner.png",
+            "size": 2048
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "FILE_UPLOADED",
+                "payload": {
+                  "key": "files/k-banner.png",
+                  "url": "https://files.example/k-banner.png",
+                  "name": "banner.png",
+                  "size": 2048,
+                  "mimeType": "image/png"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-store-reports-no-result",
+      "entity": {
+        "id": "x",
+        "fileName": "banner.png",
+        "fileType": "image/png",
+        "fileSize": 2048
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "FILE_STORE_FAILED",
+          "payload": {
+            "message": "refused"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "FILE_UPLOADED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-random-key-upload-draws-a-key-then-stores-under-the-prefix",
+      "config": {
+        "randomKey": true,
+        "keyPrefix": "chat/",
+        "bucket": "b"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "UPLOAD",
+          "payload": {
+            "files": [
+              {
+                "name": "banner.png",
+                "size": 2048,
+                "type": "image/png",
+                "content": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "naming",
+            "entity": {
+              "fileName": "banner.png"
+            },
+            "emits": [
+              {
+                "event": "STORAGE_UPLOAD"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-drawn-key-stores-the-file-under-the-prefix",
+      "config": {
+        "randomKey": true,
+        "keyPrefix": "chat/",
+        "bucket": "b"
+      },
+      "entity": {
+        "id": "x",
+        "fileName": "my banner.png",
+        "pendingFile": {
+          "name": "my banner.png",
+          "size": 2048,
+          "type": "image/png",
+          "content": ""
+        }
+      },
+      "steps": [
+        {
+          "from": "naming",
+          "event": "UPLOAD_KEY_DRAWN",
+          "payload": {
+            "value": "abc123"
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "STORAGE_UPLOAD",
+                "payload": {
+                  "key": "chat/abc123-my_banner.png",
+                  "bucket": "b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-random-key-the-upload-has-no-key",
+      "config": {
+        "randomKey": false,
+        "bucket": "b"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "UPLOAD",
+          "payload": {
+            "files": [
+              {
+                "name": "banner.png",
+                "size": 2048,
+                "type": "image/png",
+                "content": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "STORAGE_UPLOAD"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "headless-draws-nothing-on-init-and-still-uploads",
+      "entity": {
+        "id": "x"
+      },
+      "config": {
+        "headless": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "rendered": []
+          },
+          "options": {
+            "render": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-default-draws-the-form-on-init",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "rendered": [
+              {
+                "slot": "main"
+              }
+            ]
+          },
+          "options": {
+            "render": true
+          }
+        }
+      ]
+    }
+  ]
+}

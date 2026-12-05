@@ -7,6 +7,7 @@ app std-app-layout [
 type NavItem = { label : string!, href : string!, icon : string, badge : string, children : [NavItem], roles : [string] }
 type ActionOption = { id : string!, label : string!, selected : boolean }
 type ItemAction = { id : string, label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr, options : [ActionOption] }
+type PageNotice = { title : string, description : string, tone : "info" | "warning" | "neutral" }
 type AppLanguage = { code : string!, label : string! }
 type NotificationSpec = { id : string, message : string, variant : string, createdAt : string, read : boolean, link : string }
 orbital AppLayoutOrbital {
@@ -39,7 +40,7 @@ orbital AppLayoutOrbital {
             appName: @config.appName
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [@config.contentTrait]
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -120,7 +121,7 @@ orbital AppLayoutOrbital {
             appName: @config.appName
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [@config.contentTrait]
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -199,7 +200,7 @@ orbital AppLayoutOrbital {
             appName: @config.appName
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [@config.contentTrait]
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -405,6 +406,10 @@ orbital AppLayoutOrbital {
         @label "Search event"
         @description "Event emitted when the user runs a global search"
         @tier "internal"
+      pageNotice : PageNotice = { title: "", description: "", tone: info }
+        @label "Notice at the top of the page"
+        @description "A banner above the page content, e.g. 'Coming soon · milestone 2.1' with what the page will do. Shown only when its title is non-empty."
+        @tier "presentation"
       searchPath : string = ""
         @label "Search page path"
         @description "When set, submitting the top-bar search also opens <searchPath>/<the query>"

@@ -1,0 +1,190 @@
+{
+  "atom": "../ui/core/atoms/std-filter.lolo",
+  "trait": "FilterTargetFilter",
+  "note": "countFields makes each option of a facet read `label · n`, n the rows of countEntity whose field equals the option; a facet left out keeps its written labels.",
+  "cases": [
+    {
+      "id": "each-option-shows-the-rows-of-its-kind",
+      "config": {
+        "filters": [
+          {
+            "field": "targetType",
+            "label": "Type",
+            "filterType": "select",
+            "options": [
+              "timesheet",
+              "pto-request",
+              "other"
+            ],
+            "optionLabels": {
+              "timesheet": "Timesheets",
+              "pto-request": "Leave",
+              "other": "Unlocks"
+            }
+          }
+        ],
+        "countFields": [
+          "targetType"
+        ]
+      },
+      "entity": {
+        "id": "f"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FilterCountsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "a",
+                "targetType": "timesheet"
+              },
+              {
+                "id": "b",
+                "targetType": "timesheet"
+              },
+              {
+                "id": "c",
+                "targetType": "pto-request"
+              }
+            ],
+            "totalCount": 3
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.filters.0.options.0": "timesheet",
+                  "children.0.filters.0.options.1": "pto-request",
+                  "children.0.filters.0.options.2": "other",
+                  "children.0.filters.0.optionLabels.timesheet": "Timesheets · 2",
+                  "children.0.filters.0.optionLabels.pto-request": "Leave · 1",
+                  "children.0.filters.0.optionLabels.other": "Unlocks · 0",
+                  "children.0.allLabel": "All · 3"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-facet-outside-countFields-keeps-its-written-labels",
+      "config": {
+        "filters": [
+          {
+            "field": "targetType",
+            "label": "Type",
+            "filterType": "select",
+            "options": [
+              "timesheet",
+              "pto-request",
+              "other"
+            ],
+            "optionLabels": {
+              "timesheet": "Timesheets",
+              "pto-request": "Leave",
+              "other": "Unlocks"
+            }
+          }
+        ],
+        "countFields": []
+      },
+      "entity": {
+        "id": "f"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.filters.0.optionLabels.timesheet": "Timesheets",
+                  "children.0.filters.0.optionLabels.pto-request": "Leave",
+                  "children.0.filters.0.optionLabels.other": "Unlocks",
+                  "children.0.allLabel": ""
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "counts-read-from-more-rows-than-loaded-fail-instead-of-showing-part",
+      "config": {
+        "filters": [
+          {
+            "field": "targetType",
+            "label": "Type",
+            "filterType": "select",
+            "options": [
+              "timesheet",
+              "pto-request",
+              "other"
+            ],
+            "optionLabels": {
+              "timesheet": "Timesheets",
+              "pto-request": "Leave",
+              "other": "Unlocks"
+            }
+          }
+        ],
+        "countFields": [
+          "targetType"
+        ],
+        "maxRows": 2
+      },
+      "entity": {
+        "id": "f"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FilterCountsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "a",
+                "targetType": "timesheet"
+              },
+              {
+                "id": "b",
+                "targetType": "timesheet"
+              }
+            ],
+            "totalCount": 3
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FilterTargetLoadFailed",
+                "payload": {
+                  "error": "The rows counted for the filter have 3 rows, over the maxRows cap of 2",
+                  "code": "FILTER_COUNTS_OVER_CAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

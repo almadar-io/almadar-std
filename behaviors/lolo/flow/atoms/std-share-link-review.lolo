@@ -1,14 +1,18 @@
 app std-share-link-review [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-share-link-review — approval by shared link, for a reviewer with no account (a client signing off a design, a draft or a video). The link's token is a std-opaque-token (LinkMint mints it, LinkResolve finds its link): a signed-in person issues a link for one item with ISSUE_LINK { targetId, title, mediaUrl, mediaType, days }, which mints a token, stores only its SHA-256 as the link's id with the item and an expiry `days` from now, and answers LINK_ISSUED { targetId, url } once. Opening `/review-link/:token` (a public route) runs the guest trait on the server: LinkResolve reads exactly the link the token hashes to (the entity is `@read server`, so no visitor can list links), and the guest shows the item with its title, and lets the reviewer approve it or request changes with their name and a note; an expired, revoked or already-decided link says so and takes no decision. The decision is stored on the link and announced as LINK_DECIDED { targetId, decision, reviewerName, note }, for the host app to act on (mark the asset approved, notify its owner)."
+  description: "std-share-link-review — approval by shared link, for a reviewer with no account (a client signing off a design, a draft or a video). The link's token is a std-opaque-token (LinkMint mints it, LinkResolve finds its link): a signed-in person issues a link for one item with ISSUE_LINK { targetId, title, mediaUrl, mediaType, days }, which mints a token, stores only its SHA-256 as the link's id with the item and an expiry `days` from now, and answers LINK_ISSUED { targetId, url } once. Opening `/review-link/:token` (a public route) runs the guest trait on the server: LinkResolve reads exactly the link the token hashes to (the entity is `@read server`, so no visitor can list links), and the guest shows the item with its title, and lets the reviewer approve it or request changes with their name and a note; an expired, revoked or already-decided link says so and takes no decision. The decision is stored on the link and announced as LINK_DECIDED { targetId, decision, reviewerName, note, scopeId, version }, for the host app to act on (mark the asset approved, notify its owner). A link may point at a hub instead of one item (ISSUE_HUB_LINK { scopeId, title, days }): its public page lists the requests of that scope (ReviewRequest rows added with ADD_REQUEST: kind, title, description, due, status, and for an item its body text, image or video and publish time) as Waiting for you, Done and Coming up, each request opens its own item page under the same token (`/review-link/:token/:itemId`, same scope, no second sign-in), and the holder can invite a colleague by e-mail (COLLEAGUE_INVITED { email, url }), which mints a second token for the same scope. Every public handler resolves the token hash first and refuses anything outside the token scope. On an item page the reviewer leaves pins with the typed name (an image x, y; a video at a second) through the std-review-pins link-holder author (ReviewLinkPins), compares a version with the one before (which pins were resolved), reads the decision history of the item (ReviewDecision rows per version), and approves or requests changes with a note."
 ]
 type ReviewLinkField = { name : string!, value : string! }
+type ReviewLinkPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
+type ReviewLinkSubjectPins = { subject : string!, pins : [ReviewLinkPin]! }
+type ReviewLinkDecisionRow = { id : string!, version : number!, decision : string!, reviewerName : string!, note : string! }
 
 orbital ShareLinkReviewOrbital {
   uses Typography from "std/behaviors/ui-typography"
   uses Button from "std/behaviors/ui-button"
   uses Opaque from "std/behaviors/std-opaque-token"
+  uses Pins from "std/behaviors/std-review-pins"
 
   expects entity Viewer [identity] {
     id : string!
@@ -16,6 +20,7 @@ orbital ShareLinkReviewOrbital {
 
   entity ReviewLink [persistent: review_links] {
     @read server "A link is found only by the hash of its unguessable token, on the server; no visitor lists links."
+    @create server "A colleague's link is minted by ColleagueGate's program-session step, after it resolved the holder's token and kept to its scope."
     @create (!= @user.role "anonymous")
     @update none "Only the link's server trait writes it, addressed by the hash of a token only the link's holder has."
     @delete (!= @user.role "anonymous")
@@ -30,6 +35,50 @@ orbital ShareLinkReviewOrbital {
     reviewerName : string @description "The name the reviewer gave." @synonyms "approver, client contact" = ""
     decisionNote : string @description "The reviewer's note." @synonyms "comment, feedback" = ""
     decidedAt : instant @description "When the reviewer decided." @synonyms "approved at, answered at"
+    linkKind : "item" | "hub" @description "Whether the link opens one item or a hub listing the requests of a scope." @synonyms "link type" = item
+    scopeId : string @description "The scope the link opens (a client, a project); every request the link reaches belongs to it." @synonyms "hub, client id, owner scope" = ""
+    holderEmail : string @description "The e-mail a colleague link was sent to; empty on a link the team issued." @synonyms "invitee, colleague" = ""
+    invitedBy : string @description "The name of the link holder who invited a colleague; empty on a link the team issued." = ""
+  }
+
+  entity ReviewRequest [persistent: review_requests] {
+    @read server "A request is read only by a server step that resolved the link's token and keeps to its scope."
+    @create server "A program's boot step writes the sample requests of a hub before anyone signs in."
+    @create (!= @user.role "anonymous")
+    @update none "Only the link's server trait writes a request, after resolving the token and checking its scope."
+    @delete (!= @user.role "anonymous")
+    id : string!
+    scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id"
+    itemId : string! @description "The item the request is about; its versions are requests with the same itemId." @synonyms "asset, post, document"
+    version : number @description "Which version of the item the request asks about." @synonyms "revision" = 1
+    kind : string @description "What the team calls this kind of request (for example creative, post, form); the hub shows it as a badge." @synonyms "type, category" = ""
+    title : string @description "What the person is asked to look at." @synonyms "name, subject" = ""
+    description : string @description "One line saying what is wanted." @synonyms "summary, ask" = ""
+    status : "waiting" | "done" | "upcoming" @description "Which hub group it sits in: waiting for the holder, done, or coming up." @synonyms "state, group" = waiting
+    decision : "none" | "approved" | "changes-requested" @description "How the holder answered." @synonyms "answer, outcome" = none
+    dueAt : instant @description "When the answer is wanted." @synonyms "due date, deadline"
+    body : string @description "The item's text (a post's copy); blank when it has none." @synonyms "text, copy, content" = ""
+    mediaUrl : string @description "The item's image or video; blank when it has none." @synonyms "image, file url" = ""
+    mediaType : "image" | "video" | "none" @description "What mediaUrl is." = none
+    publishAt : instant @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule"
+    openPath : string @description "A path prefix (for example /questionnaire/) the hub's Open goes to as prefix + token + / + itemId; blank opens the generic review page." @synonyms "open page, own page" = ""
+  }
+
+  entity ReviewDecision [persistent: review_decisions] {
+    @read server "A decision is read only by a server step that resolved the link's token and keeps to its scope."
+    @create none "Written only by the link's server trait, after it resolved the token and kept the request inside the token's scope; a decision is read only by such a step."
+    @update none "A decision is history: it is never changed."
+    @delete none "A decision is history: it is never removed."
+    id : string!
+    scopeId : string! @description "The scope of the request decided." = ""
+    itemId : string! @description "The item decided." = ""
+    requestId : string! @description "The request (the version) decided." = ""
+    version : number @description "The version decided." = 1
+    decision : "approved" | "changes-requested"! @description "What the holder decided." @synonyms "answer" = approved
+    reviewerName : string! @description "The name the holder typed." @synonyms "approver" = ""
+    note : string @description "The holder's note." @synonyms "comment, feedback" = ""
+    tokenId : string! @description "The id of the token the decision came in on, so a colleague's decision is told from the first holder's." = ""
+    decidedAt : instant @description "When it was decided."
   }
 
   entity ReviewLinkDraft [runtime] {
@@ -38,6 +87,31 @@ orbital ShareLinkReviewOrbital {
     draftName : string @description "The name the reviewer is typing." = ""
     draftNote : string @description "The note the reviewer is typing." = ""
     openHash : string @description "The id of the link the reviewer opened." = ""
+    openToken : string @description "The token the reviewer opened the page with, kept for the item links of a hub." = ""
+    linkKind : string @description "Whether the opened link is an item or a hub link." = "item"
+    scopeId : string @description "The scope of the opened link." = ""
+    wantedItem : string @description "The item the route asks for; blank on the hub." = ""
+    requests : [ReviewRequest] @description "The requests the page shows: a hub's requests, or the versions of the opened item, newest first." = []
+    decisions : [ReviewLinkDecisionRow] @description "The decision history of the opened item." = []
+    curId : string @description "The request (version) being reviewed." = ""
+    prevId : string @description "The version before it; blank when there is none." = ""
+    viewTitle : string = ""
+    viewBody : string = ""
+    viewMediaUrl : string = ""
+    viewMediaType : string = "none"
+    viewSubject : string @description "The subject the shown item's pins are kept under." = ""
+    viewOpen : boolean @description "Whether the shown item can still be decided." = false
+    viewVersion : number = 1
+    pins : [ReviewLinkSubjectPins] @description "The pins of the shown versions, as last read." = []
+    placing : boolean @description "Waiting for one click on the media to drop a pin." = false
+    pinOpen : boolean @description "A dropped pin waits for its comment." = false
+    pinX : number = 0
+    pinY : number = 0
+    pinTime : number = 0
+    pinBody : string @description "The comment being typed." = ""
+    compare : boolean @description "Whether the version compare is shown." = false
+    inviteEmail : string @description "The e-mail typed to invite a colleague." = ""
+    pendingDecision : string @description "The decision being saved." = ""
   }
 
   ;; Issues one link per request; the plain token leaves only in LINK_ISSUED.
@@ -50,9 +124,21 @@ orbital ShareLinkReviewOrbital {
         (set @entity.pendingTargetId ?targetId)
         (emit LINK_TOKEN_MINT {
           key: ?targetId
-          fields: [{ name: "targetId", value: ?targetId }, { name: "title", value: (default ?title "") }, { name: "mediaUrl", value: (default ?mediaUrl "") }, { name: "mediaType", value: (if (= ?mediaType "image") "image" (if (= ?mediaType "video") "video" "none")) }, { name: "status", value: "open" }, { name: "issuedBy", value: (default @user.id "") }]
+          fields: [{ name: "targetId", value: ?targetId }, { name: "title", value: (default ?title "") }, { name: "mediaUrl", value: (default ?mediaUrl "") }, { name: "mediaType", value: (if (= ?mediaType "image") "image" (if (= ?mediaType "video") "video" "none")) }, { name: "status", value: "open" }, { name: "linkKind", value: "item" }, { name: "scopeId", value: ?targetId }, { name: "issuedBy", value: (default @user.id "") }]
           ttlMs: (* (default ?days @config.defaultDays) 86400000)
         })
+      ISSUE_HUB_LINK -> issuing when (validate/required ?scopeId)
+        (set @entity.pendingTargetId ?scopeId)
+        (emit LINK_TOKEN_MINT {
+          key: ?scopeId
+          fields: [{ name: "targetId", value: ?scopeId }, { name: "title", value: (default ?title "") }, { name: "mediaType", value: "none" }, { name: "status", value: "open" }, { name: "linkKind", value: "hub" }, { name: "scopeId", value: ?scopeId }, { name: "issuedBy", value: (default @user.id "") }]
+          ttlMs: (* (default ?days @config.defaultDays) 86400000)
+        })
+      ADD_REQUEST -> idle when (and (validate/required ?scopeId) (validate/required ?itemId))
+        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
+      REQUEST_ADDED -> idle
+      REQUEST_NOT_ADDED -> idle
+        (notify error (str/concat (i18n/t "couldntAddRequest") " " (default ?error "")))
       REVOKE_LINK -> idle
         (persist update ReviewLink { id: ?id, status: "revoked" } { emit: { failure: LINK_WRITE_FAILED } })
         (emit LINK_REVOKED { id: ?id })
@@ -75,6 +161,15 @@ orbital ShareLinkReviewOrbital {
       }
         @description "A review link was issued; url is the only place the token appears, so show or send it now."
         @tier "domain"
+      REQUEST_ADDED {
+        id : string
+      }
+        @tier "internal"
+      REQUEST_NOT_ADDED {
+        error : string
+        code : string
+      }
+        @tier "internal"
       LINK_REVOKED -> external {
         id : string!
       }
@@ -112,6 +207,41 @@ orbital ShareLinkReviewOrbital {
         @description "Issue a link that lets someone without an account approve one item."
         @synonyms "share for approval, client approval link, send for sign-off"
         @tier "domain"
+      ISSUE_HUB_LINK -> input {
+        scopeId : string!
+        title : string?
+        days : number?
+      }
+        @description "Issue a link that opens a hub: every request of one scope (a client), for someone without an account."
+        @synonyms "client portal link, invite client, share hub"
+        @tier "domain"
+      ADD_REQUEST -> input {
+        scopeId : string!
+        itemId : string!
+        version : number?
+        kind : string?
+        title : string?
+        description : string?
+        status : string?
+        dueAt : instant?
+        body : string?
+        mediaUrl : string?
+        mediaType : string?
+        publishAt : instant?
+        openPath : string?
+      }
+        @description "Add a request to a scope's hub (or a new version of an item): a creative to review, a post to approve, a form to fill in."
+        @synonyms "ask client, send for approval, new version"
+        @tier "domain"
+      REQUEST_ADDED {
+        id : string
+      }
+        @tier "internal"
+      REQUEST_NOT_ADDED {
+        error : string
+        code : string
+      }
+        @tier "internal"
       REVOKE_LINK {
         id : string!
       }
@@ -133,6 +263,7 @@ orbital ShareLinkReviewOrbital {
         @tier "internal"
       LinkMint.TOKEN_MINTED -> LINK_TOKEN_MINTED
       LinkMint.TOKEN_REFUSED -> LINK_TOKEN_REFUSED
+      HubDesk.HUB_LINK_NEEDED -> ISSUE_HUB_LINK
     }
 
     config {
@@ -147,39 +278,52 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
-  ;; The reviewer's page: runs on the server, reads exactly the link its token
-  ;; names (through LinkResolve), and records one decision.
+  ;; The holder's pages: run on the server. Every handler resolves the token's
+  ;; hash first (through LinkResolve) and reads only rows inside the scope that
+  ;; link names: a hub link lists its scope's requests and opens its items, an
+  ;; item link opens its one item.
   trait ReviewLinkGuest -> ReviewLinkDraft [server] {
     initial: opening
 
     state opening {
       INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
         (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
-      LINK_FOUND -> open when (and (= ?row.status "open") (!= ?row.mediaType "none"))
-        (set @entity.openHash ?id)
-        (set @entity.pendingTargetId ?row.targetId)
-        (render-ui main <Stack direction={vertical} gap={lg}>
-          <Typography.traits.TypographyRender content={(default ?row.title "")} variant={h2} />
-          <AnnotatedMedia src={(default ?row.mediaUrl "")} mediaType={(if (= ?row.mediaType "video") "video" "image")} title={(default ?row.title "")} pins={[]} placing={false} />
-          <Input label={(i18n/t "yourName")} value={@entity.draftName} onChange={NAME_TYPED} />
-          <Input inputType={textarea} rows={4} label={(i18n/t "note")} value={@entity.draftNote} onChange={NOTE_TYPED} />
-          <Stack direction={horizontal} gap={sm}>
-            <Button.traits.ButtonRender action={APPROVE} icon={check} label={(i18n/t "approve")} variant={primary} />
-            <Button.traits.ButtonRender action={REQUEST_CHANGES} icon={message-square} label={(i18n/t "requestChanges")} variant={secondary} />
-          </Stack>
+      LINK_FOUND -> closed when (and (= (default ?row.linkKind "item") "item") (!= @entity.wantedItem "") (!= @entity.wantedItem ?row.targetId))
+        (render-ui main <Stack direction={vertical} gap={sm}>
+          <Typography.traits.TypographyRender content={(i18n/t "notFound")} variant={h3} />
         </Stack>)
+      LINK_FOUND -> hub when (and (= ?row.status "open") (= (default ?row.linkKind "item") "hub") (= @entity.wantedItem ""))
+        (set @entity.openHash ?id)
+        (set @entity.linkKind "hub")
+        (set @entity.scopeId (default ?row.scopeId ""))
+        (set @entity.viewTitle (default ?row.title ""))
+        (fetch ReviewRequest { filter: (= (object/get @entity scopeId) ?row.scopeId), limit: @config.requestLimit, emit: { success: REQUESTS_READ, failure: REQUESTS_UNREAD } })
+      LINK_FOUND -> loadingItem when (and (= ?row.status "open") (= (default ?row.linkKind "item") "hub"))
+        (set @entity.openHash ?id)
+        (set @entity.linkKind "hub")
+        (set @entity.scopeId (default ?row.scopeId ""))
+        (set @entity.pendingTargetId @entity.wantedItem)
+        (fetch ReviewRequest { filter: (and (= (object/get @entity scopeId) ?row.scopeId) (= (object/get @entity itemId) @entity.wantedItem)), limit: @config.requestLimit, emit: { success: REQUESTS_READ, failure: REQUESTS_UNREAD } })
       LINK_FOUND -> open when (= ?row.status "open")
         (set @entity.openHash ?id)
+        (set @entity.linkKind "item")
+        (set @entity.scopeId (default ?row.targetId ""))
         (set @entity.pendingTargetId ?row.targetId)
-        (render-ui main <Stack direction={vertical} gap={lg}>
-          <Typography.traits.TypographyRender content={(default ?row.title "")} variant={h2} />
-          <Input label={(i18n/t "yourName")} value={@entity.draftName} onChange={NAME_TYPED} />
-          <Input inputType={textarea} rows={4} label={(i18n/t "note")} value={@entity.draftNote} onChange={NOTE_TYPED} />
-          <Stack direction={horizontal} gap={sm}>
-            <Button.traits.ButtonRender action={APPROVE} icon={check} label={(i18n/t "approve")} variant={primary} />
-            <Button.traits.ButtonRender action={REQUEST_CHANGES} icon={message-square} label={(i18n/t "requestChanges")} variant={secondary} />
-          </Stack>
-        </Stack>)
+        (set @entity.viewTitle (default ?row.title ""))
+        (set @entity.viewBody "")
+        (set @entity.viewMediaUrl (default ?row.mediaUrl ""))
+        (set @entity.viewMediaType (default ?row.mediaType "none"))
+        (set @entity.viewSubject ?row.targetId)
+        (set @entity.viewOpen true)
+        (set @entity.viewVersion 1)
+        (set @entity.curId "")
+        (set @entity.prevId "")
+        (set @entity.requests [])
+        (set @entity.decisions [])
+        (emit PAINT {})
+        (emit LINK_PINS_ASK { subjects: (if (= ?row.mediaType "none") [] [?row.targetId]) })
       LINK_FOUND -> closed
         (render-ui main <Stack direction={vertical} gap={sm}>
           <Typography.traits.TypographyRender content={(default ?row.title "")} variant={h2} />
@@ -195,18 +339,206 @@ orbital ShareLinkReviewOrbital {
         </Stack>)
     }
 
+    state hub {
+      INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
+        (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
+      REQUESTS_READ -> hub
+        (set @entity.requests (array/filter ?data (fn r (= @r.scopeId @entity.scopeId))))
+        (emit HUB_PAINT {})
+      REQUESTS_UNREAD -> hub
+        (notify error (i18n/t "loadFailed"))
+      HUB_PAINT -> hub
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: (array/concat
+          [{ type: typography, variant: h2, content: @entity.viewTitle }]
+          (array/map [{ key: "waiting", label: (i18n/t "waitingForYou") }, { key: "done", label: (i18n/t "doneGroup") }, { key: "upcoming", label: (i18n/t "comingUp") }] (fn g { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h3, content: @g.label }]
+            (if (= (array/len (array/filter @entity.requests (fn r (= @r.status @g.key)))) 0) [{ type: typography, variant: caption, color: muted, content: (i18n/t "nothingHere") }] [])
+            (array/map (array/sort (array/filter @entity.requests (fn r (= @r.status @g.key))) "version" "desc") (fn r { type: stack, direction: vertical, gap: xs, children: (array/concat
+              [{ type: stack, direction: horizontal, gap: sm, children: (array/concat
+                [{ type: typography, variant: h4, content: @r.title }]
+                (if (!= (default @r.kind "") "") [{ type: badge, label: @r.kind }] [])
+                (if (!= @r.decision "none") [{ type: badge, label: (if (= @r.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) }] [])) }]
+              (if (!= (default @r.description "") "") [{ type: typography, variant: caption, color: muted, content: @r.description }] [])
+              (if (validate/required @r.dueAt) [{ type: typography, variant: caption, color: muted, content: (str/concat (i18n/t "due") " " (time/format-locale @r.dueAt "date")) }] [])
+              (if (= @r.status "upcoming") [] [{ type: button, variant: secondary, size: sm, label: (i18n/t "open"), action: OPEN_REQUEST, actionPayload: { itemId: @r.itemId } }])) }))) }))
+          [{ type: stack, direction: vertical, gap: sm, children: [
+            { type: typography, variant: h3, content: (i18n/t "inviteColleague") },
+            { type: input, inputType: email, label: (i18n/t "colleagueEmail"), value: @entity.inviteEmail, onChange: INVITE_EMAIL_TYPED },
+            { type: button, variant: secondary, icon: send, label: (i18n/t "sendLink"), action: INVITE_COLLEAGUE }] }]) })
+      INVITE_EMAIL_TYPED -> hub
+        (set @entity.inviteEmail (default ?value ""))
+      INVITE_COLLEAGUE -> inviting when (and (validate/required @entity.openHash) (validate/email @entity.inviteEmail))
+        (emit COLLEAGUE_ASK { token: @entity.openToken, email: @entity.inviteEmail, invitedBy: @entity.draftName })
+      INVITE_COLLEAGUE -> hub
+        (notify warning (i18n/t "emailRequired"))
+      OPEN_REQUEST -> hub when (and (validate/required @entity.openHash) (array/some @entity.requests (fn r (and (= @r.itemId ?itemId) (!= (default @r.openPath "") "")))))
+        (let ((req (default (array/find @entity.requests (fn r (= @r.itemId ?itemId))) { openPath: "" })))
+          (navigate (str/concat @req.openPath @entity.openToken "/" ?itemId)))
+      OPEN_REQUEST -> hub when (and (validate/required @entity.openHash) (array/some @entity.requests (fn r (= @r.itemId ?itemId))))
+        (navigate (str/concat "/review-link/" @entity.openToken "/" ?itemId))
+    }
+
+    state inviting {
+      INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
+        (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
+      COLLEAGUE_MINTED -> hub when (= ?key "colleague")
+        (emit COLLEAGUE_INVITED { email: @entity.inviteEmail, url: (str/concat @config.baseUrl "/review-link/" ?token), scopeId: @entity.scopeId, invitedBy: @entity.draftName })
+        (set @entity.inviteEmail "")
+        (notify success (i18n/t "colleagueInvited"))
+        (emit HUB_PAINT {})
+      COLLEAGUE_REFUSED -> hub when (= ?key "colleague")
+        (notify error (i18n/t "colleagueFailed"))
+      COLLEAGUE_DENIED -> hub
+        (notify error (i18n/t "colleagueFailed"))
+    }
+
+    state loadingItem {
+      INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
+        (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
+      REQUESTS_READ -> loadingDecisions when (> (array/len (array/filter ?data (fn r (and (= @r.scopeId @entity.scopeId) (= @r.itemId @entity.wantedItem))))) 0)
+        (let ((versions (array/sort (array/filter ?data (fn r (and (= @r.scopeId @entity.scopeId) (= @r.itemId @entity.wantedItem)))) "version" "desc")))
+          (do
+          (set @entity.requests @versions)
+          (set @entity.curId (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.id))) ""))
+          (set @entity.prevId (default (array/first (array/map (array/filter @versions (fn r (= @r.version (- (default (array/max @versions "version") 1) 1)))) (fn r @r.id))) ""))
+          (set @entity.viewTitle (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.title))) ""))
+          (set @entity.viewBody (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.body))) ""))
+          (set @entity.viewMediaUrl (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.mediaUrl))) ""))
+          (set @entity.viewMediaType (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.mediaType))) "none"))
+          (set @entity.viewSubject (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.id))) ""))
+          (set @entity.viewVersion (default (array/max @versions "version") 1))
+          (set @entity.viewOpen (array/some @versions (fn r (and (= @r.version (default (array/max @versions "version") 1)) (= @r.status "waiting") (= @r.decision "none")))))))
+        (fetch ReviewDecision { filter: (and (= (object/get @entity scopeId) @entity.scopeId) (= (object/get @entity itemId) @entity.wantedItem)), limit: @config.requestLimit, emit: { success: DECISIONS_READ, failure: DECISIONS_UNREAD } })
+      REQUESTS_READ -> closed
+        (render-ui main <Stack direction={vertical} gap={sm}>
+          <Typography.traits.TypographyRender content={(i18n/t "notFound")} variant={h3} />
+        </Stack>)
+      REQUESTS_UNREAD -> closed
+        (render-ui main <Stack direction={vertical} gap={sm}>
+          <Typography.traits.TypographyRender content={(i18n/t "loadFailed")} variant={h3} />
+        </Stack>)
+    }
+
+    state loadingDecisions {
+      INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
+        (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
+      DECISIONS_READ -> open
+        (set @entity.decisions (array/map (array/sort (array/filter ?data (fn d (= @d.scopeId @entity.scopeId))) "version" "desc") (fn d { id: @d.id, version: (default @d.version 1), decision: @d.decision, reviewerName: (default @d.reviewerName ""), note: (default @d.note "") })))
+        (emit PAINT {})
+        (emit LINK_PINS_ASK { subjects: (array/concat [@entity.curId] (if (= @entity.prevId "") [] [@entity.prevId])) })
+      DECISIONS_UNREAD -> open
+        (set @entity.decisions [])
+        (emit PAINT {})
+        (emit LINK_PINS_ASK { subjects: (array/concat [@entity.curId] (if (= @entity.prevId "") [] [@entity.prevId])) })
+    }
+
     state open {
       INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
         (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
       NAME_TYPED -> open
         (set @entity.draftName (default ?value ""))
       NOTE_TYPED -> open
         (set @entity.draftNote (default ?value ""))
-      APPROVE -> deciding when (validate/required @entity.draftName)
+      PAINT -> open
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: (array/concat
+          (if (and (= @entity.linkKind "hub") (!= @entity.wantedItem "")) [{ type: button, variant: ghost, icon: arrow-left, label: (i18n/t "backToHub"), action: BACK_TO_HUB }] [])
+          [{ type: stack, direction: horizontal, gap: sm, children: (array/concat
+            [{ type: typography, variant: h2, content: @entity.viewTitle }]
+            (if (= @entity.linkKind "hub") [{ type: badge, label: (str/concat (i18n/t "version") " " @entity.viewVersion) }] [])) }]
+          (if (!= @entity.viewBody "") [{ type: typography, variant: body, content: @entity.viewBody }] [])
+          [{ type: input, label: (i18n/t "yourName"), value: @entity.draftName, onChange: NAME_TYPED }]
+          (if (= @entity.viewMediaType "none") [] [{ type: annotated-media, src: @entity.viewMediaUrl, mediaType: @entity.viewMediaType, title: @entity.viewTitle, pins: (let ((f (array/find @entity.pins (fn p (= @p.subject @entity.viewSubject))))) (if (= @f null) [] @f.pins)), placing: @entity.placing, placeEvent: PIN_PLACE }])
+          (if (and (!= @entity.viewMediaType "none") @entity.viewOpen) [{ type: button, variant: secondary, size: sm, icon: message-square, label: (if @entity.placing (i18n/t "cancelPin") (i18n/t "addComment")), action: PIN_START }] [])
+          (if @entity.pinOpen [{ type: stack, direction: vertical, gap: sm, children: [
+            { type: textarea, aria-label: (i18n/t "comment"), value: @entity.pinBody, onChange: PIN_BODY_TYPED },
+            { type: stack, direction: horizontal, gap: sm, children: [
+              { type: button, variant: secondary, size: sm, label: (i18n/t "cancel"), action: PIN_CANCEL },
+              { type: button, variant: primary, size: sm, label: (i18n/t "saveComment"), action: PIN_SAVE }] }] }] [])
+          (let ((f (array/find @entity.pins (fn p (= @p.subject @entity.viewSubject))))) (if (= @f null) [] (array/map @f.pins (fn p { type: stack, direction: horizontal, gap: sm, children: (array/concat [{ type: typography, variant: caption, content: @p.label }] (if (default @p.resolved false) [{ type: badge, label: (i18n/t "resolvedBadge") }] [])) }))))
+          (if (= @entity.prevId "") [] [{ type: button, variant: ghost, size: sm, icon: git-compare, label: (if @entity.compare (i18n/t "hideCompare") (i18n/t "compareVersions")), action: COMPARE_TOGGLE }])
+          (if (and @entity.compare (!= @entity.prevId "")) [{ type: stack, direction: horizontal, gap: lg, children: (array/map [@entity.prevId @entity.curId] (fn rid (let ((q (array/find @entity.requests (fn x (= @x.id @rid)))) (f (array/find @entity.pins (fn p (= @p.subject @rid))))) { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: badge, label: (str/concat (i18n/t "version") " " @q.version) }]
+            (if (= @q.mediaType "none") [] [{ type: annotated-media, src: @q.mediaUrl, mediaType: @q.mediaType, title: @q.title, pins: (if (= @f null) [] @f.pins), placing: false }])
+            (if (!= @q.body "") [{ type: typography, variant: body, content: @q.body }] [])
+            (if (= @f null) [] (array/map @f.pins (fn p { type: stack, direction: horizontal, gap: sm, children: [{ type: typography, variant: caption, content: @p.label }, { type: badge, label: (if (default @p.resolved false) (i18n/t "resolvedBadge") (i18n/t "openBadge")) }] })))) }))) }] [])
+          (if @entity.viewOpen [{ type: textarea, aria-label: (i18n/t "note"), value: @entity.draftNote, onChange: NOTE_TYPED }, { type: stack, direction: horizontal, gap: sm, children: [
+            { type: button, variant: primary, icon: check, label: (i18n/t "approve"), action: APPROVE },
+            { type: button, variant: secondary, icon: message-square, label: (i18n/t "requestChanges"), action: REQUEST_CHANGES }] }] [])
+          (if @entity.viewOpen [] [{ type: typography, variant: caption, color: muted, content: (i18n/t "alreadyDecided") }])
+          (if (= (array/len @entity.decisions) 0) [] (array/concat
+            [{ type: typography, variant: h3, content: (i18n/t "decisionHistory") }]
+            (array/map @entity.decisions (fn d { type: typography, variant: caption, content: (str/concat (i18n/t "version") " " @d.version " - " (if (= @d.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) " - " @d.reviewerName (if (!= (default @d.note "") "") (str/concat ": " @d.note) "")) }))))) })
+      LINK_PINS -> open
+        (set @entity.pins (array/concat (array/filter @entity.pins (fn p (not (array/some ?subjects (fn s (= @s.subject @p.subject)))))) ?subjects))
+        (emit PAINT {})
+      LINK_PIN_REFUSED -> open
+        (notify error (default ?message (i18n/t "saveFailed")))
+      PIN_START -> open when @entity.viewOpen
+        (set @entity.placing (not @entity.placing))
+        (set @entity.pinOpen false)
+        (emit PAINT {})
+      PIN_PLACE -> open when @entity.viewOpen
+        (set @entity.pinX (default ?x 0))
+        (set @entity.pinY (default ?y 0))
+        (set @entity.pinTime (default ?time 0))
+        (set @entity.pinBody "")
+        (set @entity.pinOpen true)
+        (set @entity.placing false)
+        (emit PAINT {})
+      PIN_BODY_TYPED -> open
+        (set @entity.pinBody (default ?value ""))
+      PIN_SAVE -> open when (and @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName) (validate/required @entity.pinBody))
+        (emit LINK_PIN_ADD { subject: @entity.viewSubject, tokenId: @entity.openHash, authorName: @entity.draftName, body: @entity.pinBody, x: @entity.pinX, y: @entity.pinY, timeSec: @entity.pinTime })
+        (set @entity.pinOpen false)
+        (set @entity.pinBody "")
+      PIN_SAVE -> open
+        (notify warning (i18n/t "nameAndCommentRequired"))
+      PIN_CANCEL -> open
+        (set @entity.pinOpen false)
+        (set @entity.placing false)
+        (emit PAINT {})
+      COMPARE_TOGGLE -> open
+        (set @entity.compare (not @entity.compare))
+        (emit PAINT {})
+      BACK_TO_HUB -> open when (= @entity.linkKind "hub")
+        (navigate (str/concat "/review-link/" @entity.openToken))
+      APPROVE -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName))
+        (set @entity.pendingDecision "approved")
+        (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "approved" } {
+          emit: { failure: DecisionFailed, success: DecisionSaved }
+        })
+        (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
+          emit: { failure: DecisionFailed }
+        })
+      REQUEST_CHANGES -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName) (validate/required @entity.draftNote))
+        (set @entity.pendingDecision "changes-requested")
+        (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "changes-requested" } {
+          emit: { failure: DecisionFailed, success: DecisionSaved }
+        })
+        (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "changes-requested", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
+          emit: { failure: DecisionFailed }
+        })
+      APPROVE -> open when (not @entity.viewOpen)
+        (notify warning (i18n/t "alreadyDecided"))
+      REQUEST_CHANGES -> open when (not @entity.viewOpen)
+        (notify warning (i18n/t "alreadyDecided"))
+      APPROVE -> deciding when (and (= @entity.linkKind "item") (validate/required @entity.draftName))
+        (set @entity.pendingDecision "")
         (persist update ReviewLink { id: @entity.openHash, status: "approved", reviewerName: @entity.draftName, decisionNote: @entity.draftNote, decidedAt: @now } {
           emit: { failure: DecisionFailed, success: DecisionSaved }
         })
-      REQUEST_CHANGES -> deciding when (and (validate/required @entity.draftName) (validate/required @entity.draftNote))
+      REQUEST_CHANGES -> deciding when (and (= @entity.linkKind "item") (validate/required @entity.draftName) (validate/required @entity.draftNote))
+        (set @entity.pendingDecision "")
         (persist update ReviewLink { id: @entity.openHash, status: "changes-requested", reviewerName: @entity.draftName, decisionNote: @entity.draftNote, decidedAt: @now } {
           emit: { failure: DecisionFailed, success: DecisionSaved }
         })
@@ -218,19 +550,25 @@ orbital ShareLinkReviewOrbital {
 
     state deciding {
       INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
         (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
       DecisionSaved -> closed
-        (emit LINK_DECIDED { targetId: @entity.pendingTargetId, decision: (default ?status ""), reviewerName: @entity.draftName, note: @entity.draftNote })
-        (render-ui main <Stack direction={vertical} gap={sm}>
-          <Typography.traits.TypographyRender content={(i18n/t "thanks")} variant={h3} />
-        </Stack>)
+        (emit LINK_DECIDED { targetId: @entity.pendingTargetId, decision: (if (!= @entity.pendingDecision "") @entity.pendingDecision (default ?status "")), reviewerName: @entity.draftName, note: @entity.draftNote, scopeId: @entity.scopeId, version: @entity.viewVersion })
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: (array/concat
+          [{ type: typography, variant: h3, content: (i18n/t "thanks") }]
+          (if (= @entity.linkKind "hub") [{ type: button, variant: secondary, icon: arrow-left, label: (i18n/t "backToHub"), action: BACK_TO_HUB }] [])) })
       DecisionFailed -> open
         (notify error (i18n/t "saveFailed"))
     }
 
     state closed {
       INIT -> opening
+        (set @entity.wantedItem (default ?itemId ""))
+        (set @entity.openToken (default ?token ""))
         (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
+      BACK_TO_HUB -> closed when (= @entity.linkKind "hub")
+        (navigate (str/concat "/review-link/" @entity.openToken))
     }
 
     emits {
@@ -239,15 +577,55 @@ orbital ShareLinkReviewOrbital {
         decision : string!
         reviewerName : string!
         note : string
+        scopeId : string
+        version : number
       }
         @description "A reviewer with a link approved the item or asked for changes."
         @synonyms "client approved, sign-off received, changes requested"
+        @tier "primary"
+      COLLEAGUE_INVITED -> external {
+        email : string!
+        url : string!
+        scopeId : string!
+        invitedBy : string
+      }
+        @description "A hub holder invited a colleague: a second token for the same scope was minted; url is the only place it appears, so send it to email now."
+        @synonyms "colleague invited, hub shared"
         @tier "primary"
       LINK_TOKEN_RESOLVE -> external {
         key : string!
         token : string!
       }
         @description "Internal: asks LinkResolve for the link the route token names."
+        @tier "internal"
+      COLLEAGUE_ASK -> external {
+        token : string!
+        email : string!
+        invitedBy : string
+      }
+        @description "Internal: asks ColleagueGate to check the holder's token and mint a colleague's token for the same scope."
+        @tier "internal"
+      LINK_PINS_ASK -> external {
+        subjects : [string]!
+      }
+        @description "Internal: asks ReviewLinkPins for the pins of the shown versions."
+        @tier "internal"
+      LINK_PIN_ADD -> external {
+        subject : string!
+        tokenId : string!
+        authorName : string!
+        body : string!
+        x : number?
+        y : number?
+        timeSec : number?
+      }
+        @description "Internal: asks ReviewLinkPins to write the holder's pin under the typed name and the token id."
+        @tier "internal"
+      PAINT {
+      }
+        @tier "internal"
+      HUB_PAINT {
+      }
         @tier "internal"
       DecisionSaved {
         id : string
@@ -264,8 +642,9 @@ orbital ShareLinkReviewOrbital {
     listens {
       INIT {
         token : string
+        itemId : string?
       }
-        @description "Open the review behind a link (route param)."
+        @description "Open the review behind a link (route params)."
         @tier "presentation"
       NAME_TYPED {
         value : string
@@ -280,6 +659,38 @@ orbital ShareLinkReviewOrbital {
         @tier "presentation"
       REQUEST_CHANGES
         @description "Ask for changes, with a note."
+        @tier "presentation"
+      OPEN_REQUEST {
+        itemId : string!
+      }
+        @description "Open one request of the hub on its own page, under the same token."
+        @tier "presentation"
+      INVITE_EMAIL_TYPED {
+        value : string
+      }
+        @tier "presentation"
+      INVITE_COLLEAGUE
+        @description "Invite a colleague to the hub by e-mail."
+        @tier "presentation"
+      BACK_TO_HUB
+        @tier "presentation"
+      PIN_START
+        @tier "presentation"
+      PIN_PLACE {
+        x : number
+        y : number
+        time : number
+      }
+        @tier "presentation"
+      PIN_BODY_TYPED {
+        value : string
+      }
+        @tier "presentation"
+      PIN_SAVE
+        @tier "presentation"
+      PIN_CANCEL
+        @tier "presentation"
+      COMPARE_TOGGLE
         @tier "presentation"
       LINK_FOUND {
         key : string!
@@ -296,6 +707,61 @@ orbital ShareLinkReviewOrbital {
         @tier "internal"
       LinkResolve.TOKEN_RESOLVED -> LINK_FOUND
       LinkResolve.TOKEN_REFUSED -> LINK_REFUSED
+      REQUESTS_READ {
+        data : [ReviewRequest]!
+      }
+        @tier "internal"
+      REQUESTS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      DECISIONS_READ {
+        data : [ReviewDecision]!
+      }
+        @tier "internal"
+      DECISIONS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      COLLEAGUE_MINTED {
+        key : string!
+        token : string!
+        id : string!
+        expiresAt : instant
+      }
+        @tier "internal"
+      COLLEAGUE_REFUSED {
+        key : string!
+        code : string!
+        message : string!
+        token : string
+      }
+        @tier "internal"
+      ColleagueMint.TOKEN_MINTED -> COLLEAGUE_MINTED
+      ColleagueMint.TOKEN_REFUSED -> COLLEAGUE_REFUSED
+      COLLEAGUE_DENIED {
+        key : string!
+        code : string!
+      }
+        @tier "internal"
+      ColleagueGate.COLLEAGUE_DENIED -> COLLEAGUE_DENIED
+      LINK_PINS {
+        subjects : [ReviewLinkSubjectPins]!
+      }
+        @tier "internal"
+      LINK_PIN_REFUSED {
+        subject : string
+        message : string!
+      }
+        @tier "internal"
+      LinkPins.LINK_PINS -> LINK_PINS
+      LinkPins.LINK_PIN_REFUSED -> LINK_PIN_REFUSED
+      PAINT {
+      }
+        @tier "internal"
+      HUB_PAINT {
+      }
+        @tier "internal"
       DecisionSaved {
         id : string
         status : string
@@ -306,6 +772,136 @@ orbital ShareLinkReviewOrbital {
         code : string
       }
         @tier "internal"
+    }
+
+    config {
+      baseUrl : string = ""
+        @label "Address of the app"
+        @description "Prefix of the link sent to a colleague, e.g. https://app.example.com; blank gives a path."
+        @tier "infra"
+      requestLimit : number = 500
+        @label "Requests read"
+        @description "The most requests or decisions one page reads."
+        @tier "policy"
+    }
+  }
+
+  entity ColleagueRun [runtime] {
+    id : string!
+    email : string @description "The colleague's e-mail of the invitation in flight." = ""
+    invitedBy : string @description "The name of the holder who invited." = ""
+    tokenId : string @description "The id of the holder's token, the hash of the token the holder presented." = ""
+  }
+
+  ;; Runs as a program-session step (a boot page): it resolves the holder's token itself, keeps to the scope that token names, and only then asks for a second token.
+  trait ColleagueGate -> ColleagueRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      COLLEAGUE_ASK -> reading when (and (validate/required ?token) (validate/email ?email))
+        (set @entity.email ?email)
+        (set @entity.invitedBy (default ?invitedBy ""))
+        (set @entity.tokenId (default (hash/sha 256 ?token "hex") ""))
+        (fetch ReviewLink { id: (default (hash/sha 256 ?token "hex") ""), emit: { success: HOLDER_FOUND, failure: HOLDER_ABSENT } })
+      COLLEAGUE_ASK -> idle
+        (emit COLLEAGUE_DENIED { key: "colleague", code: "invalid" })
+    }
+
+    state reading {
+      INIT -> idle
+      COLLEAGUE_ASK -> reading
+        (emit COLLEAGUE_DENIED { key: "colleague", code: "busy" })
+      HOLDER_FOUND -> idle when (and (= ?data.status "open") (= (default ?data.linkKind "item") "hub") (not (and (validate/required ?data.expiresAt) (>= (time/diff @now ?data.expiresAt "ms") 0))))
+        (emit COLLEAGUE_MINT_ASK {
+          key: "colleague"
+          fields: [{ name: "targetId", value: ?data.scopeId }, { name: "title", value: (default ?data.title "") }, { name: "mediaType", value: "none" }, { name: "status", value: "open" }, { name: "linkKind", value: "hub" }, { name: "scopeId", value: ?data.scopeId }, { name: "holderEmail", value: @entity.email }, { name: "invitedBy", value: @entity.invitedBy }, { name: "issuedBy", value: @entity.tokenId }]
+          ttlMs: (* @config.colleagueDays 86400000)
+        })
+      HOLDER_FOUND -> idle
+        (emit COLLEAGUE_DENIED { key: "colleague", code: "closed" })
+      HOLDER_ABSENT -> idle
+        (emit COLLEAGUE_DENIED { key: "colleague", code: "unknown" })
+    }
+
+    emits {
+      COLLEAGUE_MINT_ASK -> external {
+        key : string!
+        fields : [ReviewLinkField]!
+        ttlMs : number!
+      }
+        @description "Internal: the holder's token was resolved and is open, so ColleagueMint may mint a second token for the same scope."
+        @tier "internal"
+      COLLEAGUE_DENIED -> external {
+        key : string!
+        code : "invalid" | "busy" | "closed" | "unknown"
+      }
+        @description "No colleague link was made: the e-mail or token was missing, another invitation is in flight, the holder's link is closed or expired, or no link has that token."
+        @tier "secondary"
+      HOLDER_FOUND {
+        data : ReviewLink!
+      }
+        @tier "internal"
+      HOLDER_ABSENT {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      COLLEAGUE_ASK {
+        token : string!
+        email : string!
+        invitedBy : string?
+      }
+        @description "Check a hub holder's token and mint a colleague's token for its scope."
+        @tier "domain"
+      ReviewLinkGuest.COLLEAGUE_ASK -> COLLEAGUE_ASK
+      HOLDER_FOUND {
+        data : ReviewLink!
+      }
+        @tier "internal"
+      HOLDER_ABSENT {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      colleagueDays : number = 14
+        @label "Days a colleague link works"
+        @description "How long a colleague's link stays usable."
+        @tier "policy"
+    }
+  }
+
+  trait ColleagueMint = Opaque.traits.OpaqueTokenMint {
+    config {
+      tokenEntity: ReviewLink
+      expiresAtField: expiresAt
+    }
+    listens {
+      MINT_TOKEN {
+        key : string
+        fields : [ReviewLinkField]!
+        ttlMs : number
+      }
+      ColleagueGate.COLLEAGUE_MINT_ASK -> MINT_TOKEN
+      TOKEN_DRAWN {
+        value : string!
+      }
+      TOKEN_DRAW_FAILED {
+        error : string!
+      }
+      TOKEN_SAVED {
+        id : string!
+      }
+      TOKEN_NOT_SAVED {
+        error : string!
+        code : string
+      }
     }
   }
 
@@ -338,6 +934,201 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
+  entity LinkScopeRun [runtime] {
+    id : string!
+    title : string @description "The title of the hub link to issue." = ""
+    days : number @description "The days of the hub link to issue." = 0
+    key : string @description "The caller's key of the scope check in flight, echoed on its answer." = ""
+  }
+
+  ;; The one resolver another page composes: turns a link token into who and what it names (the link id, its hub scope, the colleague's address), through LinkResolve's hash check, and refuses a link that is revoked, expired, unknown or not a hub link.
+  trait LinkScope -> LinkScopeRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SCOPE_ASK -> asking when (validate/required ?token)
+        (set @entity.key (default ?key ""))
+        (emit LINK_SCOPE_RESOLVE { key: (default ?key ""), token: ?token })
+      SCOPE_ASK -> idle
+        (emit LINK_SCOPE_REFUSED { key: (default ?key ""), code: "unknown" })
+    }
+
+    state asking {
+      INIT -> idle
+      SCOPE_RESOLVED -> idle when (and (= ?key @entity.key) (= ?row.status "open") (= (default ?row.linkKind "item") "hub"))
+        (emit LINK_SCOPE_FOUND { key: @entity.key, linkId: ?id, scopeId: (default ?row.scopeId ""), holderEmail: (default ?row.holderEmail ""), invitedBy: (default ?row.invitedBy "") })
+      SCOPE_RESOLVED -> idle when (= ?key @entity.key)
+        (emit LINK_SCOPE_REFUSED { key: @entity.key, code: (if (= ?row.status "open") "scope" "closed") })
+      SCOPE_REFUSED -> idle when (= ?key @entity.key)
+        (emit LINK_SCOPE_REFUSED { key: @entity.key, code: ?code })
+    }
+
+    emits {
+      LINK_SCOPE_RESOLVE -> external {
+        key : string!
+        token : string!
+      }
+        @description "Internal: asks LinkResolve to read the link the token hashes to."
+        @tier "internal"
+      LINK_SCOPE_FOUND -> external {
+        key : string!
+        linkId : string!
+        scopeId : string!
+        holderEmail : string
+        invitedBy : string
+      }
+        @description "The token names an open hub link: its id, the scope it opens and the address a colleague link was sent to. Another page keeps every row it reads inside that scope."
+        @synonyms "link resolved, who is this link for, link scope"
+        @tier "domain"
+      LINK_SCOPE_REFUSED -> external {
+        key : string!
+        code : string!
+      }
+        @description "The token opens nothing: unknown, expired, closed (revoked or decided) or not a hub link (scope)."
+        @tier "domain"
+    }
+
+    listens {
+      SCOPE_ASK {
+        key : string
+        token : string!
+      }
+        @description "Resolve a link token to the scope it opens, for a page of another orbital."
+        @synonyms "resolve link token, who may open this, check link"
+        @tier "domain"
+      SCOPE_RESOLVED {
+        key : string!
+        id : string!
+        row : ReviewLink!
+      }
+        @tier "internal"
+      SCOPE_REFUSED {
+        key : string!
+        code : string!
+        message : string
+        token : string
+      }
+        @tier "internal"
+      *.LINK_SCOPE_ASK -> SCOPE_ASK
+      LinkResolve.TOKEN_RESOLVED -> SCOPE_RESOLVED
+      LinkResolve.TOKEN_REFUSED -> SCOPE_REFUSED
+    }
+  }
+
+  ;; Hub chores for the team, run on the server because links and requests are read only there.
+  trait HubDesk -> LinkScopeRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      HUB_CHECK_FAILED -> idle
+      ENSURE_HUB_LINK -> checking when (and (validate/required ?scopeId) (!= @user.role "anonymous"))
+        (set @entity.key ?scopeId)
+        (set @entity.title (default ?title ""))
+        (set @entity.days (default ?days 0))
+        (fetch ReviewLink { filter: { scopeId: ?scopeId, linkKind: "hub", status: "open" }, limit: 1, emit: { success: HUB_CHECKED, failure: HUB_CHECK_FAILED } })
+      COMPLETE_REQUEST -> closing when (and (validate/required ?scopeId) (validate/required ?itemId) (!= @user.role "anonymous"))
+        (set @entity.key ?scopeId)
+        (fetch ReviewRequest { filter: { scopeId: ?scopeId, itemId: ?itemId }, limit: 100, emit: { success: REQUESTS_FOUND, failure: HUB_CHECK_FAILED } })
+    }
+
+    state checking {
+      INIT -> idle
+      HUB_CHECKED -> idle when (> (array/len (default ?data [])) 0)
+        (emit HUB_LINK_EXISTS { scopeId: @entity.key })
+      HUB_CHECKED -> idle
+        (emit HUB_LINK_NEEDED { scopeId: @entity.key, title: @entity.title, days: (if (> @entity.days 0) @entity.days @config.defaultDays) })
+      HUB_CHECK_FAILED -> idle
+        (emit HUB_LINK_FAILED { scopeId: @entity.key })
+    }
+
+    state closing {
+      INIT -> idle
+      REQUESTS_FOUND -> idle
+        (persist batch (array/map (array/filter (default ?data []) (fn r (!= @r.status "done"))) (fn r ["update" "ReviewRequest" @r.id { status: "done" }])) { emit: { failure: HUB_CHECK_FAILED } })
+        (emit REQUEST_COMPLETED { scopeId: @entity.key })
+      HUB_CHECK_FAILED -> idle
+        (emit HUB_LINK_FAILED { scopeId: @entity.key })
+    }
+
+    emits {
+      HUB_LINK_EXISTS -> external {
+        scopeId : string!
+      }
+        @description "The scope already has an open hub link; nothing was issued."
+        @tier "domain"
+      HUB_LINK_NEEDED -> external {
+        scopeId : string!
+        title : string
+        days : number
+      }
+        @description "The scope has no open hub link; the issuer issues one."
+        @tier "internal"
+      HUB_LINK_FAILED -> external {
+        scopeId : string
+      }
+        @description "A hub chore could not read or write its rows."
+        @tier "secondary"
+      REQUEST_COMPLETED -> external {
+        scopeId : string!
+      }
+        @description "Every request of the item moved to Done on the hub."
+        @tier "domain"
+      HUB_CHECKED {
+        data : [ReviewLink]
+      }
+        @tier "internal"
+      REQUESTS_FOUND {
+        data : [ReviewRequest]
+      }
+        @tier "internal"
+      HUB_CHECK_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      ENSURE_HUB_LINK -> input {
+        scopeId : string!
+        title : string?
+        days : number?
+      }
+        @description "Make sure a scope (a client) has an open hub link: issue one only when it has none. The link's plain token appears only when it is issued (LINK_ISSUED)."
+        @synonyms "ensure client portal link, give the client a link"
+        @tier "domain"
+      COMPLETE_REQUEST -> input {
+        scopeId : string!
+        itemId : string!
+      }
+        @description "Move the hub requests of an item to Done, for example when a form the client had to fill in was submitted."
+        @synonyms "request done, mark request answered"
+        @tier "domain"
+      HUB_CHECKED {
+        data : [ReviewLink]
+      }
+        @tier "internal"
+      REQUESTS_FOUND {
+        data : [ReviewRequest]
+      }
+        @tier "internal"
+      HUB_CHECK_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      defaultDays : number = 14
+        @label "Days a hub link works"
+        @description "How long a hub link issued by ENSURE_HUB_LINK works when the request names no duration."
+        @tier "policy"
+    }
+  }
+
   trait LinkResolve = Opaque.traits.OpaqueTokenResolve {
     config {
       tokenEntity: ReviewLink
@@ -350,6 +1141,7 @@ orbital ShareLinkReviewOrbital {
         token : string!
       }
       ReviewLinkGuest.LINK_TOKEN_RESOLVE -> RESOLVE_TOKEN
+      LinkScope.LINK_SCOPE_RESOLVE -> RESOLVE_TOKEN
       TOKEN_ROW_FOUND {
         data : ReviewLink!
       }
@@ -371,5 +1163,15 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
-  page "/review-link/:token" as ReviewLinkPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkResolve [access: public]
+  ;; One pin model: the link holder's pins are std-review-pins ReviewPin rows (author kind link: typed name and token id).
+  trait LinkPins = Pins.traits.ReviewLinkPins {
+    listens {
+      ReviewLinkGuest.LINK_PINS_ASK -> LINK_PINS_ASK
+      ReviewLinkGuest.LINK_PIN_ADD -> LINK_PIN_ADD
+    }
+  }
+
+  page boot as ReviewLinkBoot -> ColleagueGate, ColleagueMint, LinkScope, LinkResolve, HubDesk
+  page "/review-link/:token" as ReviewLinkPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
+  page "/review-link/:token/:itemId" as ReviewLinkItemPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
 }

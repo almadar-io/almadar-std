@@ -1,154 +1,1040 @@
 {
- "atom": "dev/atoms/std-github-repo.lolo",
- "trait": "RepoTree",
- "note": "The tree half of std-github-repo. A visit that holds a young tree answers from it. Otherwise the kept commit is read from the cache folder every visitor shares: young enough, the kept tree answers with no call to GitHub; older, the branch's commit is asked with the kept ETag and the tree is read again only when the commit moved. A tree read anew is kept with its commit and the kept texts of hashes it no longer holds are removed. When GitHub cannot answer, a held or kept tree answers. Each arm is paired with a control. The runner has no os host, so each file answer is played as its own step and the file writes inside a step are not asserted here (they are checked on a running server).",
- "cases": [
-  {
-   "id": "nothing kept: the branch's commit is asked with no If-None-Match",
-   "config": { "owner": "o" },
-   "defaults": ["TreeRequest", "TreeHttp", "TreeRequestDeadline"],
-   "steps": [
-    { "event": "HEAD_FILE_MISSED", "payload": { "key": "dir|k|r|src", "error": "x", "kind": "not-found" },
-      "expect": { "emits": [ { "event": "TREE_REQUEST", "payload": { "key": "head|dir|k|r|src|", "method": "GET", "path": "/repos/o/r/commits/main", "headers": { "Accept": "application/vnd.github.sha", "User-Agent": "almadar-orb" } } } ] } }
-   ]
-  },
-  {
-   "id": "a kept commit past its age is asked again with its ETag",
-   "config": { "owner": "o" },
-   "defaults": ["TreeRequest", "TreeHttp", "TreeRequestDeadline"],
-   "steps": [
-    { "event": "HEAD_CACHED", "payload": { "found": true, "value": { "commit": "abc", "etag": "\"e1\"", "at": 0 }, "key": "dir|k|r|src" },
-      "expect": { "emits": [ { "event": "TREE_REQUEST", "payload": { "key": "head|dir|k|r|src|abc", "path": "/repos/o/r/commits/main", "headers": { "Accept": "application/vnd.github.sha", "User-Agent": "almadar-orb", "If-None-Match": "\"e1\"" } } } ] } }
-   ]
-  },
-  {
-   "id": "control: a kept commit young enough sends nothing to GitHub",
-   "config": { "owner": "o" },
-   "steps": [
-    { "event": "HEAD_CACHED", "payload": { "found": true, "value": { "commit": "abc", "etag": "\"e1\"", "at": 9000000000000000 }, "key": "dir|k|r|src" },
-      "expect": { "neverEmits": ["TREE_REQUEST", "TREE_FETCH"] } }
-   ]
-  },
-  {
-   "id": "control: with refreshMinutes 0 a kept commit of any age sends nothing to GitHub",
-   "config": { "owner": "o", "refreshMinutes": 0 },
-   "steps": [
-    { "event": "HEAD_CACHED", "payload": { "found": true, "value": { "commit": "abc", "etag": "\"e1\"", "at": 0 }, "key": "dir|k|r|src" },
-      "expect": { "neverEmits": ["TREE_REQUEST", "TREE_FETCH"] } }
-   ]
-  },
-  {
-   "id": "the kept tree of the kept commit answers the folder, and then the visit answers from what it holds",
-   "config": { "owner": "o" },
-   "defaults": ["RepoFile", "FileRequest", "FileHttp", "FileRequestDeadline"],
-   "steps": [
-    { "event": "TREE_CACHED", "payload": { "found": true, "key": "dir|k|r|src|abc|9000000000000000|\"e1\"", "value": { "sha": "t1", "commit": "abc", "truncated": false, "tree": [ { "path": "src", "type": "tree", "size": 0, "sha": "s0" }, { "path": "src/a.rs", "type": "blob", "size": 5, "sha": "b1" }, { "path": "src/sub", "type": "tree", "size": 0, "sha": "s1" }, { "path": "src/sub/c.rs", "type": "blob", "size": 7, "sha": "b3" }, { "path": "top.md", "type": "blob", "size": 2, "sha": "b2" } ] } },
-      "expect": { "emits": [
-        { "event": "GITHUB_TREE_KEPT", "payload": { "key": "k", "repo": "r", "dir": "src", "want": "dir" } },
-        { "event": "GITHUB_DIR_READ", "payload": { "key": "k", "repo": "r", "dir": "src", "sha": "t1", "truncated": false, "source": "github", "entries": [ { "name": "sub", "path": "src/sub", "kind": "dir", "size": 0 }, { "name": "a.rs", "path": "src/a.rs", "kind": "file", "size": 5 } ] } } ], "neverEmits": ["TREE_REQUEST", "TREE_FETCH"] } },
-    { "event": "GITHUB_TREE_ASK", "payload": { "key": "k2", "repo": "r", "dir": "", "want": "dir" },
-      "expect": { "emits": [ { "event": "GITHUB_TREE_KEPT", "payload": { "key": "k2", "repo": "r", "dir": "", "want": "dir" } } ], "neverEmits": ["TREE_REQUEST"] } },
-    { "event": "GITHUB_PIN", "payload": { "key": "f", "repo": "r", "path": "src/a.rs" },
-      "expect": { "emits": [ { "event": "GITHUB_PINNED", "payload": { "key": "f", "repo": "r", "path": "src/a.rs", "commit": "abc", "blob": "b1" } } ], "neverEmits": ["TREE_REQUEST"] } },
-    { "event": "GITHUB_PIN", "payload": { "key": "f", "repo": "r", "path": "src/gone.rs" },
-      "expect": { "emits": [ { "event": "GITHUB_PINNED", "payload": { "key": "f", "repo": "r", "path": "src/gone.rs", "commit": "abc", "blob": "" } } ] } }
-   ]
-  },
-  {
-   "id": "control: a kept tree of another commit, or none, reads the tree at the commit from GitHub",
-   "config": { "owner": "o" },
-   "defaults": ["TreeRequest", "TreeHttp", "TreeRequestDeadline"],
-   "steps": [
-    { "event": "TREE_CACHED", "payload": { "found": true, "key": "dir|k|r|src|def|5|\"e2\"", "value": { "sha": "t1", "commit": "abc", "tree": [] } },
-      "expect": { "emits": [ { "event": "TREE_REQUEST", "payload": { "key": "tree|dir|k|r|src|def|\"e2\"", "path": "/repos/o/r/git/trees/def", "query": { "recursive": "1" } } } ] } },
-    { "event": "TREE_FILE_MISSED", "payload": { "key": "file|k|q|a.rs|def|5|", "error": "x", "kind": "not-found" },
-      "expect": { "emits": [ { "event": "TREE_REQUEST", "payload": { "key": "tree|file|k|q|a.rs|def|", "path": "/repos/o/q/git/trees/def" } } ] } }
-   ]
-  },
-  {
-   "id": "not changed (304), or the same commit in full (200): no tree is read from GitHub",
-   "config": { "owner": "o" },
-   "steps": [
-    { "event": "TREE_REPLIED", "payload": { "key": "head|dir|k|r|src|abc", "status": 304, "body": "", "etag": "\"e1\"" },
-      "expect": { "neverEmits": ["TREE_REQUEST", "TREE_FETCH", "TREE_FALLBACK"] } },
-    { "event": "TREE_REPLIED", "payload": { "key": "head|dir|k|r|src|abc", "status": 200, "body": "abc\n", "etag": "\"e1\"" },
-      "expect": { "neverEmits": ["TREE_REQUEST", "TREE_FETCH", "TREE_FALLBACK"] } }
-   ]
-  },
-  {
-   "id": "control: a moved commit, or a first commit, reads the tree at it",
-   "config": { "owner": "o" },
-   "defaults": ["TreeRequest", "TreeHttp", "TreeRequestDeadline"],
-   "steps": [
-    { "event": "TREE_REPLIED", "payload": { "key": "head|dir|k|r|src|abc", "status": 200, "body": "def\n", "etag": "\"e2\"" },
-      "expect": { "emits": [ { "event": "TREE_REQUEST", "payload": { "key": "tree|dir|k|r|src|def|\"e2\"", "path": "/repos/o/r/git/trees/def" } } ] } },
-    { "event": "TREE_REPLIED", "payload": { "key": "head|file|k|r|a.rs|", "status": 200, "body": "abc", "etag": "\"e1\"" },
-      "expect": { "emits": [ { "event": "TREE_REQUEST", "payload": { "key": "tree|file|k|r|a.rs|abc|\"e1\"", "path": "/repos/o/r/git/trees/abc" } } ] } }
-   ]
-  },
-  {
-   "id": "the tree arrives: the folder is answered, and of the kept texts only those of hashes it no longer holds, in that repository, are dropped",
-   "config": { "owner": "o" },
-   "defaults": ["RepoFile", "FileRequest", "FileHttp", "FileRequestDeadline"],
-   "steps": [
-    { "event": "TREE_REPLIED", "payload": { "key": "tree|dir|k|r|src|abc|\"e1\"", "status": 200, "body": "{\"sha\":\"t1\",\"url\":\"u\",\"tree\":[{\"path\":\"src\",\"mode\":\"040000\",\"type\":\"tree\",\"sha\":\"s0\"},{\"path\":\"src/a.rs\",\"type\":\"blob\",\"size\":5,\"sha\":\"b1\"},{\"path\":\"top.md\",\"type\":\"blob\",\"size\":2,\"sha\":\"b2\"}],\"truncated\":false}", "etag": "" },
-      "expect": { "emits": [
-        { "event": "GITHUB_TREE_KEPT", "payload": { "key": "k", "repo": "r", "dir": "src", "want": "dir" } },
-        { "event": "GITHUB_DIR_READ", "payload": { "key": "k", "repo": "r", "dir": "src", "sha": "t1", "entries": [ { "name": "a.rs", "path": "src/a.rs", "kind": "file", "size": 5 } ] } } ] } },
-    { "event": "GITHUB_PIN", "payload": { "key": "f", "repo": "r", "path": "top.md" },
-      "expect": { "emits": [ { "event": "GITHUB_PINNED", "payload": { "key": "f", "repo": "r", "path": "top.md", "commit": "abc", "blob": "b2" } } ] } },
-    { "event": "TEXTS_LISTED", "payload": { "key": "r", "entries": [ { "name": "r.text.b1", "kind": "file" }, { "name": "r.text.old", "kind": "file" }, { "name": "r.text.old2.tmp-5", "kind": "file" }, { "name": "q.text.old", "kind": "file" }, { "name": "r.tree.json", "kind": "file" }, { "name": "r.head.json", "kind": "file" } ] },
-      "expect": { "emits": [ { "event": "CACHE_DROP", "payload": { "names": ["r.text.old"] } } ] } },
-    { "event": "CACHE_DROPPED", "payload": { "key": "drop|r.text.x|r.text.y" },
-      "expect": { "emits": [ { "event": "CACHE_DROP", "payload": { "names": ["r.text.x", "r.text.y"] } } ] } },
-    { "event": "CACHE_DROPPED", "payload": { "key": "drop|" },
-      "expect": { "emits": [ { "event": "CACHE_DROP", "payload": { "names": [] } } ] } }
-   ]
-  },
-  {
-   "id": "control: a listing for a repository whose tree the visit does not hold drops nothing",
-   "config": { "owner": "o" },
-   "steps": [
-    { "event": "TEXTS_LISTED", "payload": { "key": "r", "entries": [ { "name": "r.text.old", "kind": "file" } ] },
-      "expect": { "neverEmits": ["CACHE_DROP"] } }
-   ]
-  },
-  {
-   "id": "GitHub refuses (403) while the visit holds a tree: the held tree answers",
-   "config": { "owner": "o" },
-   "steps": [
-    { "event": "TREE_REPLIED", "entity": { "trees": { "r": { "sha": "t1", "commit": "abc", "tree": [] } }, "heads": { "r": { "commit": "abc", "etag": "\"e1\"", "at": 0 } } }, "payload": { "key": "head|dir|k|r|src|abc", "status": 403, "body": "rate limit", "etag": "" },
-      "expect": { "emits": [ { "event": "GITHUB_TREE_KEPT", "payload": { "key": "k", "repo": "r", "dir": "src", "want": "dir" } } ], "neverEmits": ["GITHUB_DIR_FAILED", "GITHUB_PIN_FAILED"] } }
-   ]
-  },
-  {
-   "id": "GitHub refuses and the visit holds nothing: the kept tree answers, with its own commit",
-   "config": { "owner": "o" },
-   "defaults": ["RepoFile", "FileRequest", "FileHttp", "FileRequestDeadline"],
-   "steps": [
-    { "event": "STALE_CACHED", "payload": { "found": true, "key": "file|k|r|a.rs|GitHub answered 403 for the tree", "value": { "sha": "t1", "commit": "abc", "tree": [ { "path": "a.rs", "type": "blob", "size": 1, "sha": "b1" } ] } },
-      "expect": { "emits": [ { "event": "GITHUB_PINNED", "payload": { "key": "k", "repo": "r", "path": "a.rs", "commit": "abc", "blob": "b1" } } ], "neverEmits": ["GITHUB_PIN_FAILED", "GITHUB_DIR_FAILED"] } }
-   ]
-  },
-  {
-   "id": "control: GitHub refuses and nothing is held or kept: the folder or the file's lookup fails with GitHub's status",
-   "config": { "owner": "o" },
-   "steps": [
-    { "event": "STALE_CACHED", "payload": { "found": false, "key": "dir|k|r|src|GitHub answered 403 for the tree" },
-      "expect": { "emits": [ { "event": "GITHUB_DIR_FAILED", "payload": { "key": "k", "repo": "r", "error": "GitHub answered 403 for the tree" } } ], "neverEmits": ["GITHUB_TREE_KEPT", "GITHUB_PIN_FAILED"] } },
-    { "event": "STALE_FILE_MISSED", "payload": { "key": "file|k|r|a.rs|no network", "error": "x", "kind": "not-found" },
-      "expect": { "emits": [ { "event": "GITHUB_PIN_FAILED", "payload": { "key": "k", "repo": "r", "path": "a.rs", "error": "no network" } } ], "neverEmits": ["GITHUB_TREE_KEPT", "GITHUB_DIR_FAILED"] } }
-   ]
-  },
-  {
-   "id": "a refusal or an unsent request asks for a fallback with the reason",
-   "config": { "owner": "o" },
-   "steps": [
-    { "event": "TREE_REPLIED", "payload": { "key": "tree|file|k|r|a.rs|abc|", "status": 500, "body": "", "etag": "" },
-      "expect": { "emits": [ { "event": "TREE_FALLBACK", "payload": { "key": "file|k|r|a.rs", "error": "GitHub answered 500 for the tree" } } ] } },
-    { "event": "TREE_NOT_SENT", "payload": { "key": "head|dir|k|r|src|", "error": "no network" },
-      "expect": { "emits": [ { "event": "TREE_FALLBACK", "payload": { "key": "dir|k|r|src", "error": "no network" } } ] } }
-   ]
-  }
- ]
+  "atom": "dev/atoms/std-github-repo.lolo",
+  "trait": "RepoTree",
+  "note": "The tree half of std-github-repo. A visit that holds a young tree answers from it. Otherwise the kept commit is read from the cache folder every visitor shares: young enough, the kept tree answers with no call to GitHub; older, the branch's commit is asked with the kept ETag and the tree is read again only when the commit moved. A tree read anew is kept with its commit and the kept texts of hashes it no longer holds are removed. When GitHub cannot answer, a held or kept tree answers. Each arm is paired with a control. The runner has no os host, so each file answer is played as its own step and the file writes inside a step are not asserted here (they are checked on a running server).",
+  "cases": [
+    {
+      "id": "nothing kept: the branch's commit is asked with no If-None-Match",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "TreeRequest",
+        "TreeHttp",
+        "TreeRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "HEAD_FILE_MISSED",
+          "payload": {
+            "key": "dir|k|r|src",
+            "error": "x",
+            "kind": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_REQUEST",
+                "payload": {
+                  "key": "head|dir|k|r|src|",
+                  "method": "GET",
+                  "path": "/repos/o/r/commits/main",
+                  "headers": {
+                    "Accept": "application/vnd.github.sha",
+                    "User-Agent": "almadar-orb"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a kept commit past its age is asked again with its ETag",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "TreeRequest",
+        "TreeHttp",
+        "TreeRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "HEAD_CACHED",
+          "payload": {
+            "found": true,
+            "value": {
+              "commit": "abc",
+              "etag": "\"e1\"",
+              "at": 0
+            },
+            "key": "dir|k|r|src"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_REQUEST",
+                "payload": {
+                  "key": "head|dir|k|r|src|abc",
+                  "path": "/repos/o/r/commits/main",
+                  "headers": {
+                    "Accept": "application/vnd.github.sha",
+                    "User-Agent": "almadar-orb",
+                    "If-None-Match": "\"e1\""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a kept commit young enough sends nothing to GitHub",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "HEAD_CACHED",
+          "payload": {
+            "found": true,
+            "value": {
+              "commit": "abc",
+              "etag": "\"e1\"",
+              "at": 9000000000000000
+            },
+            "key": "dir|k|r|src"
+          },
+          "expect": {
+            "neverEmits": [
+              "TREE_REQUEST",
+              "TREE_FETCH"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with refreshMinutes 0 a kept commit of any age sends nothing to GitHub",
+      "config": {
+        "owner": "o",
+        "refreshMinutes": 0
+      },
+      "steps": [
+        {
+          "event": "HEAD_CACHED",
+          "payload": {
+            "found": true,
+            "value": {
+              "commit": "abc",
+              "etag": "\"e1\"",
+              "at": 0
+            },
+            "key": "dir|k|r|src"
+          },
+          "expect": {
+            "neverEmits": [
+              "TREE_REQUEST",
+              "TREE_FETCH"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the kept tree of the kept commit answers the folder, and then the visit answers from what it holds",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "RepoFile",
+        "FileRequest",
+        "FileHttp",
+        "FileRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "TREE_CACHED",
+          "payload": {
+            "found": true,
+            "key": "dir|k|r|src|abc|9000000000000000|\"e1\"",
+            "value": {
+              "sha": "t1",
+              "commit": "abc",
+              "truncated": false,
+              "tree": [
+                {
+                  "path": "src",
+                  "type": "tree",
+                  "size": 0,
+                  "sha": "s0"
+                },
+                {
+                  "path": "src/a.rs",
+                  "type": "blob",
+                  "size": 5,
+                  "sha": "b1"
+                },
+                {
+                  "path": "src/sub",
+                  "type": "tree",
+                  "size": 0,
+                  "sha": "s1"
+                },
+                {
+                  "path": "src/sub/c.rs",
+                  "type": "blob",
+                  "size": 7,
+                  "sha": "b3"
+                },
+                {
+                  "path": "top.md",
+                  "type": "blob",
+                  "size": 2,
+                  "sha": "b2"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_KEPT",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "dir": "src",
+                  "want": "dir"
+                }
+              },
+              {
+                "event": "GITHUB_DIR_READ",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "dir": "src",
+                  "sha": "t1",
+                  "truncated": false,
+                  "source": "github",
+                  "entries": [
+                    {
+                      "name": "sub",
+                      "path": "src/sub",
+                      "kind": "dir",
+                      "size": 0
+                    },
+                    {
+                      "name": "a.rs",
+                      "path": "src/a.rs",
+                      "kind": "file",
+                      "size": 5
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "TREE_REQUEST",
+              "TREE_FETCH"
+            ]
+          }
+        },
+        {
+          "event": "GITHUB_TREE_ASK",
+          "payload": {
+            "key": "k2",
+            "repo": "r",
+            "dir": "",
+            "want": "dir"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_KEPT",
+                "payload": {
+                  "key": "k2",
+                  "repo": "r",
+                  "dir": "",
+                  "want": "dir"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TREE_REQUEST"
+            ]
+          }
+        },
+        {
+          "event": "GITHUB_PIN",
+          "payload": {
+            "key": "f",
+            "repo": "r",
+            "path": "src/a.rs"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_PINNED",
+                "payload": {
+                  "key": "f",
+                  "repo": "r",
+                  "path": "src/a.rs",
+                  "commit": "abc",
+                  "blob": "b1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TREE_REQUEST"
+            ]
+          }
+        },
+        {
+          "event": "GITHUB_PIN",
+          "payload": {
+            "key": "f",
+            "repo": "r",
+            "path": "src/gone.rs"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_PINNED",
+                "payload": {
+                  "key": "f",
+                  "repo": "r",
+                  "path": "src/gone.rs",
+                  "commit": "abc",
+                  "blob": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a kept tree of another commit, or none, reads the tree at the commit from GitHub",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "TreeRequest",
+        "TreeHttp",
+        "TreeRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "TREE_CACHED",
+          "payload": {
+            "found": true,
+            "key": "dir|k|r|src|def|5|\"e2\"",
+            "value": {
+              "sha": "t1",
+              "commit": "abc",
+              "tree": []
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_REQUEST",
+                "payload": {
+                  "key": "tree|dir|k|r|src|def|\"e2\"",
+                  "path": "/repos/o/r/git/trees/def",
+                  "query": {
+                    "recursive": "1"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "TREE_FILE_MISSED",
+          "payload": {
+            "key": "file|k|q|a.rs|def|5|",
+            "error": "x",
+            "kind": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_REQUEST",
+                "payload": {
+                  "key": "tree|file|k|q|a.rs|def|",
+                  "path": "/repos/o/q/git/trees/def"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "not changed (304), or the same commit in full (200): no tree is read from GitHub",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "TREE_REPLIED",
+          "payload": {
+            "key": "head|dir|k|r|src|abc",
+            "status": 304,
+            "body": "",
+            "etag": "\"e1\""
+          },
+          "expect": {
+            "neverEmits": [
+              "TREE_REQUEST",
+              "TREE_FETCH",
+              "TREE_FALLBACK"
+            ]
+          }
+        },
+        {
+          "event": "TREE_REPLIED",
+          "payload": {
+            "key": "head|dir|k|r|src|abc",
+            "status": 200,
+            "body": "abc\n",
+            "etag": "\"e1\""
+          },
+          "expect": {
+            "neverEmits": [
+              "TREE_REQUEST",
+              "TREE_FETCH",
+              "TREE_FALLBACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a moved commit, or a first commit, reads the tree at it",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "TreeRequest",
+        "TreeHttp",
+        "TreeRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "TREE_REPLIED",
+          "payload": {
+            "key": "head|dir|k|r|src|abc",
+            "status": 200,
+            "body": "def\n",
+            "etag": "\"e2\""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_REQUEST",
+                "payload": {
+                  "key": "tree|dir|k|r|src|def|\"e2\"",
+                  "path": "/repos/o/r/git/trees/def"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "TREE_REPLIED",
+          "payload": {
+            "key": "head|file|k|r|a.rs|",
+            "status": 200,
+            "body": "abc",
+            "etag": "\"e1\""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_REQUEST",
+                "payload": {
+                  "key": "tree|file|k|r|a.rs|abc|\"e1\"",
+                  "path": "/repos/o/r/git/trees/abc"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the tree arrives: the folder is answered, and of the kept texts only those of hashes it no longer holds, in that repository, are dropped",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "RepoFile",
+        "FileRequest",
+        "FileHttp",
+        "FileRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "TREE_REPLIED",
+          "payload": {
+            "key": "tree|dir|k|r|src|abc|\"e1\"",
+            "status": 200,
+            "body": "{\"sha\":\"t1\",\"url\":\"u\",\"tree\":[{\"path\":\"src\",\"mode\":\"040000\",\"type\":\"tree\",\"sha\":\"s0\"},{\"path\":\"src/a.rs\",\"type\":\"blob\",\"size\":5,\"sha\":\"b1\"},{\"path\":\"top.md\",\"type\":\"blob\",\"size\":2,\"sha\":\"b2\"}],\"truncated\":false}",
+            "etag": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_KEPT",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "dir": "src",
+                  "want": "dir"
+                }
+              },
+              {
+                "event": "GITHUB_DIR_READ",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "dir": "src",
+                  "sha": "t1",
+                  "entries": [
+                    {
+                      "name": "a.rs",
+                      "path": "src/a.rs",
+                      "kind": "file",
+                      "size": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "GITHUB_PIN",
+          "payload": {
+            "key": "f",
+            "repo": "r",
+            "path": "top.md"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_PINNED",
+                "payload": {
+                  "key": "f",
+                  "repo": "r",
+                  "path": "top.md",
+                  "commit": "abc",
+                  "blob": "b2"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "TEXTS_LISTED",
+          "payload": {
+            "key": "r",
+            "entries": [
+              {
+                "name": "r.text.b1",
+                "kind": "file"
+              },
+              {
+                "name": "r.text.old",
+                "kind": "file"
+              },
+              {
+                "name": "r.text.old2.tmp-5",
+                "kind": "file"
+              },
+              {
+                "name": "q.text.old",
+                "kind": "file"
+              },
+              {
+                "name": "r.tree.json",
+                "kind": "file"
+              },
+              {
+                "name": "r.head.json",
+                "kind": "file"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CACHE_DROP",
+                "payload": {
+                  "names": [
+                    "r.text.old"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "CACHE_DROPPED",
+          "payload": {
+            "key": "drop|r.text.x|r.text.y"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CACHE_DROP",
+                "payload": {
+                  "names": [
+                    "r.text.x",
+                    "r.text.y"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "CACHE_DROPPED",
+          "payload": {
+            "key": "drop|"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CACHE_DROP",
+                "payload": {
+                  "names": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a listing for a repository whose tree the visit does not hold drops nothing",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "TEXTS_LISTED",
+          "payload": {
+            "key": "r",
+            "entries": [
+              {
+                "name": "r.text.old",
+                "kind": "file"
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "CACHE_DROP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "GitHub refuses (403) while the visit holds a tree: the held tree answers",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "TREE_REPLIED",
+          "entity": {
+            "trees": {
+              "r": {
+                "sha": "t1",
+                "commit": "abc",
+                "tree": []
+              }
+            },
+            "heads": {
+              "r": {
+                "commit": "abc",
+                "etag": "\"e1\"",
+                "at": 0
+              }
+            }
+          },
+          "payload": {
+            "key": "head|dir|k|r|src|abc",
+            "status": 403,
+            "body": "rate limit",
+            "etag": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_KEPT",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "dir": "src",
+                  "want": "dir"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GITHUB_DIR_FAILED",
+              "GITHUB_PIN_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "GitHub refuses and the visit holds nothing: the kept tree answers, with its own commit",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "RepoFile",
+        "FileRequest",
+        "FileHttp",
+        "FileRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "STALE_CACHED",
+          "payload": {
+            "found": true,
+            "key": "file|k|r|a.rs|GitHub answered 403 for the tree",
+            "value": {
+              "sha": "t1",
+              "commit": "abc",
+              "tree": [
+                {
+                  "path": "a.rs",
+                  "type": "blob",
+                  "size": 1,
+                  "sha": "b1"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_PINNED",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "path": "a.rs",
+                  "commit": "abc",
+                  "blob": "b1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GITHUB_PIN_FAILED",
+              "GITHUB_DIR_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: GitHub refuses and nothing is held or kept: the folder or the file's lookup fails with GitHub's status",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "STALE_CACHED",
+          "payload": {
+            "found": false,
+            "key": "dir|k|r|src|GitHub answered 403 for the tree"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_DIR_FAILED",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "error": "GitHub answered 403 for the tree"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GITHUB_TREE_KEPT",
+              "GITHUB_PIN_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "STALE_FILE_MISSED",
+          "payload": {
+            "key": "file|k|r|a.rs|no network",
+            "error": "x",
+            "kind": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_PIN_FAILED",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "path": "a.rs",
+                  "error": "no network"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GITHUB_TREE_KEPT",
+              "GITHUB_DIR_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refusal or an unsent request asks for a fallback with the reason",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "TREE_REPLIED",
+          "payload": {
+            "key": "tree|file|k|r|a.rs|abc|",
+            "status": 500,
+            "body": "",
+            "etag": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_FALLBACK",
+                "payload": {
+                  "key": "file|k|r|a.rs",
+                  "error": "GitHub answered 500 for the tree"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "TREE_NOT_SENT",
+          "payload": {
+            "key": "head|dir|k|r|src|",
+            "error": "no network"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "TREE_FALLBACK",
+                "payload": {
+                  "key": "dir|k|r|src",
+                  "error": "no network"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the whole tree is answered in one ask: every file with its size and content hash, folders left out, and the visit answers again from what it holds",
+      "config": {
+        "owner": "o"
+      },
+      "defaults": [
+        "RepoFile",
+        "FileRequest",
+        "FileHttp",
+        "FileRequestDeadline"
+      ],
+      "steps": [
+        {
+          "event": "TREE_CACHED",
+          "payload": {
+            "found": true,
+            "key": "tree|k|r||abc|9000000000000000|\"e1\"",
+            "value": {
+              "sha": "t1",
+              "commit": "abc",
+              "truncated": false,
+              "tree": [
+                {
+                  "path": "src",
+                  "type": "tree",
+                  "size": 0,
+                  "sha": "s0"
+                },
+                {
+                  "path": "src/a.rs",
+                  "type": "blob",
+                  "size": 5,
+                  "sha": "b1"
+                },
+                {
+                  "path": "src/sub",
+                  "type": "tree",
+                  "size": 0,
+                  "sha": "s1"
+                },
+                {
+                  "path": "src/sub/c.rs",
+                  "type": "blob",
+                  "size": 7,
+                  "sha": "b3"
+                },
+                {
+                  "path": "top.md",
+                  "type": "blob",
+                  "size": 2,
+                  "sha": "b2"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_KEPT",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "dir": "",
+                  "want": "tree"
+                }
+              },
+              {
+                "event": "GITHUB_TREE_READ",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "commit": "abc",
+                  "sha": "t1",
+                  "truncated": false,
+                  "files": [
+                    {
+                      "path": "src/a.rs",
+                      "size": 5,
+                      "sha": "b1"
+                    },
+                    {
+                      "path": "src/sub/c.rs",
+                      "size": 7,
+                      "sha": "b3"
+                    },
+                    {
+                      "path": "top.md",
+                      "size": 2,
+                      "sha": "b2"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "TREE_REQUEST",
+              "TREE_FETCH",
+              "GITHUB_DIR_READ",
+              "GITHUB_PINNED"
+            ]
+          }
+        },
+        {
+          "event": "GITHUB_TREE",
+          "payload": {
+            "key": "k2",
+            "repo": "r"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_ASK",
+                "payload": {
+                  "key": "k2",
+                  "repo": "r",
+                  "dir": "",
+                  "want": "tree"
+                }
+              },
+              {
+                "event": "GITHUB_TREE_KEPT",
+                "payload": {
+                  "key": "k2",
+                  "repo": "r",
+                  "dir": "",
+                  "want": "tree"
+                }
+              },
+              {
+                "event": "GITHUB_TREE_READ",
+                "payload": {
+                  "key": "k2",
+                  "repo": "r",
+                  "commit": "abc",
+                  "sha": "t1",
+                  "truncated": false,
+                  "files": [
+                    {
+                      "path": "src/a.rs",
+                      "size": 5,
+                      "sha": "b1"
+                    },
+                    {
+                      "path": "src/sub/c.rs",
+                      "size": 7,
+                      "sha": "b3"
+                    },
+                    {
+                      "path": "top.md",
+                      "size": 2,
+                      "sha": "b2"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "TREE_REQUEST",
+              "GITHUB_DIR_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: GitHub refuses and nothing is held or kept: the whole-tree ask fails with GitHub's status, never as a folder or file failure",
+      "config": {
+        "owner": "o"
+      },
+      "steps": [
+        {
+          "event": "STALE_CACHED",
+          "payload": {
+            "found": false,
+            "key": "tree|k|r||GitHub answered 403 for the tree"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GITHUB_TREE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "repo": "r",
+                  "error": "GitHub answered 403 for the tree"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GITHUB_TREE_KEPT",
+              "GITHUB_DIR_FAILED",
+              "GITHUB_PIN_FAILED",
+              "GITHUB_TREE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ]
 }

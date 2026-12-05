@@ -1,0 +1,202 @@
+app std-record-drawer [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-record-drawer — a record opened from a list in a right-hand drawer while the list stays. The drawer's title row carries two icons: expand (widens the drawer in place, again to narrow it) and open as page (closes the drawer and emits OPEN_FULL_PAGE {id} for the record's own page router; `openPage` off hides it). When the record was opened from another drawer's list (a count such as Blocked · 2), the first row is Back to that list, which emits BACK_TO_LIST so the list drawer reopens. The record itself (its actions, tabs, fields) is `contentTrait`, told which record through OPEN_RECORD. A page that lands with `open` in its INIT payload (the full page's Back to the side panel) opens the drawer on that record."
+]
+;; @capabilities "record drawer, side panel, slide over, open in drawer, expand drawer, open full page, back to list, drill down drawer"
+;; @exposure palette
+orbital RecordDrawerOrbital {
+  entity RecordDrawerView [runtime] {
+    id : string!
+    recordId : string = ""
+    fromList : string = ""
+    expanded : boolean = false
+  }
+
+  trait RecordDrawer -> @rebindable RecordDrawerView [client] {
+    config {
+      contentTrait : trait
+        @label "What does the drawer hold?"
+        @description "The trait that shows the record; it hears OPEN_RECORD with the record's id."
+        @synonyms "drawer content, record detail, body"
+        @tier "presentation"
+      title : string = ""
+        @label "Drawer title"
+        @description "Heading on the drawer's title row; empty leaves the record's own title to the content."
+        @tier "presentation"
+      width : string = lg
+        @label "Drawer width"
+        @description "Width while not expanded: sm, md, lg, xl or a CSS value."
+        @tier "presentation"
+      openPage : boolean = true
+        @label "Does the record have its own page?"
+        @description "Shows the open-as-page icon on the title row; a record with no page of its own sets this off."
+        @synonyms "full page, open as page, record page"
+        @tier "presentation"
+      expandLabel : string = (i18n/t "expand")
+        @label "Expand icon label"
+        @tier "presentation"
+      collapseLabel : string = (i18n/t "collapse")
+        @label "Narrow icon label"
+        @tier "presentation"
+      openPageLabel : string = (i18n/t "openFullPage")
+        @label "Open full page icon label"
+        @tier "presentation"
+      backPrefix : string = (i18n/t "backTo")
+        @label "Back button prefix"
+        @description "Words before the list's name on the Back button: Back to Blocked."
+        @tier "presentation"
+    }
+    initial: closed
+
+    state closed {
+      INIT -> closed when (= (default ?open "") "")
+      INIT -> open when (!= (default ?open "") "")
+        (set @entity.recordId ?open)
+        (set @entity.fromList "")
+        (set @entity.expanded false)
+        (emit OPEN_RECORD { id: ?open })
+        (render-ui drawer {
+          type: drawer
+          isOpen: true
+          position: right
+          width: @config.width
+          closeEvent: CLOSE
+          title: @config.title
+          headerActions: {
+            type: stack
+            direction: horizontal
+            gap: xs
+            children: (if @config.openPage [{ type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }, { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [{ type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }])
+          }
+          children: [@config.contentTrait]
+        })
+      VIEW -> open
+        (set @entity.recordId ?id)
+        (set @entity.fromList (default ?from ""))
+        (set @entity.expanded false)
+        (emit OPEN_RECORD { id: ?id })
+        (render-ui drawer {
+          type: drawer
+          isOpen: true
+          position: right
+          width: @config.width
+          closeEvent: CLOSE
+          title: @config.title
+          headerActions: {
+            type: stack
+            direction: horizontal
+            gap: xs
+            children: (if @config.openPage [{ type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }, { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [{ type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }])
+          }
+          children: (if (= @entity.fromList "") [@config.contentTrait] [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (str/concat @config.backPrefix " " @entity.fromList), action: BACK }, @config.contentTrait])
+        })
+    }
+
+    state open {
+      INIT -> closed
+        (render-ui drawer null)
+      VIEW -> open
+        (set @entity.recordId ?id)
+        (set @entity.fromList (default ?from ""))
+        (emit OPEN_RECORD { id: ?id })
+        (render-ui drawer {
+          type: drawer
+          isOpen: true
+          position: right
+          width: (if @entity.expanded full @config.width)
+          closeEvent: CLOSE
+          title: @config.title
+          headerActions: {
+            type: stack
+            direction: horizontal
+            gap: xs
+            children: (if @config.openPage [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })])
+          }
+          children: (if (= @entity.fromList "") [@config.contentTrait] [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (str/concat @config.backPrefix " " @entity.fromList), action: BACK }, @config.contentTrait])
+        })
+      EXPAND -> open
+        (set @entity.expanded (not @entity.expanded))
+        (render-ui drawer {
+          type: drawer
+          isOpen: true
+          position: right
+          width: (if @entity.expanded full @config.width)
+          closeEvent: CLOSE
+          title: @config.title
+          headerActions: {
+            type: stack
+            direction: horizontal
+            gap: xs
+            children: (if @config.openPage [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })])
+          }
+          children: (if (= @entity.fromList "") [@config.contentTrait] [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (str/concat @config.backPrefix " " @entity.fromList), action: BACK }, @config.contentTrait])
+        })
+      OPEN_PAGE -> closed when @config.openPage
+        (render-ui drawer null)
+        (emit OPEN_FULL_PAGE { id: @entity.recordId })
+      BACK -> closed
+        (render-ui drawer null)
+        (emit BACK_TO_LIST { list: @entity.fromList })
+      CLOSE -> closed
+        (render-ui drawer null)
+      CANCEL -> closed
+        (render-ui drawer null)
+    }
+
+    emits {
+      OPEN_RECORD -> external {
+        id : string!
+      }
+        @description "The record the drawer shows; route it to the content trait's open event."
+        @synonyms "open record, show record"
+        @tier "essential"
+      OPEN_FULL_PAGE -> external {
+        id : string!
+      }
+        @description "Open full page was pressed; route it to the trait that navigates to the record's own page."
+        @synonyms "open as page, full page"
+        @tier "essential"
+      BACK_TO_LIST -> external {
+        list : string!
+      }
+        @description "Back to the list this record was opened from; route it to that list drawer's VIEW."
+        @synonyms "back, return to list"
+        @tier "essential"
+    }
+
+    listens {
+      INIT {
+        open : string
+      }
+        @description "A page mount; `open` names a record to show at once (Back to the side panel from its full page)."
+        @tier "presentation"
+      VIEW {
+        id : string!
+        from : string
+      }
+        @description "Open a record in the drawer; `from` names the list it came from, which adds Back to that list."
+        @synonyms "open, view, show"
+        @tier "presentation"
+      EXPAND { }
+        @description "Widen the drawer to the page, or narrow it again."
+        @synonyms "maximize, widen, full width"
+        @tier "presentation"
+      OPEN_PAGE { }
+        @description "Go to the record's own page."
+        @synonyms "open full page, open as page"
+        @tier "presentation"
+      BACK { }
+        @description "Back to the list the record came from."
+        @tier "presentation"
+      CLOSE { }
+        @description "The drawer was closed."
+        @tier "presentation"
+      CANCEL { }
+        @description "The drawer was dismissed."
+        @tier "presentation"
+    }
+  }
+
+  page "/record-drawer" as RecordDrawerPage -> RecordDrawer
+}

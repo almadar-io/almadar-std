@@ -914,6 +914,387 @@
      }
     }
    ]
+  },
+  {
+   "id": "an-outside-address-is-asked-of-google-beside-the-teams-calendars",
+   "note": "GOOGLE_ASK keeps the outside address among the asked people",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [],
+    "outsideEmails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_ASK",
+     "payload": {
+      "day": "2026-12-05",
+      "personIds": [
+       "u1"
+      ],
+      "outsideEmails": [
+       "petra@aria.si"
+      ],
+      "dayStart": "2026-12-05T08:00:00.000Z",
+      "dayEnd": "2026-12-05T18:00:00.000Z"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "personIds": [
+        "u1",
+        "petra@aria.si"
+       ],
+       "outsideEmails": [
+        "petra@aria.si"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-ask-with-no-outside-address-asks-only-the-people",
+   "note": "no outsideEmails: the asked people are the picked ones",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [],
+    "outsideEmails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_ASK",
+     "payload": {
+      "day": "2026-12-05",
+      "personIds": [
+       "u1"
+      ],
+      "dayStart": "2026-12-05T08:00:00.000Z",
+      "dayEnd": "2026-12-05T18:00:00.000Z"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "personIds": [
+        "u1"
+       ],
+       "outsideEmails": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-outside-address-joins-the-free-busy-calendars",
+   "note": "the free/busy query names the team's calendars and the outside address",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [],
+    "outsideEmails": [
+     "petra@aria.si"
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "name": "Ana",
+        "email": "ana@x.si"
+       },
+       {
+        "id": "u2",
+        "name": "Bor",
+        "email": "bor@x.si"
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "emails": [
+        {
+         "personId": "u1",
+         "email": "ana@x.si"
+        },
+        {
+         "personId": "u2",
+         "email": "bor@x.si"
+        },
+        {
+         "personId": "petra@aria.si",
+         "email": "petra@aria.si"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY",
+        "payload": {
+         "calendarIds": [
+          "ana@x.si",
+          "bor@x.si",
+          "petra@aria.si"
+         ],
+         "timeMin": "2026-12-05T08:00:00.000Z",
+         "timeMax": "2026-12-05T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-no-outside-address-the-query-names-only-the-team",
+   "note": "as before",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "u2"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [],
+    "outsideEmails": []
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GoogleBusyPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "name": "Ana",
+        "email": "ana@x.si"
+       },
+       {
+        "id": "u2",
+        "name": "Bor",
+        "email": "bor@x.si"
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_FREE_BUSY",
+        "payload": {
+         "calendarIds": [
+          "ana@x.si",
+          "bor@x.si"
+         ],
+         "timeMin": "2026-12-05T08:00:00.000Z",
+         "timeMax": "2026-12-05T18:00:00.000Z"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-outside-address-is-answered-under-its-own-address",
+   "note": "its busy slots come back as its own answer, source google",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "petra@aria.si"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "ana@x.si"
+     },
+     {
+      "personId": "petra@aria.si",
+      "email": "petra@aria.si"
+     }
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_RESULT",
+     "payload": {
+      "calendars": [
+       {
+        "id": "ana@x.si",
+        "busy": [],
+        "error": ""
+       },
+       {
+        "id": "petra@aria.si",
+        "busy": [
+         {
+          "start": "2026-12-05T09:00:00Z",
+          "end": "2026-12-05T10:00:00Z"
+         }
+        ],
+        "error": ""
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": []
+          },
+          {
+           "personId": "petra@aria.si",
+           "intervals": [
+            {
+             "start": "2026-12-05T09:00:00.000Z",
+             "end": "2026-12-05T10:00:00.000Z",
+             "source": "google"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-outside-calendar-google-cannot-read-answers-empty",
+   "note": "free/busy says notFound for the outside address: no busy time, never a guess",
+   "config": {},
+   "entity": {
+    "id": "g",
+    "personIds": [
+     "u1",
+     "petra@aria.si"
+    ],
+    "dayStart": "2026-12-05T08:00:00.000Z",
+    "dayEnd": "2026-12-05T18:00:00.000Z",
+    "emails": [
+     {
+      "personId": "u1",
+      "email": "ana@x.si"
+     },
+     {
+      "personId": "petra@aria.si",
+      "email": "petra@aria.si"
+     }
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GOOGLE_RESULT",
+     "payload": {
+      "calendars": [
+       {
+        "id": "ana@x.si",
+        "busy": [],
+        "error": ""
+       },
+       {
+        "id": "petra@aria.si",
+        "busy": [],
+        "error": "notFound"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GOOGLE_BUSY_NEXT",
+        "payload": {
+         "answers": [
+          {
+           "personId": "u1",
+           "intervals": []
+          },
+          {
+           "personId": "petra@aria.si",
+           "intervals": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

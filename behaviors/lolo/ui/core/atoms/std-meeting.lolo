@@ -22,6 +22,7 @@ type MeetingPersonBusy = { personId : string!, intervals : [MeetingInterval]! }
 type MeetingEmailPair = { personId : string!, email : string! }
 type MeetingRawSlot = { start : string, end : string }
 type MeetingRawCalendar = { id : string, busy : [MeetingRawSlot], error : string }
+type MeetingRemoteEvent = { id : string, summary : string, description : string, location : string, start : string, end : string, status : string, updated : string, hangoutLink : string, organizerEmail : string }
 orbital MeetingOrbital {
     type MeetingPeopleLoaded = Event { data : [MeetingPersonRow]!, totalCount : number! } "The people who can be invited loaded"
 
@@ -31,7 +32,7 @@ orbital MeetingOrbital {
 
     type MeetingDayFailed = Event { error : string, code : string }
 
-    type MeetingSaved = Event { id : string!, title : string, startsAt : instant!, durationMinutes : number, attendees : [string], organizerId : string, location : string } "The new Meeting row was persisted"
+    type MeetingSaved = Event { id : string!, title : string, startsAt : instant!, durationMinutes : number, attendees : [string], organizerId : string, location : string, notes : string, outsideEmails : [string], wantsMeetLink : boolean } "The new Meeting row was persisted"
 
     type MeetingCancelSaved = Event { id : string! } "The Meeting row was marked cancelled"
 
@@ -49,6 +50,63 @@ orbital MeetingOrbital {
 
     type DayBusyFailed = Event { error : string, code : string }
 
+    type MeetingInsertPeopleLoaded = Event { data : [MeetingPersonRow]!, totalCount : number! } "The attendees' rows whose emails the Google event invites loaded"
+
+    type MeetingToInsertLoaded = Event { data : [Meeting]!, totalCount : number! } "The Meeting row whose Google insert is retried loaded"
+
+    type MeetingInsertSaved = Event { id : string! } "The Meeting row took its Google event id and Meet link"
+
+    type MeetingInsertErrorSaved = Event { id : string! } "The Meeting row recorded why its Google insert failed"
+
+    type MeetingInsertFailed = Event { error : string, code : string }
+
+    type MeetingSyncStateLoaded = Event { data : [MeetingSyncState]!, totalCount : number! } "The Google sync state row loaded to start a pull"
+
+    type MeetingStatusLoaded = Event { data : [MeetingSyncState]!, totalCount : number! } "The Google sync state row loaded to paint the status line"
+
+    type MeetingPullMeetingLoaded = Event { data : [Meeting]!, totalCount : number! } "The Meeting row of the pulled Google event loaded"
+
+    type MeetingPullSaved = Event { id : string! } "A pulled change was written to its Meeting row"
+
+    type MeetingSyncStateSaved = Event { id : string! } "The Google sync state row was written after a pull"
+
+    type MeetingSyncErrorSaved = Event { id : string! } "The Google sync state row recorded why a pull failed"
+
+    type MeetingSyncFailed = Event { error : string, code : string }
+
+  config {
+    googleSync : boolean = false
+      @label "Two-way sync with Google Calendar"
+      @description "On: booking a meeting creates the Google event (attendees invited, optional Meet link) and a tick pulls changes made in Google back into the Meeting rows. Off: meetings stay in this program."
+      @synonyms "google calendar sync, send invites, two-way calendar, meet link"
+      @tier "domain"
+    meetLinkDefault : boolean = false
+      @label "Add a Meet link by default"
+      @description "Whether the Add a Meet link switch of the booking form starts on."
+      @synonyms "google meet default, video link default"
+      @tier "presentation"
+    googleCalendarId : string = "primary"
+      @label "Calendar the events live on"
+      @description "The Google calendar events are created on and pulled from."
+      @synonyms "google calendar id, shared calendar"
+      @tier "domain"
+    googleServiceAccount : secret = "GOOGLE_CALENDAR_SA_KEY"
+      @label "Service account credential"
+      @description "Name of the stored service-account credential the Google event calls are signed with."
+      @synonyms "google service account, calendar key"
+      @tier "infra"
+    googleTokenCache : secret = "GOOGLE_CALENDAR_ACCESS_TOKEN"
+      @label "Access token credential"
+      @description "Host credential name the minted service-account token lives under."
+      @synonyms "token cache"
+      @tier "infra"
+    googleSubject : string = ""
+      @label "Delegated user"
+      @description "Workspace user the service account acts as, so invites are sent in their name; blank = the service account itself."
+      @synonyms "impersonate user, domain-wide delegation"
+      @tier "domain"
+  }
+
   entity Meeting [persistent: meetings] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -63,6 +121,25 @@ orbital MeetingOrbital {
     status : "scheduled" | "cancelled" @description "whether the meeting still stands" @synonyms "state" = scheduled
     externalEventId : string @description "Google Calendar event id this meeting was pushed as; blank = not yet exported. Written by std-calendar-sync, not user-facing." @synonyms "calendar event id, remote id" = ""
     syncedAt : instant? @description "When this meeting last synced to the calendar; absent = never. Written by std-calendar-sync." @synonyms "last sync, calendar synced"
+    outsideEmails : [string] @description "e-mail addresses of invited people outside the team; Google invites them" @synonyms "external attendees, guests by email, outside guests" = []
+    wantsMeetLink : boolean @description "whether the booking asked Google for a Meet link" @synonyms "add meet link, video call requested" = false
+    meetLink : string @description "the Google Meet link of the event; blank = none" @synonyms "meet, video link, hangout link" = ""
+    movedFrom : string @description "where the last change came from; blank = made here, google = pulled from Google Calendar" @synonyms "change source, last changed in" = ""
+    movedAt : instant? @description "when Google last updated the event whose change was pulled" @synonyms "changed at, moved at"
+    previousStartsAt : instant? @description "when the meeting started before the last change pulled from Google moved it; absent = never moved in Google" @synonyms "old start, moved from time, previous time"
+    previousEndsAt : instant? @description "when the meeting ended before the last change pulled from Google moved it; absent = never moved in Google" @synonyms "old end, previous end time"
+    lastPulledAt : instant? @description "when this meeting last took a change from Google; absent = never" @synonyms "last pulled, google synced"
+    googleError : string @description "why creating the Google event failed; blank = no failure" @synonyms "google failure, invite error" = ""
+  }
+
+  entity MeetingSyncState [persistent: meeting_google_sync] {
+    @create none "A substrate atom: only the pull trait writes the one state row."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    syncToken : string @description "Google's incremental-sync token from the last complete pull; blank = the next pull lists everything" @synonyms "sync cursor, next sync token" = ""
+    lastPulledAt : instant? @description "when the last pull finished; absent = never" @synonyms "last pull, last sync"
+    lastChangeAt : instant? @description "when the last pull that changed a meeting finished; absent = never" @synonyms "last change pulled"
+    lastError : string @description "why the last pull failed; blank = it did not" @synonyms "sync error, pull failure" = ""
   }
 
   entity MeetingPerson [persistent: meeting_people] {
@@ -105,6 +182,39 @@ orbital MeetingOrbital {
     dayStart : instant! @intrinsic @description "start of the asked window" = "1970-01-01T00:00:00.000Z"
     dayEnd : instant! @intrinsic @description "end of the asked window" = "1970-01-01T00:00:00.000Z"
     emails : [MeetingEmailPair] @intrinsic @description "the asked people who have an email" = []
+    outsideEmails : [string] @intrinsic @description "outside addresses asked about by e-mail alone" = []
+  }
+
+  entity MeetingInsertRun [runtime] {
+    id : string
+    meetingId : string @intrinsic @description "the Meeting row being sent to Google" = ""
+    title : string @intrinsic = ""
+    startsAt : instant! @intrinsic = "1970-01-01T00:00:00.000Z"
+    durationMinutes : number @intrinsic = 30
+    attendees : [string] @intrinsic = []
+    outsideEmails : [string] @intrinsic = []
+    location : string @intrinsic = ""
+    notes : string @intrinsic = ""
+    wantsMeetLink : boolean @intrinsic = false
+    eventId : string @intrinsic @description "the Google event id the create answered" = ""
+    meetLink : string @intrinsic @description "the Meet link the create answered" = ""
+  }
+
+  entity MeetingStatusView [runtime] {
+    id : string
+    lastChangeAt : instant? @intrinsic @description "when the last pull that changed a meeting finished"
+    statusError : string @intrinsic @description "the last pull failure shown on the status line" = ""
+  }
+
+  entity MeetingPullRun [runtime] {
+    id : string
+    stateId : string @intrinsic @description "id of the MeetingSyncState row; blank = none yet" = ""
+    syncToken : string @intrinsic @description "the token this pull lists from; blank = a full list" = ""
+    nextToken : string @intrinsic @description "the token the last page answered" = ""
+    pending : [MeetingRemoteEvent] @intrinsic @description "pulled events not applied yet" = []
+    changed : number @intrinsic @description "meetings this pull changed" = 0
+    lastChangeAt : instant? @intrinsic @description "when the last pull that changed a meeting finished"
+    statusError : string @intrinsic @description "the last pull failure shown on the status line" = ""
   }
 
   entity MeetingRowAsk [runtime] {
@@ -124,6 +234,9 @@ orbital MeetingOrbital {
     attendees : [string] @intrinsic = []
     location : string @intrinsic = ""
     notes : string @intrinsic = ""
+    outsideEmails : [string] @intrinsic @description "e-mail addresses of invited people outside the picker" = []
+    outsideEmailText : string @intrinsic @description "the outside address being typed" = ""
+    addMeetLink : boolean @intrinsic @description "whether booking asks Google for a Meet link" = false
     people : [MeetingOption] @intrinsic @description "the people who can be invited" = []
     dayMeetings : [MeetingDayRow] @intrinsic @description "Meeting rows overlapping the chosen day" = []
     outsideBusy : [MeetingBusyEntry] @intrinsic @description "busy intervals delivered from outside for the chosen day" = []
@@ -210,7 +323,7 @@ orbital MeetingOrbital {
       MeetingSaveFailed -> idle
         (notify error (i18n/t "saveFailed"))
       MeetingSaved -> idle
-        (emit MEETING_SCHEDULED { meetingId: ?id, title: ?title, startsAt: ?startsAt, durationMinutes: ?durationMinutes, attendees: ?attendees, organizerId: ?organizerId, location: ?location })
+        (emit MEETING_SCHEDULED { meetingId: ?id, title: ?title, startsAt: ?startsAt, durationMinutes: ?durationMinutes, attendees: ?attendees, organizerId: ?organizerId, location: ?location, notes: (default ?notes ""), outsideEmails: (default ?outsideEmails []), wantsMeetLink: (default ?wantsMeetLink false) })
         (notify success (i18n/t "scheduledToast"))
       SCHEDULE_MEETING -> open
         (set @entity.title "")
@@ -221,6 +334,9 @@ orbital MeetingOrbital {
         (set @entity.attendees [])
         (set @entity.location "")
         (set @entity.notes "")
+        (set @entity.outsideEmails [])
+        (set @entity.outsideEmailText "")
+        (set @entity.addMeetLink @config.meetOn)
         (set @entity.dayMeetings [])
         (set @entity.outsideBusy [])
         (set @entity.lanes [])
@@ -264,6 +380,22 @@ orbital MeetingOrbital {
         (set @entity.attendees (array/filter @entity.attendees (fn a (!= @a ?personId))))
         (emit AVAILABILITY_ASK)
         (emit LANES_REFRESH)
+      OUTSIDE_EMAIL_CHANGED -> open
+        (set @entity.outsideEmailText ?value)
+      OUTSIDE_EMAIL_ADDED -> open when (not (validate/email (str/trim @entity.outsideEmailText)))
+        (notify error (i18n/t "invalidEmail"))
+      OUTSIDE_EMAIL_ADDED -> open
+        (set @entity.outsideEmails (array/unique (array/append @entity.outsideEmails (str/lower (str/trim @entity.outsideEmailText)))))
+        (set @entity.outsideEmailText "")
+        (emit AVAILABILITY_ASK)
+        (emit LANES_REFRESH)
+      OUTSIDE_EMAIL_REMOVED -> open
+        (set @entity.outsideEmails (array/filter @entity.outsideEmails (fn e (!= @e ?email))))
+        (emit AVAILABILITY_ASK)
+        (emit LANES_REFRESH)
+      MEET_LINK_TOGGLED -> open
+        (set @entity.addMeetLink (not @entity.addMeetLink))
+        (emit LANES_REFRESH)
       DATE_CHOSEN -> open when (= ?value "")
         (set @entity.date "")
         (set @entity.dayMeetings [])
@@ -295,7 +427,7 @@ orbital MeetingOrbital {
           (let ((de (time/parse (str/concat @entity.date "T" (str/padStart (str/concat @config.dayEndHour) 2 "0") ":00:00Z"))))
             (let ((dy (as @entity.date MeetingDay)))
              (when (and (!= @ds null) (!= @de null) (!= @dy null))
-              (emit AVAILABILITY_ASKED { day: @dy, personIds: (array/unique (array/concat [@user.id] @entity.attendees)), dayStart: (time/toInstant (time/subtract @ds @entity.offsetMinutes "minute")), dayEnd: (time/toInstant (time/subtract @de @entity.offsetMinutes "minute")) })))))
+              (emit AVAILABILITY_ASKED { day: @dy, personIds: (array/unique (array/concat [@user.id] @entity.attendees)), outsideEmails: @entity.outsideEmails, dayStart: (time/toInstant (time/subtract @ds @entity.offsetMinutes "minute")), dayEnd: (time/toInstant (time/subtract @de @entity.offsetMinutes "minute")) })))))
       MeetingDayLoaded -> open when (> ?totalCount (array/len ?data))
         (emit MeetingDayFailed { error: (str/concat "The day has " ?totalCount " meetings, over the maxRows cap of " @config.maxRows), code: "MEETING_DAY_OVER_CAP" })
       MeetingDayLoaded -> open
@@ -319,7 +451,7 @@ orbital MeetingOrbital {
             (let ((ws (time/subtract @wl @entity.offsetMinutes "minute")))
              (let ((W (* (- @config.dayEndHour @config.dayStartHour) 60)))
               (let ((ps (time/parse (str/concat @entity.date "T" @entity.startTime ":00Z"))))
-                (let ((lanes (array/map (array/unique (array/concat [@user.id] @entity.attendees)) (fn pid { personId: @pid, label: (let ((p (array/find @entity.people (fn q (= @q.value @pid))))) (if (= @p null) @pid @p.label)), blocks: (array/filter (array/concat (array/map (array/filter @entity.dayMeetings (fn m (and (!= @m.status "cancelled") (or (= @m.organizerId @pid) (array/includes @m.attendees @pid))))) (fn m { startMin: (math/clamp (time/diff @m.startsAt @ws "minute") 0 @W), endMin: (math/clamp (+ (time/diff @m.startsAt @ws "minute") @m.durationMinutes) 0 @W), local: true, title: @m.title })) (array/map (array/filter @entity.outsideBusy (fn b (= @b.personId @pid))) (fn b { startMin: (math/clamp (time/diff @b.start @ws "minute") 0 @W), endMin: (math/clamp (time/diff @b.end @ws "minute") 0 @W), local: false, title: @b.source }))) (fn blk (> @blk.endMin @blk.startMin))) }))))
+                (let ((lanes (array/map (array/unique (array/concat [@user.id] @entity.attendees @entity.outsideEmails)) (fn pid { personId: @pid, label: (let ((p (array/find @entity.people (fn q (= @q.value @pid))))) (if (= @p null) @pid @p.label)), blocks: (array/filter (array/concat (array/map (array/filter @entity.dayMeetings (fn m (and (!= @m.status "cancelled") (or (= @m.organizerId @pid) (array/includes @m.attendees @pid))))) (fn m { startMin: (math/clamp (time/diff @m.startsAt @ws "minute") 0 @W), endMin: (math/clamp (+ (time/diff @m.startsAt @ws "minute") @m.durationMinutes) 0 @W), local: true, title: @m.title })) (array/map (array/filter @entity.outsideBusy (fn b (= @b.personId @pid))) (fn b { startMin: (math/clamp (time/diff @b.start @ws "minute") 0 @W), endMin: (math/clamp (time/diff @b.end @ws "minute") 0 @W), local: false, title: @b.source }))) (fn blk (> @blk.endMin @blk.startMin))) }))))
                   (let ((pStart (if (= @ps null) 0 (time/diff @ps @wl "minute"))))
                     (let ((pEnd (+ @pStart @entity.durationMinutes)))
                       (do
@@ -346,6 +478,8 @@ orbital MeetingOrbital {
               notes: @entity.notes
               status: scheduled
               externalEventId: ""
+              outsideEmails: @entity.outsideEmails
+              wantsMeetLink: (and @config.syncOn @entity.addMeetLink)
             } {
               emit: { failure: MeetingSaveFailed, success: MeetingSaved }
             })))
@@ -373,6 +507,9 @@ orbital MeetingOrbital {
         attendees : [string]
         organizerId : string
         location : string
+        notes : string
+        outsideEmails : [string]
+        wantsMeetLink : boolean
       }
       MeetingCancelSaved -> internal {
         id : string!
@@ -397,8 +534,11 @@ orbital MeetingOrbital {
         attendees : [string]!
         organizerId : string!
         location : string
+        notes : string
+        outsideEmails : [string]
+        wantsMeetLink : boolean
       }
-        @description "A meeting was saved. A composer notifies the attendees and pushes it to Google Calendar (std-calendar-sync reads Meeting rows with a blank externalEventId)."
+        @description "A meeting was saved. With googleSync on, MeetingGoogleInsert creates its Google event (attendees invited, Meet link when asked); a composer notifies the attendees."
         @synonyms "meeting created, meeting booked, meeting saved, invite attendees"
         @tier "domain"
       MEETING_CANCELLED -> external {
@@ -410,10 +550,11 @@ orbital MeetingOrbital {
       AVAILABILITY_ASKED -> external {
         day : date!
         personIds : [string]!
+        outsideEmails : [string]!
         dayStart : instant!
         dayEnd : instant!
       }
-        @description "The people or the day in the open form changed (day is the form's local date): the composer answers each person's busy intervals for [dayStart, dayEnd) with AVAILABILITY_BUSY_LOADED (Google free/busy, leave)."
+        @description "The people or the day in the open form changed (day is the form's local date): the composer answers each person's busy intervals for [dayStart, dayEnd) with AVAILABILITY_BUSY_LOADED (Google free/busy, leave); outsideEmails are people outside the picker, asked of Google by e-mail and answered under their address as personId."
         @synonyms "ask availability, request free busy, who is free, fetch busy times"
         @tier "domain"
     }
@@ -498,12 +639,36 @@ orbital MeetingOrbital {
       }
         @description "A free slot in the everyone row was clicked; minute counts from the day's start."
         @tier "presentation"
+      OUTSIDE_EMAIL_CHANGED {
+        value : string!
+      }
+        @description "The outside attendee's e-mail was typed."
+        @tier "presentation"
+      OUTSIDE_EMAIL_ADDED
+        @description "The outside attendee's e-mail was added to the invitation."
+        @tier "presentation"
+      OUTSIDE_EMAIL_REMOVED {
+        email : string!
+      }
+        @description "An outside attendee's chip was clicked to remove them."
+        @tier "presentation"
+      MEET_LINK_TOGGLED
+        @description "The Add a Meet link switch was flipped."
+        @tier "presentation"
       SAVE_MEETING
-        @description "The form's Schedule button."
+        @description "The form's Book button."
         @tier "presentation"
     }
 
     config {
+      syncOn : boolean = @config.googleSync
+        @label "Two-way sync with Google Calendar"
+        @description "The googleSync knob forwarded: on shows the outside-attendee field and the Add a Meet link switch and labels the button Book and send invites."
+        @tier "infra"
+      meetOn : boolean = @config.meetLinkDefault
+        @label "Add a Meet link by default"
+        @description "The meetLinkDefault knob forwarded: whether a new form starts with the Meet switch on."
+        @tier "infra"
       personEntity : entity = MeetingPerson
         @label "Who can be invited?"
         @description "The entity whose rows are the people offered in the attendee picker. Attendee ids are this entity's ids and match the @user.id of the same person."
@@ -620,7 +785,52 @@ orbital MeetingOrbital {
           direction: vertical
           gap: xs
           type: stack
-        }, {
+        }, (if @config.syncOn {
+          children: [{
+            align: end
+            children: [{
+              label: (i18n/t "outsideEmailLabel")
+              onChange: OUTSIDE_EMAIL_CHANGED
+              placeholder: (i18n/t "outsideEmailPlaceholder")
+              type: input
+              value: @entity.outsideEmailText
+            }, {
+              action: OUTSIDE_EMAIL_ADDED
+              icon: plus
+              label: (i18n/t "addOutsideEmail")
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: (array/map @entity.outsideEmails (fn e {
+              action: OUTSIDE_EMAIL_REMOVED
+              icon: x
+              payload: { email: @e }
+              selected: true
+              text: @e
+              type: choice-button
+            }))
+            direction: horizontal
+            gap: xs
+            type: stack
+            wrap: true
+          }, {
+            action: MEET_LINK_TOGGLED
+            checked: @entity.addMeetLink
+            label: (i18n/t "meetLinkLabel")
+            type: switch
+          }]
+          direction: vertical
+          gap: sm
+          type: stack
+        } {
+          children: []
+          gap: none
+          type: stack
+        }), {
           label: (i18n/t "locationLabel")
           onChange: LOCATION_CHANGED
           placeholder: (i18n/t "locationPlaceholder")
@@ -779,7 +989,7 @@ orbital MeetingOrbital {
           }, {
             action: SAVE_MEETING
             icon: check
-            label: (i18n/t "save")
+            label: (if @config.syncOn (i18n/t "bookAndInvite") (i18n/t "save"))
             type: button
             variant: primary
           }]
@@ -805,7 +1015,8 @@ orbital MeetingOrbital {
       INIT -> idle
       GOOGLE_ASK -> idle when (= (array/len ?personIds) 0)
       GOOGLE_ASK -> idle
-        (set @entity.personIds (array/unique ?personIds))
+        (set @entity.outsideEmails (default ?outsideEmails []))
+        (set @entity.personIds (array/unique (array/concat ?personIds (default ?outsideEmails []))))
         (set @entity.dayStart ?dayStart)
         (set @entity.dayEnd ?dayEnd)
         (set @entity.emails [])
@@ -818,7 +1029,7 @@ orbital MeetingOrbital {
       GoogleBusyPeopleLoaded -> idle when (> ?totalCount (array/len ?data))
         (emit GoogleBusyPeopleFailed { error: (str/concat "People has " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "MEETING_PEOPLE_OVER_CAP" })
       GoogleBusyPeopleLoaded -> idle
-        (let ((pairs (array/filter (array/map ?data (fn r { personId: (default (object/get @r id) ""), email: (default (object/get @r @config.personEmailField) "") })) (fn p (!= @p.email ""))))) 
+        (let ((pairs (array/concat (array/filter (array/map ?data (fn r { personId: (default (object/get @r id) ""), email: (default (object/get @r @config.personEmailField) "") })) (fn p (!= @p.email ""))) (array/map @entity.outsideEmails (fn e { personId: @e, email: @e })))))
           (do
             (set @entity.emails @pairs)
             (if (> (array/len @pairs) 0)
@@ -868,6 +1079,7 @@ orbital MeetingOrbital {
       GOOGLE_ASK {
         day : date!
         personIds : [string]!
+        outsideEmails : [string]
         dayStart : instant!
         dayEnd : instant!
       }
@@ -1205,6 +1417,530 @@ orbital MeetingOrbital {
     }
   }
 
+  trait MeetingGoogleInsert -> MeetingInsertRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MEETING_SCHEDULED -> idle when @config.syncOn
+        (set @entity.meetingId ?meetingId)
+        (set @entity.title ?title)
+        (set @entity.startsAt ?startsAt)
+        (set @entity.durationMinutes ?durationMinutes)
+        (set @entity.attendees ?attendees)
+        (set @entity.outsideEmails (default ?outsideEmails []))
+        (set @entity.location (default ?location ""))
+        (set @entity.notes (default ?notes ""))
+        (set @entity.wantsMeetLink (default ?wantsMeetLink false))
+        (set @entity.eventId "")
+        (set @entity.meetLink "")
+        (let ((ids ?attendees))
+          (fetch MeetingPerson {
+            emit: { failure: MeetingInsertFailed, success: MeetingInsertPeopleLoaded }
+            limit: @config.maxRows
+            filter: (array/includes @ids (object/get @entity id))
+          }))
+      MEETING_GOOGLE_RETRY -> idle when @config.syncOn
+        (let ((mid ?id))
+          (fetch Meeting {
+            emit: { failure: MeetingInsertFailed, success: MeetingToInsertLoaded }
+            limit: 1
+            filter: (= (object/get @entity id) @mid)
+          }))
+      MeetingToInsertLoaded -> idle when (and (> (array/len ?data) 0) (= (default (object/get (array/first ?data) externalEventId) "") ""))
+        (let ((row (array/first ?data)))
+          (do
+            (set @entity.meetingId (object/get @row id))
+            (set @entity.title (object/get @row title))
+            (set @entity.startsAt (object/get @row startsAt))
+            (set @entity.durationMinutes (default (object/get @row durationMinutes) 30))
+            (set @entity.attendees (default (object/get @row attendees) []))
+            (set @entity.outsideEmails (default (object/get @row outsideEmails) []))
+            (set @entity.location (default (object/get @row location) ""))
+            (set @entity.notes (default (object/get @row notes) ""))
+            (set @entity.wantsMeetLink (default (object/get @row wantsMeetLink) false))
+            (set @entity.eventId "")
+            (set @entity.meetLink "")
+            (let ((ids (default (object/get @row attendees) [])))
+              (fetch MeetingPerson {
+                emit: { failure: MeetingInsertFailed, success: MeetingInsertPeopleLoaded }
+                limit: @config.maxRows
+                filter: (array/includes @ids (object/get @entity id))
+              }))))
+      MeetingInsertPeopleLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit MeetingInsertFailed { error: (str/concat "People has " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "MEETING_PEOPLE_OVER_CAP" })
+      MeetingInsertPeopleLoaded -> idle
+        (let ((inside (array/map (array/filter ?data (fn r (!= (default (object/get @r @config.personEmailField) "") ""))) (fn r (default (object/get @r @config.personEmailField) "")))))
+          (emit CALENDAR_CREATE_EVENT { summary: @entity.title, description: @entity.notes, location: @entity.location, start: (str/concat @entity.startsAt), durationMinutes: @entity.durationMinutes, attendees: (array/unique (array/concat @inside @entity.outsideEmails)), sendUpdates: "all", addMeetLink: @entity.wantsMeetLink, requestId: @entity.meetingId }))
+      INSERT_CREATED -> idle
+        (set @entity.eventId ?id)
+        (set @entity.meetLink (default ?hangoutLink ""))
+        (persist update Meeting { id: @entity.meetingId, externalEventId: ?id, meetLink: (default ?hangoutLink ""), syncedAt: @now, googleError: "" } {
+          emit: { failure: MeetingInsertFailed, success: MeetingInsertSaved }
+        })
+      MeetingInsertSaved -> idle
+        (emit MEETING_GOOGLE_INSERTED { meetingId: @entity.meetingId, eventId: @entity.eventId, meetLink: @entity.meetLink })
+      INSERT_FAILED -> idle
+        (persist update Meeting { id: @entity.meetingId, googleError: ?message } {
+          emit: { failure: MeetingInsertFailed, success: MeetingInsertErrorSaved }
+        })
+        (notify error (str/concat (i18n/t "googleInsertFailed") ": " ?message))
+      MeetingInsertFailed -> idle
+        (notify error (i18n/t "googleInsertFailed"))
+    }
+
+    emits {
+      CALENDAR_CREATE_EVENT -> external {
+        summary : string!
+        description : string
+        location : string
+        start : string!
+        durationMinutes : number
+        attendees : [string]
+        sendUpdates : string
+        addMeetLink : boolean
+        requestId : string
+      }
+        @description "Create the Google event of a booked meeting: attendees are the picked people's e-mails and the outside addresses, sendUpdates all mails the invites, addMeetLink asks for a Meet link, requestId is the meeting id. MeetingEventApi carries it."
+        @tier "internal"
+      MeetingInsertFailed -> internal {
+        error : string
+        code : string
+      }
+      MEETING_GOOGLE_INSERTED -> external {
+        meetingId : string!
+        eventId : string!
+        meetLink : string!
+      }
+        @description "The Google event of a meeting was created and its id and Meet link written to the Meeting row (meetLink is blank when none was asked)."
+        @synonyms "meeting sent to google, invites sent, meet link ready"
+        @tier "domain"
+    }
+
+    listens {
+      MEETING_SCHEDULED {
+        meetingId : string!
+        title : string!
+        startsAt : instant!
+        durationMinutes : number!
+        attendees : [string]!
+        organizerId : string!
+        location : string
+        notes : string
+        outsideEmails : [string]
+        wantsMeetLink : boolean
+      }
+        @tier "internal"
+      MeetingSchedule.MEETING_SCHEDULED -> MEETING_SCHEDULED
+      MEETING_GOOGLE_RETRY {
+        id : string!
+      }
+        @description "Retry creating the Google event of a meeting whose first try failed; a meeting that already has its Google event is left alone."
+        @synonyms "retry invites, resend invites, retry google"
+        @tier "domain"
+      INSERT_CREATED {
+        id : string!
+        status : string!
+        htmlLink : string!
+        hangoutLink : string
+      }
+        @tier "internal"
+      MeetingEventCall.CALENDAR_EVENT_CREATED -> INSERT_CREATED
+      INSERT_FAILED {
+        code : string
+        message : string!
+      }
+        @tier "internal"
+      MeetingEventCall.CALENDAR_CREATE_EVENT_FAILED -> INSERT_FAILED
+    }
+
+    config {
+      syncOn : boolean = @config.googleSync
+        @label "Two-way sync with Google Calendar"
+        @description "The googleSync knob forwarded: off, a booked meeting is not sent to Google."
+        @tier "infra"
+      personEntity : entity = MeetingPerson
+        @label "Whose emails?"
+        @description "The entity whose rows are the people; ids match the attendee ids."
+        @synonyms "people entity, team, employees, users"
+        @tier "policy"
+      personEmailField : (field (@entity @config.personEntity) string) = email
+        @label "Which field holds the Google calendar address?"
+        @description "The person entity's field carrying the e-mail Google invites; a person with none is not invited."
+        @synonyms "email field, mail"
+        @tier "domain"
+      maxRows : number = 1000
+        @label "Row cap per read"
+        @description "Most people one read may return; a read holding more is refused and the insert fails."
+        @tier "policy"
+    }
+  }
+
+  trait MeetingGooglePull -> MeetingPullRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PULL_NOW -> idle when @config.syncOn
+        (fetch MeetingSyncState {
+          emit: { failure: MeetingSyncFailed, success: MeetingSyncStateLoaded }
+          limit: 1
+        })
+      MeetingSyncStateLoaded -> idle
+        (let ((row (array/first ?data)))
+          (let ((tok (if (= @row null) "" (default (object/get @row syncToken) ""))))
+            (do
+              (set @entity.stateId (if (= @row null) "" (default (object/get @row id) "")))
+              (set @entity.syncToken @tok)
+              (set @entity.lastChangeAt (if (= @row null) null (object/get @row lastChangeAt)))
+              (set @entity.pending [])
+              (set @entity.changed 0)
+              (set @entity.nextToken "")
+              (emit CALENDAR_LIST_EVENTS { syncToken: @tok, forSync: (= @tok ""), pageToken: "" }))))
+      PULL_LISTED -> idle when (!= (default ?nextPageToken "") "")
+        (set @entity.pending (array/concat @entity.pending ?events))
+        (emit CALENDAR_LIST_EVENTS { syncToken: @entity.syncToken, forSync: (= @entity.syncToken ""), pageToken: ?nextPageToken })
+      PULL_LISTED -> idle
+        (set @entity.pending (array/concat @entity.pending ?events))
+        (set @entity.nextToken (default ?nextSyncToken ""))
+        (emit PULL_APPLY_NEXT {})
+      PULL_APPLY_NEXT -> idle when (= (array/len @entity.pending) 0)
+        (emit PULL_FINISH {})
+      PULL_APPLY_NEXT -> idle
+        (let ((eid (default (object/get (default (array/first @entity.pending) { id: "", summary: "", description: "", location: "", start: "", end: "", status: "", updated: "", hangoutLink: "", organizerEmail: "" }) id) "")))
+          (fetch Meeting {
+            emit: { failure: MeetingSyncFailed, success: MeetingPullMeetingLoaded }
+            limit: 1
+            filter: (= (object/get @entity externalEventId) @eid)
+          }))
+      MeetingPullMeetingLoaded -> idle
+        (let ((head (default (array/first @entity.pending) { id: "", summary: "", description: "", location: "", start: "", end: "", status: "", updated: "", hangoutLink: "", organizerEmail: "" })) (row (array/first ?data)))
+          (let ((ns (time/parse (default (object/get @head start) ""))) (ne (time/parse (default (object/get @head end) ""))) (upd (time/parse (default (object/get @head updated) ""))))
+            (if (= @row null)
+              (emit PULL_STEPPED {})
+              (if (= (object/get @head status) "cancelled")
+                (if (= (object/get @row status) "cancelled")
+                  (emit PULL_STEPPED {})
+                  (do
+                    (emit MEETING_GOOGLE_CHANGED { meetingId: (object/get @row id), startsAt: (object/get @row startsAt), durationMinutes: (default (object/get @row durationMinutes) 0), status: "cancelled", movedFrom: "google", movedAt: (if (= @upd null) @now (time/toInstant @upd)) })
+                    (persist update Meeting { id: (object/get @row id), status: cancelled, movedFrom: "google", movedAt: (if (= @upd null) @now (time/toInstant @upd)), lastPulledAt: @now } {
+                      emit: { failure: MeetingSyncFailed, success: MeetingPullSaved }
+                    })))
+                (if (or (= @ns null) (= @ne null) (= (str/len (default (object/get @head start) "")) 10) (= (str/len (default (object/get @head end) "")) 10))
+                  (emit PULL_STEPPED {})
+                  (if (and (= (time/diff @ns (object/get @row startsAt) "minute") 0) (= (time/diff @ne @ns "minute") (default (object/get @row durationMinutes) 0)))
+                    (emit PULL_STEPPED {})
+                    (do
+                     (emit MEETING_GOOGLE_CHANGED { meetingId: (object/get @row id), startsAt: (time/toInstant @ns), durationMinutes: (time/diff @ne @ns "minute"), status: "scheduled", previousStartsAt: (object/get @row startsAt), previousEndsAt: (time/add (object/get @row startsAt) (default (object/get @row durationMinutes) 0) "minute"), movedFrom: "google", movedAt: (if (= @upd null) @now (time/toInstant @upd)) })
+                     (persist update Meeting { id: (object/get @row id), startsAt: (time/toInstant @ns), durationMinutes: (time/diff @ne @ns "minute"), previousStartsAt: (object/get @row startsAt), previousEndsAt: (time/add (object/get @row startsAt) (default (object/get @row durationMinutes) 0) "minute"), movedFrom: "google", movedAt: (if (= @upd null) @now (time/toInstant @upd)), lastPulledAt: @now, meetLink: (if (!= (default (object/get @head hangoutLink) "") "") (default (object/get @head hangoutLink) "") (default (object/get @row meetLink) "")) } {
+                      emit: { failure: MeetingSyncFailed, success: MeetingPullSaved }
+                     }))))))))
+      MeetingPullSaved -> idle
+        (set @entity.changed (+ @entity.changed 1))
+        (emit PULL_STEPPED {})
+      PULL_STEPPED -> idle
+        (set @entity.pending (array/drop @entity.pending 1))
+        (emit PULL_APPLY_NEXT {})
+      PULL_FINISH -> idle when (= @entity.stateId "")
+        (persist create MeetingSyncState { syncToken: @entity.nextToken, lastPulledAt: @now, lastChangeAt: (if (> @entity.changed 0) @now null), lastError: "" } {
+          emit: { failure: MeetingSyncFailed, success: MeetingSyncStateSaved }
+        })
+      PULL_FINISH -> idle
+        (persist update MeetingSyncState { id: @entity.stateId, syncToken: @entity.nextToken, lastPulledAt: @now, lastChangeAt: (if (> @entity.changed 0) @now @entity.lastChangeAt), lastError: "" } {
+          emit: { failure: MeetingSyncFailed, success: MeetingSyncStateSaved }
+        })
+      MeetingSyncStateSaved -> idle
+        (emit MEETING_PULLED { changed: @entity.changed })
+      PULL_LIST_FAILED -> idle when (and (= (default ?code "") "GONE") (!= @entity.syncToken ""))
+        (set @entity.syncToken "")
+        (set @entity.pending [])
+        (emit CALENDAR_LIST_EVENTS { syncToken: "", forSync: true, pageToken: "" })
+      PULL_LIST_FAILED -> idle when (= @entity.stateId "")
+        (set @entity.statusError ?message)
+        (persist create MeetingSyncState { syncToken: "", lastError: ?message } {
+          emit: { failure: MeetingSyncFailed, success: MeetingSyncErrorSaved }
+        })
+      PULL_LIST_FAILED -> idle
+        (set @entity.statusError ?message)
+        (persist update MeetingSyncState { id: @entity.stateId, lastError: ?message } {
+          emit: { failure: MeetingSyncFailed, success: MeetingSyncErrorSaved }
+        })
+      MeetingSyncErrorSaved -> idle
+        (emit MEETING_PULL_FAILED { message: @entity.statusError })
+      MeetingSyncFailed -> idle
+        (notify error (i18n/t "syncFailed"))
+    }
+
+    ticks {
+      pullGoogle every "*/5 * * * *" [background]
+        (when @config.syncOn
+          (fetch MeetingSyncState {
+            emit: { failure: MeetingSyncFailed, success: MeetingSyncStateLoaded }
+            limit: 1
+          }))
+    }
+
+    emits {
+      CALENDAR_LIST_EVENTS -> external {
+        syncToken : string
+        pageToken : string
+        forSync : boolean
+      }
+        @description "List the calendar's events for the pull: a full list (forSync) while no sync token is held, else the changes since the token; pageToken asks the next page. MeetingEventApi carries it."
+        @tier "internal"
+      MEETING_GOOGLE_CHANGED -> external {
+        meetingId : string!
+        startsAt : instant!
+        durationMinutes : number!
+        status : string!
+        movedFrom : string!
+        movedAt : instant!
+        previousStartsAt : instant?
+        previousEndsAt : instant?
+      }
+        @description "A change made in Google Calendar is being written to a Meeting row: its new start and length (or status cancelled; a move also carries the previous start and end, a cancellation none), where it came from (movedFrom google; Google does not say who edited the event) and when Google updated it."
+        @synonyms "meeting moved in google, google change pulled, calendar change"
+        @tier "domain"
+      MEETING_PULLED -> external {
+        changed : number!
+      }
+        @description "A pull from Google finished; changed counts the meetings it moved or cancelled."
+        @synonyms "google changes pulled, calendar pulled"
+        @tier "domain"
+      PULL_APPLY_NEXT -> internal { }
+      PULL_STEPPED -> internal { }
+      PULL_FINISH -> internal { }
+      MEETING_PULL_FAILED -> external {
+        message : string!
+      }
+        @description "A pull from Google failed and the reason was written to the sync state row; the status line shows it with a Retry button."
+        @synonyms "google pull failed, calendar sync failed"
+        @tier "domain"
+    }
+
+    listens {
+      PULL_NOW
+        @description "Pull the changes made in Google now (the status line's Retry button)."
+        @synonyms "retry sync, sync now, pull google changes"
+        @tier "domain"
+      MeetingGoogleStatus.PULL_NOW -> PULL_NOW
+      PULL_LISTED {
+        events : [MeetingRemoteEvent]!
+        nextSyncToken : string?
+        nextPageToken : string?
+      }
+        @tier "internal"
+      MeetingEventCall.CALENDAR_EVENTS_LISTED -> PULL_LISTED
+      PULL_LIST_FAILED {
+        code : string
+        message : string!
+      }
+        @tier "internal"
+      MeetingEventCall.CALENDAR_LIST_EVENTS_FAILED -> PULL_LIST_FAILED
+    }
+
+    config {
+      syncOn : boolean = @config.googleSync
+        @label "Two-way sync with Google Calendar"
+        @description "The googleSync knob forwarded: off, no pull runs and no status line is painted."
+        @tier "infra"
+    }
+  }
+
+  trait MeetingGoogleStatus -> MeetingStatusView {
+    initial: idle
+
+    state idle {
+      INIT -> idle when @config.syncOn
+        (emit STATUS_REFRESH {})
+      INIT -> idle when (not @config.syncOn)
+      STATUS_REFRESH -> idle
+        (fetch MeetingSyncState {
+          emit: { failure: MeetingSyncFailed, success: MeetingStatusLoaded }
+          limit: 1
+        })
+      MeetingStatusLoaded -> idle
+        (let ((row (array/first ?data)))
+          (do
+            (set @entity.lastChangeAt (if (= @row null) null (object/get @row lastChangeAt)))
+            (set @entity.statusError (if (= @row null) "" (default (object/get @row lastError) "")))
+            (emit STATUS_PAINT {})))
+      MeetingSyncFailed -> idle
+        (notify error (i18n/t "syncFailed"))
+      STATUS_PAINT -> idle
+        (render-ui @config.statusSlot {
+          type: stack
+          direction: horizontal
+          gap: sm
+          align: center
+          wrap: true
+          children: [{
+            type: icon
+            name: refresh-cw
+            size: sm
+          }, {
+            type: typography
+            variant: caption
+            color: muted
+            content: (if (== @entity.lastChangeAt null) (str/concat (i18n/t "syncTwoWay") ", " (i18n/t "syncNoChange")) (str/concat (i18n/t "syncTwoWay") ", " (i18n/t "syncLastChange")))
+          }, (if (== @entity.lastChangeAt null) {
+            children: []
+            gap: none
+            type: stack
+          } {
+            type: typography
+            variant: caption
+            color: muted
+            content: (time/format @entity.lastChangeAt "YYYY-MM-DD HH:mm" "local")
+          }), (if (!= @entity.statusError "") {
+            type: alert
+            variant: error
+            message: (str/concat (i18n/t "syncFailed") ": " @entity.statusError)
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (!= @entity.statusError "") {
+            type: button
+            variant: secondary
+            size: sm
+            icon: refresh-cw
+            label: (i18n/t "syncRetry")
+            action: PULL_NOW
+          } {
+            children: []
+            gap: none
+            type: stack
+          })]
+        })
+    }
+
+    emits {
+      PULL_NOW -> external { }
+        @description "The status line's Retry button: pull the changes made in Google now."
+        @tier "presentation"
+      STATUS_REFRESH -> internal { }
+      STATUS_PAINT -> internal { }
+      MeetingSyncFailed -> internal {
+        error : string
+        code : string
+      }
+    }
+
+    listens {
+      MeetingGooglePull.MEETING_PULLED -> STATUS_REFRESH
+      MeetingGooglePull.MEETING_PULL_FAILED -> STATUS_REFRESH
+    }
+
+    config {
+      syncOn : boolean = @config.googleSync
+        @label "Two-way sync with Google Calendar"
+        @description "The googleSync knob forwarded: off, no status line is painted."
+        @tier "infra"
+      statusSlot : slot = hud-top
+        @label "Where the sync status line goes"
+        @description "The slot the Sync: two-way line, the last error and the Retry button paint into."
+        @tier "presentation"
+    }
+  }
+
+  trait MeetingEventApi = CalendarApi.traits.CalendarClient {
+    config {
+      calendarId: @config.googleCalendarId
+    }
+    listens {
+      MeetingGoogleInsert.CALENDAR_CREATE_EVENT -> CALENDAR_CREATE_EVENT
+      MeetingGooglePull.CALENDAR_LIST_EVENTS -> CALENDAR_LIST_EVENTS
+    }
+  }
+
+  trait MeetingEventCall = CalendarApi.traits.CalendarCall {
+    config {
+      serviceAccount: @config.googleServiceAccount
+      tokenCache: @config.googleTokenCache
+      subject: @config.googleSubject
+    }
+    listens {
+      CALL_READY {
+        key : string!
+        method : string!
+        target : string!
+        body : string!
+        retry : boolean!
+      }
+      CALENDAR_REPLIED {
+        status : number!
+        headers : Map string string
+        body : string!
+        key : string!
+      }
+      CALENDAR_REQUEST_FAILED {
+        error : string!
+        kind : string!
+        key : string!
+      }
+      CALENDAR_CONNECTED {
+        connected : boolean!
+        label : string
+      }
+      CALENDAR_CONNECT_FAILED {
+        error : string!
+        kind : string!
+      }
+      CALENDAR_ATTEMPT {
+        key : string!
+        attempt : number!
+      }
+      CALENDAR_GAVE_UP {
+        key : string!
+        attempts : number!
+        error : string
+      }
+      CALENDAR_DISPATCH
+      CALENDAR_CLEAR
+      MeetingEventApi.CALENDAR_READY -> CALL_READY per @payload.key
+      MeetingEventHttp.HTTP_REPLIED -> CALENDAR_REPLIED per @payload.key with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
+      MeetingEventHttp.HTTP_FAILED -> CALENDAR_REQUEST_FAILED per @payload.key with { error: ?error, kind: ?kind, key: ?key }
+      MeetingEventRetry.ATTEMPT -> CALENDAR_ATTEMPT per @payload.key
+      MeetingEventRetry.GAVE_UP -> CALENDAR_GAVE_UP per @payload.key
+    }
+  }
+
+  trait MeetingEventKeyed = CalendarApi.traits.CalendarKeyed {
+    listens {
+      MeetingEventCall.CALENDAR_HTTP_SEND -> HTTP_SEND
+      MeetingEventTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
+      MeetingEventKeyed.DELIVERY_REJECTED -> KEY_REFUSED
+    }
+  }
+
+  trait MeetingEventHttp = CalendarApi.traits.CalendarHttp {
+    config {
+      credential: @config.googleTokenCache
+    }
+    listens {
+      MeetingEventKeyed.KEYED_SEND -> HTTP_SEND per @payload.key
+      MeetingEventKeyed.KEYED_CANCEL -> HTTP_CANCEL per @payload.key
+    }
+  }
+
+  trait MeetingEventTimeout = CalendarApi.traits.CalendarTimeout {
+    listens {
+      MeetingEventCall.CALENDAR_HTTP_SEND -> START per @payload.key with { key: (as ?key CallKey) }
+      MeetingEventHttp.HTTP_REPLIED -> SUCCEEDED per @payload.key with { key: (as ?key CallKey) }
+      MeetingEventHttp.HTTP_FAILED -> FAILED per @payload.key with { key: (as ?key CallKey), error: ?error }
+    }
+  }
+
+  trait MeetingEventRetry = CalendarApi.traits.CalendarRetry {
+    listens {
+      MeetingEventCall.CALENDAR_RETRY_START -> START per @payload.key
+      MeetingEventCall.CALENDAR_RETRY_FAILED -> FAILED per @payload.key
+      MeetingEventCall.CALENDAR_RETRY_CANCEL -> CANCEL per @payload.key
+      MeetingEventHttp.HTTP_REPLIED -> SUCCEEDED per @payload.key with { key: (as ?key CallKey) } when (and (or (= ?key "list") (str/startsWith ?key "delete:")) (not (or (and (>= ?status 100) (< ?status 200)) (= ?status 408) (= ?status 429) (and (>= ?status 500) (< ?status 600)))))
+    }
+  }
+
   trait MeetingCalendar = MeetingBase.traits.CalendarEventCalendar -> Meeting {
     config {
       searchField: title
@@ -1225,6 +1961,7 @@ orbital MeetingOrbital {
     }
   }
 
-  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule, MeetingClock, MeetingGoogleBusy, MeetingRowBusy, MeetingDayBusy
+  page "/meetings" as MeetingsPage -> MeetingCalendar, MeetingSchedule, MeetingClock, MeetingGoogleBusy, MeetingRowBusy, MeetingDayBusy, MeetingGoogleInsert, MeetingGooglePull, MeetingGoogleStatus
   page boot as MeetingGoogleBoot -> MeetingGoogleApi, MeetingGoogleCall, MeetingGoogleKeyed, MeetingGoogleHttp, MeetingGoogleTimeout, MeetingGoogleRetry
+  page boot as MeetingEventBoot -> MeetingEventApi, MeetingEventCall, MeetingEventKeyed, MeetingEventHttp, MeetingEventTimeout, MeetingEventRetry
 }

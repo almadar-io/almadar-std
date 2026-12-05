@@ -12,10 +12,11 @@ type HttpHeader = { name : string!, value : string! }
 type CalendarDay = date
 type CalendarInstant = instant
 type CalendarRawTime = { dateTime : string, date : string }
-type CalendarRawEvent = { id : string, summary : string, description : string, location : string, start : CalendarRawTime, end : CalendarRawTime, status : string, updated : string }
-type CalendarEventsReply = { items : [CalendarRawEvent], nextSyncToken : string }
-type CalendarEventRecord = { id : string, summary : string, description : string, location : string, start : string, end : string, status : string, updated : string }
-type CalendarCreatedReply = { id : string, status : string, htmlLink : string }
+type CalendarRawPerson = { email : string }
+type CalendarRawEvent = { id : string, summary : string, description : string, location : string, start : CalendarRawTime, end : CalendarRawTime, status : string, updated : string, hangoutLink : string, organizer : CalendarRawPerson }
+type CalendarEventsReply = { items : [CalendarRawEvent], nextSyncToken : string, nextPageToken : string }
+type CalendarEventRecord = { id : string, summary : string, description : string, location : string, start : string, end : string, status : string, updated : string, hangoutLink : string, organizerEmail : string }
+type CalendarCreatedReply = { id : string, status : string, htmlLink : string, hangoutLink : string }
 type CalendarPatchedReply = { id : string, status : string }
 type CalendarBusySlot = { start : string, end : string }
 type CalendarFreeBusyError = { domain : string, reason : string }
@@ -110,13 +111,15 @@ orbital CalendarOrbital {
       INIT -> idle
 
       CALENDAR_LIST_EVENTS -> idle
-        (emit CALENDAR_READY { key: "list", method: "GET", target: (let ((sync (default @payload.syncToken ""))) (let ((q (str/join (array/filter [(if (!= @sync "") (str/concat "syncToken=" (str/encode-uri-component @sync)) "") (if (and (= @sync "") (!= (default @payload.timeMin "") "")) (str/concat "timeMin=" (str/encode-uri-component (default @payload.timeMin ""))) "") (if (and (= @sync "") (!= (default @payload.timeMax "") "")) (str/concat "timeMax=" (str/encode-uri-component (default @payload.timeMax ""))) "") (if (= @sync "") "singleEvents=true" "") (if (= @sync "") "orderBy=startTime" "") (str/concat "maxResults=" (default @payload.maxResults 250))] (fn p (!= @p ""))) "&"))) (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events?" @q))), body: "", retry: true })
+        (emit CALENDAR_READY { key: "list", method: "GET", target: (let ((sync (default @payload.syncToken "")) (full (default @payload.forSync false))) (let ((q (str/join (array/filter [(if (!= @sync "") (str/concat "syncToken=" (str/encode-uri-component @sync)) "") (if (and (= @sync "") (not @full) (!= (default @payload.timeMin "") "")) (str/concat "timeMin=" (str/encode-uri-component (default @payload.timeMin ""))) "") (if (and (= @sync "") (not @full) (!= (default @payload.timeMax "") "")) (str/concat "timeMax=" (str/encode-uri-component (default @payload.timeMax ""))) "") (if (= @sync "") "singleEvents=true" "") (if (and (= @sync "") (not @full)) "orderBy=startTime" "") (if (!= (default @payload.pageToken "") "") (str/concat "pageToken=" (str/encode-uri-component (default @payload.pageToken ""))) "") (str/concat "maxResults=" (default @payload.maxResults 250))] (fn p (!= @p ""))) "&"))) (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events?" @q))), body: "", retry: true })
       CALENDAR_CREATE_EVENT -> idle when (or (validate/required @payload.end) (= (str/len @payload.start) 10) (> (default @payload.durationMinutes 0) 0))
         (let ((allDay (as @payload.start CalendarDay)) (st (as @payload.start CalendarInstant)))
          (let ((endValue (if (validate/required @payload.end) @payload.end (if (= (str/len @payload.start) 10) (if (== @allDay null) null (time/format (time/add @allDay 1 day) "YYYY-MM-DD")) (if (== @st null) null (str/concat (time/format (time/add @st (default @payload.durationMinutes 0) "minute") "YYYY-MM-DDTHH:mm:ss") "Z"))))))
           (if (== @endValue null)
             (emit CALENDAR_CREATE_EVENT_FAILED { message: "createEvent could not read `start` as a date or date-time to compute `end`" })
-            (emit CALENDAR_READY { key: "create", method: "POST", target: (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events"), body: (str/concat "{" (str/join (array/filter [(str/concat "\"summary\":" (json/stringify @payload.summary)) (if (validate/required @payload.description) (str/concat "\"description\":" (json/stringify @payload.description)) "") (if (validate/required @payload.location) (str/concat "\"location\":" (json/stringify @payload.location)) "") (str/concat "\"start\":" (if (= (str/len @payload.start) 10) (str/concat "{\"date\":" (json/stringify @payload.start) "}") (str/concat "{\"dateTime\":" (json/stringify @payload.start) "}"))) (str/concat "\"end\":" (if (= (str/len @endValue) 10) (str/concat "{\"date\":" (json/stringify @endValue) "}") (str/concat "{\"dateTime\":" (json/stringify @endValue) "}")))] (fn p (!= @p ""))) ",") "}"), retry: false }))))
+            (if (and (default @payload.addMeetLink false) (not (validate/required @payload.requestId)))
+              (emit CALENDAR_CREATE_EVENT_FAILED { message: "createEvent with addMeetLink requires a `requestId` that is unique per event" })
+              (emit CALENDAR_READY { key: "create", method: "POST", target: (let ((qs (str/join (array/filter [(if (default @payload.addMeetLink false) "conferenceDataVersion=1" "") (if (> (array/len (default @payload.attendees [])) 0) (str/concat "sendUpdates=" (default @payload.sendUpdates "all")) "")] (fn p (!= @p ""))) "&"))) (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events" (if (!= @qs "") (str/concat "?" @qs) ""))), body: (str/concat "{" (str/join (array/filter [(str/concat "\"summary\":" (json/stringify @payload.summary)) (if (validate/required @payload.description) (str/concat "\"description\":" (json/stringify @payload.description)) "") (if (validate/required @payload.location) (str/concat "\"location\":" (json/stringify @payload.location)) "") (str/concat "\"start\":" (if (= (str/len @payload.start) 10) (str/concat "{\"date\":" (json/stringify @payload.start) "}") (str/concat "{\"dateTime\":" (json/stringify @payload.start) "}"))) (str/concat "\"end\":" (if (= (str/len @endValue) 10) (str/concat "{\"date\":" (json/stringify @endValue) "}") (str/concat "{\"dateTime\":" (json/stringify @endValue) "}"))) (if (> (array/len (default @payload.attendees [])) 0) (str/concat "\"attendees\":[" (str/join (array/map (default @payload.attendees []) (fn e (str/concat "{\"email\":" (json/stringify @e) "}"))) ",") "]") "") (if (default @payload.addMeetLink false) (str/concat "\"conferenceData\":{\"createRequest\":{\"requestId\":" (json/stringify @payload.requestId) ",\"conferenceSolutionKey\":{\"type\":\"hangoutsMeet\"}}}") "")] (fn p (!= @p ""))) ",") "}"), retry: false })))))
       CALENDAR_CREATE_EVENT -> idle when (and (not (validate/required @payload.end)) (!= (str/len @payload.start) 10) (<= (default @payload.durationMinutes 0) 0))
         (emit CALENDAR_CREATE_EVENT_FAILED { message: "createEvent requires `end` or a positive `durationMinutes`" })
       CALENDAR_UPDATE_EVENT -> idle
@@ -156,9 +159,11 @@ orbital CalendarOrbital {
         timeMin : string?
         timeMax : string?
         syncToken : string?
+        pageToken : string?
+        forSync : boolean?
         maxResults : number?
       }
-        @description "List events on a Google Calendar; pass syncToken for incremental sync instead of a time window (the API rejects combining them). calendarId defaults to the calendarId knob; maxResults defaults to 250."
+        @description "List events on a Google Calendar; pass syncToken for incremental sync instead of a time window (the API rejects combining them). forSync starts a sync: the first full list is asked with no window and no ordering, because Google returns nextSyncToken only then; pageToken asks the next page. A 410 Gone reply (the token expired) answers CALENDAR_LIST_EVENTS_FAILED with code GONE: list again with forSync and no syncToken. calendarId defaults to the calendarId knob; maxResults defaults to 250."
         @synonyms "list events, calendar events, sync events"
       CALENDAR_CREATE_EVENT -> input {
         calendarId : string?
@@ -168,8 +173,12 @@ orbital CalendarOrbital {
         start : string!
         end : string?
         durationMinutes : number?
+        attendees : [string]?
+        sendUpdates : string?
+        addMeetLink : boolean?
+        requestId : string?
       }
-        @description "Create a calendar event; an all-day event uses a 10-character (YYYY-MM-DD) start with no end, defaulting to the next day. A timed event needs an explicit end."
+        @description "Create a calendar event; an all-day event uses a 10-character (YYYY-MM-DD) start with no end, defaulting to the next day. A timed event needs an explicit end. attendees (e-mail addresses) are invited and Google mails them: sendUpdates (all by default) goes on the query. addMeetLink asks Google for a Meet conference (conferenceDataVersion=1 and a hangoutsMeet createRequest) and needs a requestId unique per event."
         @synonyms "create event, add calendar event, schedule meeting"
       CALENDAR_UPDATE_EVENT -> input {
         calendarId : string?
@@ -257,10 +266,10 @@ orbital CalendarOrbital {
         (emit CALENDAR_HTTP_SEND { key: @entity.id, method: @entity.method, target: @entity.target, headers: [{ name: "accept", value: "*/*" }, { name: "content-type", value: "application/json" }], body: (bytes/from-string @entity.body), stream: "none" })
 
       CALENDAR_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= @payload.key "list"))
-        (let ((r (json/parse @payload.body CalendarEventsReply))) (if (= @r null) (emit CALENDAR_LIST_EVENTS_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a calendar event list" }) (emit CALENDAR_EVENTS_LISTED { events: (array/map (object/get @r items []) (fn i { id: (default (object/get @i id "") ""), summary: (default (object/get @i summary "") ""), description: (default (object/get @i description "") ""), location: (default (object/get @i location "") ""), start: (let ((dt (object/get @i "start.dateTime" ""))) (if (!= @dt "") @dt (object/get @i "start.date" ""))), end: (let ((dt (object/get @i "end.dateTime" ""))) (if (!= @dt "") @dt (object/get @i "end.date" ""))), status: (default (object/get @i status "") ""), updated: (default (object/get @i updated "") "") })), nextSyncToken: (object/get @r nextSyncToken null) })))
+        (let ((r (json/parse @payload.body CalendarEventsReply))) (if (= @r null) (emit CALENDAR_LIST_EVENTS_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a calendar event list" }) (emit CALENDAR_EVENTS_LISTED { events: (array/map (object/get @r items []) (fn i { id: (default (object/get @i id "") ""), summary: (default (object/get @i summary "") ""), description: (default (object/get @i description "") ""), location: (default (object/get @i location "") ""), start: (let ((dt (object/get @i "start.dateTime" ""))) (if (!= @dt "") @dt (object/get @i "start.date" ""))), end: (let ((dt (object/get @i "end.dateTime" ""))) (if (!= @dt "") @dt (object/get @i "end.date" ""))), status: (default (object/get @i status "") ""), updated: (default (object/get @i updated "") ""), hangoutLink: (default (object/get @i hangoutLink "") ""), organizerEmail: (default (object/get @i "organizer.email" "") "") })), nextSyncToken: (object/get @r nextSyncToken null), nextPageToken: (object/get @r nextPageToken null) })))
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= @payload.key "create"))
-        (let ((r (json/parse @payload.body CalendarCreatedReply))) (if (= @r null) (emit CALENDAR_CREATE_EVENT_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a created event" }) (emit CALENDAR_EVENT_CREATED { id: (object/get @r id ""), status: (object/get @r status ""), htmlLink: (object/get @r htmlLink "") })))
+        (let ((r (json/parse @payload.body CalendarCreatedReply))) (if (= @r null) (emit CALENDAR_CREATE_EVENT_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a created event" }) (emit CALENDAR_EVENT_CREATED { id: (object/get @r id ""), status: (object/get @r status ""), htmlLink: (object/get @r htmlLink ""), hangoutLink: (default (object/get @r hangoutLink "") "") })))
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= @payload.key "update"))
         (let ((r (json/parse @payload.body CalendarPatchedReply))) (if (= @r null) (emit CALENDAR_UPDATE_EVENT_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with JSON that is not a patched event" }) (emit CALENDAR_EVENT_UPDATED { id: (object/get @r id ""), status: (object/get @r status "") })))
@@ -292,7 +301,10 @@ orbital CalendarOrbital {
       CALENDAR_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (not (json/valid @payload.body)) (str/startsWith @payload.key "watch:"))
         (emit CALENDAR_WATCH_FAILED { code: "MALFORMED_REPLY", message: "Google Calendar replied with a body that is not valid JSON" })
         (emit CALENDAR_CLEAR {})
-      CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600)))) (= @payload.key "list"))
+      CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600)))) (= @payload.key "list") (= @payload.status 410))
+        (emit CALENDAR_LIST_EVENTS_FAILED { code: "GONE", message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
+        (emit CALENDAR_CLEAR {})
+      CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600)))) (= @payload.key "list") (!= @payload.status 410))
         (emit CALENDAR_LIST_EVENTS_FAILED { message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (= @payload.key "create"))
@@ -485,16 +497,18 @@ orbital CalendarOrbital {
       CALENDAR_EVENTS_LISTED -> external {
         events : [CalendarEventRecord]!
         nextSyncToken : string?
+        nextPageToken : string?
       }
-        @description "The events of the listed calendar, mapped to flat records (start and end are dateTime or date text), and the next incremental-sync token when the API returned one."
+        @description "The events of the listed calendar, mapped to flat records (start and end are dateTime or date text; hangoutLink is the Meet link and organizerEmail the event organizer, blank when none), the next incremental-sync token on the last page and the next page token while more pages follow."
         @synonyms "listed events, calendar events result"
         @tier "primary"
       CALENDAR_EVENT_CREATED -> external {
         id : string!
         status : string!
         htmlLink : string!
+        hangoutLink : string
       }
-        @description "The created event: id, status and link (blank when the API named none)."
+        @description "The created event: id, status, link and Meet link (blank when the API named none)."
         @synonyms "event created, new event"
         @tier "primary"
       CALENDAR_EVENT_UPDATED -> external {

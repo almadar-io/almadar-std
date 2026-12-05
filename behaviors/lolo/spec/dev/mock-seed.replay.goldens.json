@@ -2314,7 +2314,7 @@
       }
     },
     {
-      "id": "gate-intrinsic-with-default-returns-it",
+      "id": "gate-intrinsic-with-default-is-omitted-too-it-is-view-state-never-a-stored-column",
       "steps": [
         {
           "event": "WALK_START",
@@ -2361,10 +2361,9 @@
                     },
                     {
                       "path": "o.a",
-                      "kind": "default",
+                      "kind": "omit",
                       "text": "",
-                      "num": 0,
-                      "val": 7
+                      "num": 0
                     },
                     {
                       "path": "o.b",
@@ -2374,7 +2373,7 @@
                     }
                   ],
                   "value": {
-                    "a": 7,
+                    "a": null,
                     "b": 10
                   }
                 }
@@ -7045,7 +7044,7 @@
       }
     },
     {
-      "id": "dataset-a-relation-to-an-entity-with-no-rows-keeps-its-placeholder (cross_relation_value, no targets)",
+      "id": "dataset-a-scalar-relation-to-an-entity-with-no-rows-is-omitted-and-a-many-relation-stays-empty (cross_relation_value, no targets)",
       "steps": [
         {
           "event": "INIT",
@@ -7140,7 +7139,6 @@
                 "create",
                 "Doc",
                 {
-                  "owner": "",
                   "peers": [],
                   "id": "Doc Id 1"
                 }
@@ -7149,7 +7147,6 @@
                 "create",
                 "Doc",
                 {
-                  "owner": "",
                   "peers": [],
                   "id": "Doc Id 2"
                 }
@@ -7185,14 +7182,12 @@
                   "stores": {
                     "doc": [
                       {
-                        "id": "Doc Id 1",
-                        "owner": "",
-                        "peers": []
+                        "peers": [],
+                        "id": "Doc Id 1"
                       },
                       {
-                        "id": "Doc Id 2",
-                        "owner": "",
-                        "peers": []
+                        "peers": [],
+                        "id": "Doc Id 2"
                       }
                     ]
                   }
@@ -10416,7 +10411,7 @@
       }
     },
     {
-      "id": "oracle-self-relation-forest-five-rows: the root has no parent, every parent index is smaller, a child lists its parent and its parent lists it (TS selfRelationForest, binary layout)",
+      "id": "oracle-self-relation-forest-five-rows: the root has no parent key (an empty string is not null: a foreign key refuses it), every parent index is smaller, a child lists its parent and its parent lists it (TS selfRelationForest, binary layout)",
       "steps": [
         {
           "event": "INIT",
@@ -10511,7 +10506,6 @@
                 "create",
                 "Cat",
                 {
-                  "parentId": "",
                   "kids": [
                     "Cat Id 2",
                     "Cat Id 3"
@@ -10589,7 +10583,6 @@
                   "stores": {
                     "cat": [
                       {
-                        "parentId": "",
                         "kids": [
                           "Cat Id 2",
                           "Cat Id 3"
@@ -10633,7 +10626,7 @@
       }
     },
     {
-      "id": "oracle-control-self-relation-forest-one-row-is-a-lone-root",
+      "id": "oracle-control-self-relation-forest-one-row-is-a-lone-root with no parent key",
       "steps": [
         {
           "event": "INIT",
@@ -10728,7 +10721,6 @@
                 "create",
                 "Cat",
                 {
-                  "parentId": "",
                   "kids": [],
                   "id": "Cat Id 1"
                 }
@@ -10764,7 +10756,6 @@
                   "stores": {
                     "cat": [
                       {
-                        "parentId": "",
                         "kids": [],
                         "id": "Cat Id 1"
                       }
@@ -14736,6 +14727,1415 @@
                     "a": "project",
                     "b": 64,
                     "r": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "batch-rows-declared-mock-on-a-sized-integer-field-seeds-numbers-so-derived-arithmetic-works (u32, Friday Budget contractedHours)",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {
+            "jobs": [
+              {
+                "fields": [
+                  {
+                    "name": "uptime",
+                    "type": "u32",
+                    "mock": "30, 13.8, 0"
+                  }
+                ],
+                "name": "E",
+                "count": 3,
+                "runtime": false,
+                "identity": false
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_BATCH_DONE",
+                "payload": {
+                  "rows": [
+                    [
+                      {
+                        "id": "E-1",
+                        "uptime": 30
+                      },
+                      {
+                        "id": "E-2",
+                        "uptime": 13.8
+                      },
+                      {
+                        "id": "E-3",
+                        "uptime": 0
+                      }
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "batch-rows-declared-mock-on-an-i64-field-seeds-numbers",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {
+            "jobs": [
+              {
+                "fields": [
+                  {
+                    "name": "uptime",
+                    "type": "i64",
+                    "mock": "30, 13.8, 0"
+                  }
+                ],
+                "name": "E",
+                "count": 3,
+                "runtime": false,
+                "identity": false
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_BATCH_DONE",
+                "payload": {
+                  "rows": [
+                    [
+                      {
+                        "id": "E-1",
+                        "uptime": 30
+                      },
+                      {
+                        "id": "E-2",
+                        "uptime": 13.8
+                      },
+                      {
+                        "id": "E-3",
+                        "uptime": 0
+                      }
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "batch-rows-declared-mock-on-an-f32-field-seeds-numbers",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {
+            "jobs": [
+              {
+                "fields": [
+                  {
+                    "name": "uptime",
+                    "type": "f32",
+                    "mock": "30, 13.8, 0"
+                  }
+                ],
+                "name": "E",
+                "count": 3,
+                "runtime": false,
+                "identity": false
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_BATCH_DONE",
+                "payload": {
+                  "rows": [
+                    [
+                      {
+                        "id": "E-1",
+                        "uptime": 30
+                      },
+                      {
+                        "id": "E-2",
+                        "uptime": 13.8
+                      },
+                      {
+                        "id": "E-3",
+                        "uptime": 0
+                      }
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "control-batch-rows-a-numeric-looking-mock-on-a-string-field-stays-text",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {
+            "jobs": [
+              {
+                "fields": [
+                  {
+                    "name": "uptime",
+                    "type": "string",
+                    "mock": "30, 13.8, 0"
+                  }
+                ],
+                "name": "E",
+                "count": 3,
+                "runtime": false,
+                "identity": false
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_BATCH_DONE",
+                "payload": {
+                  "rows": [
+                    [
+                      {
+                        "id": "E-1",
+                        "uptime": "30"
+                      },
+                      {
+                        "id": "E-2",
+                        "uptime": "13.8"
+                      },
+                      {
+                        "id": "E-3",
+                        "uptime": "0"
+                      }
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "batch-rows-an-intrinsic-field-with-a-default-is-left-out-of-the-written-row-while-a-plain-field-beside-it-is-written (Friday browsePage on GanttTask)",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {
+            "jobs": [
+              {
+                "fields": [
+                  {
+                    "name": "browsePage",
+                    "type": "number",
+                    "default": 1,
+                    "intrinsic": true
+                  },
+                  {
+                    "name": "size",
+                    "type": "number"
+                  }
+                ],
+                "name": "E",
+                "count": 2,
+                "runtime": false,
+                "identity": false
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_BATCH_DONE",
+                "payload": {
+                  "rows": [
+                    [
+                      {
+                        "id": "E-1",
+                        "size": 10
+                      },
+                      {
+                        "id": "E-2",
+                        "size": 20
+                      }
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "scalar-relation-to-an-unseeded-store-is-omitted-never-an-empty-string",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 2,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Doc",
+                {
+                  "id": "Doc Id 1"
+                }
+              ],
+              [
+                "create",
+                "Doc",
+                {
+                  "id": "Doc Id 2"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "doc": [
+                      {
+                        "id": "Doc Id 1"
+                      },
+                      {
+                        "id": "Doc Id 2"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "control-scalar-relation-to-a-seeded-store-keeps-its-link",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "TplOrbital",
+                  "entity": {
+                    "name": "Tpl",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Tpl",
+                {
+                  "id": "Tpl Id 1"
+                }
+              ],
+              [
+                "create",
+                "Doc",
+                {
+                  "templateKey": "Tpl Id 1",
+                  "id": "Doc Id 1"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "tpl": [
+                      {
+                        "id": "Tpl Id 1"
+                      }
+                    ],
+                    "doc": [
+                      {
+                        "templateKey": "Tpl Id 1",
+                        "id": "Doc Id 1"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "a-required-scalar-relation-that-cannot-be-linked-fails-the-seed",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 2,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        },
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_FAILED",
+                "payload": {
+                  "error": "doc.templateKey is required and cannot be linked: it has no seeded row to link to"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE",
+              "DS_WRITE_NEXT"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "control-a-required-scalar-relation-to-a-seeded-store-seeds",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "TplOrbital",
+                  "entity": {
+                    "name": "Tpl",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        },
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Tpl",
+                {
+                  "id": "Tpl Id 1"
+                }
+              ],
+              [
+                "create",
+                "Doc",
+                {
+                  "templateKey": "Tpl Id 1",
+                  "id": "Doc Id 1"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "tpl": [
+                      {
+                        "id": "Tpl Id 1"
+                      }
+                    ],
+                    "doc": [
+                      {
+                        "templateKey": "Tpl Id 1",
+                        "id": "Doc Id 1"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "order-a-referrer-declared-before-its-target-is-written-after-it",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "TplOrbital",
+                  "entity": {
+                    "name": "Tpl",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE"
+            ],
+            "entity": {
+              "dsWriteAll": [
+                {
+                  "store": "tpl",
+                  "i": 0,
+                  "label": "Tpl",
+                  "entity": "Tpl",
+                  "owner": "",
+                  "checked": false,
+                  "runtime": false
+                },
+                {
+                  "store": "doc",
+                  "i": 0,
+                  "label": "Doc",
+                  "entity": "Doc",
+                  "owner": "",
+                  "checked": false,
+                  "runtime": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Tpl",
+                {
+                  "id": "Tpl Id 1"
+                }
+              ],
+              [
+                "create",
+                "Doc",
+                {
+                  "templateKey": "Tpl Id 1",
+                  "id": "Doc Id 1"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "tpl": [
+                      {
+                        "id": "Tpl Id 1"
+                      }
+                    ],
+                    "doc": [
+                      {
+                        "templateKey": "Tpl Id 1",
+                        "id": "Doc Id 1"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "value-a-declared-mock-on-a-scalar-relation-that-is-no-target-row-id-is-replaced-by-the-link",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "TplOrbital",
+                  "entity": {
+                    "name": "Tpl",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        },
+                        "mock": "Website build"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE"
+            ],
+            "entity": {
+              "dsWriteAll": [
+                {
+                  "store": "tpl",
+                  "i": 0,
+                  "label": "Tpl",
+                  "entity": "Tpl",
+                  "owner": "",
+                  "checked": false,
+                  "runtime": false
+                },
+                {
+                  "store": "doc",
+                  "i": 0,
+                  "label": "Doc",
+                  "entity": "Doc",
+                  "owner": "",
+                  "checked": false,
+                  "runtime": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Tpl",
+                {
+                  "id": "Tpl Id 1"
+                }
+              ],
+              [
+                "create",
+                "Doc",
+                {
+                  "templateKey": "Tpl Id 1",
+                  "id": "Doc Id 1"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "tpl": [
+                      {
+                        "id": "Tpl Id 1"
+                      }
+                    ],
+                    "doc": [
+                      {
+                        "templateKey": "Tpl Id 1",
+                        "id": "Doc Id 1"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "control-value-a-scalar-relation-without-a-declared-mock-keeps-the-link",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "f",
+              "orbitals": [
+                {
+                  "name": "TplOrbital",
+                  "entity": {
+                    "name": "Tpl",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "templateKey",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Tpl",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE"
+            ],
+            "entity": {
+              "dsWriteAll": [
+                {
+                  "store": "tpl",
+                  "i": 0,
+                  "label": "Tpl",
+                  "entity": "Tpl",
+                  "owner": "",
+                  "checked": false,
+                  "runtime": false
+                },
+                {
+                  "store": "doc",
+                  "i": 0,
+                  "label": "Doc",
+                  "entity": "Doc",
+                  "owner": "",
+                  "checked": false,
+                  "runtime": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Tpl",
+                {
+                  "id": "Tpl Id 1"
+                }
+              ],
+              [
+                "create",
+                "Doc",
+                {
+                  "templateKey": "Tpl Id 1",
+                  "id": "Doc Id 1"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "tpl": [
+                      {
+                        "id": "Tpl Id 1"
+                      }
+                    ],
+                    "doc": [
+                      {
+                        "templateKey": "Tpl Id 1",
+                        "id": "Doc Id 1"
+                      }
+                    ]
                   }
                 }
               }

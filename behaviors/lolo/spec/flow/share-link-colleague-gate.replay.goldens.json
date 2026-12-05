@@ -1,0 +1,299 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "ColleagueGate",
+  "note": "A colleague token is minted only after the holder's token hash was read, is open, unexpired and a hub link; the scope comes from that row, never from the request.",
+  "cases": [
+    {
+      "id": "a-colleague-is-asked-only-after-the-holder-token-is-read",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "COLLEAGUE_ASK",
+          "from": "idle",
+          "payload": {
+            "token": "tok123",
+            "email": "marko@zelenidom.example",
+            "invitedBy": "Tina"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewLink"
+              }
+            ],
+            "neverEmits": [
+              "COLLEAGUE_MINT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-open-hub-token-mints-a-colleague-token-for-the-scope-the-row-names",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "HOLDER_FOUND",
+          "from": "reading",
+          "entity": {
+            "email": "marko@zelenidom.example",
+            "invitedBy": "Tina",
+            "tokenId": "h1"
+          },
+          "payload": {
+            "data": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "open",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "linkKind": "hub",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "COLLEAGUE_MINT_ASK",
+                "payload": {
+                  "key": "colleague",
+                  "fields": [
+                    {
+                      "name": "targetId",
+                      "value": "client-1"
+                    },
+                    {
+                      "name": "title",
+                      "value": "Zeleni dom"
+                    },
+                    {
+                      "name": "mediaType",
+                      "value": "none"
+                    },
+                    {
+                      "name": "status",
+                      "value": "open"
+                    },
+                    {
+                      "name": "linkKind",
+                      "value": "hub"
+                    },
+                    {
+                      "name": "scopeId",
+                      "value": "client-1"
+                    },
+                    {
+                      "name": "holderEmail",
+                      "value": "marko@zelenidom.example"
+                    },
+                    {
+                      "name": "invitedBy",
+                      "value": "Tina"
+                    },
+                    {
+                      "name": "issuedBy",
+                      "value": "h1"
+                    }
+                  ],
+                  "ttlMs": 1209600000
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-expired-holder-token-mints-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "HOLDER_FOUND",
+          "from": "reading",
+          "entity": {
+            "email": "marko@zelenidom.example",
+            "tokenId": "h1"
+          },
+          "payload": {
+            "data": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "open",
+              "expiresAt": "2020-01-01T00:00:00Z",
+              "linkKind": "hub",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "COLLEAGUE_DENIED",
+                "payload": {
+                  "code": "closed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "COLLEAGUE_MINT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-revoked-holder-token-mints-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "HOLDER_FOUND",
+          "from": "reading",
+          "entity": {
+            "email": "marko@zelenidom.example",
+            "tokenId": "h1"
+          },
+          "payload": {
+            "data": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "revoked",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "linkKind": "hub",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "COLLEAGUE_DENIED",
+                "payload": {
+                  "code": "closed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "COLLEAGUE_MINT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-item-link-token-cannot-invite-a-colleague",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "HOLDER_FOUND",
+          "from": "reading",
+          "entity": {
+            "email": "marko@zelenidom.example",
+            "tokenId": "h1"
+          },
+          "payload": {
+            "data": {
+              "id": "h1",
+              "targetId": "client-1",
+              "title": "Zeleni dom",
+              "mediaUrl": "",
+              "mediaType": "none",
+              "status": "open",
+              "expiresAt": "2030-01-01T00:00:00Z",
+              "linkKind": "item",
+              "scopeId": "client-1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "COLLEAGUE_DENIED",
+                "payload": {
+                  "code": "closed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "COLLEAGUE_MINT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-forged-holder-token-mints-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "HOLDER_ABSENT",
+          "from": "reading",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "COLLEAGUE_DENIED",
+                "payload": {
+                  "code": "unknown"
+                }
+              }
+            ],
+            "neverEmits": [
+              "COLLEAGUE_MINT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-bad-email-asks-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "COLLEAGUE_ASK",
+          "from": "idle",
+          "payload": {
+            "token": "tok123",
+            "email": "nope",
+            "invitedBy": "Tina"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "COLLEAGUE_DENIED",
+                "payload": {
+                  "code": "invalid"
+                }
+              }
+            ],
+            "neverEmits": [
+              "COLLEAGUE_MINT_ASK"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

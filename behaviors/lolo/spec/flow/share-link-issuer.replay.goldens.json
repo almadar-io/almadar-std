@@ -52,6 +52,14 @@
                       "value": "open"
                     },
                     {
+                      "name": "linkKind",
+                      "value": "item"
+                    },
+                    {
+                      "name": "scopeId",
+                      "value": "asset-1"
+                    },
+                    {
                       "name": "issuedBy",
                       "value": "u1"
                     }
@@ -121,6 +129,14 @@
                       "value": "open"
                     },
                     {
+                      "name": "linkKind",
+                      "value": "item"
+                    },
+                    {
+                      "name": "scopeId",
+                      "value": "asset-2"
+                    },
+                    {
                       "name": "issuedBy",
                       "value": "u1"
                     }
@@ -161,6 +177,161 @@
             "neverEmits": [
               "LINK_ISSUED"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "issuing-a-hub-link-mints-a-token-for-the-scope",
+      "now": 1700000000000,
+      "defaults": [
+        "LinkMint"
+      ],
+      "steps": [
+        {
+          "event": "ISSUE_HUB_LINK",
+          "payload": {
+            "scopeId": "client-1",
+            "title": "Zeleni dom",
+            "days": 7
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINK_TOKEN_MINT",
+                "payload": {
+                  "key": "client-1",
+                  "fields": [
+                    {
+                      "name": "targetId",
+                      "value": "client-1"
+                    },
+                    {
+                      "name": "title",
+                      "value": "Zeleni dom"
+                    },
+                    {
+                      "name": "mediaType",
+                      "value": "none"
+                    },
+                    {
+                      "name": "status",
+                      "value": "open"
+                    },
+                    {
+                      "name": "linkKind",
+                      "value": "hub"
+                    },
+                    {
+                      "name": "scopeId",
+                      "value": "client-1"
+                    },
+                    {
+                      "name": "issuedBy",
+                      "value": "u1"
+                    }
+                  ],
+                  "ttlMs": 604800000
+                }
+              },
+              {
+                "event": "LINK_ISSUED",
+                "payload": {
+                  "targetId": "client-1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LINK_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-hub-link-needs-a-scope",
+      "now": 1700000000000,
+      "defaults": [
+        "LinkMint"
+      ],
+      "steps": [
+        {
+          "event": "ISSUE_HUB_LINK",
+          "payload": {
+            "title": "No scope"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "LINK_TOKEN_MINT",
+              "LINK_ISSUED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "adding-a-request-writes-a-request-row-of-the-scope",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "ADD_REQUEST",
+          "from": "idle",
+          "payload": {
+            "scopeId": "client-1",
+            "itemId": "post-1",
+            "version": 2,
+            "kind": "post",
+            "title": "January post",
+            "body": "Hello",
+            "mediaType": "image",
+            "mediaUrl": "https://cdn.example/p.png",
+            "dueAt": "2023-12-01T00:00:00Z",
+            "publishAt": "2024-01-08T09:00:00Z"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-request-needs-a-scope-and-an-item",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "ADD_REQUEST",
+          "from": "idle",
+          "payload": {
+            "scopeId": "client-1",
+            "title": "No item"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": false
           }
         }
       ]
