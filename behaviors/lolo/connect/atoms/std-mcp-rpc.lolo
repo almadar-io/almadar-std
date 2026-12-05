@@ -1,0 +1,107 @@
+app std-mcp-rpc [
+  version: "1.0.0",
+  description: "std-mcp-rpc — the Model Context Protocol's JSON-RPC 2.0 message handling, independent of transport. MCP_SERVE sets the server's name, version, instructions, tools and prompts. Each MCP_MESSAGE is one request or notification as text; the atom answers initialize, ping, tools/list, prompts/list, prompts/get, unknown methods, parse errors and invalid requests itself, and hands each tools/call to its owner as MCP_TOOL_CALL. MCP_TOOL_RESULT or MCP_TOOL_ERROR completes the call. Every message ends in exactly one MCP_REPLY: the reply text, or empty text with notification true for a notification. Compose it with a line transport (std-stdio-lines) or an HTTP hook (std-mcp-http)."
+]
+;; @capabilities "serve tools to an AI agent over MCP, answer MCP JSON-RPC messages, model context protocol server"
+
+type McpJson = string | number | boolean | [McpJson?] | Map string McpJson?
+type McpTool = { name : string!, description : string!, inputSchema : Map string McpJson?! }
+type McpPromptArg = { name : string!, description : string!, required : boolean!, default : string! }
+type McpPrompt = { name : string!, description : string!, arguments : [McpPromptArg]!, text : string! }
+type McpParams = { protocolVersion : string?, name : string?, arguments : Map string McpJson? }
+type McpMessage = { jsonrpc : string?, id : McpJson?, method : string?, params : McpParams? }
+type McpErrorReply = { jsonrpc : string!, id : McpJson?, error : McpErrorBody! }
+type McpErrorBody = { code : number!, message : string! }
+
+orbital McpRpcOrbital {
+  entity McpRpcSession [runtime] {
+    id : string!
+    name : string = ""
+    version : string = ""
+    instructions : string = ""
+    tools : [McpTool] = []
+    prompts : [McpPrompt] = []
+    callable : [string] = []
+    rid : McpJson? = 0
+  }
+
+  trait McpRpc -> McpRpcSession {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      MCP_SERVE -> ready
+        (set @entity.name @payload.name)
+        (set @entity.version @payload.version)
+        (set @entity.instructions @payload.instructions)
+        (set @entity.tools @payload.tools)
+        (set @entity.prompts @payload.prompts)
+        (set @entity.callable (array/concat (array/map @payload.tools (fn t @t.name)) @payload.callable))
+      MCP_MESSAGE -> ready when (not (json/valid @payload.text))
+        (emit MCP_REPLY { text: (json/stringify (let ((reply : McpErrorReply { jsonrpc: "2.0" id: null error: { code: -32700 message: "parse error: invalid JSON" } })) @reply)) notification: false })
+      MCP_MESSAGE -> ready when (and (json/valid @payload.text) (= (json/parse @payload.text McpMessage) null))
+        (emit MCP_REPLY { text: (json/stringify (let ((reply : McpErrorReply { jsonrpc: "2.0" id: null error: { code: -32600 message: "Invalid Request" } })) @reply)) notification: false })
+      MCP_MESSAGE -> ready when (and (json/valid @payload.text) (!= (json/parse @payload.text McpMessage) null))
+        (emit MCP_ROUTE { message: (default (json/parse @payload.text McpMessage) {}) hasId: (object/has (default (json/parse @payload.text McpMessage) {}) "id") })
+      MCP_ROUTE -> ready when (and (not @payload.hasId) (= @payload.message.method null))
+        (emit MCP_REPLY { text: (json/stringify (let ((reply : McpErrorReply { jsonrpc: "2.0" id: null error: { code: -32600 message: "Invalid Request" } })) @reply)) notification: false })
+      MCP_ROUTE -> ready when (and (not @payload.hasId) (!= @payload.message.method null))
+        (emit MCP_REPLY { text: "" notification: true })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "initialize"))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { protocolVersion: (if (array/includes ["2025-06-18", "2025-03-26", "2024-11-05"] (object/get (default @payload.message.params {}) "protocolVersion")) (object/get (default @payload.message.params {}) "protocolVersion") "2025-06-18") capabilities: { tools: (json/parse "{}" McpJson) prompts: (json/parse "{}" McpJson) } serverInfo: { name: @entity.name version: @entity.version } instructions: @entity.instructions } }) notification: false })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "ping"))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: (json/parse "{}" McpJson) }) notification: false })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "tools/list"))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { tools: @entity.tools } }) notification: false })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "prompts/list"))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { prompts: (array/map @entity.prompts (fn p { name: @p.name description: @p.description arguments: (array/map @p.arguments (fn a { name: @a.name description: @a.description required: @a.required })) })) } }) notification: false })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "prompts/get") (not (array/includes (array/map @entity.prompts (fn p @p.name)) (object/get (default @payload.message.params {}) "name"))))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id error: { code: -32602 message: (str/concat "unknown prompt " (json/stringify (object/get (default @payload.message.params {}) "name"))) } }) notification: false })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "prompts/get") (array/includes (array/map @entity.prompts (fn p @p.name)) (object/get (default @payload.message.params {}) "name")))
+        (let ((prompt : McpPrompt (default (array/find @entity.prompts (fn p (= @p.name (object/get (default @payload.message.params {}) "name")))) { name: "" description: "" arguments: [] text: "" }))
+              (given : Map string McpJson? (default (object/get (default @payload.message.params {}) "arguments") {})))
+          (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { description: @prompt.description messages: [{ role: "user" content: { type: "text" text: (array/reduce @prompt.arguments @prompt.text (fn acc a (str/replace @acc (str/concat "{{" @a.name "}}") (default (as (object/get @given @a.name) string) @a.default)))) } }] } }) notification: false }))
+      MCP_ROUTE -> ready when (and @payload.hasId (not (array/includes ["initialize", "ping", "tools/list", "tools/call", "prompts/list", "prompts/get"] @payload.message.method)))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id error: { code: -32601 message: (str/concat "method not found: " (default @payload.message.method "")) } }) notification: false })
+      MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "tools/call") (not (array/includes @entity.callable (object/get (default @payload.message.params {}) "name"))))
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { content: [{ type: "text" text: (str/concat @entity.name " has no tool `" (default (object/get (default @payload.message.params {}) "name") "") "`") }] isError: true } }) notification: false })
+      MCP_ROUTE -> calling when (and @payload.hasId (= @payload.message.method "tools/call") (array/includes @entity.callable (object/get (default @payload.message.params {}) "name")))
+        (set @entity.rid @payload.message.id)
+        (emit MCP_TOOL_CALL { name: (default (object/get (default @payload.message.params {}) "name") "") arguments: (default (object/get (default @payload.message.params {}) "arguments") {}) })
+    }
+
+    state calling {
+      INIT -> calling
+      MCP_TOOL_RESULT -> ready
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { content: (default @payload.content [{ type: "text" text: (json/stringify @payload.result) }]) structuredContent: @payload.result isError: false } }) notification: false })
+      MCP_TOOL_ERROR -> ready
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { content: [{ type: "text" text: @payload.error }] isError: true } }) notification: false })
+      MCP_MESSAGE -> calling
+        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: (object/get (default (json/parse @payload.text McpMessage) {}) "id") error: { code: -32000 message: "busy: one tool call runs at a time; send this again when the last one answers" } }) notification: false })
+    }
+
+    emits {
+      MCP_REPLY -> external { text : string! notification : boolean! }
+        @description "The answer to one MCP_MESSAGE: JSON-RPC text, or empty text with notification true when the message was a notification and gets no reply."
+      MCP_TOOL_CALL -> external { name : string! arguments : Map string McpJson?! }
+        @description "A tools/call for a tool the server serves. Answer it with MCP_TOOL_RESULT or MCP_TOOL_ERROR."
+      MCP_ROUTE { message : McpMessage! hasId : boolean! }
+        @description "Internal: a parsed message, routed by its method."
+        @tier "internal"
+    }
+
+    listens {
+      MCP_SERVE { name : string! version : string! instructions : string! tools : [McpTool]! prompts : [McpPrompt]! callable : [string]! }
+        @description "What the server is: its name, version and instructions, the tools tools/list shows, its prompts, and further tool names it accepts in tools/call without listing them."
+      MCP_MESSAGE { text : string! }
+        @description "One JSON-RPC request or notification, as text."
+      MCP_TOOL_RESULT { result : McpJson! content : [McpJson]? }
+        @description "The running tool call's result. content, when given, is the MCP content list (text and image blocks); otherwise the result is sent as text."
+      MCP_TOOL_ERROR { error : string! }
+        @description "The running tool call failed; the error is the text the agent reads."
+      MCP_ROUTE { message : McpMessage! hasId : boolean! }
+    }
+  }
+
+  page boot as McpRpcStart -> McpRpc
+}

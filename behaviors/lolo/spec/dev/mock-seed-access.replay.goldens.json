@@ -7675,6 +7675,890 @@
           }
         }
       ]
+    },
+    {
+      "id": "an-owner-cell-already-holding-a-seeded-identity-id-the-writer-may-create-for-is-kept-not-restamped-to-the-viewer",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 4,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": "s3"
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "App",
+              "orbitals": [
+                {
+                  "name": "StaffOrbital",
+                  "entity": {
+                    "name": "Staff",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "role",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true,
+                    "collection": "staff",
+                    "instances": [
+                      {
+                        "id": "s1",
+                        "role": "employee"
+                      },
+                      {
+                        "id": "s2",
+                        "role": "manager"
+                      },
+                      {
+                        "id": "s3",
+                        "role": "hr"
+                      },
+                      {
+                        "id": "s4",
+                        "role": "employee"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "HrOwnOrbital",
+                  "entity": {
+                    "name": "HrOwn",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "staffAccount",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Staff",
+                          "cardinality": "one"
+                        },
+                        "mock": "s2,s4,s2,s4"
+                      }
+                    ],
+                    "collection": "hrown",
+                    "create_policy": [
+                      "=",
+                      "@user.role",
+                      "hr"
+                    ],
+                    "read_policy": [
+                      "or",
+                      [
+                        "=",
+                        "@user.role",
+                        "hr"
+                      ],
+                      [
+                        "=",
+                        "@user.role",
+                        "manager"
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "staffAccount"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE",
+              "DATASET_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s1",
+                  "role": "employee"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s2",
+                  "role": "manager"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s3",
+                  "role": "hr"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s4",
+                  "role": "employee"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s2",
+                  "id": "HrOwn Id 1"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s4",
+                  "id": "HrOwn Id 2"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s2",
+                  "id": "HrOwn Id 3"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s4",
+                  "id": "HrOwn Id 4"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          },
+          "identity": {
+            "id": "s3",
+            "role": "hr"
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "staff": [
+                      {
+                        "id": "s1",
+                        "role": "employee"
+                      },
+                      {
+                        "id": "s2",
+                        "role": "manager"
+                      },
+                      {
+                        "id": "s3",
+                        "role": "hr"
+                      },
+                      {
+                        "id": "s4",
+                        "role": "employee"
+                      }
+                    ],
+                    "hrown": [
+                      {
+                        "staffAccount": "s2",
+                        "id": "HrOwn Id 1"
+                      },
+                      {
+                        "staffAccount": "s4",
+                        "id": "HrOwn Id 2"
+                      },
+                      {
+                        "staffAccount": "s2",
+                        "id": "HrOwn Id 3"
+                      },
+                      {
+                        "staffAccount": "s4",
+                        "id": "HrOwn Id 4"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-owner-cell-holding-a-name-that-is-no-identity-id-is-still-stamped-and-linked",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 4,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": "s3"
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "App",
+              "orbitals": [
+                {
+                  "name": "StaffOrbital",
+                  "entity": {
+                    "name": "Staff",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "role",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true,
+                    "collection": "staff",
+                    "instances": [
+                      {
+                        "id": "s1",
+                        "role": "employee"
+                      },
+                      {
+                        "id": "s2",
+                        "role": "manager"
+                      },
+                      {
+                        "id": "s3",
+                        "role": "hr"
+                      },
+                      {
+                        "id": "s4",
+                        "role": "employee"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "HrOwnOrbital",
+                  "entity": {
+                    "name": "HrOwn",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "staffAccount",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Staff",
+                          "cardinality": "one"
+                        },
+                        "mock": "Nobody,Ghost,Nobody,Ghost"
+                      }
+                    ],
+                    "collection": "hrown",
+                    "create_policy": [
+                      "=",
+                      "@user.role",
+                      "hr"
+                    ],
+                    "read_policy": [
+                      "or",
+                      [
+                        "=",
+                        "@user.role",
+                        "hr"
+                      ],
+                      [
+                        "=",
+                        "@user.role",
+                        "manager"
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "staffAccount"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE",
+              "DATASET_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s1",
+                  "role": "employee"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s2",
+                  "role": "manager"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s3",
+                  "role": "hr"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s4",
+                  "role": "employee"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s3",
+                  "id": "HrOwn Id 1"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s2",
+                  "id": "HrOwn Id 2"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s3",
+                  "id": "HrOwn Id 3"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s4",
+                  "id": "HrOwn Id 4"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          },
+          "identity": {
+            "id": "s3",
+            "role": "hr"
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "staff": [
+                      {
+                        "id": "s1",
+                        "role": "employee"
+                      },
+                      {
+                        "id": "s2",
+                        "role": "manager"
+                      },
+                      {
+                        "id": "s3",
+                        "role": "hr"
+                      },
+                      {
+                        "id": "s4",
+                        "role": "employee"
+                      }
+                    ],
+                    "hrown": [
+                      {
+                        "staffAccount": "s3",
+                        "id": "HrOwn Id 1"
+                      },
+                      {
+                        "staffAccount": "s2",
+                        "id": "HrOwn Id 2"
+                      },
+                      {
+                        "staffAccount": "s3",
+                        "id": "HrOwn Id 3"
+                      },
+                      {
+                        "staffAccount": "s4",
+                        "id": "HrOwn Id 4"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-owner-cell-is-still-stamped-and-linked",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 4,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": "s3"
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "result": {
+              "name": "App",
+              "orbitals": [
+                {
+                  "name": "StaffOrbital",
+                  "entity": {
+                    "name": "Staff",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "role",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true,
+                    "collection": "staff",
+                    "instances": [
+                      {
+                        "id": "s1",
+                        "role": "employee"
+                      },
+                      {
+                        "id": "s2",
+                        "role": "manager"
+                      },
+                      {
+                        "id": "s3",
+                        "role": "hr"
+                      },
+                      {
+                        "id": "s4",
+                        "role": "employee"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                },
+                {
+                  "name": "HrOwnOrbital",
+                  "entity": {
+                    "name": "HrOwn",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "staffAccount",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Staff",
+                          "cardinality": "one"
+                        }
+                      }
+                    ],
+                    "collection": "hrown",
+                    "create_policy": [
+                      "=",
+                      "@user.role",
+                      "hr"
+                    ],
+                    "read_policy": [
+                      "or",
+                      [
+                        "=",
+                        "@user.role",
+                        "hr"
+                      ],
+                      [
+                        "=",
+                        "@user.role",
+                        "manager"
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "staffAccount"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE",
+              "DATASET_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_CHUNK",
+          "payload": {
+            "ops": [
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s1",
+                  "role": "employee"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s2",
+                  "role": "manager"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s3",
+                  "role": "hr"
+                }
+              ],
+              [
+                "create",
+                "Staff",
+                {
+                  "id": "s4",
+                  "role": "employee"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s3",
+                  "id": "HrOwn Id 1"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s2",
+                  "id": "HrOwn Id 2"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s3",
+                  "id": "HrOwn Id 3"
+                }
+              ],
+              [
+                "create",
+                "HrOwn",
+                {
+                  "staffAccount": "s4",
+                  "id": "HrOwn Id 4"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_CHUNK_WRITTEN"
+              }
+            ]
+          },
+          "identity": {
+            "id": "s3",
+            "role": "hr"
+          }
+        },
+        {
+          "event": "DS_CHUNK_DONE",
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {
+                  "event": "DS_CHUNK_WRITTEN"
+                }
+              ]
+            },
+            "key": "mock-seed-write"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {
+                    "staff": [
+                      {
+                        "id": "s1",
+                        "role": "employee"
+                      },
+                      {
+                        "id": "s2",
+                        "role": "manager"
+                      },
+                      {
+                        "id": "s3",
+                        "role": "hr"
+                      },
+                      {
+                        "id": "s4",
+                        "role": "employee"
+                      }
+                    ],
+                    "hrown": [
+                      {
+                        "staffAccount": "s3",
+                        "id": "HrOwn Id 1"
+                      },
+                      {
+                        "staffAccount": "s2",
+                        "id": "HrOwn Id 2"
+                      },
+                      {
+                        "staffAccount": "s3",
+                        "id": "HrOwn Id 3"
+                      },
+                      {
+                        "staffAccount": "s4",
+                        "id": "HrOwn Id 4"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

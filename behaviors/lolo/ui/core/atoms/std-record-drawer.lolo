@@ -79,6 +79,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
@@ -102,6 +104,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
@@ -125,6 +129,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
@@ -134,9 +140,44 @@ orbital RecordDrawerOrbital {
           }
           children: (if (= (array/len @config.kinds) 0) [{ type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, @config.contentTrait] [{ type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
         })
+      CLOSE -> closed
+        (set @entity.stack [])
+        (navigate "?" {} { replace: true })
+        (render-ui drawer null)
+      CANCEL -> closed
+        (set @entity.stack [])
+        (navigate "?" {} { replace: true })
+        (render-ui drawer null)
     }
 
     state open {
+      INIT -> open when (and (!= (default ?open "") "") (= (default ?open "") (str/concat @entity.recordKind ":" @entity.recordId)))
+      INIT -> open when (and (!= (default ?open "") "") (= @entity.recordKind "") (= (default ?open "") @entity.recordId))
+      INIT -> open when (!= (default ?open "") "")
+        (set @entity.stack [{ kind: (if (str/includes ?open ":") (default (array/first (str/split ?open ":")) "") ""), id: (if (str/includes ?open ":") (str/join (array/drop (str/split ?open ":") 1) ":") ?open), label: "" }])
+        (set @entity.recordId (if (str/includes ?open ":") (str/join (array/drop (str/split ?open ":") 1) ":") ?open))
+        (set @entity.recordKind (if (str/includes ?open ":") (default (array/first (str/split ?open ":")) "") ""))
+        (set @entity.fromList "")
+        (set @entity.expanded false)
+        (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
+        (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
+        (render-ui drawer {
+          type: drawer
+          isOpen: true
+          position: right
+          width: (if @entity.expanded full @config.width)
+          closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
+          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
+          headerActions: {
+            type: stack
+            direction: horizontal
+            gap: xs
+            children: (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })])
+          }
+          children: (if (= (array/len @config.kinds) 0) [{ type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, @config.contentTrait] [{ type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
+        })
       INIT -> closed
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
@@ -154,6 +195,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
@@ -175,6 +218,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
@@ -192,6 +237,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
@@ -218,6 +265,8 @@ orbital RecordDrawerOrbital {
           position: right
           width: (if @entity.expanded full @config.width)
           closeEvent: CLOSE
+          closeOnEscape: true
+          closeOnOverlayClick: true
           title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
           headerActions: {
             type: stack
