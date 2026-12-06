@@ -100,6 +100,11 @@ orbital MeetingOrbital {
       @description "Host credential name the minted service-account token lives under."
       @synonyms "token cache"
       @tier "infra"
+    integrationsHref : string = ""
+      @label "Where Connect Google Calendar goes"
+      @description "When a pull fails with the declared code NOT_CONFIGURED the status line shows a muted 'Google Calendar is not connected' notice instead of the error alert; a non-blank path adds a Connect link to it. Blank = no link."
+      @synonyms "calendar not connected link, integrations page"
+      @tier "presentation"
     googleSubject : string = ""
       @label "Delegated user"
       @description "Workspace user the service account acts as, so invites are sent in their name; blank = the service account itself."
@@ -140,6 +145,7 @@ orbital MeetingOrbital {
     lastPulledAt : instant? @description "when the last pull finished; absent = never" @synonyms "last pull, last sync"
     lastChangeAt : instant? @description "when the last pull that changed a meeting finished; absent = never" @synonyms "last change pulled"
     lastError : string @description "why the last pull failed; blank = it did not" @synonyms "sync error, pull failure" = ""
+    lastErrorCode : string @description "the declared code of the last pull failure (for example NOT_CONFIGURED); blank = none" @synonyms "sync error code, pull failure code" = ""
   }
 
   entity MeetingPerson [persistent: meeting_people] {
@@ -204,6 +210,7 @@ orbital MeetingOrbital {
     id : string
     lastChangeAt : instant? @intrinsic @description "when the last pull that changed a meeting finished"
     statusError : string @intrinsic @description "the last pull failure shown on the status line" = ""
+    statusErrorCode : string @intrinsic @description "the declared code of the last pull failure" = ""
   }
 
   entity MeetingPullRun [runtime] {
@@ -215,6 +222,7 @@ orbital MeetingOrbital {
     changed : number @intrinsic @description "meetings this pull changed" = 0
     lastChangeAt : instant? @intrinsic @description "when the last pull that changed a meeting finished"
     statusError : string @intrinsic @description "the last pull failure shown on the status line" = ""
+    statusErrorCode : string @intrinsic @description "the declared code of the last pull failure" = ""
   }
 
   entity MeetingRowAsk [runtime] {
@@ -1642,11 +1650,11 @@ orbital MeetingOrbital {
         (set @entity.pending (array/drop @entity.pending 1))
         (emit PULL_APPLY_NEXT {})
       PULL_FINISH -> idle when (= @entity.stateId "")
-        (persist create MeetingSyncState { syncToken: @entity.nextToken, lastPulledAt: @now, lastChangeAt: (if (> @entity.changed 0) @now null), lastError: "" } {
+        (persist create MeetingSyncState { syncToken: @entity.nextToken, lastPulledAt: @now, lastChangeAt: (if (> @entity.changed 0) @now null), lastError: "", lastErrorCode: "" } {
           emit: { failure: MeetingSyncFailed, success: MeetingSyncStateSaved }
         })
       PULL_FINISH -> idle
-        (persist update MeetingSyncState { id: @entity.stateId, syncToken: @entity.nextToken, lastPulledAt: @now, lastChangeAt: (if (> @entity.changed 0) @now @entity.lastChangeAt), lastError: "" } {
+        (persist update MeetingSyncState { id: @entity.stateId, syncToken: @entity.nextToken, lastPulledAt: @now, lastChangeAt: (if (> @entity.changed 0) @now @entity.lastChangeAt), lastError: "", lastErrorCode: "" } {
           emit: { failure: MeetingSyncFailed, success: MeetingSyncStateSaved }
         })
       MeetingSyncStateSaved -> idle
@@ -1657,12 +1665,14 @@ orbital MeetingOrbital {
         (emit CALENDAR_LIST_EVENTS { syncToken: "", forSync: true, pageToken: "" })
       PULL_LIST_FAILED -> idle when (= @entity.stateId "")
         (set @entity.statusError ?message)
-        (persist create MeetingSyncState { syncToken: "", lastError: ?message } {
+        (set @entity.statusErrorCode (default ?code ""))
+        (persist create MeetingSyncState { syncToken: "", lastError: ?message, lastErrorCode: (default ?code "") } {
           emit: { failure: MeetingSyncFailed, success: MeetingSyncErrorSaved }
         })
       PULL_LIST_FAILED -> idle
         (set @entity.statusError ?message)
-        (persist update MeetingSyncState { id: @entity.stateId, lastError: ?message } {
+        (set @entity.statusErrorCode (default ?code ""))
+        (persist update MeetingSyncState { id: @entity.stateId, lastError: ?message, lastErrorCode: (default ?code "") } {
           emit: { failure: MeetingSyncFailed, success: MeetingSyncErrorSaved }
         })
       MeetingSyncErrorSaved -> idle
@@ -1764,7 +1774,10 @@ orbital MeetingOrbital {
           (do
             (set @entity.lastChangeAt (if (= @row null) null (object/get @row lastChangeAt)))
             (set @entity.statusError (if (= @row null) "" (default (object/get @row lastError) "")))
+            (set @entity.statusErrorCode (if (= @row null) "" (default (object/get @row lastErrorCode) "")))
             (emit STATUS_PAINT {})))
+      OPEN_INTEGRATIONS -> idle
+        (navigate (str/concat "/" (str/slice @config.connectHref 1)))
       MeetingSyncFailed -> idle
         (notify error (i18n/t "syncFailed"))
       STATUS_PAINT -> idle
@@ -1792,11 +1805,32 @@ orbital MeetingOrbital {
             variant: caption
             color: muted
             content: (time/format @entity.lastChangeAt "YYYY-MM-DD HH:mm" "local")
-          }), (if (!= @entity.statusError "") {
+          }), (if (!= @entity.statusError "") (if (= @entity.statusErrorCode "NOT_CONFIGURED") {
+            type: stack
+            direction: horizontal
+            gap: xs
+            align: center
+            children: [{
+              type: typography
+              variant: caption
+              color: muted
+              content: (i18n/t "calendarNotConnected")
+            }, (if (= @config.connectHref "") {
+              children: []
+              gap: none
+              type: stack
+            } {
+              type: button
+              variant: ghost
+              size: sm
+              label: (i18n/t "calendarConnect")
+              action: OPEN_INTEGRATIONS
+            })]
+          } {
             type: alert
             variant: error
             message: (str/concat (i18n/t "syncFailed") ": " @entity.statusError)
-          } {
+          }) {
             children: []
             gap: none
             type: stack
@@ -1819,6 +1853,7 @@ orbital MeetingOrbital {
       PULL_NOW -> external { }
         @description "The status line's Retry button: pull the changes made in Google now."
         @tier "presentation"
+      OPEN_INTEGRATIONS -> internal { }
       STATUS_REFRESH -> internal { }
       STATUS_PAINT -> internal { }
       MeetingSyncFailed -> internal {
@@ -1837,6 +1872,10 @@ orbital MeetingOrbital {
         @label "Two-way sync with Google Calendar"
         @description "The googleSync knob forwarded: off, no status line is painted."
         @tier "infra"
+      connectHref : string = @config.integrationsHref
+        @label "Where the Connect link goes"
+        @description "The integrationsHref knob forwarded."
+        @tier "presentation"
       statusSlot : slot = hud-top
         @label "Where the sync status line goes"
         @description "The slot the Sync: two-way line, the last error and the Retry button paint into."

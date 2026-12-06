@@ -1,0 +1,176 @@
+{
+ "atom": "../spec/ui/core/fixtures/record-drawer-actions.lolo",
+ "trait": "ActDrawer",
+ "cases": [
+  {
+   "id": "an action with statuses shows for a record in that status",
+   "steps": [
+    {
+     "from": "open",
+     "entity": { "id": "x", "recordId": "r1", "recordKind": "gated", "stack": [{ "kind": "gated", "id": "r1", "label": "" }] },
+     "event": "LABEL",
+     "payload": { "id": "r1", "label": "Mlinar Bakery", "status": "active" },
+     "expect": { "fired": true, "state": "open" }
+    },
+    {
+     "from": "open",
+     "entity": { "id": "x", "recordId": "r1", "recordKind": "gated", "stack": [{ "kind": "gated", "id": "r1", "label": "Mlinar Bakery", "status": "active" }] },
+     "event": "EXPAND",
+     "payload": {},
+     "options": { "render": true, "renderProps": true },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "children.0.children.0.label": "Pause",
+         "children.0.children.1": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a paused record hides the active-only action and shows its own",
+   "steps": [
+    {
+     "from": "open",
+     "entity": { "id": "x", "recordId": "r1", "recordKind": "gated", "stack": [{ "kind": "gated", "id": "r1", "label": "" }] },
+     "event": "LABEL",
+     "payload": { "id": "r1", "label": "Mlinar Bakery", "status": "paused" },
+     "expect": { "fired": true, "state": "open" }
+    },
+    {
+     "from": "open",
+     "entity": { "id": "x", "recordId": "r1", "recordKind": "gated", "stack": [{ "kind": "gated", "id": "r1", "label": "Mlinar Bakery", "status": "paused" }] },
+     "event": "EXPAND",
+     "payload": {},
+     "options": { "render": true, "renderProps": true },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "children.0.children.0.label": "Resume",
+         "children.0.children.1": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a kind with two visible actions renders them as buttons on the title row",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": { "id": "x" },
+     "event": "VIEW",
+     "payload": { "id": "r1", "kind": "two" },
+     "options": { "render": true, "renderProps": true },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "children.0.children.0.label": "Edit",
+         "children.0.children.0.action": "ACTION",
+         "children.0.children.1.label": "Copy link",
+         "children.0.children.2": null,
+         "headerActions.children.2": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a kind with no actions renders none on the title row",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": { "id": "x" },
+     "event": "VIEW",
+     "payload": { "id": "r1", "kind": "none" },
+     "options": { "render": true, "renderProps": true },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "children.0.children.0": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "more actions than the inline limit collapse into one menu",
+   "steps": [
+    {
+     "from": "closed",
+     "entity": { "id": "x" },
+     "event": "VIEW",
+     "payload": { "id": "r1", "kind": "three" },
+     "options": { "render": true, "renderProps": true },
+     "expect": {
+      "state": "open",
+      "rendered": [
+       {
+        "slot": "drawer",
+        "props": {
+         "children.0.children.0.type": "menu",
+         "children.0.children.1": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "pressing a title-row button emits DRAWER_ACTION with the record",
+   "steps": [
+    {
+     "from": "open",
+     "entity": { "id": "x", "recordId": "r1", "recordKind": "two" },
+     "event": "ACTION",
+     "payload": { "event": "EDIT_IT" },
+     "expect": {
+      "state": "open",
+      "emits": [
+       { "event": "DRAWER_ACTION", "payload": { "event": "EDIT_IT", "id": "r1", "kind": "two" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control picking an action from the menu emits DRAWER_ACTION with the item id",
+   "steps": [
+    {
+     "from": "open",
+     "entity": { "id": "x", "recordId": "r1", "recordKind": "three" },
+     "event": "ACTION",
+     "payload": { "itemId": "B_IT", "label": "B" },
+     "expect": {
+      "state": "open",
+      "emits": [
+       { "event": "DRAWER_ACTION", "payload": { "event": "B_IT", "id": "r1", "kind": "three" } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

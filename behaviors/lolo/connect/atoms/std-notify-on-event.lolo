@@ -37,6 +37,9 @@ orbital NotifyOnEventOrbital {
     read : boolean @description "Whether the recipient has read this notification in their inbox." @synonyms "seen, opened, unread" = false
     link : string @description "Where opening the notification takes the recipient; blank = nowhere." @synonyms "url, target, href" = ""
     eventKey : string @description "The event key the notification was raised for (matches preference rows)." @synonyms "event, topic" = ""
+    subjectKind : string? @description "What kind of record the notification is about (the app's own word); absent = none." @synonyms "subject type, about kind"
+    subjectId : string? @description "Id of the record the notification is about; absent = none." @synonyms "subject, about id"
+    subjectLabel : string? @description "Display name of the record the notification is about." @synonyms "subject name, about label"
     browsePage : number @intrinsic = 1
     browseTotalCount : number @intrinsic = 0
     browseParentId : string @intrinsic = ""
@@ -1194,11 +1197,21 @@ orbital NotifyOnEventOrbital {
       OPEN_NOTIFICATION -> idle when (not (validate/required (default ?row.link "")))
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (emit NOTIFICATION_READ { notificationId: ?id })
+      OPEN_SUBJECT -> idle
+        (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
+        (emit NOTIFICATION_READ { notificationId: ?id })
+        (emit @config.subjectClickEvent { kind: (default ?row.subjectKind ""), id: (default ?row.subjectId "") })
       INBOX_WRITE_FAILED -> idle
         (notify error (str/concat (i18n/t "couldntUpdateWithError") " " (default ?error "")))
     }
 
     emits {
+      @config.subjectClickEvent -> external {
+        kind : string
+        id : string
+      }
+        @description "The subject click event the app chose with subjectClickEvent: the record a clicked notification is about."
+        @tier "domain"
       NOTIFICATION_READ -> external {
         notificationId : string!
       }
@@ -1228,7 +1241,27 @@ orbital NotifyOnEventOrbital {
         @tier "presentation"
       InboxList.MARK_READ -> MARK_READ
       InboxList.OPEN_NOTIFICATION -> OPEN_NOTIFICATION
-      InboxList.VIEW -> OPEN_NOTIFICATION
+      InboxList.VIEW -> OPEN_NOTIFICATION when (not @config.subjectClick)
+      InboxList.VIEW -> OPEN_SUBJECT when @config.subjectClick
+      OPEN_SUBJECT {
+        id : string!
+        row : @entity!
+      }
+        @description "A row click while subjectClickEvent is set: marks the notification read and tells the app which record it is about."
+        @tier "internal"
+    }
+
+    config {
+      subjectClick : boolean = false
+        @label "Row click opens the subject"
+        @description "Off: a row click opens the notification's link as before. On: a row click marks the notification read and emits subjectClickEvent with { kind: subjectKind, id: subjectId }, so the app can open the record the notification is about."
+        @synonyms "subject click, open subject"
+        @tier "domain"
+      subjectClickEvent : event = SUBJECT_OPENED
+        @label "Event a subject click emits"
+        @description "The event emitted when subjectClick is on."
+        @synonyms "row click event, subject event"
+        @tier "domain"
     }
   }
 

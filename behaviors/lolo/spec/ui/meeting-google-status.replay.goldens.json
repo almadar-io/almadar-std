@@ -327,6 +327,110 @@
      }
     }
    ]
+  },
+  {
+   "id": "not-configured-renders-a-muted-notice-with-a-connect-link",
+   "note": "code NOT_CONFIGURED: one muted line, not the error alert; integrationsHref adds the link",
+   "config": {
+    "syncOn": true,
+    "connectHref": "/integrations"
+   },
+   "entity": {
+    "id": "v",
+    "statusError": "GOOGLE_CALENDAR_SA_KEY is not set",
+    "statusErrorCode": "NOT_CONFIGURED"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.3.type": "stack",
+         "children.3.children.0.content": "Google Calendar is not connected",
+         "children.3.children.0.color": "muted",
+         "children.3.children.1.action": "OPEN_INTEGRATIONS"
+        }
+       }
+      ]
+     },
+     "options": { "render": true, "renderProps": true }
+    }
+   ]
+  },
+  {
+   "id": "control-not-configured-without-a-href-has-no-link",
+   "note": "integrationsHref blank: the notice carries no link",
+   "config": {
+    "syncOn": true,
+    "connectHref": ""
+   },
+   "entity": {
+    "id": "v",
+    "statusError": "GOOGLE_CALENDAR_SA_KEY is not set",
+    "statusErrorCode": "NOT_CONFIGURED"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.3.children.0.content": "Google Calendar is not connected",
+         "children.3.children.1.type": "stack"
+        }
+       }
+      ]
+     },
+     "options": { "render": true, "renderProps": true }
+    }
+   ]
+  },
+  {
+   "id": "control-another-code-keeps-the-error-alert",
+   "note": "any other code: today's alert",
+   "config": {
+    "syncOn": true,
+    "connectHref": "/integrations"
+   },
+   "entity": {
+    "id": "v",
+    "statusError": "Backend Error",
+    "statusErrorCode": "BACKEND"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.3.type": "alert",
+         "children.3.message": "Could not pull changes from Google: Backend Error"
+        }
+       }
+      ]
+     },
+     "options": { "render": true, "renderProps": true }
+    }
+   ]
   }
  ]
 }

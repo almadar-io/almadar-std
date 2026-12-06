@@ -1,0 +1,391 @@
+{
+  "atom": "spec/dev/mock-seed-access-fixture.lolo",
+  "trait": "MockSeed",
+  "note": "Owner scope is read from the create policy form: only a single owner comparison, or an or whose every branch is one, scopes an entity to the viewer's rows (mark Name#viewer); any role, permission or workspace branch leaves it unscoped (mark Name) so the kernel policy decides each write.",
+  "cases": [
+    {
+      "id": "a create policy with an owner branch and a workspace-permission branch is not owner-scoped",
+      "steps": [
+        {
+          "event": "DS_PROGRAM_READ",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsRuntime": false,
+            "dsLocale": "",
+            "dsViewer": "luka",
+            "dsCount": 3,
+            "dsSeed": 42,
+            "dsNowMs": "2026-06-01T00:00:00.000Z",
+            "dsEntities": [],
+            "dsIdRows": [],
+            "dsOwnerPairs": [],
+            "dsScoped": true
+          },
+          "payload": {
+            "result": {
+              "orbitals": [
+                {
+                  "name": "BudgetOrbital",
+                  "entity": {
+                    "name": "Budget",
+                    "collection": "budgets",
+                    "persistence": "persistent",
+                    "create_policy": [
+                      "or",
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "holder"
+                        ],
+                        "@user.id"
+                      ],
+                      [
+                        "and",
+                        [
+                          "!=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "workspaceId"
+                          ],
+                          ""
+                        ],
+                        [
+                          "or",
+                          [
+                            "and",
+                            [
+                              "=",
+                              "@user.permissions",
+                              null
+                            ],
+                            [
+                              "=",
+                              "@user.role",
+                              "budget-manager"
+                            ]
+                          ],
+                          [
+                            "array/includes",
+                            [
+                              "default",
+                              "@user.permissions",
+                              []
+                            ],
+                            "budgets:create"
+                          ]
+                        ]
+                      ]
+                    ],
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "label",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_WRITER",
+                "payload": {
+                  "at": 3
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a create policy with roles an owner branch and a direct flag (ChannelMember) is not owner-scoped",
+      "steps": [
+        {
+          "event": "DS_PROGRAM_READ",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsRuntime": false,
+            "dsLocale": "",
+            "dsViewer": "luka",
+            "dsCount": 3,
+            "dsSeed": 42,
+            "dsNowMs": "2026-06-01T00:00:00.000Z",
+            "dsEntities": [],
+            "dsIdRows": [],
+            "dsOwnerPairs": [],
+            "dsScoped": true
+          },
+          "payload": {
+            "result": {
+              "orbitals": [
+                {
+                  "name": "ChannelMemberOrbital",
+                  "entity": {
+                    "name": "ChannelMember",
+                    "collection": "channelmembers",
+                    "persistence": "persistent",
+                    "create_policy": [
+                      "or",
+                      [
+                        "=",
+                        "@user.role",
+                        "moderator"
+                      ],
+                      [
+                        "=",
+                        "@user.role",
+                        "admin"
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "member"
+                        ],
+                        "@user.id"
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "isDirect"
+                        ],
+                        true
+                      ]
+                    ],
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "label",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_WRITER",
+                "payload": {
+                  "at": 3
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-or-of-owner-comparisons-stays-owner-scoped",
+      "steps": [
+        {
+          "event": "DS_PROGRAM_READ",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsRuntime": false,
+            "dsLocale": "",
+            "dsViewer": "luka",
+            "dsCount": 3,
+            "dsSeed": 42,
+            "dsNowMs": "2026-06-01T00:00:00.000Z",
+            "dsEntities": [],
+            "dsIdRows": [],
+            "dsOwnerPairs": [],
+            "dsScoped": true
+          },
+          "payload": {
+            "result": {
+              "orbitals": [
+                {
+                  "name": "ChatMessageOrbital",
+                  "entity": {
+                    "name": "ChatMessage",
+                    "collection": "chat_messages",
+                    "persistence": "persistent",
+                    "create_policy": [
+                      "or",
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "sender"
+                        ],
+                        "@user.id"
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "authorId"
+                        ],
+                        "@user.id"
+                      ]
+                    ],
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "label",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_MARKED",
+                "payload": {
+                  "completedCount": 2,
+                  "totalCount": 2,
+                  "operations": [
+                    {
+                      "id": "ChatMessage#luka",
+                      "seededAt": "2026-06-15T00:00:00.000Z",
+                      "refusal": "",
+                      "action": "create",
+                      "entityType": "MockSeedMark"
+                    },
+                    {
+                      "id": "store:chat_messages#luka",
+                      "seededAt": "2026-06-15T00:00:00.000Z",
+                      "refusal": "",
+                      "action": "create",
+                      "entityType": "MockSeedMark"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-single-owner-comparison-stays-owner-scoped",
+      "steps": [
+        {
+          "event": "DS_PROGRAM_READ",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsRuntime": false,
+            "dsLocale": "",
+            "dsViewer": "luka",
+            "dsCount": 3,
+            "dsSeed": 42,
+            "dsNowMs": "2026-06-01T00:00:00.000Z",
+            "dsEntities": [],
+            "dsIdRows": [],
+            "dsOwnerPairs": [],
+            "dsScoped": true
+          },
+          "payload": {
+            "result": {
+              "orbitals": [
+                {
+                  "name": "RunningTimerOrbital",
+                  "entity": {
+                    "name": "RunningTimer",
+                    "collection": "running_timers",
+                    "persistence": "persistent",
+                    "create_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "holder"
+                      ],
+                      "@user.id"
+                    ],
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "label",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_MARKED",
+                "payload": {
+                  "completedCount": 2,
+                  "totalCount": 2,
+                  "operations": [
+                    {
+                      "id": "RunningTimer#luka",
+                      "seededAt": "2026-06-15T00:00:00.000Z",
+                      "refusal": "",
+                      "action": "create",
+                      "entityType": "MockSeedMark"
+                    },
+                    {
+                      "id": "store:running_timers#luka",
+                      "seededAt": "2026-06-15T00:00:00.000Z",
+                      "refusal": "",
+                      "action": "create",
+                      "entityType": "MockSeedMark"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
