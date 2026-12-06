@@ -48,10 +48,6 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 Next code: `G-STD-552`
 
-- **G-STD-551** [mechanical] — std-mock-seed now leaves a field unset when the entity's own policy reads it (G-STD-549), but a field of the identity entity read as `@user.<field>` by ANY entity's policy is still generated: Friday's Person.permissions got random words again (read only through `@user.permissions` in ClientAccount and Project rules), so every manager's client and project lists came back empty (2026-12-05, local release 48). Owning package: almadar-std (std-mock-seed `policyRefs`: also collect `@user.<f>` references across all policies and apply them to the identity entity's fields). Friday works around it with `@mock ""` on Person.permissions. Prevention rung: (3) a seeder golden with a cross-entity `@user.<field>` policy.
-  Severity: high.
-  Root cause: one-off.
-
 
 - **G-STD-544** [mechanical] — Goldens cannot prove an effect is absent: `effects` is a subset match, so `effects: []` passes whatever ran, and a control case ("this refresh must not fetch") cannot be written (found 2026-12-03 writing chat-workspace-feed goldens). Owner: std `std-orb-goldens.lolo` (add a `neverEffects` expectation beside `neverEmits`). Prevention rung: (3) verifiers. Severity: medium. Root cause: one-off.
 

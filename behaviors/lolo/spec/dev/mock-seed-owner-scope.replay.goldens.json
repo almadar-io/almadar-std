@@ -1,0 +1,261 @@
+{
+  "atom": "spec/dev/mock-seed-access-fixture.lolo",
+  "trait": "MockSeed",
+  "note": "Owner-scoped seeding: an entity whose create policy compares a column to @user.id is written only with the viewer's own rows (also when the column carries an explicit mock), is marked per viewer, and a chunk that nothing answered for is split per entity.",
+  "cases": [
+    {
+      "id": "owner-scoped-store-keeps-only-the-viewers-rows-and-is-marked-per-viewer",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsScoped": true,
+            "dsMarked": [],
+            "dsViewer": "luka",
+            "dsIdStore": "people",
+            "dsRegsAll": [
+              {
+                "label": "ChatChannel", "store": "chat_channels", "fields": [], "identity": false, "runtime": false,
+                "ownerCols": [], "policyEntity": "ChatChannel", "hasRead": false, "hasCreate": false, "policyRefs": [], "instances": []
+              },
+              {
+                "label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false,
+                "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [],
+                "createOwnerCols": ["sender", "authorId"]
+              }
+            ],
+            "dsStores": {
+              "chat_channels": [{"id": "c1"}, {"id": "c2"}],
+              "chat_messages": [
+                {"id": "m1", "authorId": "luka"},
+                {"id": "m2", "authorId": "rick"},
+                {"id": "m3", "authorId": "luka"},
+                {"id": "m4", "authorId": "anna"}
+              ]
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsStores": {
+                "chat_channels": [{"id": "c1"}, {"id": "c2"}],
+                "chat_messages": [
+                  {"id": "m1", "authorId": "luka"},
+                  {"id": "m3", "authorId": "luka"}
+                ]
+              },
+              "dsMarkIds": {
+                "ChatMessage": "ChatMessage#luka",
+                "store:chat_messages": "store:chat_messages#luka"
+              },
+              "dsToMark": ["ChatChannel", "ChatMessage", "store:chat_channels", "store:chat_messages"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-rows-of-the-viewer-are-all-written-and-an-entity-without-an-owner-policy-is-marked-for-everyone",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsScoped": true,
+            "dsMarked": [],
+            "dsViewer": "luka",
+            "dsIdStore": "people",
+            "dsRegsAll": [
+              {
+                "label": "ChatChannel", "store": "chat_channels", "fields": [], "identity": false, "runtime": false,
+                "ownerCols": [], "policyEntity": "ChatChannel", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [],
+                "createOwnerCols": []
+              }
+            ],
+            "dsStores": {
+              "chat_channels": [{"id": "c1", "authorId": "rick"}, {"id": "c2", "authorId": "luka"}]
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsStores": {
+                "chat_channels": [{"id": "c1", "authorId": "rick"}, {"id": "c2", "authorId": "luka"}]
+              },
+              "dsMarkIds": {},
+              "dsToMark": ["ChatChannel", "store:chat_channels"]
+            }
+          }
+        },
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsScoped": true,
+            "dsMarked": [],
+            "dsViewer": "luka",
+            "dsIdStore": "people",
+            "dsRegsAll": [
+              {
+                "label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false,
+                "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [],
+                "createOwnerCols": ["authorId"]
+              }
+            ],
+            "dsStores": {
+              "chat_messages": [{"id": "m1", "authorId": "luka"}, {"id": "m2", "authorId": "luka"}]
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsStores": {
+                "chat_messages": [{"id": "m1", "authorId": "luka"}, {"id": "m2", "authorId": "luka"}]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-viewer-leaves-rows-and-marks-as-they-were",
+      "steps": [
+        {
+          "event": "DS_WRITE_BEGIN",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsScoped": true,
+            "dsMarked": [],
+            "dsViewer": "",
+            "dsIdStore": "people",
+            "dsRegsAll": [
+              {
+                "label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false,
+                "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [],
+                "createOwnerCols": ["authorId"]
+              }
+            ],
+            "dsStores": {
+              "chat_messages": [{"id": "m1", "authorId": "luka"}, {"id": "m2", "authorId": "rick"}]
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsStores": {
+                "chat_messages": [{"id": "m1", "authorId": "luka"}, {"id": "m2", "authorId": "rick"}]
+              },
+              "dsMarkIds": {}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-viewer-sees-only-their-own-scoped-marks-so-a-second-visit-skips-and-another-person-seeds",
+      "steps": [
+        {
+          "event": "DS_MARKS_RECHECK",
+          "from": "ready",
+          "entity": { "dsMode": "seed", "dsViewer": "luka", "dsMarked": [] },
+          "payload": {
+            "data": [
+              {"id": "ChatMessage#luka"},
+              {"id": "ChatMessage#rick"},
+              {"id": "ServiceType"}
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": { "dsMarked": ["ChatMessage", "ServiceType"] }
+          }
+        },
+        {
+          "event": "DS_MARKS_RECHECK",
+          "from": "ready",
+          "entity": { "dsMode": "seed", "dsViewer": "anna", "dsMarked": [] },
+          "payload": {
+            "data": [
+              {"id": "ChatMessage#luka"},
+              {"id": "ChatMessage#rick"},
+              {"id": "ServiceType"}
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": { "dsMarked": ["ServiceType"] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-chunk-nothing-answered-for-splits-per-entity-so-the-others-are-still-written",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  ["create", "ChatChannel", {"id": "c1"}],
+                  ["create", "ChatMessage", {"id": "m1"}],
+                  ["create", "ChatMessage", {"id": "m2"}],
+                  ["create", "ChannelMember", {"id": "b1"}]
+                ]
+              }
+            ]
+          },
+          "payload": { "result": { "ok": true, "emitted": [] } },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "DS_WRITE_NEXT", "payload": { "at": 3 } }],
+            "entity": {
+              "dsWrites": [
+                {"owner": "", "ops": [["create", "ChatChannel", {"id": "c1"}]]},
+                {"owner": "", "ops": [["create", "ChatMessage", {"id": "m1"}], ["create", "ChatMessage", {"id": "m2"}]]},
+                {"owner": "", "ops": [["create", "ChannelMember", {"id": "b1"}]]}
+              ]
+            },
+            "neverEmits": ["DATASET_FAILED"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-single-entity-chunk-nothing-answered-for-still-fails-the-seed",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWrites": [
+              { "owner": "", "ops": [["create", "ChatMessage", {"id": "m1"}]] }
+            ]
+          },
+          "payload": { "result": { "ok": true, "emitted": [] } },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "DATASET_FAILED" }]
+          }
+        }
+      ]
+    }
+  ]
+}
