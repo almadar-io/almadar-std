@@ -141,6 +141,7 @@ orbital AgentConversationOrbital {
     entries : [AgentFeedEntry] @description "The conversation as shown: messages with the assistant's steps between them." = []
     working : boolean @description "The assistant is answering." = false
     pageContext : string @description "Where the person is in the app now, as the page last stated it (PAGE_CONTEXT); sent with each question." = ""
+    pageLabel : string @description "What the page is called, as it last named itself (PAGE_CONTEXT); the chat bar shows it as the focus of the next question." = ""
     chatInstructions : string @description "The ephemeral conversation's own instructions (empty: the assistant's configured ones)." = ""
     chatTools : [AgentToolData] @description "The ephemeral conversation's own tools (empty: none)." = []
     chatHasLive : boolean @description "The ephemeral conversation was started with a `live` flag, so each ask forwards it; absent stays absent." = false
@@ -354,7 +355,12 @@ orbital AgentConversationOrbital {
           gap: sm
           type: stack
         })
-      PAGE_CONTEXT -> idle
+      PAGE_CONTEXT -> idle when (!= (default ?label "") @entity.pageLabel)
+        (set @entity.pageContext (default ?context ""))
+        (set @entity.pageLabel (default ?label ""))
+        (set @entity.focus (if (= (default ?label "") "") null { level: "page", orbital: "", label: (default ?label "") }))
+        (set @entity.focusText (if (= (default ?label "") "") "" (str/concat "The question is about what is on this page (" (default ?label "") "): read \"this\" and \"here\" as it.")))
+      PAGE_CONTEXT -> idle when (= (default ?label "") @entity.pageLabel)
         (set @entity.pageContext (default ?context ""))
       FOCUS -> idle
         (set @entity.focus ?focus)
@@ -369,8 +375,8 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (set @entity.working true)
         (emit ASSISTANT_SEND { message: ?message, page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText)) })
-        (set @entity.focus null)
-        (set @entity.focusText "")
+        (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: @entity.pageLabel }))
+        (set @entity.focusText (if (= @entity.pageLabel "") "" (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it.")))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
@@ -1089,7 +1095,7 @@ orbital AgentConversationOrbital {
     }
 
     listens {
-      PAGE_CONTEXT -> input { context : string! }
+      PAGE_CONTEXT -> input { context : string!, label : string? }
         @description "Where the person is in the app now, in a sentence or two the page states (the page, and the ids and titles of what it shows); sent with each later question so the assistant acts on what is in front of them."
         @synonyms "page context, current page, where I am"
       *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT

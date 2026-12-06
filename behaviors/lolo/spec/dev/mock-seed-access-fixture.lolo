@@ -40,7 +40,7 @@ type SeedWrite = { owner : string!, ops : [[MockValue?]]! }
 type DsStamp = { store : string!, i : number!, col : string!, id : string, wasDeferred : boolean }
 type DsOlink = { store : string!, field : string!, i : number!, target : string!, scalar : boolean! }
 type AccessReq = { entity : string!, action : string!, row : (Map string MockValue?)!, identity : (Viewer | (Map string MockValue?))? }
-type AcPlan = { queue : [AccessReq]!, planned : number, n : number!, read : boolean!, rel : boolean!, ids : [string]!, viewer : boolean! }
+type AcPlan = { queue : [AccessReq]!, planned : number, n : number!, read : boolean!, rel : boolean!, vc : boolean!, ids : [string]!, viewer : boolean! }
 type AcOut = { hit : boolean!, owner : string!, elig : [string]!, viewer : boolean! }
 type DsBatch = { stores : Map string [Map string MockValue?]!, s : number!, minted : number!, stamps : [DsStamp]!, used : number!, halt : boolean! }
 type DatasetReg = { label : string!, store : string!, fields : [SeedField]!, stamps : [string], identity : boolean!, runtime : boolean!, persistence : string, seeds : boolean!, ownerCols : [string]!, policyEntity : string!, hasRead : boolean!, hasCreate : boolean!, policyRefs : [string]!, instances : [Map string MockValue?]! }
@@ -93,9 +93,10 @@ orbital MockSeedHostOrbital {
     acN : number @description "How many identity rows the checks cover." = 0
     acRead : boolean @description "Whether read-admission checks are queued." = false
     acRel : boolean @description "Whether the owner column is a relation to the identity store." = false
+    acVc : boolean @description "Whether viewer create checks are queued, one per identity row: the viewer writes every row, so an owner is eligible only where the viewer itself may create the row stamped to it." = false
     acViewer : boolean @description "Whether a viewer create check is queued last." = false
     acIds : [string] @description "The identity row ids the checks cover." = []
-    acPlan : AcPlan @description "The queued checks and their shape." = { queue: [], planned: 0, n: 0, read: false, rel: false, ids: [], viewer: false }
+    acPlan : AcPlan @description "The queued checks and their shape." = { queue: [], planned: 0, n: 0, read: false, rel: false, vc: false, ids: [], viewer: false }
     acOut : AcOut @description "The decoded verdicts." = { hit: false, owner: "", elig: [], viewer: false }
     dsSource : string @description "The program text the dataset is derived from." = ""
     dsOwnerPairs : [SeedOwnerPair] @description "Explicit entity and owner-column pairs, or parsed environment pairs." = []
@@ -112,10 +113,10 @@ orbital MockSeedHostOrbital {
     dsWork : number @description "Cascade steps the seed has spent since it last continued in a dispatch of its own." = 0
     dsNext : string @description "Where the seed continues after its resume dispatch answers: stamp or olink." = ""
     dsResumes : number @description "How many resume dispatches the seed has made." = 0
-    dsWriteAll : [SeedWriteRow] @description "Every seeded row in write order, with the policy entity and owner its writer is chosen by." = []
+    dsWriteAll : [SeedWriteRow] @description "Every seeded row in write order, with the policy entity and the owner its row is stamped to." = []
     dsWriteAt : number @description "The seeded row whose writer is being chosen." = 0
-    dsWriters : [string] @description "The chosen writer of each seeded row so far, an identity row id, or empty for the asking viewer." = []
-    dsWrites : [SeedWrite] @description "The owner chunks of the seeded rows still to write, next first; each runs in the session seed-<owner>, or in the anonymous session seed-anonymous when no identity row owns it." = []
+    dsWriters : [string] @description "The writer of each seeded row so far; always empty, since every row is written as the asking viewer." = []
+    dsWrites : [SeedWrite] @description "The owner chunks of the seeded rows still to write, next first; each is a self dispatch that names no session, so it is written as whoever asked for the seed. The identity store goes first and is written anonymously: an identity row must exist before anyone can sign in as it." = []
     dsViewer : string @description "The viewer id owner columns are stamped for, or empty." = ""
     dsIdStore : string @description "The store key of the identity entity." = ""
     dsCount : number @description "The seed count the host named." = 0
@@ -210,5 +211,12 @@ orbital MockSeedHostOrbital {
     id : string!
     staffAccount : FixtureViewer
     visibility : string
+  }
+
+  entity OwnTimer [persistent: owntimers] {
+    @read (= (object/get @entity personId) @user.id)
+    @create (= (object/get @entity personId) @user.id)
+    id : string!
+    personId : FixtureViewer
   }
 }

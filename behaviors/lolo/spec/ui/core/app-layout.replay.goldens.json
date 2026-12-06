@@ -1,992 +1,1334 @@
 {
- "atom": "../ui/core/atoms/std-app-layout.lolo",
- "trait": "AppLayout",
- "cases": [
-  {
-   "id": "bell-click-emits-notify-click",
-   "note": "the bell fires the internal NOTIFY_PICKED; the layout answers with the consumer contract NOTIFY_CLICK so a panel listening AppLayout.NOTIFY_CLICK hears it",
-   "steps": [
+  "atom": "../ui/core/atoms/std-app-layout.lolo",
+  "trait": "AppLayout",
+  "cases": [
     {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "NOTIFY_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "composing",
-      "emitCounts": {
-       "NOTIFY_CLICK": 1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-load-failure-emits-no-notify-click",
-   "note": "control: a layout load failure notifies the viewer and requests no notification panel",
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "AppLayoutStateLoadFailed",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {
-      "error": "x"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "NOTIFY_CLICK"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-loaded-emits-no-notify-click",
-   "note": "control: the loaded signal opens nothing",
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "AppLayoutStateLoaded",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {
-      "data": []
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "NOTIFY_CLICK"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "search-submit-emits-search",
-   "note": "the search box fires the internal SEARCH_PICKED; the layout answers with LAYOUT_SEARCH { value } for the app's listeners",
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "SEARCH_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {
-      "value": "abc"
-     },
-     "expect": {
-      "fired": true,
-      "state": "composing",
-      "exactEmits": [
-       {
-        "event": "LAYOUT_SEARCH",
-        "payload": {
-         "value": "abc"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-search-without-value-emits-empty-query",
-   "note": "control: a submit with no value emits an empty query, not a null",
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "SEARCH_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "exactEmits": [
-       {
-        "event": "LAYOUT_SEARCH",
-        "payload": {
-         "value": ""
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-bell-emits-no-search",
-   "note": "control: the bell opens notifications and runs no search",
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "NOTIFY_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "LAYOUT_SEARCH"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "g-cross-115-a-member-sees-no-staff-nav-item-or-action",
-   "note": "a role the item does not list: the item is not rendered",
-   "config": {
-    "navItems": [
-     {
-      "label": "Home",
-      "href": "/"
-     },
-     {
-      "label": "Members",
-      "href": "/members",
-      "roles": [
-       "staff"
-      ]
-     },
-     {
-      "label": "Policies",
-      "href": "/policies",
-      "roles": [
-       "staff",
-       "admin"
-      ]
-     }
-    ],
-    "topBarActions": [
-     {
-      "label": "Invite",
-      "event": "INVITE",
-      "roles": [
-       "staff"
-      ]
-     },
-     {
-      "label": "Help",
-      "event": "HELP"
-     }
-    ],
-    "viewerRole": "member"
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.navItems": [
-          {
-           "label": "Home",
-           "href": "/"
-          }
-         ],
-         "children.0.topBarActions": [
-          {
-           "label": "Help",
-           "event": "HELP"
-          }
-         ]
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "g-cross-115-control-staff-sees-every-item",
-   "note": "the listed role sees them all",
-   "config": {
-    "navItems": [
-     {
-      "label": "Home",
-      "href": "/"
-     },
-     {
-      "label": "Members",
-      "href": "/members",
-      "roles": [
-       "staff"
-      ]
-     },
-     {
-      "label": "Policies",
-      "href": "/policies",
-      "roles": [
-       "staff",
-       "admin"
-      ]
-     }
-    ],
-    "topBarActions": [
-     {
-      "label": "Invite",
-      "event": "INVITE",
-      "roles": [
-       "staff"
-      ]
-     },
-     {
-      "label": "Help",
-      "event": "HELP"
-     }
-    ],
-    "viewerRole": "staff"
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.navItems": [
-          {
-           "label": "Home",
-           "href": "/"
+      "id": "bell-click-emits-notify-click",
+      "note": "the bell fires the internal NOTIFY_PICKED; the layout answers with the consumer contract NOTIFY_CLICK so a panel listening AppLayout.NOTIFY_CLICK hears it",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NOTIFY_PICKED",
+          "entity": {
+            "id": "e"
           },
-          {
-           "label": "Members",
-           "href": "/members",
-           "roles": [
-            "staff"
-           ]
-          },
-          {
-           "label": "Policies",
-           "href": "/policies",
-           "roles": [
-            "staff",
-            "admin"
-           ]
-          }
-         ],
-         "children.0.topBarActions": [
-          {
-           "label": "Invite",
-           "event": "INVITE",
-           "roles": [
-            "staff"
-           ]
-          },
-          {
-           "label": "Help",
-           "event": "HELP"
-          }
-         ]
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "g-cross-115-edge-no-viewer-role-sees-only-items-with-no-roles",
-   "note": "an empty viewerRole matches no listed role",
-   "config": {
-    "navItems": [
-     {
-      "label": "Home",
-      "href": "/"
-     },
-     {
-      "label": "Members",
-      "href": "/members",
-      "roles": [
-       "staff"
-      ]
-     },
-     {
-      "label": "Policies",
-      "href": "/policies",
-      "roles": [
-       "staff",
-       "admin"
-      ]
-     }
-    ],
-    "topBarActions": [
-     {
-      "label": "Invite",
-      "event": "INVITE",
-      "roles": [
-       "staff"
-      ]
-     },
-     {
-      "label": "Help",
-      "event": "HELP"
-     }
-    ],
-    "viewerRole": ""
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.navItems": [
-          {
-           "label": "Home",
-           "href": "/"
-          }
-         ],
-         "children.0.topBarActions": [
-          {
-           "label": "Help",
-           "event": "HELP"
-          }
-         ]
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "search-with-search-path-navigates-to-the-results-page",
-   "note": "a submitted query also opens <searchPath>/<encoded query>",
-   "config": {
-    "searchPath": "/search"
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "SEARCH_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {
-      "value": "a b&c"
-     },
-     "expect": {
-      "fired": true,
-      "state": "composing",
-      "exactEmits": [
-       {
-        "event": "LAYOUT_SEARCH",
-        "payload": {
-         "value": "a b&c"
-        }
-       }
-      ],
-      "effects": [
-       {
-        "type": "navigate",
-        "arg0": [
-         "str/concat",
-         "/",
-         [
-          "str/slice",
-          "/search",
-          1
-         ],
-         "/",
-         [
-          "str/encode-uri-component",
-          [
-           "str/trim",
-           [
-            "default",
-            "@payload.value",
-            ""
-           ]
-          ]
-         ]
-        ]
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-search-without-search-path-does-not-navigate",
-   "note": "control: an empty searchPath keeps the emit only",
-   "config": {
-    "searchPath": ""
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "SEARCH_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {
-      "value": "abc"
-     },
-     "expect": {
-      "fired": true,
-      "state": "composing",
-      "exactEmits": [
-       {
-        "event": "LAYOUT_SEARCH",
-        "payload": {
-         "value": "abc"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-blank-search-with-search-path-does-not-navigate",
-   "note": "edge: a blank query never navigates even with a searchPath",
-   "config": {
-    "searchPath": "/search"
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "from": "composing",
-     "event": "SEARCH_PICKED",
-     "entity": {
-      "id": "e"
-     },
-     "payload": {
-      "value": "   "
-     },
-     "expect": {
-      "fired": true,
-      "state": "composing",
-      "exactEmits": [
-       {
-        "event": "LAYOUT_SEARCH",
-        "payload": {
-         "value": "   "
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "header-traits-follow-the-header-trait-in-the-top-bar",
-   "note": "headerTraits adds controls after headerTrait",
-   "config": {
-    "headerTrait": "@trait.UnreadCounter",
-    "headerTraits": [
-     "@trait.UnreadCounter"
-    ]
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.headerActions": [
-          "@trait.UnreadCounter",
-          "@trait.UnreadCounter"
-         ]
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-no-header-controls-leaves-the-top-bar-empty",
-   "note": "nothing declared keeps headerActions null",
-   "config": {},
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.headerActions": null
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "fit-window-fills-the-area-and-fixes-the-shell",
-   "note": "fitWindow on: the shell goes full height and the content wrapper takes the fitting class",
-   "config": {
-    "fitWindow": true
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.fullBleed": true,
-         "children.0.children.0.className": "h-full min-h-0 w-full flex-1 p-3 md:p-6"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-fit-window-off-keeps-the-scrolling-page",
-   "note": "control: default keeps the padded, width-capped page that scrolls",
-   "config": {},
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.fullBleed": false,
-         "children.0.children.0.className": "max-w-5xl mx-auto w-full"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "fit-window-honours-a-custom-class",
-   "note": "fitWindow on with its own wrapper class",
-   "config": {
-    "fitWindow": true,
-    "fitContentClassName": "h-full p-2"
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.className": "h-full p-2"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-full-bleed-alone-keeps-the-content-class",
-   "note": "control: fullBleed without fitWindow keeps contentClassName",
-   "config": {
-    "fullBleed": true
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.fullBleed": true,
-         "children.0.children.0.className": "max-w-5xl mx-auto w-full"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "a picked language binds the locale to the session",
-   "steps": [
-    {
-     "from": "composing",
-     "event": "LANGUAGE_PICKED",
-     "payload": {
-      "id": "sl"
-     },
-     "expect": {
-      "state": "composing",
-      "effects": [
-       {
-        "type": "locale/set",
-        "arg0": "@payload.id"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a bound locale is announced for the program to keep",
-   "steps": [
-    {
-     "from": "composing",
-     "event": "LOCALE_BOUND",
-     "payload": {
-      "locale": "sl"
-     },
-     "expect": {
-      "state": "composing",
-      "emits": [
-       {
-        "event": "LANGUAGE_CHOSEN",
-        "payload": {
-         "code": "sl"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a refused code binds nothing and says why",
-   "steps": [
-    {
-     "from": "composing",
-     "event": "LOCALE_REFUSED",
-     "payload": {
-      "error": "not declared",
-      "kind": "undeclared-locale"
-     },
-     "expect": {
-      "state": "composing",
-      "effects": [
-       {
-        "type": "render-ui",
-        "arg0": "toast"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a kept language is bound again when a page opens",
-   "config": {
-    "viewerLanguage": "sl"
-   },
-   "steps": [
-    {
-     "from": "composing",
-     "event": "LAYOUT_MOUNTED",
-     "payload": {
-      "route": "/time"
-     },
-     "expect": {
-      "state": "composing",
-      "effects": [
-       {
-        "type": "set"
-       },
-       {
-        "type": "when"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "two languages draw one globe dropdown listing both with the current one ticked",
-   "config": {
-    "languages": [
-     {
-      "code": "en",
-      "label": "English"
-     },
-     {
-      "code": "sl",
-      "label": "Slovenščina"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.topBarActions": [
-          {
-           "id": "language",
-           "label": "English",
-           "icon": "globe",
-           "variant": "ghost",
-           "event": "LANGUAGE_PICKED",
-           "options": [
-            {
-             "id": "en",
-             "label": "English",
-             "selected": true
-            },
-            {
-             "id": "sl",
-             "label": "Slovenščina",
-             "selected": false
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "emitCounts": {
+              "NOTIFY_CLICK": 1
             }
-           ]
           }
-         ]
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: one language draws no language dropdown",
-   "config": {
-    "languages": [
-     {
-      "code": "en",
-      "label": "English"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "AppLayout",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.topBarActions": []
+      "id": "control-load-failure-emits-no-notify-click",
+      "note": "control: a layout load failure notifies the viewer and requests no notification panel",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "AppLayoutStateLoadFailed",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "NOTIFY_CLICK"
+            ]
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "with keepLanguage a picked language binds the session and is kept on the viewer row in the same step",
-   "config": {
-    "languages": [
-     {
-      "code": "en",
-      "label": "English"
-     },
-     {
-      "code": "sl",
-      "label": "Slovenščina"
-     }
-    ],
-    "keepLanguage": true
-   },
-   "steps": [
+    },
     {
-     "from": "composing",
-     "event": "LANGUAGE_PICKED",
-     "payload": {
-      "id": "sl"
-     },
-     "identity": {
-      "id": "u1",
-      "role": "member"
-     },
-     "expect": {
-      "state": "composing",
-      "effects": [
-       {
-        "type": "locale/set"
-       },
-       {
-        "type": "when",
-        "status": "failed",
-        "nested": [
-         {
-          "type": "persist",
-          "arg0": "update",
-          "arg1": "AppLayoutData",
-          "status": "failed",
-          "error": "AppLayoutData u1 not found"
-         }
+      "id": "control-loaded-emits-no-notify-click",
+      "note": "control: the loaded signal opens nothing",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "AppLayoutStateLoaded",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "NOTIFY_CLICK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-submit-emits-search",
+      "note": "the search box fires the internal SEARCH_PICKED; the layout answers with LAYOUT_SEARCH { value } for the app's listeners",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SEARCH_PICKED",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "value": "abc"
+          },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "exactEmits": [
+              {
+                "event": "LAYOUT_SEARCH",
+                "payload": {
+                  "value": "abc"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-search-without-value-emits-empty-query",
+      "note": "control: a submit with no value emits an empty query, not a null",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SEARCH_PICKED",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "LAYOUT_SEARCH",
+                "payload": {
+                  "value": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-bell-emits-no-search",
+      "note": "control: the bell opens notifications and runs no search",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NOTIFY_PICKED",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "LAYOUT_SEARCH"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-115-a-member-sees-no-staff-nav-item-or-action",
+      "note": "a role the item does not list: the item is not rendered",
+      "config": {
+        "navItems": [
+          {
+            "label": "Home",
+            "href": "/"
+          },
+          {
+            "label": "Members",
+            "href": "/members",
+            "roles": [
+              "staff"
+            ]
+          },
+          {
+            "label": "Policies",
+            "href": "/policies",
+            "roles": [
+              "staff",
+              "admin"
+            ]
+          }
+        ],
+        "topBarActions": [
+          {
+            "label": "Invite",
+            "event": "INVITE",
+            "roles": [
+              "staff"
+            ]
+          },
+          {
+            "label": "Help",
+            "event": "HELP"
+          }
+        ],
+        "viewerRole": "member"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.navItems": [
+                    {
+                      "label": "Home",
+                      "href": "/"
+                    }
+                  ],
+                  "children.0.topBarActions": [
+                    {
+                      "label": "Help",
+                      "event": "HELP"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-115-control-staff-sees-every-item",
+      "note": "the listed role sees them all",
+      "config": {
+        "navItems": [
+          {
+            "label": "Home",
+            "href": "/"
+          },
+          {
+            "label": "Members",
+            "href": "/members",
+            "roles": [
+              "staff"
+            ]
+          },
+          {
+            "label": "Policies",
+            "href": "/policies",
+            "roles": [
+              "staff",
+              "admin"
+            ]
+          }
+        ],
+        "topBarActions": [
+          {
+            "label": "Invite",
+            "event": "INVITE",
+            "roles": [
+              "staff"
+            ]
+          },
+          {
+            "label": "Help",
+            "event": "HELP"
+          }
+        ],
+        "viewerRole": "staff"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.navItems": [
+                    {
+                      "label": "Home",
+                      "href": "/"
+                    },
+                    {
+                      "label": "Members",
+                      "href": "/members",
+                      "roles": [
+                        "staff"
+                      ]
+                    },
+                    {
+                      "label": "Policies",
+                      "href": "/policies",
+                      "roles": [
+                        "staff",
+                        "admin"
+                      ]
+                    }
+                  ],
+                  "children.0.topBarActions": [
+                    {
+                      "label": "Invite",
+                      "event": "INVITE",
+                      "roles": [
+                        "staff"
+                      ]
+                    },
+                    {
+                      "label": "Help",
+                      "event": "HELP"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-115-edge-no-viewer-role-sees-only-items-with-no-roles",
+      "note": "an empty viewerRole matches no listed role",
+      "config": {
+        "navItems": [
+          {
+            "label": "Home",
+            "href": "/"
+          },
+          {
+            "label": "Members",
+            "href": "/members",
+            "roles": [
+              "staff"
+            ]
+          },
+          {
+            "label": "Policies",
+            "href": "/policies",
+            "roles": [
+              "staff",
+              "admin"
+            ]
+          }
+        ],
+        "topBarActions": [
+          {
+            "label": "Invite",
+            "event": "INVITE",
+            "roles": [
+              "staff"
+            ]
+          },
+          {
+            "label": "Help",
+            "event": "HELP"
+          }
+        ],
+        "viewerRole": ""
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.navItems": [
+                    {
+                      "label": "Home",
+                      "href": "/"
+                    }
+                  ],
+                  "children.0.topBarActions": [
+                    {
+                      "label": "Help",
+                      "event": "HELP"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bell-with-notifications-path-emits-and-navigates",
+      "config": { "notificationsPath": "/notifications" },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NOTIFY_PICKED",
+          "entity": { "id": "e" },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "emitCounts": { "NOTIFY_CLICK": 1 },
+            "effects": [
+              { "type": "navigate", "arg0": ["str/concat", "/", ["str/slice", "/notifications", 1]] }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-bell-without-notifications-path-emits-only",
+      "config": { "notificationsPath": "" },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NOTIFY_PICKED",
+          "entity": { "id": "e" },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "emitCounts": { "NOTIFY_CLICK": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "bell-popover-off-reaches-the-render-props",
+      "config": { "bellPopover": false },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              { "slot": "main", "props": { "children.0.notificationPopover": false } }
+            ]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control-bell-popover-defaults-on",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              { "slot": "main", "props": { "children.0.notificationPopover": true } }
+            ]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "search-with-search-path-navigates-to-the-results-page",
+      "note": "a submitted query also opens <searchPath>/<encoded query>",
+      "config": {
+        "searchPath": "/search"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SEARCH_PICKED",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "value": "a b&c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "exactEmits": [
+              {
+                "event": "LAYOUT_SEARCH",
+                "payload": {
+                  "value": "a b&c"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "navigate",
+                "arg0": [
+                  "str/concat",
+                  "/",
+                  [
+                    "str/slice",
+                    "/search",
+                    1
+                  ],
+                  "/",
+                  [
+                    "str/encode-uri-component",
+                    [
+                      "str/trim",
+                      [
+                        "default",
+                        "@payload.value",
+                        ""
+                      ]
+                    ]
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-search-without-search-path-does-not-navigate",
+      "note": "control: an empty searchPath keeps the emit only",
+      "config": {
+        "searchPath": ""
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SEARCH_PICKED",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "value": "abc"
+          },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "exactEmits": [
+              {
+                "event": "LAYOUT_SEARCH",
+                "payload": {
+                  "value": "abc"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-blank-search-with-search-path-does-not-navigate",
+      "note": "edge: a blank query never navigates even with a searchPath",
+      "config": {
+        "searchPath": "/search"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SEARCH_PICKED",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "value": "   "
+          },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "exactEmits": [
+              {
+                "event": "LAYOUT_SEARCH",
+                "payload": {
+                  "value": "   "
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "header-traits-follow-the-header-trait-in-the-top-bar",
+      "note": "headerTraits adds controls after headerTrait",
+      "config": {
+        "headerTrait": "@trait.UnreadCounter",
+        "headerTraits": [
+          "@trait.UnreadCounter"
         ]
-       }
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.headerActions": [
+                    "@trait.UnreadCounter",
+                    "@trait.UnreadCounter"
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
       ]
-     }
-    }
-   ],
-   "note": "the replay store holds no row u1, so the update of the viewer row is attempted and answers not-found; the error proves it targets the signed-in viewer"
-  },
-  {
-   "id": "control: without keepLanguage a picked language changes the session only",
-   "config": {
-    "languages": [
-     {
-      "code": "en",
-      "label": "English"
-     },
-     {
-      "code": "sl",
-      "label": "Slovenščina"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "from": "composing",
-     "event": "LANGUAGE_PICKED",
-     "payload": {
-      "id": "sl"
-     },
-     "identity": {
-      "id": "u1",
-      "role": "member"
-     },
-     "expect": {
-      "state": "composing",
-      "effects": [
-       {
-        "type": "locale/set"
-       },
-       {
-        "type": "when",
-        "status": "skipped",
-        "nested": []
-       }
+      "id": "control-no-header-controls-leaves-the-top-bar-empty",
+      "note": "nothing declared keeps headerActions null",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.headerActions": null
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a language that could not be kept says why",
-   "steps": [
+    },
     {
-     "from": "composing",
-     "event": "LANGUAGE_UNSAVED",
-     "payload": {
-      "error": "permission denied",
-      "code": "forbidden"
-     },
-     "expect": {
-      "state": "composing",
-      "effects": [
-       {
-        "type": "render-ui",
-        "arg0": "toast"
-       }
+      "id": "fit-window-fills-the-area-and-fixes-the-shell",
+      "note": "fitWindow on: the shell goes full height and the content wrapper takes the fitting class",
+      "config": {
+        "fitWindow": true
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.fullBleed": true,
+                  "children.0.children.0.className": "h-full min-h-0 w-full flex-1 p-3 @sm/dashboard:p-4 @md/dashboard:p-6"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
       ]
-     }
+    },
+    {
+      "id": "control-fit-window-off-keeps-the-scrolling-page",
+      "note": "control: default keeps the padded, width-capped page that scrolls",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.fullBleed": false,
+                  "children.0.children.0.className": "max-w-5xl mx-auto w-full"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "fit-window-honours-a-custom-class",
+      "note": "fitWindow on with its own wrapper class",
+      "config": {
+        "fitWindow": true,
+        "fitContentClassName": "h-full p-2"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.className": "h-full p-2"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-full-bleed-alone-keeps-the-content-class",
+      "note": "control: fullBleed without fitWindow keeps contentClassName",
+      "config": {
+        "fullBleed": true
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.fullBleed": true,
+                  "children.0.children.0.className": "max-w-5xl mx-auto w-full"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a picked language binds the locale to the session",
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LANGUAGE_PICKED",
+          "payload": {
+            "id": "sl"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "locale/set",
+                "arg0": "@payload.id"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a bound locale is announced for the program to keep",
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LOCALE_BOUND",
+          "payload": {
+            "locale": "sl"
+          },
+          "expect": {
+            "state": "composing",
+            "emits": [
+              {
+                "event": "LANGUAGE_CHOSEN",
+                "payload": {
+                  "code": "sl"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a refused code binds nothing and says why",
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LOCALE_REFUSED",
+          "payload": {
+            "error": "not declared",
+            "kind": "undeclared-locale"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a kept language is bound again when a page opens",
+      "config": {
+        "viewerLanguage": "sl"
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LAYOUT_MOUNTED",
+          "payload": {
+            "route": "/time"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "when"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "two languages draw one globe dropdown listing both with the current one ticked",
+      "config": {
+        "languages": [
+          {
+            "code": "en",
+            "label": "English"
+          },
+          {
+            "code": "sl",
+            "label": "Slovenščina"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.topBarActions": [
+                    {
+                      "id": "language",
+                      "label": "English",
+                      "icon": "globe",
+                      "variant": "ghost",
+                      "event": "LANGUAGE_PICKED",
+                      "options": [
+                        {
+                          "id": "en",
+                          "label": "English",
+                          "selected": true
+                        },
+                        {
+                          "id": "sl",
+                          "label": "Slovenščina",
+                          "selected": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: one language draws no language dropdown",
+      "config": {
+        "languages": [
+          {
+            "code": "en",
+            "label": "English"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.topBarActions": []
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "with keepLanguage a picked language binds the session and is kept on the viewer row in the same step",
+      "config": {
+        "languages": [
+          {
+            "code": "en",
+            "label": "English"
+          },
+          {
+            "code": "sl",
+            "label": "Slovenščina"
+          }
+        ],
+        "keepLanguage": true
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LANGUAGE_PICKED",
+          "payload": {
+            "id": "sl"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "locale/set"
+              },
+              {
+                "type": "when",
+                "status": "failed",
+                "nested": [
+                  {
+                    "type": "persist",
+                    "arg0": "update",
+                    "arg1": "AppLayoutData",
+                    "status": "failed",
+                    "error": "AppLayoutData u1 not found"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "note": "the replay store holds no row u1, so the update of the viewer row is attempted and answers not-found; the error proves it targets the signed-in viewer"
+    },
+    {
+      "id": "control: without keepLanguage a picked language changes the session only",
+      "config": {
+        "languages": [
+          {
+            "code": "en",
+            "label": "English"
+          },
+          {
+            "code": "sl",
+            "label": "Slovenščina"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LANGUAGE_PICKED",
+          "payload": {
+            "id": "sl"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "locale/set"
+              },
+              {
+                "type": "when",
+                "status": "skipped",
+                "nested": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a language that could not be kept says why",
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LANGUAGE_UNSAVED",
+          "payload": {
+            "error": "permission denied",
+            "code": "forbidden"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "page-notice-renders-the-alert-first-above-the-content",
+      "note": "pageNotice set: an alert is the first child of the content stack",
+      "config": {
+        "pageNotice": {
+          "title": "Coming soon · milestone 2.1",
+          "description": "What this page will do.",
+          "tone": "warning"
+        }
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0.type": "alert",
+                  "children.0.children.0.children.0.title": "Coming soon · milestone 2.1",
+                  "children.0.children.0.children.0.message": "What this page will do.",
+                  "children.0.children.0.children.0.variant": "warning"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "page-notice-neutral-tone-renders-an-info-alert",
+      "note": "neutral has no alert variant of its own: it draws as info",
+      "config": {
+        "pageNotice": {
+          "title": "Coming soon · milestone 2.1",
+          "description": "What this page will do.",
+          "tone": "neutral"
+        }
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0.variant": "info"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-page-notice-leaves-the-content-first",
+      "note": "pageNotice absent: the content trait is the first child, no alert",
+      "config": {
+        "contentTrait": "@trait.UnreadCounter"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0": "@trait.UnreadCounter"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-empty-page-notice-title-leaves-the-content-first",
+      "note": "pageNotice with an empty title: no alert, the content trait is first",
+      "config": {
+        "contentTrait": "@trait.UnreadCounter",
+        "pageNotice": {
+          "title": "",
+          "description": "unused",
+          "tone": "warning"
+        }
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0": "@trait.UnreadCounter"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-frame-tells-the-assistant-the-page-by-its-path",
+      "config": {
+        "appName": "Orb course",
+        "currentPath": "/courses",
+        "navItems": [
+          {
+            "label": "Courses",
+            "href": "/courses",
+            "icon": "book"
+          },
+          {
+            "label": "Learn",
+            "href": "/learn",
+            "icon": "school",
+            "children": [
+              {
+                "label": "Source",
+                "href": "/source",
+                "icon": "code"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "INIT",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_PAGE_CONTEXT",
+                "payload": {
+                  "label": "/courses",
+                  "context": "The person is on the page /courses."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-current-path-states-nothing",
+      "config": {
+        "appName": "Orb course",
+        "currentPath": "",
+        "navItems": [
+          {
+            "label": "Courses",
+            "href": "/courses",
+            "icon": "book"
+          },
+          {
+            "label": "Learn",
+            "href": "/learn",
+            "icon": "school",
+            "children": [
+              {
+                "label": "Source",
+                "href": "/source",
+                "icon": "code"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "INIT",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "ASSISTANT_PAGE_CONTEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-knob-off-states-nothing",
+      "config": {
+        "appName": "Orb course",
+        "currentPath": "/courses",
+        "navItems": [
+          {
+            "label": "Courses",
+            "href": "/courses",
+            "icon": "book"
+          },
+          {
+            "label": "Learn",
+            "href": "/learn",
+            "icon": "school",
+            "children": [
+              {
+                "label": "Source",
+                "href": "/source",
+                "icon": "code"
+              }
+            ]
+          }
+        ],
+        "assistantContext": false
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "INIT",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "ASSISTANT_PAGE_CONTEXT"
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

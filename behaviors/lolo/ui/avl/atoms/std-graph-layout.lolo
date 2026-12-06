@@ -80,17 +80,28 @@ orbital GraphLayoutOrbital {
                 (colW (default (array/max (array/map ?nodes (fn n (math/ceil @n.width)))) 0))
                 (ws (array/map ?nodes (fn n (math/ceil @n.width))))
                 (hs (array/map ?nodes (fn n (math/ceil @n.height))))
-                (eids (array/map ?edges (fn o @o.id))))
+                (eids (array/map ?edges (fn o @o.id)))
+                (narrow (array/includes @config.narrowIn @entity.mode)))
             (let ((info (array/map ?edges (fn e
                     (let ((si (array/indexOf @ids @e.source)) (ti (array/indexOf @ids @e.target)))
                       { id: @e.id, s: @si, t: @ti, lw: (math/ceil @e.labelWidth), lh: (math/ceil @e.labelHeight), a: (math/min @si @ti), b: (math/max @si @ti), span: (math/abs (- @ti @si)),
                         kind: (if (= @si @ti) "self"
                                 (if (and (= @ti (+ @si 1)) (= (array/findIndex ?edges (fn o (and (= @o.source @e.source) (= @o.target @e.target)))) (array/indexOf @eids @e.id))) "spine"
                                   (if (< @ti @si) "left" "right"))) })))))
+             (let ((selfs (array/map (array/filter @info (fn f (= @f.kind "self"))) (fn f
+                    (let ((lws (array/map (array/sort (array/filter @info (fn o (and (= @o.kind "self") (= @o.s @f.s)))) "lw" "desc") (fn o @o.lw)))
+                          (pos (array/findIndex (array/sort (array/filter @info (fn o (and (= @o.kind "self") (= @o.s @f.s)))) "lw" "desc") (fn o (= @o.id @f.id)))))
+                      { id: @f.id, s: @f.s, lw: @f.lw, lh: @f.lh, right: (= (math/mod @pos 2) 0),
+                        off: (+ @config.edgeGap (array/reduce (array/filter (array/range 0 @pos) (fn j (= (math/mod @j 2) (math/mod @pos 2)))) 0 (fn (sum j) (+ @sum @config.edgeGap (default (array/nth @lws @j) 0))))) })))))
+               (let ((rowHs (array/map (array/range 0 (array/len ?nodes)) (fn i
+                       (let ((m (array/filter @selfs (fn o (= @o.s @i)))))
+                         (if (and @narrow (> (array/len @m) 0)) (+ (default (array/max (array/map @m (fn o @o.lh))) 0) @config.rankGap) 0)))))
+                     (leftExt (if @narrow (default (array/max (array/map (array/filter @selfs (fn o (not @o.right))) (fn o (+ @o.off @o.lw)))) 0) 0))
+                     (rightExt (if @narrow (default (array/max (array/map (array/filter @selfs (fn o @o.right)) (fn o (+ @o.off @o.lw)))) 0) 0)))
               (let ((ys (object/get (array/reduce ?nodes { y: @config.padding, out: [] } (fn (acc n)
                           (let ((i (array/len (object/get @acc "out"))))
                             (let ((sp (array/find @info (fn f (and (= @f.kind "spine") (= @f.s @i))))))
-                              { y: (+ (object/get @acc "y") (math/ceil @n.height) (* 2 @config.rankGap) (if (= @sp null) 0 @sp.lh)),
+                              { y: (+ (object/get @acc "y") (math/ceil @n.height) (* 2 @config.rankGap) (if (= @sp null) 0 @sp.lh) (default (array/nth @rowHs @i) 0)),
                                 out: (array/append (object/get @acc "out") (object/get @acc "y")) })))) "out"))
                     (left (array/reduce (array/sort (array/filter @info (fn f (= @f.kind "left"))) "span" "asc") { lanes: [], pick: {} } (fn (acc f)
                         (let ((lanes (object/get @acc "lanes")))
@@ -104,7 +115,7 @@ orbital GraphLayoutOrbital {
                             (let ((k (if (< @hit 0) (array/len @lanes) @hit)))
                               { lanes: (if (< @hit 0) (array/append @lanes [@f]) (array/map (array/range 0 (array/len @lanes)) (fn j (if (= @j @k) (array/append (default (array/nth @lanes @j) []) @f) (default (array/nth @lanes @j) []))))),
                                 pick: (object/set (object/get @acc "pick") @f.id @k) })))))))
-                (let ((compact (= @config.laneSpacing "compact"))
+                (let ((compact (or (= @config.laneSpacing "compact") @narrow))
                       (hl (math/ceil (/ (default (array/max (array/map (array/filter @info (fn f (= @f.kind "left"))) (fn f @f.lw))) 0) 2)))
                       (hr (math/ceil (/ (default (array/max (array/map (array/filter @info (fn f (= @f.kind "right"))) (fn f @f.lw))) 0) 2)))
                       (nl (array/len (object/get @left "lanes")))
@@ -117,16 +128,16 @@ orbital GraphLayoutOrbital {
                           { x: (+ (object/get @acc "x") @w @g), out: (array/append (object/get @acc "out") (+ (object/get @acc "x") (math/floor (/ @w 2)))) }))) "out")))
                       (leftW (if @compact (if (> @nl 0) (+ (* 2 @hl) (* @nl @g)) 0) (array/reduce (object/get @left "lanes") 0 (fn (sum L) (+ @sum @g (default (array/max (array/map @L (fn f @f.lw))) 0))))))
                       (rightW (if @compact (if (> @nr 0) (+ (* 2 @hr) (* @nr @g)) 0) (array/reduce (object/get @right "lanes") 0 (fn (sum L) (+ @sum @g (default (array/max (array/map @L (fn f @f.lw))) 0))))))
-                      (selfW (array/reduce (array/filter @info (fn f (= @f.kind "self"))) 0 (fn (m f) (math/max @m (+ @loop @config.edgeGap @f.lw))))))
+                      (selfW (if @narrow 0 (array/reduce (array/filter @info (fn f (= @f.kind "self"))) 0 (fn (m f) (math/max @m (+ @loop @config.edgeGap @f.lw)))))))
                   (let ((colLeft (+ @config.padding @leftW (if (> @leftW 0) @g 0)))
                           (cw (math/max @colW (array/reduce (array/filter @info (fn f (= @f.kind "spine"))) 0 (fn (m f) (math/max @m (+ @f.lw @g)))))))
-                    (let ((cx (+ @colLeft (math/floor (/ @cw 2))))
-                          (colRight (+ @colLeft @cw))
+                    (let ((cx (+ @colLeft (math/max (math/floor (/ @cw 2)) @leftExt)))
+                          (colRight (+ @colLeft (math/max (math/floor (/ @cw 2)) @leftExt) (math/max (- @cw (math/floor (/ @cw 2))) @rightExt)))
                           (last (- (array/len ?nodes) 1)))
                       (let ((laneBase (+ @colRight @selfW)))
                        (let ((lblL (if @compact (object/get (array/reduce (array/sort (array/map (array/filter @info (fn f (= @f.kind "left"))) (fn f (let ((lk (math/max 0 (array/findIndex (object/get @left "lanes") (fn L (array/some @L (fn m (= @m.id @f.id)))))))) (let ((sy (default (array/nth @ys @f.s) 0)) (ty (default (array/nth @ys @f.t) 0)) (sh (default (array/nth @hs @f.s) 0)) (th (default (array/nth @hs @f.t) 0)) (lx (- @colLeft (default (array/nth @leftOff @lk) 0)))) (let ((py (- (+ @sy (math/floor (* @sh 0.35))) (* @lk @config.portGap))) (qy (+ @ty (math/floor (* @th 0.65)) (* @lk @config.portGap)))) { id: @f.id, x0: (- @lx (math/floor (/ @f.lw 2))), x1: (+ (- @lx (math/floor (/ @f.lw 2))) @f.lw), h: @f.lh, mid: (- (math/floor (/ (+ @py @qy) 2)) (math/floor (/ @f.lh 2))) }))))) "mid" "asc") (let ((a0 : LayoutLabelAcc { placed: [], out: {} })) @a0) (fn (acc q) (let ((y (array/reduce (array/sort (object/get @acc "placed") "y0" "asc") @q.mid (fn (yy p) (if (and (< @p.x0 @q.x1) (> @p.x1 @q.x0) (> @p.y1 @yy) (< @p.y0 (+ @yy @q.h))) (+ @p.y1 @config.edgeGap) @yy))))) { placed: (array/append (object/get @acc "placed") { x0: @q.x0, x1: @q.x1, y0: @y, y1: (+ @y @q.h) }), out: (object/set (object/get @acc "out") @q.id @y) }))) "out") {})) (lblR (if @compact (object/get (array/reduce (array/sort (array/map (array/filter @info (fn f (= @f.kind "right"))) (fn f (let ((lk (math/max 0 (array/findIndex (object/get @right "lanes") (fn L (array/some @L (fn m (= @m.id @f.id)))))))) (let ((sy (default (array/nth @ys @f.s) 0)) (ty (default (array/nth @ys @f.t) 0)) (sh (default (array/nth @hs @f.s) 0)) (th (default (array/nth @hs @f.t) 0)) (lx (+ @laneBase (default (array/nth @rightOff @lk) 0)))) (let ((py (+ @sy (math/floor (* @sh 0.85)))) (qy (+ @ty (math/floor (* @th 0.15))))) { id: @f.id, x0: (- @lx (math/floor (/ @f.lw 2))), x1: (+ (- @lx (math/floor (/ @f.lw 2))) @f.lw), h: @f.lh, mid: (- (math/floor (/ (+ @py @qy) 2)) (math/floor (/ @f.lh 2))) }))))) "mid" "asc") (let ((a0 : LayoutLabelAcc { placed: [], out: {} })) @a0) (fn (acc q) (let ((y (array/reduce (array/sort (object/get @acc "placed") "y0" "asc") @q.mid (fn (yy p) (if (and (< @p.x0 @q.x1) (> @p.x1 @q.x0) (> @p.y1 @yy) (< @p.y0 (+ @yy @q.h))) (+ @p.y1 @config.edgeGap) @yy))))) { placed: (array/append (object/get @acc "placed") { x0: @q.x0, x1: @q.x1, y0: @y, y1: (+ @y @q.h) }), out: (object/set (object/get @acc "out") @q.id @y) }))) "out") {})))
                         { width: (+ @laneBase @rightW (if (> @rightW 0) @g 0) @config.padding),
-                          height: (+ (default (array/nth @ys @last) 0) (default (array/nth @hs @last) 0) @config.padding),
+                          height: (+ (default (array/nth @ys @last) 0) (default (array/nth @hs @last) 0) (default (array/nth @rowHs @last) 0) @config.padding),
                           placed: (let ((p0 : [LayoutPlacedNode] [])) (array/reduce ?nodes @p0 (fn (acc n) (let ((i (array/len @acc))) (array/append @acc { id: @n.id, label: @n.label, width: (math/ceil @n.width), height: (math/ceil @n.height), x: (- @cx (math/floor (/ (math/ceil @n.width) 2))), y: (default (array/nth @ys @i) 0), rank: @i }))))),
                           routed: (array/map ?edges (fn e
                             (let ((f (array/find @info (fn o (= @o.id @e.id)))))
@@ -135,12 +146,24 @@ orbital GraphLayoutOrbital {
                                   (if (= @f.kind "spine")
                                     { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
                                       points: [{ x: @cx, y: (+ @sy @sh) }, { x: @cx, y: @ty }],
-                                      labelX: (- @cx (math/floor (/ @f.lw 2))), labelY: (+ @sy @sh @config.rankGap) }
+                                      labelX: (- @cx (math/floor (/ @f.lw 2))), labelY: (+ @sy @sh @config.rankGap (default (array/nth @rowHs @f.s) 0)) }
+                                    (if (and @narrow (= @f.kind "self"))
+                                      (let ((ly (+ @sy @sh @config.rankGap))
+                                            (x0 (if (array/some @selfs (fn o (and (= @o.id @e.id) @o.right)))
+                                                  (+ @cx (default (array/max (array/map (array/filter @selfs (fn o (= @o.id @e.id))) (fn o @o.off))) 0))
+                                                  (- @cx (+ (default (array/max (array/map (array/filter @selfs (fn o (= @o.id @e.id))) (fn o @o.off))) 0) @f.lw)))))
+                                        (let ((c (+ @x0 (math/floor (/ @f.lw 2)))) (my (+ @ly (math/floor (/ @f.lh 2)))))
+                                          { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
+                                            points: [{ x: (- @c @config.edgeGap), y: (+ @sy @sh) }, { x: (- @c @config.edgeGap), y: @my }, { x: (+ @c @config.edgeGap), y: @my }, { x: (+ @c @config.edgeGap), y: (+ @sy @sh) }],
+                                            labelX: @x0, labelY: @ly }))
                                     (if (= @f.kind "self")
-                                      (let ((xr (+ (- @cx (math/floor (/ @sw 2))) @sw)))
-                                        { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
-                                          points: [{ x: @xr, y: (+ @sy (math/floor (* @sh 0.3))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (* @sh 0.3))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (* @sh 0.7))) }, { x: @xr, y: (+ @sy (math/floor (* @sh 0.7))) }],
-                                          labelX: (+ @xr @loop @config.edgeGap), labelY: (+ @sy (math/floor (/ (- @sh @f.lh) 2))) })
+                                      (let ((xr (+ (- @cx (math/floor (/ @sw 2))) @sw))
+                                            (mates (array/filter @info (fn o (and (= @o.kind "self") (= @o.s @f.s)))))
+                                            (k (array/findIndex (array/filter @info (fn o (and (= @o.kind "self") (= @o.s @f.s)))) (fn o (= @o.id @e.id)))))
+                                        (let ((n (array/len @mates)) (mid (+ @sy (/ @sh 2))) (row (+ @f.lh @config.edgeGap)))
+                                          { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
+                                            points: [{ x: @xr, y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.3)) @n) 0))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.3)) @n) 0))) }, { x: (+ @xr @loop), y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.7)) @n) 0))) }, { x: @xr, y: (+ @sy (math/floor (default (/ (* @sh (+ @k 0.7)) @n) 0))) }],
+                                            labelX: (+ @xr @loop @config.edgeGap), labelY: (math/floor (- (+ @mid (* (- @k (/ (- @n 1) 2)) @row)) (/ @f.lh 2))) }))
                                       (if (= @f.kind "left")
                                         (let ((lk (math/max 0 (array/findIndex (object/get @left "lanes") (fn L (array/some @L (fn m (= @m.id @e.id))))))))
                                          (let ((lx (- @colLeft (default (array/nth @leftOff @lk) 0)))
@@ -154,7 +177,7 @@ orbital GraphLayoutOrbital {
                                               (qy (+ @ty (math/floor (* @th 0.15)))))
                                           { id: @e.id, source: @e.source, target: @e.target, label: @e.label, labelWidth: @f.lw, labelHeight: @f.lh, reversed: false,
                                             points: [{ x: (+ (- @cx (math/floor (/ @sw 2))) @sw), y: @py }, { x: @rx, y: @py }, { x: @rx, y: @qy }, { x: (+ (- @cx (math/floor (/ @tw 2))) @tw), y: @qy }],
-                                            labelX: (- @rx (math/floor (/ @f.lw 2))), labelY: (if @compact (object/get @lblR @e.id 0) (- (math/floor (/ (+ @py @qy) 2)) (math/floor (/ @f.lh 2)))) }))))))))) }))))))))))
+                                            labelX: (- @rx (math/floor (/ @f.lw 2))), labelY: (if @compact (object/get @lblR @e.id 0) (- (math/floor (/ (+ @py @qy) 2)) (math/floor (/ @f.lh 2)))) })))))))))) }))))))))))))
         (set @entity.placed @entity.spine.placed)
         (set @entity.routed @entity.spine.routed)
         (set @entity.width @entity.spine.width)
@@ -294,6 +317,10 @@ orbital GraphLayoutOrbital {
         @description "spine is for a small graph read top to bottom: the nodes stand in one column in the order given, the first edge from each node to the next runs straight down with its label on it, a self loop is a small loop on the node's right with its label beside it, an edge going back up takes a lane on the left and an edge skipping ahead a lane on the right, each with its label centred on its lane, and lanes whose spans do not overlap share one column; it always lays down the page and ignores direction. lanes routes every edge through its own exterior lane with its label beside the lane; direct sends the first adjacent forward edge of each rank straight across a band below that rank with its label on the band, and every other edge through a lane with its label centred on the lane."
       portGap : number = 1
         @description "With direct routing, the step between edge stubs in a rank's channels; with spine, the step between the stubs of successive left lanes where they meet a node."
+      narrowIn : [string] = []
+        @label "Narrow in"
+        @description "With spine routing, the modes (LAYOUT_MODE) in which the graph lays out narrow: lanes stand compact, and each self loop is a short loop under its node with its label below it, the labels of one node split right and left of the column's wire, widest first, so the graph is only as wide as its widest node and the labels beside it."
+        @tier "presentation"
       laneSpacing : "label" | "compact" = "label"
         @label "Lane spacing"
         @description "With spine routing: label sets each lane column as wide as the widest label in it; compact stands the lanes one step (2 edgeGap) apart outside half the widest label, centres each label on its lane and moves it down one label height per lane step, so the graph stays narrow when edges going back or skipping ahead carry long labels."

@@ -1,0 +1,46 @@
+app record-drawer-kinds [
+  locales: [en],
+  version: "1.0.0",
+  description: "std-record-drawer composed with two kinds, each shown by its own trait as the kind's children."
+]
+
+uses RecordDrawer from "std/behaviors/std-record-drawer"
+
+orbital Kinds {
+  entity KindRow [runtime] {
+    id : string!
+    title : string = ""
+  }
+
+  trait AlphaBody -> KindRow [client] {
+    initial: idle
+    state idle {
+      INIT -> idle
+        (render-ui main { type: typography, content: "alpha" })
+    }
+    listens {
+      INIT { }
+        @tier "presentation"
+    }
+  }
+
+  trait BetaBody -> KindRow [client] {
+    initial: idle
+    state idle {
+      INIT -> idle
+        (render-ui main { type: typography, content: "beta" })
+    }
+    listens {
+      INIT { }
+        @tier "presentation"
+    }
+  }
+
+  trait KindDrawer = RecordDrawer.traits.RecordDrawer -> KindRow {
+    config {
+      kinds: [{ kind: alpha, children: [<trait.AlphaBody />] }, { kind: beta, children: [<trait.BetaBody />] }, { kind: gamma, children: [<trait.BetaBody />], openPage: false }]
+    }
+  }
+
+  page "/kinds" as KindsPage -> KindDrawer, AlphaBody, BetaBody
+}

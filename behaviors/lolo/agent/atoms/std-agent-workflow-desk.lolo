@@ -1,0 +1,300 @@
+app std-agent-workflow-desk [
+  version: "1.0.0",
+  description: "std-agent-workflow-desk — the page a person runs a std-agent-workflow on. It lists the workflow's steps in order, each marked done, working, waiting for the person or not yet reached, and under them the run band: a field to describe the case, then the step the agent is on with Stop, then the result a stop waits on with Approve and Do not approve, then the answer or why the run ended. The page sends RUN_START with what the person wrote, RUN_APPROVE, RUN_DENY and RUN_CANCEL, and DESK_OPENED when it opens; it follows the run from WORKFLOW_STEP, WORKFLOW_APPROVAL_NEEDED, WORKFLOW_DONE and WORKFLOW_FAILED. A gate between the page and the workflow may answer RUN_REFUSED (empty, busy or quota), RUNS_LEFT (shown when showLeft is on) and RUN_ACTIVITY (which of the declared agents a step asked, and when it answered).",
+  locales: [en, ar, sl]
+]
+;; @capabilities "run a workflow, approve a step, human in the loop page, workflow run view, agent workflow desk"
+
+type WorkflowStep = { title : string!, instructions : string, tools : [string], approval : boolean, kind : "agent" | "approval" }
+type WorkflowDeskAgent = { key : string!, label : string!, href : string }
+type WorkflowDeskActivity = { key : string!, status : "asked" | "answered"! }
+type WorkflowDeskInstant = instant
+
+orbital AgentWorkflowDesk {
+  entity WorkflowDesk [runtime] {
+    id : string!
+    phase : "ready" | "starting" | "running" | "waiting" | "done" | "failed" @description "Where the run on the page stands." = ready
+    runId : string @description "The run on the page; empty before the first." = ""
+    stepIndex : number @description "The step the run is on." = -1
+    stepStatus : "started" | "done" @description "Whether that step is still working." = started
+    waitingResult : string @description "What the step before the stop produced." = ""
+    answer : string @description "The finished run's result." = ""
+    error : string @description "Why the run ended without finishing." = ""
+    refused : string @description "Why the last run was not started, or why none can start now: empty, busy, quota or unavailable; empty when it was." = ""
+    left : number @description "The runs the person may still start today, as the gate last said." = 0
+    agents : [WorkflowDeskActivity] @description "Each declared agent's last activity in this run." = []
+  }
+
+  trait WorkflowDeskPage -> WorkflowDesk {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main @config.view)
+        (emit DESK_OPENED {})
+      RUN_ASKED -> ready when (= (str/trim (default ?message "")) "")
+        (set @entity.refused "empty")
+        (render-ui main @config.view)
+      RUN_ASKED -> running when (!= (str/trim (default ?message "")) "")
+        (set @entity.phase "starting")
+        (set @entity.runId (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowDeskInstant) @now) "ms")))
+        (set @entity.stepIndex -1)
+        (set @entity.answer "")
+        (set @entity.error "")
+        (set @entity.refused "")
+        (set @entity.waitingResult "")
+        (set @entity.agents [])
+        (render-ui main @config.view)
+        (emit RUN_START { runId: (str/concat "run-" (time/diff @now (default (as "1970-01-01T00:00:00Z" WorkflowDeskInstant) @now) "ms")), input: { request: (str/trim (default ?message "")) } })
+      RUNS_LEFT -> ready
+        (set @entity.left ?left)
+        (render-ui main @config.view)
+      RUN_REFUSED -> ready
+        (set @entity.refused ?reason)
+        (render-ui main @config.view)
+    }
+
+    state running {
+      INIT -> running
+        (render-ui main @config.view)
+      RUNS_LEFT -> running
+        (set @entity.left ?left)
+        (render-ui main @config.view)
+      RUN_REFUSED -> ready
+        (set @entity.phase "ready")
+        (set @entity.refused ?reason)
+        (render-ui main @config.view)
+      StepMoved -> running
+        (set @entity.phase "running")
+        (set @entity.stepIndex ?index)
+        (set @entity.stepStatus ?status)
+        (render-ui main @config.view)
+      RUN_ACTIVITY -> running
+        (set @entity.agents (array/append (array/filter @entity.agents (fn a (!= (object/get @a key) ?key))) { key: ?key, status: ?status }))
+        (render-ui main @config.view)
+      ApprovalNeeded -> waiting
+        (set @entity.phase "waiting")
+        (set @entity.waitingResult ?result)
+        (render-ui main @config.view)
+      CANCEL_CLICKED -> ready
+        (set @entity.phase "ready")
+        (set @entity.stepIndex -1)
+        (render-ui main @config.view)
+        (emit RUN_CANCEL { runId: @entity.runId })
+      RunDone -> finished
+        (set @entity.phase "done")
+        (set @entity.answer ?answer)
+        (render-ui main @config.view)
+      RunFailed -> finished
+        (set @entity.phase "failed")
+        (set @entity.error ?error)
+        (render-ui main @config.view)
+    }
+
+    state waiting {
+      INIT -> waiting
+        (render-ui main @config.view)
+      RUNS_LEFT -> waiting
+        (set @entity.left ?left)
+        (render-ui main @config.view)
+      APPROVE_CLICKED -> running
+        (set @entity.phase "running")
+        (render-ui main @config.view)
+        (emit RUN_APPROVE { runId: @entity.runId })
+      DENY_CLICKED -> running
+        (set @entity.phase "running")
+        (render-ui main @config.view)
+        (emit RUN_DENY { runId: @entity.runId, reason: "not approved on the page" })
+      CANCEL_CLICKED -> ready
+        (set @entity.phase "ready")
+        (set @entity.stepIndex -1)
+        (render-ui main @config.view)
+        (emit RUN_CANCEL { runId: @entity.runId })
+      RunDone -> finished
+        (set @entity.phase "done")
+        (set @entity.answer ?answer)
+        (render-ui main @config.view)
+      RunFailed -> finished
+        (set @entity.phase "failed")
+        (set @entity.error ?error)
+        (render-ui main @config.view)
+    }
+
+    state finished {
+      INIT -> finished
+        (render-ui main @config.view)
+      RUNS_LEFT -> finished
+        (set @entity.left ?left)
+        (render-ui main @config.view)
+      AGAIN_CLICKED -> ready
+        (set @entity.phase "ready")
+        (set @entity.stepIndex -1)
+        (set @entity.agents [])
+        (render-ui main @config.view)
+    }
+
+    emits {
+      RUN_START -> external {
+        runId : string!
+        input : Map string string!
+      }
+        @description "Start a run with what the person described, under input.request."
+      RUN_APPROVE -> external {
+        runId : string!
+      }
+        @description "The person approved the result the run waits on."
+      RUN_DENY -> external {
+        runId : string!
+        reason : string
+      }
+        @description "The person did not approve the result the run waits on."
+      RUN_CANCEL -> external {
+        runId : string!
+      }
+        @description "The person stopped the run."
+      DESK_OPENED -> external {}
+        @description "The page opened; a gate may answer RUNS_LEFT."
+    }
+
+    listens {
+      RUN_ASKED {
+        message : string
+      }
+        @description "The person sent the case to run."
+      APPROVE_CLICKED { }
+      DENY_CLICKED { }
+      CANCEL_CLICKED { }
+      AGAIN_CLICKED { }
+      RUN_REFUSED {
+        reason : "empty" | "busy" | "quota" | "unavailable"!
+      }
+        @description "A gate did not start the run."
+      RUNS_LEFT {
+        left : number!
+      }
+        @description "How many runs the person may still start today."
+      RUN_ACTIVITY {
+        key : string!
+        status : "asked" | "answered"!
+      }
+        @description "A step asked one of the declared agents (key), or that agent answered."
+      *.WORKFLOW_STEP -> StepMoved
+      StepMoved {
+        index : number!
+        status : "started" | "done"!
+      }
+        @tier "internal"
+      *.WORKFLOW_APPROVAL_NEEDED -> ApprovalNeeded
+      ApprovalNeeded {
+        result : string!
+      }
+        @tier "internal"
+      *.WORKFLOW_DONE -> RunDone
+      RunDone {
+        answer : string!
+      }
+        @tier "internal"
+      *.WORKFLOW_FAILED -> RunFailed
+      RunFailed {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    config {
+      name : string = "Workflow"
+        @label "Workflow name"
+        @description "The page's title."
+        @tier "domain"
+      instructions : string = ""
+        @label "What the work is"
+        @description "One or two sentences under the title."
+        @tier "domain"
+      steps : [WorkflowStep] = []
+        @label "The steps"
+        @description "The workflow's steps in order, as std-agent-workflow runs them; a step of kind approval is where the run waits for the person."
+        @tier "domain"
+      agents : [WorkflowDeskAgent] = []
+        @label "The agents the steps ask"
+        @description "Each agent a step may ask, by the key RUN_ACTIVITY names it with, its label and an optional link to its own page. Empty shows no agents."
+        @tier "domain"
+      showLeft : boolean = false
+        @label "Show the runs left today"
+        @description "On when a gate answers RUNS_LEFT."
+        @tier "domain"
+      placeholder : string = ""
+        @label "Case field hint"
+        @description "The hint in the field the case is written in; empty uses the default."
+        @tier "domain"
+      view : render-ui = {
+        type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: vertical, gap: xs, children: [
+            { type: typography, variant: h1, content: @config.name },
+            (if (= @config.instructions "") null { type: typography, variant: body, color: muted, content: @config.instructions }),
+            (if @config.showLeft { type: typography, variant: caption, color: muted, content: (i18n/t "desk.left" { count: @entity.left }) } null)
+          ] },
+          { type: stack, direction: vertical, gap: sm, children: (array/map (array/range (array/len @config.steps)) (fn i { type: stack, direction: horizontal, gap: sm, align: center, children: [
+            (if (or (< @i @entity.stepIndex) (and (= @i @entity.stepIndex) (= @entity.stepStatus "done")) (and (= @entity.phase "done") (>= @entity.stepIndex 0)))
+              { type: icon, name: "check-circle", size: sm, color: success }
+              (if (and (= @i (+ @entity.stepIndex 1)) (= @entity.phase "waiting"))
+                { type: icon, name: "user-check", size: sm, color: warning }
+                (if (and (= @i @entity.stepIndex) (= @entity.phase "running"))
+                  { type: spinner, size: sm }
+                  { type: icon, name: (if (= (default (object/get (array/nth @config.steps @i) kind) "agent") "approval") "user" "circle"), size: sm, color: muted }))),
+            { type: typography, variant: body, content: (str/concat (+ @i 1) ". " (object/get (array/nth @config.steps @i) title)) },
+            (if (= (default (object/get (array/nth @config.steps @i) kind) "agent") "approval") { type: badge, variant: neutral, label: (i18n/t "desk.yourStop") } null)
+          ] })) },
+          (if (= (array/len @config.agents) 0) null
+            { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map @config.agents (fn a
+              { type: button, variant: ghost, size: sm,
+                icon: (if (array/includes (array/map (array/filter @entity.agents (fn x (= (object/get @x key) (object/get @a key)))) (fn x (object/get @x status))) "asked") "loader" (if (array/includes (array/map (array/filter @entity.agents (fn x (= (object/get @x key) (object/get @a key)))) (fn x (object/get @x status))) "answered") "check" "bot")),
+                label: (object/get @a label), href: (default (object/get @a href) "") })) }),
+          (if (= @entity.phase "ready")
+            { type: stack, direction: vertical, gap: sm, children: [
+              (if (= @entity.refused "empty") { type: alert, variant: info, message: (i18n/t "desk.refusedEmpty") } null),
+              (if (= @entity.refused "busy") { type: alert, variant: warning, message: (i18n/t "desk.refusedBusy") } null),
+              (if (= @entity.refused "quota") { type: alert, variant: warning, message: (i18n/t "desk.refusedQuota") } null),
+              (if (= @entity.refused "unavailable") { type: alert, variant: error, message: (i18n/t "desk.refusedUnavailable") } null),
+              { type: chat-bar, placeholder: (if (= @config.placeholder "") (i18n/t "desk.placeholder") @config.placeholder), sendEvent: RUN_ASKED }
+            ] }
+            null),
+          (if (= @entity.phase "starting") { type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: spinner, size: sm }, { type: typography, variant: body, content: (i18n/t "desk.starting") }] } null),
+          (if (= @entity.phase "running")
+            { type: stack, direction: horizontal, gap: md, align: center, justify: between, children: [
+              { type: typography, variant: body, content: (i18n/t "desk.working" { step: (+ @entity.stepIndex 1), total: (array/len @config.steps) }) },
+              { type: button, variant: ghost, icon: "square", label: (i18n/t "desk.stop"), action: CANCEL_CLICKED }
+            ] }
+            null),
+          (if (= @entity.phase "waiting")
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: alert, variant: warning, title: (i18n/t "desk.approvalTitle"), message: (i18n/t "desk.approvalBody") },
+              { type: box, bg: surface, border: true, rounded: lg, padding: md, children: [{ type: markdown-content, content: @entity.waitingResult }] },
+              { type: stack, direction: horizontal, gap: sm, children: [
+                { type: button, variant: primary, icon: "check", label: (i18n/t "desk.approve"), action: APPROVE_CLICKED },
+                { type: button, variant: secondary, icon: "x", label: (i18n/t "desk.deny"), action: DENY_CLICKED },
+                { type: button, variant: ghost, icon: "square", label: (i18n/t "desk.stop"), action: CANCEL_CLICKED }
+              ] }
+            ] }
+            null),
+          (if (= @entity.phase "done")
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: alert, variant: success, message: (i18n/t "desk.done") },
+              { type: box, bg: surface, border: true, rounded: lg, padding: md, children: [{ type: markdown-content, content: @entity.answer }] },
+              { type: button, variant: secondary, icon: "rotate-ccw", label: (i18n/t "desk.again"), action: AGAIN_CLICKED }
+            ] }
+            null),
+          (if (= @entity.phase "failed")
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: alert, variant: error, title: (i18n/t "desk.failedTitle"), message: @entity.error },
+              { type: button, variant: secondary, icon: "rotate-ccw", label: (i18n/t "desk.again"), action: AGAIN_CLICKED }
+            ] }
+            null)
+        ] }]
+      }
+        @label "Desk view"
+        @tier "internal"
+    }
+  }
+
+  page "/workflow" as AgentWorkflowDeskPage -> WorkflowDeskPage
+}

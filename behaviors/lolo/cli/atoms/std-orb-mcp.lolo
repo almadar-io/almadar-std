@@ -10,6 +10,7 @@ app std-orb-mcp [
 uses Spec from "almadar-std/mcp-server"
 uses Args from "std/behaviors/std-args"
 uses Lines from "std/behaviors/std-stdio-lines"
+uses Rpc from "std/behaviors/std-mcp-rpc"
 uses Complete from "std/behaviors/std-orb-complete"
 uses Eval from "std/behaviors/std-orb-eval"
 uses Reference from "std/behaviors/std-orb-reference"
@@ -32,13 +33,12 @@ type McpPlayedResult = { transitionFired : boolean!, guard : string, state : Mcp
 type McpPlayed = { trait : string!, event : string!, result : McpPlayedResult!, outcomes : [McpPlayedOutcome] }
 type McpInputRow = { event : string! }
 type McpInputsResult = { inputs : [McpInputRow]? }
-type McpParseError = { jsonrpc : string!, id : McpJson?, error : McpErrorBody! }
-type McpErrorBody = { code : number!, message : string! }
+type McpTool = { name : string!, description : string!, inputSchema : Map string McpJson?! }
+type McpPromptArg = { name : string!, description : string!, required : boolean!, default : string! }
+type McpPrompt = { name : string!, description : string!, arguments : [McpPromptArg]!, text : string! }
 type McpStep = { trait : string!, event : string!, payload : Map string McpJson?, from : string? }
 type McpArgs = { path : string?, final : boolean?, write : boolean?, name : string?, category : string?, scopes : [string]?, exposure : [string]?, spec : string?, steps : [McpStep]?, topic : string?, offset : number?, expr : McpJson?, entity : Map string McpJson?, payload : Map string McpJson?, body : McpJson?, headers : Map string string?, app : string? }
-type McpParams = { protocolVersion : string?, name : string?, arguments : McpArgs? }
 type McpLookupArgs = { path : string?, final : boolean?, name : string?, category : string?, scopes : [string]?, exposure : [string]?, spec : string?, topic : string? }
-type McpMessage = { id : McpJson?, method : string?, params : McpParams? }
 
 orbital OrbMcpOrbital {
   entity McpSession [runtime] {
@@ -48,14 +48,13 @@ orbital OrbMcpOrbital {
     pending : string! = ""
     version : string = ""
     reply : string = ""
-    rid : McpJson? = 0
     tool : string = ""
     args : McpArgs = {}
     source : string = ""
     cwd : string = ""
     hookNames : [string] = []
     instructions : string = ""
-    tools : [McpJson] = []
+    tools : [McpTool] = []
   }
 
   trait McpTransport = Lines.traits.StdioLines {
@@ -63,6 +62,15 @@ orbital OrbMcpOrbital {
       McpServer.MCP_INPUT_START -> INPUT_START
       McpServer.MCP_INPUT_NEXT -> INPUT_NEXT
       McpServer.MCP_LINE_OUT -> WRITE_LINE
+    }
+  }
+
+  trait McpProtocol = Rpc.traits.McpRpc {
+    listens {
+      McpServer.MCP_SERVE -> MCP_SERVE
+      McpServer.MCP_MESSAGE -> MCP_MESSAGE
+      McpServer.MCP_TOOL_DONE -> MCP_TOOL_RESULT
+      McpServer.MCP_TOOL_FAILED -> MCP_TOOL_ERROR
     }
   }
 
@@ -235,6 +243,7 @@ orbital OrbMcpOrbital {
         (set @entity.hookNames (array/map (object/get (default @payload.value {}) "inputs" []) (fn i (object/get @i "event"))))
         (emit MCP_LISTEN { })
       MCP_LISTEN -> serving
+        (emit MCP_SERVE { name: "orb" version: @entity.version instructions: @entity.instructions tools: @entity.tools prompts: [{ name: "build" description: "Build an app in Orb, from finding behaviors to a program that validates 0/0" arguments: [{ name: "app" description: "What to build" required: false default: "the app the user asked for" }] text: (str/concat "Build {{app}} in Orb.\n\n" @entity.instructions) }] callable: @entity.hookNames })
         (emit MCP_INPUT_START {})
     }
 
@@ -246,56 +255,16 @@ orbital OrbMcpOrbital {
         (emit MCP_ANSWERED { status: 200, body: "" })
       MCP_LINE_IN -> serving when (= (str/trim @payload.line) "")
         (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (!= (str/trim @payload.line) "") (not (json/valid @payload.line)))
-        (set @entity.reply (json/stringify (let ((reply : McpParseError { jsonrpc: "2.0" id: null error: { code: -32700 message: "parse error: invalid JSON" } })) @reply)))
-        (emit MCP_LINE_OUT { line: @entity.reply })
+      MCP_LINE_IN -> serving when (!= (str/trim @payload.line) "")
+        (emit MCP_MESSAGE { text: @payload.line })
+      MCP_REPLIED -> serving when @payload.notification
         (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (= (json/parse @payload.line McpMessage) null))
-        (set @entity.reply (json/stringify (let ((reply : McpParseError { jsonrpc: "2.0" id: null error: { code: -32600 message: "Invalid Request" } })) @reply)))
-        (emit MCP_LINE_OUT { line: @entity.reply })
+      MCP_REPLIED -> serving when (not @payload.notification)
+        (emit MCP_LINE_OUT { line: @payload.text })
         (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (not (object/has (json/parse @payload.line McpMessage) "id")) (= (object/get (json/parse @payload.line McpMessage) "method") null))
-        (set @entity.reply (json/stringify (let ((reply : McpParseError { jsonrpc: "2.0" id: null error: { code: -32600 message: "Invalid Request" } })) @reply)))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (not (object/has (json/parse @payload.line McpMessage) "id")) (!= (object/get (json/parse @payload.line McpMessage) "method") null))
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "initialize"))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") result: { protocolVersion: (if (array/includes ["2025-06-18", "2025-03-26", "2024-11-05"] (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "protocolVersion")) (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "protocolVersion") "2025-06-18") capabilities: { tools: (json/parse "{}" McpJson) prompts: (json/parse "{}" McpJson) } serverInfo: { name: "orb" version: @entity.version } instructions: @entity.instructions } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "ping"))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") result: (json/parse "{}" McpJson) }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "tools/list"))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") result: { tools: @entity.tools } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "prompts/list"))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") result: { prompts: [{ name: "build" description: "Build an app in Orb, from finding behaviors to a program that validates 0/0" arguments: [{ name: "app" description: "What to build" required: false }] }] } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "prompts/get") (!= (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name") "build"))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") error: { code: -32602 message: (str/concat "unknown prompt " (json/stringify (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name"))) } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "prompts/get") (= (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name") "build"))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") result: { description: "Build an app in Orb" messages: [{ role: "user" content: { type: "text" text: (str/concat "Build " (default (object/get (default (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "arguments") {}) "app") "the app the user asked for") " in Orb.\n\n" @entity.instructions) } }] } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (not (array/includes ["initialize", "ping", "tools/list", "tools/call", "prompts/list", "prompts/get"] (object/get (json/parse @payload.line McpMessage) "method"))))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") error: { code: -32601 message: (str/concat "method not found: " (default (object/get (json/parse @payload.line McpMessage) "method") "")) } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> serving when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "tools/call") (not (array/includes ["validate", "complete", "format", "operators", "patterns", "behaviors", "describe_behavior", "read_behavior", "play", "test", "reference", "evaluate"] (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name"))) (not (array/includes @entity.hookNames (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name"))))
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: (object/get (json/parse @payload.line McpMessage) "id") result: { content: [{ type: "text" text: (str/concat "orb has no tool `" (default (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name") "") "`") }] isError: true } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
-      MCP_LINE_IN -> working when (and (json/valid @payload.line) (!= (json/parse @payload.line McpMessage) null) (object/has (json/parse @payload.line McpMessage) "id") (= (object/get (json/parse @payload.line McpMessage) "method") "tools/call") (or (array/includes ["validate", "format", "behaviors", "describe_behavior", "read_behavior", "play", "operators", "patterns", "evaluate", "complete", "reference", "test"] (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name")) (array/includes @entity.hookNames (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name"))))
-        (set @entity.rid (object/get (json/parse @payload.line McpMessage) "id"))
-        (set @entity.tool (default (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "name") ""))
-        (set @entity.args (default (object/get (default (object/get (json/parse @payload.line McpMessage) "params") {}) "arguments") {}))
+      MCP_CALLED_TOOL -> working
+        (set @entity.tool @payload.name)
+        (set @entity.args (default (as @payload.arguments McpArgs) {}))
         (emit MCP_RUN { })
     }
 
@@ -362,9 +331,6 @@ orbital OrbMcpOrbital {
         (emit MCP_LINE_OUT { line: @entity.reply })
         (emit MCP_INPUT_NEXT {})
       MCP_TOOL_FAILED -> serving
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { content: [{ type: "text" text: @payload.error }] isError: true } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
     }
 
     emits {
@@ -385,6 +351,12 @@ orbital OrbMcpOrbital {
         @description "Acknowledge the processed request and permit the next line."
       MCP_LISTEN { }
         @description "Internal: start reading stdin."
+        @tier "internal"
+      MCP_SERVE -> internal { name : string! version : string! instructions : string! tools : [McpTool]! prompts : [McpPrompt]! callable : [string]! }
+        @description "Internal: the server's tools and prompts, and the hosted program's hooks, handed to std-mcp-rpc."
+        @tier "internal"
+      MCP_MESSAGE -> internal { text : string! }
+        @description "Internal: one input line, one JSON-RPC message, for std-mcp-rpc."
         @tier "internal"
       MCP_RUN { }
         @description "Internal: run the tool call held in the entity."
@@ -496,8 +468,8 @@ orbital OrbMcpOrbital {
       }
         @description "A tool's success."
         @tier "internal"
-      MCP_TOOL_FAILED {
-        error : string
+      MCP_TOOL_FAILED -> internal {
+        error : string!
       }
         @description "A tool's failure."
         @tier "internal"
@@ -540,6 +512,12 @@ orbital OrbMcpOrbital {
         @description "One framed input line from the transport."
       MCP_EOF {}
         @description "The transport reached EOF after all requests were acknowledged."
+      MCP_REPLIED { text : string! notification : boolean! }
+        @description "std-mcp-rpc's reply to the line."
+      MCP_CALLED_TOOL { name : string! arguments : Map string McpJson?! }
+        @description "std-mcp-rpc's tools/call for a language tool or a hosted hook."
+      McpProtocol.MCP_REPLY -> MCP_REPLIED
+      McpProtocol.MCP_TOOL_CALL -> MCP_CALLED_TOOL
       McpTransport.INPUT_LINE -> MCP_LINE_IN
       McpTransport.STDIO_CLOSED -> MCP_EOF
       McpTransport.STDIO_ERROR -> MCP_START_FAILED
@@ -559,5 +537,5 @@ orbital OrbMcpOrbital {
     }
   }
 
-  page stdio as Mcp -> McpServer, McpTransport, ArgsCli, CompleteEngine, EvalEngine, ReferenceEngine, McpLookup, TestEngine, TestWalk, TestMachine, TestPlan, TestJudge, TestCreditor, MockSeed, MockStream
+  page stdio as Mcp -> McpServer, McpProtocol, McpTransport, ArgsCli, CompleteEngine, EvalEngine, ReferenceEngine, McpLookup, TestEngine, TestWalk, TestMachine, TestPlan, TestJudge, TestCreditor, MockSeed, MockStream
 }

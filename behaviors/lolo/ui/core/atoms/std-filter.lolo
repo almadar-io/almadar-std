@@ -14,6 +14,8 @@ orbital FilterTargetOrbital {
     field : string @description "The name of the data field being filtered." @synonyms "attribute, property, key"
     value : string @description "The data associated with the filter criterion." @synonyms "data, criterion, content"
     resolvedFilters : [FilterBarSpec] @intrinsic @description "The data-driven facets as fetched, by field (options and option labels); the bar draws config.filters with these filled in, so labels written in config stay render-time text." = []
+    countRows : [FilterOptionRow] @intrinsic @description "The rows the option counts are taken from, as last loaded." = []
+    countsLoaded : boolean @intrinsic @description "Whether the counted rows have loaded; the options show no count before." = false
     selections : [FilterSelection] @intrinsic @description "Every facet's current value, one entry per field; an empty value removes the field." = []
   }
 
@@ -26,11 +28,13 @@ orbital FilterTargetOrbital {
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded2 } }))
         (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded3 } }))
+        (when (> (array/len @config.countFields) 0) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded } }))
         (render-ui main {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
             event: @config.event
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
             look: @config.filterBarLook
             type: filter-group
           }] [])
@@ -46,7 +50,8 @@ orbital FilterTargetOrbital {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
             event: @config.event
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
             look: @config.filterBarLook
             type: filter-group
           }] [])
@@ -62,7 +67,8 @@ orbital FilterTargetOrbital {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
             event: @config.event
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
             look: @config.filterBarLook
             type: filter-group
           }] [])
@@ -78,7 +84,26 @@ orbital FilterTargetOrbital {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
             event: @config.event
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
+            look: @config.filterBarLook
+            type: filter-group
+          }] [])
+          className: "grow min-w-0"
+          gap: none
+          type: stack
+        })
+      FilterCountsLoaded -> idle when (> ?totalCount (array/len ?data))
+        (emit FilterTargetLoadFailed { error: (str/concat "The rows counted for the filter have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "FILTER_COUNTS_OVER_CAP" })
+      FilterCountsLoaded -> idle
+        (set @entity.countRows ?data)
+        (set @entity.countsLoaded true)
+        (render-ui main {
+          children: (if (> (array/len @config.filters) 0) [{
+            entity: @config.filteredEntity
+            event: @config.event
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
             look: @config.filterBarLook
             type: filter-group
           }] [])
@@ -97,7 +122,8 @@ orbital FilterTargetOrbital {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
             event: @config.event
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
             look: @config.filterBarLook
             type: filter-group
           }] [])
@@ -118,7 +144,8 @@ orbital FilterTargetOrbital {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
             event: @config.event
-            filters: (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels))))))
+            filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) " · " (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
+            allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat "All · " (array/len @entity.countRows)) "")
             look: @config.filterBarLook
             type: filter-group
           }] [])
@@ -146,6 +173,12 @@ orbital FilterTargetOrbital {
         totalCount : number!
       }
         @description "The rows of data-driven facet 3 loaded."
+        @tier "internal"
+      FilterCountsLoaded {
+        data : [FilterOptionRow]!
+        totalCount : number!
+      }
+        @description "The rows the facet counts were read from loaded."
         @tier "internal"
       FilterTargetLoadFailed {
         error : string
@@ -190,6 +223,12 @@ orbital FilterTargetOrbital {
         totalCount : number!
       }
         @description "The rows of data-driven facet 3 loaded."
+        @tier "internal"
+      FilterCountsLoaded {
+        data : [FilterOptionRow]!
+        totalCount : number!
+      }
+        @description "The rows the facet counts were read from loaded."
         @tier "internal"
       FILTER {
         entity : string!
@@ -242,6 +281,16 @@ orbital FilterTargetOrbital {
         @label "Options entity of the third data facet"
         @description "The entity whose rows give the third optionSources entry its options."
         @tier "domain"
+      countEntity : entity = FilterTarget
+        @label "Entity whose rows are counted"
+        @description "The entity whose rows give each option of a counted facet its number: the option shows as `label · n`, n being the rows whose field equals the option. Read once per INIT, so a composer that changes those rows re-sends INIT to refresh the numbers."
+        @synonyms "count entity, facet counts, chip counts, rows per option"
+        @tier "domain"
+      countFields : [string] = []
+        @label "Facets that show a count per option"
+        @description "Fields of `filters` entries whose options show a row count of `countEntity`. Empty = no counts, the options are drawn as written."
+        @synonyms "count chips, badge counts, facet counts, show counts"
+        @tier "presentation"
       maxRows : number = 500
         @label "Most rows per load"
         @description "Most rows one load reads."

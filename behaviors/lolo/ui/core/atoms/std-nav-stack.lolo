@@ -4,7 +4,7 @@ app std-nav-stack [
 ]
 ;; @capabilities "navigation trail, breadcrumb stack, back navigation, drill-down history, revisit truncates"
 orbital NavStackOrbital {
-  type TrailEntry = { href : string!, label : string }
+  type TrailEntry = { href : string!, label : string, labelKey : MessageKey? }
   type TrailAncestor = { path : string!, page : string!, label : string }
 
   entity NavStack [runtime] {
@@ -28,8 +28,8 @@ orbital NavStackOrbital {
         (navigate (object/get (default (array/nth @entity.trail (- (array/len @entity.trail) 2)) { href: "/", label: "" }) href))
       CRUMB_NAV -> tracking
         (navigate ?href)
-      RELABEL -> tracking when (and (!= (str/trim (default ?label "")) "") (> (array/len @entity.trail) 0))
-        (set @entity.trail (array/append (array/take @entity.trail (- (array/len @entity.trail) 1)) { href: (object/get (default (array/last @entity.trail) { href: "", label: "" }) href), label: (str/trim (default ?label "")) }))
+      RELABEL -> tracking when (and (or (!= (str/trim (default ?label "")) "") (!= ?labelKey null)) (> (array/len @entity.trail) 0))
+        (set @entity.trail (array/append (array/take @entity.trail (- (array/len @entity.trail) 1)) { href: (object/get (default (array/last @entity.trail) { href: "", label: "" }) href), label: (str/trim (default ?label "")), labelKey: ?labelKey }))
         (emit TRAIL { entries: @entity.trail })
     }
 
@@ -56,8 +56,8 @@ orbital NavStackOrbital {
         @description "A trail level was picked: navigate to its href."
         @synonyms "breadcrumb click, jump to level"
         @tier "essential"
-      RELABEL { label : string }
-        @description "The current page's record has loaded: its name replaces the current crumb's label (a direct link otherwise shows only the page's generic label). A blank name changes nothing."
+      RELABEL { label : string  labelKey : MessageKey? }
+        @description "The current page's record has loaded: its name replaces the current crumb's label (a direct link otherwise shows only the page's generic label). A non-blank labelKey is a message key the band shows translated instead. A blank name with no key changes nothing."
         @synonyms "crumb name, record title crumb, name the breadcrumb"
         @tier "essential"
     }

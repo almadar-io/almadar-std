@@ -1,154 +1,351 @@
 {
- "atom": "ui/core/atoms/std-chat-workspace.lolo",
- "trait": "MembersPanel",
- "note": "Friday 1.2 feedback: adding people did not work; Add people closes the members and asks for the picker through a transition, so every listener hears ADD_PEOPLE",
- "cases": [
-  {
-   "id": "add-people-closes-the-members-and-asks-for-the-picker",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "panelChannel": "design",
-    "panelName": "design",
-    "panelPrivate": false
-   },
-   "steps": [
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MembersPanel",
+  "note": "Friday 1.2 feedback: adding people did not work; Add people closes the members and asks for the picker through a transition, so every listener hears ADD_PEOPLE",
+  "cases": [
     {
-     "from": "open",
-     "event": "ADD_PEOPLE_PRESSED",
-     "payload": {},
-     "expect": {
-      "state": "closed",
-      "emits": [
-       {
-        "event": "ADD_PEOPLE",
-        "payload": {
-         "channel": "design",
-         "name": "design",
-         "isPrivate": false
+      "id": "add-people-closes-the-members-and-asks-for-the-picker",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "panelChannel": "design",
+        "panelName": "design",
+        "panelPrivate": false
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "ADD_PEOPLE_PRESSED",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "emits": [
+              {
+                "event": "ADD_PEOPLE",
+                "payload": {
+                  "channel": "design",
+                  "name": "design",
+                  "isPrivate": false
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-closing-the-members-asks-for-nothing",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "panelChannel": "design",
-    "panelName": "design"
-   },
-   "steps": [
+    },
     {
-     "from": "open",
-     "event": "HIDE",
-     "payload": {},
-     "expect": {
-      "state": "closed",
-      "neverEmits": [
-       "ADD_PEOPLE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "add-people-for-a-private-channel-says-it-is-private",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "panelChannel": "leads",
-    "panelName": "leads",
-    "panelPrivate": true
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "ADD_PEOPLE_PRESSED",
-     "payload": {},
-     "expect": {
-      "state": "closed",
-      "emits": [
-       {
-        "event": "ADD_PEOPLE",
-        "payload": {
-         "channel": "leads",
-         "name": "leads",
-         "isPrivate": true
+      "id": "control-closing-the-members-asks-for-nothing",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "panelChannel": "design",
+        "panelName": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "ADD_PEOPLE"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "removing-a-member-asks-the-consumer-to-remove-that-row",
-   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
-   "entity": { "id": "x", "panelChannel": "design", "panelName": "design" },
-   "steps": [
+    },
     {
-     "from": "open",
-     "event": "MEMBER_REMOVE",
-     "payload": { "id": "design:u3", "row": { "id": "design:u3", "member": "u3", "memberName": "Cene" } },
-     "expect": { "state": "open", "emits": [ { "event": "MEMBER_REMOVE_REQUESTED", "payload": { "id": "design:u3", "channel": "design", "member": "u3" } } ] }
-    }
-   ]
-  },
-  {
-   "id": "control-closing-the-members-asks-for-no-removal",
-   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
-   "entity": { "id": "x", "panelChannel": "design", "panelName": "design" },
-   "steps": [
+      "id": "add-people-for-a-private-channel-says-it-is-private",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "panelChannel": "leads",
+        "panelName": "leads",
+        "panelPrivate": true
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "ADD_PEOPLE_PRESSED",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "emits": [
+              {
+                "event": "ADD_PEOPLE",
+                "payload": {
+                  "channel": "leads",
+                  "name": "leads",
+                  "isPrivate": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "open",
-     "event": "HIDE",
-     "payload": {},
-     "expect": { "state": "closed", "neverEmits": ["MEMBER_REMOVE_REQUESTED"] }
+      "id": "removing-a-member-asks-the-consumer-to-remove-that-row",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "panelChannel": "design",
+        "panelName": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "MEMBER_REMOVE",
+          "payload": {
+            "id": "design:u3",
+            "row": {
+              "id": "design:u3",
+              "member": "u3",
+              "memberName": "Cene"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "MEMBER_REMOVE_REQUESTED",
+                "payload": {
+                  "id": "design:u3",
+                  "channel": "design",
+                  "member": "u3"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-closing-the-members-asks-for-no-removal",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "panelChannel": "design",
+        "panelName": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "MEMBER_REMOVE_REQUESTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-member-manager-may-remove-members",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "config": {
+        "canRemove": true
+      },
+      "entity": {
+        "id": "x",
+        "panelChannel": "design",
+        "panelName": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PanelMembersLoaded",
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "design:u1",
+                "member": "u1",
+                "memberName": "Ana",
+                "channel": "design"
+              },
+              {
+                "id": "design:u3",
+                "member": "u3",
+                "memberName": "Cene",
+                "channel": "design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.1.itemActions.0.when.2.1": true,
+                  "children.1.children.1.entity.1.member": "u3"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ],
+      "note": "the viewer half (no Remove on yourself, Leave only on yourself) is the row lambda over @user, which the render probe does not evaluate (G-CROSS-998); it is checked on the box"
+    },
+    {
+      "id": "control-without-the-manager-role-no-one-is-removable",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "config": {
+        "canRemove": false
+      },
+      "entity": {
+        "id": "x",
+        "panelChannel": "design",
+        "panelName": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PanelMembersLoaded",
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "design:u1",
+                "member": "u1",
+                "memberName": "Ana",
+                "channel": "design"
+              },
+              {
+                "id": "design:u3",
+                "member": "u3",
+                "memberName": "Cene",
+                "channel": "design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.1.itemActions.0.when.2.1": false,
+                  "children.1.children.1.entity.1.member": "u3"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

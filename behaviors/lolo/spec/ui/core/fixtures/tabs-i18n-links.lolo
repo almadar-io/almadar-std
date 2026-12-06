@@ -1,0 +1,25 @@
+app tabs-i18n-links [
+  locales: [en],
+  version: "1.0.0",
+  description: "std-tabs composed with translated tab labels and linkTabs on: navigation reads tabLinks, so a label that is an i18n call never has to be read as text."
+]
+
+uses Tabs from "std/behaviors/std-tabs"
+
+orbital Pages {
+  entity Page [runtime] {
+    id : string!
+    activeTab : string = ""
+  }
+
+  trait PageTabs = Tabs.traits.TabsItemTabs -> Page {
+    config {
+      tabs: [{ id: overview, label: (i18n/t "tab.overview") }, { id: details, label: (i18n/t "tab.details") }]
+      tabLinks: [{ id: overview, href: "/p/overview" }, { id: details, href: "/p/details" }]
+      defaultTab: overview
+      linkTabs: true
+    }
+  }
+
+  page "/p/overview" as PageOverview -> PageTabs
+}

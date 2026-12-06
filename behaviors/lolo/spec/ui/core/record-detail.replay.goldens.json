@@ -397,7 +397,8 @@
        {
         "event": "CRUMB_LABEL",
         "payload": {
-         "label": "Aria website relaunch"
+         "label": "Aria website relaunch",
+         "labelKey": null
         }
        }
       ]
@@ -429,6 +430,290 @@
       "state": "viewing",
       "neverEmits": [
        "CRUMB_LABEL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-with-a-tab-opens-the-record-at-that-tab",
+   "config": {
+    "recordLook": "workspace",
+    "tabs": [
+     {
+      "id": "notes",
+      "label": "Notes",
+      "fields": [
+       "content"
+      ]
+     },
+     {
+      "id": "files",
+      "label": "Files",
+      "fields": [
+       "status"
+      ]
+     }
+    ]
+   },
+   "entity": {
+    "id": "r1"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {
+      "id": "r1",
+      "tab": "files"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "openTab": "files"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-init-without-a-tab-opens-the-first-tab",
+   "config": {
+    "recordLook": "workspace",
+    "tabs": [
+     {
+      "id": "notes",
+      "label": "Notes",
+      "fields": [
+       "content"
+      ]
+     },
+     {
+      "id": "files",
+      "label": "Files",
+      "fields": [
+       "status"
+      ]
+     }
+    ]
+   },
+   "entity": {
+    "id": "r1"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "openTab": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "open-view-of-its-own-kind-loads-the-record",
+   "config": {
+    "openOn": "event",
+    "recordKind": "task"
+   },
+   "entity": {
+    "id": "r0"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "OPEN_VIEW",
+     "payload": {
+      "id": "t1",
+      "kind": "task"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "id": "t1"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "open-view-with-no-kind-loads-the-record",
+   "config": {
+    "openOn": "event",
+    "recordKind": "task"
+   },
+   "entity": {
+    "id": "r0"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "OPEN_VIEW",
+     "payload": {
+      "id": "t2"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "id": "t2"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-open-view-of-another-kind-is-ignored",
+   "config": {
+    "openOn": "event",
+    "recordKind": "task"
+   },
+   "entity": {
+    "id": "r0"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "OPEN_VIEW",
+     "payload": {
+      "id": "p1",
+      "kind": "project"
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "viewing-open-view-of-its-own-kind-loads-the-next-record",
+   "config": {
+    "openOn": "event",
+    "recordKind": "task"
+   },
+   "entity": {
+    "id": "r0"
+   },
+   "steps": [
+    {
+     "from": "viewing",
+     "event": "OPEN_VIEW",
+     "payload": {
+      "id": "t3",
+      "kind": "task"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "id": "t3"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-viewing-open-view-of-another-kind-keeps-the-record",
+   "config": {
+    "openOn": "event",
+    "recordKind": "task"
+   },
+   "entity": {
+    "id": "r0"
+   },
+   "steps": [
+    {
+     "from": "viewing",
+     "event": "OPEN_VIEW",
+     "payload": {
+      "id": "p1",
+      "kind": "project"
+     },
+     "expect": {
+      "fired": false,
+      "state": "viewing"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-crumb-key-rides-with-the-record-name",
+   "config": {
+    "namesCrumb": true,
+    "crumbKey": "person.myProfileCrumb"
+   },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": {
+      "id": "r1",
+      "name": "n"
+     },
+     "event": "RecordItemLoaded",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "name": "Aria website relaunch",
+       "content": "",
+       "status": "active"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       {
+        "event": "CRUMB_LABEL",
+        "payload": {
+         "label": "Aria website relaunch",
+         "labelKey": "person.myProfileCrumb"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-crumb-key-that-does-not-apply-leaves-the-record-name",
+   "config": {
+    "namesCrumb": true,
+    "crumbKey": "person.myProfileCrumb",
+    "crumbKeyWhen": false
+   },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": {
+      "id": "r1",
+      "name": "n"
+     },
+     "event": "RecordItemLoaded",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "name": "Aria website relaunch",
+       "content": "",
+       "status": "active"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       {
+        "event": "CRUMB_LABEL",
+        "payload": {
+         "label": "Aria website relaunch"
+        }
+       }
       ]
      }
     }

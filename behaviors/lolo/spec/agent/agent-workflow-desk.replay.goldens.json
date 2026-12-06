@@ -1,0 +1,387 @@
+{
+ "atom": "agent/atoms/std-agent-workflow-desk.lolo",
+ "trait": "WorkflowDeskPage",
+ "cases": [
+  {
+   "id": "a-written-case-starts-a-run",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "d"
+     },
+     "event": "RUN_ASKED",
+     "payload": {
+      "message": "  Wrong invoice  "
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "running",
+      "entity": {
+       "phase": "starting",
+       "refused": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-empty-case-starts-nothing",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "d",
+      "phase": "ready"
+     },
+     "event": "RUN_ASKED",
+     "payload": {
+      "message": "   "
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "phase": "ready",
+       "refused": "empty"
+      },
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-gate-refusal-returns-to-the-field-with-its-reason",
+   "steps": [
+    {
+     "from": "running",
+     "entity": {
+      "id": "d",
+      "phase": "starting"
+     },
+     "event": "RUN_REFUSED",
+     "payload": {
+      "reason": "quota"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "phase": "ready",
+       "refused": "quota"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-step-moves-the-run",
+   "steps": [
+    {
+     "from": "running",
+     "entity": {
+      "id": "d",
+      "phase": "starting"
+     },
+     "event": "StepMoved",
+     "payload": {
+      "index": 1,
+      "status": "started"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "running",
+      "entity": {
+       "phase": "running",
+       "stepIndex": 1,
+       "stepStatus": "started"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "activity-keeps-one-line-per-agent",
+   "steps": [
+    {
+     "from": "running",
+     "entity": {
+      "id": "d",
+      "phase": "running",
+      "agents": [
+       {
+        "key": "kb",
+        "status": "asked"
+       },
+       {
+        "key": "requests",
+        "status": "answered"
+       }
+      ]
+     },
+     "event": "RUN_ACTIVITY",
+     "payload": {
+      "key": "kb",
+      "status": "answered"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "running",
+      "entity": {
+       "agents": [
+        {
+         "key": "requests",
+         "status": "answered"
+        },
+        {
+         "key": "kb",
+         "status": "answered"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-stop-waits-for-the-person",
+   "steps": [
+    {
+     "from": "running",
+     "entity": {
+      "id": "d",
+      "phase": "running",
+      "stepIndex": 1
+     },
+     "event": "ApprovalNeeded",
+     "payload": {
+      "result": "Dear customer"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "waiting",
+      "entity": {
+       "phase": "waiting",
+       "waitingResult": "Dear customer"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "approving-sends-the-run-on",
+   "steps": [
+    {
+     "from": "waiting",
+     "entity": {
+      "id": "d",
+      "phase": "waiting",
+      "runId": "r1"
+     },
+     "event": "APPROVE_CLICKED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "running",
+      "entity": {
+       "phase": "running"
+      },
+      "emits": [
+       {
+        "event": "RUN_APPROVE",
+        "payload": {
+         "runId": "r1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-not-approving-sends-it-back",
+   "steps": [
+    {
+     "from": "waiting",
+     "entity": {
+      "id": "d",
+      "phase": "waiting",
+      "runId": "r1"
+     },
+     "event": "DENY_CLICKED",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "running",
+      "emits": [
+       {
+        "event": "RUN_DENY",
+        "payload": {
+         "runId": "r1",
+         "reason": "not approved on the page"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-finished-run-shows-its-answer",
+   "steps": [
+    {
+     "from": "running",
+     "entity": {
+      "id": "d",
+      "phase": "running"
+     },
+     "event": "RunDone",
+     "payload": {
+      "answer": "Sent."
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "finished",
+      "entity": {
+       "phase": "done",
+       "answer": "Sent."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-run-says-why",
+   "steps": [
+    {
+     "from": "waiting",
+     "entity": {
+      "id": "d",
+      "phase": "waiting"
+     },
+     "event": "RunFailed",
+     "payload": {
+      "error": "denied"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     },
+     "expect": {
+      "state": "finished",
+      "entity": {
+       "phase": "failed",
+       "error": "denied"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-gate-that-cannot-run-says-so-on-the-open-page",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "d",
+      "phase": "ready"
+     },
+     "event": "RUN_REFUSED",
+     "payload": {
+      "reason": "unavailable"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "refused": "unavailable",
+       "phase": "ready"
+      },
+      "emits": []
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-busy-refusal-on-the-open-page-is-kept-too",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "d",
+      "phase": "ready"
+     },
+     "event": "RUN_REFUSED",
+     "payload": {
+      "reason": "busy"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "refused": "busy"
+      },
+      "emits": []
+     },
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@example.com",
+      "role": "member"
+     }
+    }
+   ]
+  }
+ ]
+}

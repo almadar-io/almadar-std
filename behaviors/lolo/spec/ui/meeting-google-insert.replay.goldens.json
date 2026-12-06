@@ -1,0 +1,990 @@
+{
+ "atom": "ui/core/atoms/std-meeting.lolo",
+ "trait": "MeetingGoogleInsert",
+ "note": "std-meeting's MeetingGoogleInsert: a booked meeting becomes a Google event: the attendees' e-mails and the outside addresses are invited (sendUpdates all), the Meet switch decides addMeetLink, the answer writes the event id and Meet link to the Meeting row, a failure is recorded on the row and can be retried; every positive case is paired with a control.",
+ "cases": [
+  {
+   "id": "a-booked-meeting-is-kept-for-its-google-event-and-its-attendees-are-read",
+   "note": "MEETING_SCHEDULED with googleSync on keeps the booking and reads the attendees' rows",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "",
+    "title": "",
+    "durationMinutes": 30,
+    "attendees": [],
+    "outsideEmails": [],
+    "location": "",
+    "notes": "",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEETING_SCHEDULED",
+     "payload": {
+      "meetingId": "m1",
+      "title": "Aria weekly",
+      "startsAt": "2026-12-10T09:00:00.000Z",
+      "durationMinutes": 30,
+      "attendees": [
+       "u2",
+       "u3"
+      ],
+      "organizerId": "u1",
+      "location": "",
+      "notes": "Agenda",
+      "outsideEmails": [
+       "petra@aria.si"
+      ],
+      "wantsMeetLink": true
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "meetingId": "m1",
+       "title": "Aria weekly",
+       "attendees": [
+        "u2",
+        "u3"
+       ],
+       "outsideEmails": [
+        "petra@aria.si"
+       ],
+       "wantsMeetLink": true,
+       "notes": "Agenda"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "let"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-booked-meeting-with-googleSync-off-reads-nothing",
+   "note": "googleSync off: the booking stays in this program",
+   "config": {
+    "syncOn": false
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "",
+    "title": "",
+    "durationMinutes": 30,
+    "attendees": [],
+    "outsideEmails": [],
+    "location": "",
+    "notes": "",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEETING_SCHEDULED",
+     "payload": {
+      "meetingId": "m1",
+      "title": "Aria weekly",
+      "startsAt": "2026-12-10T09:00:00.000Z",
+      "durationMinutes": 30,
+      "attendees": [
+       "u2",
+       "u3"
+      ],
+      "organizerId": "u1",
+      "location": "",
+      "notes": "Agenda",
+      "outsideEmails": [
+       "petra@aria.si"
+      ],
+      "wantsMeetLink": true
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "meetingId": ""
+      },
+      "neverEmits": [
+       "CALENDAR_CREATE_EVENT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-google-event-invites-the-attendees-and-the-outside-address-with-a-meet-link",
+   "note": "the people read, the create is asked: inside e-mails plus the outside address, sendUpdates all, addMeetLink on, requestId the meeting id",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u2",
+        "name": "Luka",
+        "email": "luka@x.si"
+       },
+       {
+        "id": "u3",
+        "name": "Mia",
+        "email": ""
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {
+         "summary": "Aria weekly",
+         "description": "Agenda",
+         "location": "",
+         "start": "2026-12-10T09:00:00.000Z",
+         "durationMinutes": 30,
+         "attendees": [
+          "luka@x.si",
+          "petra@aria.si"
+         ],
+         "sendUpdates": "all",
+         "addMeetLink": true,
+         "requestId": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-meet-switch-off-asks-the-create-without-a-meet-link",
+   "note": "the same booking with the Meet switch off: addMeetLink false",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u2",
+        "name": "Luka",
+        "email": "luka@x.si"
+       },
+       {
+        "id": "u3",
+        "name": "Mia",
+        "email": ""
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {
+         "summary": "Aria weekly",
+         "description": "Agenda",
+         "location": "",
+         "start": "2026-12-10T09:00:00.000Z",
+         "durationMinutes": 30,
+         "attendees": [
+          "luka@x.si",
+          "petra@aria.si"
+         ],
+         "sendUpdates": "all",
+         "addMeetLink": false,
+         "requestId": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-person-with-no-email-is-not-invited",
+   "note": "Mia has no e-mail: only Luka and the outside address are invited",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u2",
+        "name": "Luka",
+        "email": "luka@x.si"
+       },
+       {
+        "id": "u3",
+        "name": "Mia",
+        "email": ""
+       }
+      ],
+      "totalCount": 2
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {
+         "summary": "Aria weekly",
+         "description": "Agenda",
+         "location": "",
+         "start": "2026-12-10T09:00:00.000Z",
+         "durationMinutes": 30,
+         "attendees": [
+          "luka@x.si",
+          "petra@aria.si"
+         ],
+         "sendUpdates": "all",
+         "addMeetLink": true,
+         "requestId": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-nobody-with-an-email-invites-only-the-outside-address",
+   "note": "no inside e-mails: the attendees are the outside address alone",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u2",
+        "name": "Luka",
+        "email": ""
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {
+         "summary": "Aria weekly",
+         "description": "Agenda",
+         "location": "",
+         "start": "2026-12-10T09:00:00.000Z",
+         "durationMinutes": 30,
+         "attendees": [
+          "petra@aria.si"
+         ],
+         "sendUpdates": "all",
+         "addMeetLink": true,
+         "requestId": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-people-read-over-the-cap-fails-instead-of-inviting-some",
+   "note": "control of the invite: a partial people list is refused",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "u2",
+        "name": "Luka",
+        "email": "luka@x.si"
+       }
+      ],
+      "totalCount": 5
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "neverEmits": [
+       "CALENDAR_CREATE_EVENT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-created-event-writes-its-id-and-meet-link-to-the-meeting",
+   "note": "CALENDAR_EVENT_CREATED keeps the id and the Meet link and updates the Meeting row",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INSERT_CREATED",
+     "payload": {
+      "id": "ev1",
+      "status": "confirmed",
+      "htmlLink": "https://cal/ev1",
+      "hangoutLink": "https://meet.google.com/abc-defg-hij"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "eventId": "ev1",
+       "meetLink": "https://meet.google.com/abc-defg-hij"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "Meeting"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-created-event-with-no-meet-link-keeps-it-blank",
+   "note": "no hangoutLink in the reply: meetLink stays blank",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INSERT_CREATED",
+     "payload": {
+      "id": "ev1",
+      "status": "confirmed",
+      "htmlLink": "https://cal/ev1"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "eventId": "ev1",
+       "meetLink": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-saved-meeting-row-announces-the-google-event",
+   "note": "the Meeting row took the id: MEETING_GOOGLE_INSERTED",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "ev1",
+    "meetLink": "https://meet.google.com/abc-defg-hij"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertSaved",
+     "payload": {
+      "id": "m1"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MEETING_GOOGLE_INSERTED",
+        "payload": {
+         "meetingId": "m1",
+         "eventId": "ev1",
+         "meetLink": "https://meet.google.com/abc-defg-hij"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-meeting-write-announces-nothing",
+   "note": "MeetingInsertFailed tells the composer nothing",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingInsertFailed",
+     "payload": {
+      "error": "denied",
+      "code": "denied"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "neverEmits": [
+       "MEETING_GOOGLE_INSERTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-google-create-records-why-on-the-meeting",
+   "note": "CALENDAR_CREATE_EVENT_FAILED writes googleError on the Meeting row",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "m1",
+    "title": "Aria weekly",
+    "startsAt": "2026-12-10T09:00:00.000Z",
+    "durationMinutes": 30,
+    "attendees": [
+     "u2",
+     "u3"
+    ],
+    "outsideEmails": [
+     "petra@aria.si"
+    ],
+    "location": "",
+    "notes": "Agenda",
+    "wantsMeetLink": true,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INSERT_FAILED",
+     "payload": {
+      "code": "",
+      "message": "Invalid attendee email"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "Meeting"
+       }
+      ],
+      "neverEmits": [
+       "MEETING_GOOGLE_INSERTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "retry-reads-the-meeting-again",
+   "note": "MEETING_GOOGLE_RETRY reads the row to insert",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "",
+    "title": "",
+    "durationMinutes": 30,
+    "attendees": [],
+    "outsideEmails": [],
+    "location": "",
+    "notes": "",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEETING_GOOGLE_RETRY",
+     "payload": {
+      "id": "m1"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "let"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-retry-with-googleSync-off-reads-nothing",
+   "note": "googleSync off: no retry",
+   "config": {
+    "syncOn": false
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "",
+    "title": "",
+    "durationMinutes": 30,
+    "attendees": [],
+    "outsideEmails": [],
+    "location": "",
+    "notes": "",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MEETING_GOOGLE_RETRY",
+     "payload": {
+      "id": "m1"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-retried-meeting-with-no-google-event-is-sent-again",
+   "note": "the row has no externalEventId: its attendees are read for the create",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "",
+    "title": "",
+    "durationMinutes": 30,
+    "attendees": [],
+    "outsideEmails": [],
+    "location": "",
+    "notes": "",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingToInsertLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "m1",
+        "title": "Aria weekly",
+        "startsAt": "2026-12-10T09:00:00.000Z",
+        "durationMinutes": 30,
+        "attendees": [
+         "u2"
+        ],
+        "organizerId": "u1",
+        "location": "",
+        "notes": "Agenda",
+        "status": "scheduled",
+        "externalEventId": "",
+        "outsideEmails": [
+         "petra@aria.si"
+        ],
+        "wantsMeetLink": true,
+        "googleError": "boom"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "meetingId": "m1",
+       "title": "Aria weekly",
+       "wantsMeetLink": true,
+       "outsideEmails": [
+        "petra@aria.si"
+       ],
+       "attendees": [
+        "u2"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-retried-meeting-that-already-has-its-google-event-is-left-alone",
+   "note": "externalEventId set: nothing is sent again",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "i",
+    "meetingId": "",
+    "title": "",
+    "durationMinutes": 30,
+    "attendees": [],
+    "outsideEmails": [],
+    "location": "",
+    "notes": "",
+    "wantsMeetLink": false,
+    "eventId": "",
+    "meetLink": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingToInsertLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "m1",
+        "title": "Aria weekly",
+        "startsAt": "2026-12-10T09:00:00.000Z",
+        "durationMinutes": 30,
+        "attendees": [
+         "u2"
+        ],
+        "organizerId": "u1",
+        "location": "",
+        "notes": "",
+        "status": "scheduled",
+        "externalEventId": "ev1",
+        "outsideEmails": [],
+        "wantsMeetLink": false,
+        "googleError": ""
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "entity": {
+       "meetingId": ""
+      },
+      "neverEmits": [
+       "CALENDAR_CREATE_EVENT"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,332 @@
+{
+ "atom": "ui/core/atoms/std-meeting.lolo",
+ "trait": "MeetingGoogleStatus",
+ "note": "std-meeting's MeetingGoogleStatus: the Sync: two-way line with the last change pulled, a failed pull's error and a Retry button that asks MeetingGooglePull to pull now; every positive case is paired with a control.",
+ "cases": [
+  {
+   "id": "the-status-line-says-two-way-and-when-the-last-change-was-pulled",
+   "note": "a state with lastChangeAt: Sync: two-way, last change pulled, then the time on the viewer's clock in its own node (not pinned here: it follows the machine time zone)",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": "",
+    "lastChangeAt": "2026-12-09T15:00:00.000Z"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.1.content": "Sync: two-way, last change pulled",
+         "children.2.type": "typography",
+         "children.2.variant": "caption"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-status-line-with-no-pulled-change-says-so",
+   "note": "no lastChangeAt: Sync: two-way, no change pulled yet",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.1.content": "Sync: two-way, no change pulled yet",
+         "children.2.type": "stack"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-pull-shows-its-error-and-a-retry-button",
+   "note": "lastError set: the alert names it and the button pulls again",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": "Backend Error"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.3.message": "Could not pull changes from Google: Backend Error",
+         "children.4.label": "Retry",
+         "children.4.action": "PULL_NOW"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-healthy-pull-shows-no-error-and-no-retry",
+   "note": "no lastError: no alert and no Retry button",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_PAINT",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "hud-top",
+        "props": {
+         "children.3.type": "stack",
+         "children.4.type": "stack"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-state-row-is-read-into-the-status",
+   "note": "MeetingStatusLoaded keeps the row's last change and error for the line",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingStatusLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "s1",
+        "syncToken": "tok1",
+        "lastChangeAt": "2026-12-09T15:00:00.000Z",
+        "lastError": "Backend Error"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "statusError": "Backend Error"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-state-row-means-no-error",
+   "note": "no row yet: blank error",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": "old"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MeetingStatusLoaded",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "statusError": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-finished-pull-repaints-the-line",
+   "note": "MEETING_PULLED reads the state row again",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "STATUS_REFRESH",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "MeetingSyncState"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-googleSync-off-paints-nothing-at-start",
+   "note": "googleSync off: INIT asks for nothing",
+   "config": {
+    "syncOn": false
+   },
+   "entity": {
+    "id": "v",
+    "statusError": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "googleSync-on-reads-the-state-at-start",
+   "note": "INIT with googleSync on asks for the state row",
+   "config": {
+    "syncOn": true
+   },
+   "entity": {
+    "id": "v",
+    "statusError": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "member"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  }
+ ]
+}

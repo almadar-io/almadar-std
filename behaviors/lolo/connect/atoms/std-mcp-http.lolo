@@ -1,0 +1,85 @@
+app std-mcp-http [
+  version: "1.0.0",
+  inbound: ["mcp"],
+  description: "std-mcp-http — an MCP server over streamable HTTP: the inbound hook mcp (/api/hooks/mcp) takes one JSON-RPC message per POST and answers it with application/json, or 202 with no body for a notification. The server's name, version, instructions, tools and prompts are config; std-mcp-rpc does the protocol. The program that composes it answers each MCP_TOOL_CALL with MCP_TOOL_RESULT or MCP_TOOL_ERROR."
+]
+;; @capabilities "remote MCP server, MCP over HTTP, tools for coding agents at a URL, streamable HTTP model context protocol"
+
+uses Rpc from "std/behaviors/std-mcp-rpc"
+
+type McpJson = string | number | boolean | [McpJson?] | Map string McpJson?
+type McpTool = { name : string!, description : string!, inputSchema : Map string McpJson?! }
+type McpPromptArg = { name : string!, description : string!, required : boolean!, default : string! }
+type McpPrompt = { name : string!, description : string!, arguments : [McpPromptArg]!, text : string! }
+
+orbital McpHttpOrbital {
+  entity McpHttpSession [runtime] {
+    id : string!
+    served : number = 0
+  }
+
+  trait McpProtocol = Rpc.traits.McpRpc {
+    listens {
+      McpHttp.MCP_SERVE -> MCP_SERVE
+      McpHttp.MCP_MESSAGE -> MCP_MESSAGE
+    }
+  }
+
+  trait McpHttp -> McpHttpSession {
+    initial: open
+
+    state open {
+      INIT -> open
+      MCP_POSTED -> open when (and (!= @config.resourceMetadata "") (= @user.role "anonymous"))
+        (emit MCP_ANSWERED { status: 401 body: (json/stringify { error: "invalid_token", error_description: "Sign in: this MCP server needs a bearer token." }) headers: { "content-type": "application/json", "www-authenticate": (str/concat "Bearer resource_metadata=\"" @config.resourceMetadata "\"") } })
+      MCP_POSTED -> open when (or (= @config.resourceMetadata "") (!= @user.role "anonymous"))
+        (set @entity.served (+ @entity.served 1))
+        (emit MCP_SERVE { name: @config.name version: @config.version instructions: @config.instructions tools: @config.tools prompts: @config.prompts callable: [] })
+        (emit MCP_MESSAGE { text: ?rawBody })
+      MCP_REPLIED -> open when @payload.notification
+        (emit MCP_ANSWERED { status: 202 body: "" })
+      MCP_REPLIED -> open when (not @payload.notification)
+        (emit MCP_ANSWERED { status: 200 body: @payload.text headers: { "content-type": "application/json" } })
+    }
+
+    emits {
+      MCP_ANSWERED -> internal { status : number! body : string! headers : Map string string }
+        @description "The HTTP answer to one POST: the JSON-RPC reply, or 202 for a notification."
+      MCP_SERVE -> internal { name : string! version : string! instructions : string! tools : [McpTool]! prompts : [McpPrompt]! callable : [string]! }
+        @description "Internal: the server's declared tools and prompts, handed to the protocol before each message."
+        @tier "internal"
+      MCP_MESSAGE -> internal { text : string! }
+        @description "Internal: the POST body, one JSON-RPC message."
+        @tier "internal"
+    }
+
+    listens {
+      MCP_POSTED -> inbound "mcp" answers MCP_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "One MCP JSON-RPC message, POSTed by an MCP client."
+        @synonyms "MCP endpoint, remote MCP server, streamable HTTP"
+      MCP_REPLIED { text : string! notification : boolean! }
+        @description "The protocol's reply to the message."
+      McpProtocol.MCP_REPLY -> MCP_REPLIED
+    }
+
+    config {
+      name : string = "mcp"
+        @description "The server name MCP clients see."
+      version : string = "1.0.0"
+        @description "The server version MCP clients see."
+      instructions : string = ""
+        @description "What the server is for, sent to the agent on initialize."
+      tools : [McpTool] = []
+        @description "The tools tools/list shows; tools/call for any of them reaches the composing program as MCP_TOOL_CALL."
+      resourceMetadata : string = ""
+        @description "The URL of this server's OAuth protected resource metadata (std-oauth-resource). Set, a POST with no signed-in viewer answers 401 with WWW-Authenticate: Bearer resource_metadata=<url>, the MCP authorization start; empty, every POST is served."
+      prompts : [McpPrompt] = []
+        @description "The prompts prompts/list shows; {{argument}} in a prompt's text is replaced by the given argument or its default."
+    }
+  }
+
+  page boot as McpHttpStart -> McpHttp, McpProtocol
+}

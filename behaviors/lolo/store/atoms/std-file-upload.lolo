@@ -9,6 +9,10 @@ uses Spec from "almadar-std/file-upload"
 orbital FileUploadOrbital {
   entity UploadTarget [runtime, shared] {
     id : string!
+    fileName : string @intrinsic @description "The name of the file being uploaded, held until storage answers." = ""
+    fileType : string @intrinsic @description "The content type of the file being uploaded." = ""
+    fileSize : number @intrinsic @description "The byte size of the file being uploaded." = 0
+    pendingFile : file? @intrinsic @description "The chosen file, held while its random key is drawn (randomKey on)." = null
   }
 
   trait FileUpload -> @rebindable UploadTarget {
@@ -16,25 +20,51 @@ orbital FileUploadOrbital {
 
     state ready {
       INIT -> ready
-        (render-ui main <Stack direction={vertical} gap={md}>
+        (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
           {@config.formTrait}
-        </Stack>)
+        </Stack>))
       UPLOAD -> ready when (== (array/len ?files) 0)
         (notify error @config.failedMessage)
-      UPLOAD -> uploading when (> (array/len ?files) 0)
-        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, file: (array/first ?files), maxSize: @config.maxSize })
-        (render-ui main <Stack direction={vertical} gap={md}>
+      UPLOAD -> naming when (and (> (array/len ?files) 0) @config.randomKey)
+        (set @entity.fileName (default (object/get (array/first ?files) "name") ""))
+        (set @entity.fileType (object/get (array/first ?files) "type" ""))
+        (set @entity.fileSize (object/get (array/first ?files) "size" 0))
+        (set @entity.pendingFile (array/first ?files))
+        (random-bytes 16 { emit: { success: UPLOAD_KEY_DRAWN, failure: UPLOAD_KEY_FAILED } })
+        (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
           {@config.uploadingTrait}
-        </Stack>)
+        </Stack>))
+      UPLOAD -> uploading when (and (> (array/len ?files) 0) (not @config.randomKey))
+        (set @entity.fileName (default (object/get (array/first ?files) "name") ""))
+        (set @entity.fileType (object/get (array/first ?files) "type" ""))
+        (set @entity.fileSize (object/get (array/first ?files) "size" 0))
+        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, file: (array/first ?files), maxSize: @config.maxSize })
+        (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
+          {@config.uploadingTrait}
+        </Stack>))
+    }
+
+    state naming {
+      INIT -> ready
+        (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
+          {@config.formTrait}
+        </Stack>))
+      UPLOAD_KEY_DRAWN -> uploading when (!= @entity.pendingFile null)
+        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, key: (str/concat @config.keyPrefix ?value "-" (str/replace-pattern @entity.fileName "[^\\p{L}\\p{N}._-]" "_")), file: @entity.pendingFile, maxSize: @config.maxSize })
+        (set @entity.pendingFile null)
+      UPLOAD_KEY_FAILED -> ready
+        (set @entity.pendingFile null)
+        (notify error @config.failedMessage)
     }
 
     state uploading {
       INIT -> ready
-        (render-ui main <Stack direction={vertical} gap={md}>
+        (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
           {@config.formTrait}
-        </Stack>)
+        </Stack>))
       FILE_STORED -> ready
         (notify success @config.storedMessage)
+        (emit FILE_UPLOADED { key: ?key, url: (default ?url ""), name: @entity.fileName, size: (default ?size @entity.fileSize), mimeType: @entity.fileType })
       FILE_STORE_FAILED -> ready
         (notify error @config.failedMessage)
     }
@@ -44,10 +74,31 @@ orbital FileUploadOrbital {
         acl : string
         bucket : string?
         file : file
+        key : string
         maxSize : number
       }
-        @description "Ask the storage atom to store the chosen file."
+        @description "Ask the storage atom to store the chosen file; key is set only when randomKey is on."
         @tier "secondary"
+      UPLOAD_KEY_DRAWN {
+        value : string!
+      }
+        @description "Internal: the file's random key was drawn."
+        @tier "internal"
+      UPLOAD_KEY_FAILED {
+        error : string
+      }
+        @description "Internal: no random key could be drawn."
+        @tier "internal"
+      FILE_UPLOADED -> external {
+        key : string!
+        url : string
+        name : string
+        size : number
+        mimeType : string
+      }
+        @description "The chosen file is stored: its key, address, name, byte size and content type, for a consumer that keeps the result."
+        @synonyms "file stored result, upload result, stored file"
+        @tier "primary"
     }
 
     listens {
@@ -59,6 +110,8 @@ orbital FileUploadOrbital {
         @tier "presentation"
       FILE_STORED {
         key : string!
+        url : string
+        size : number
       }
         @description "The file has been stored."
         @synonyms "uploaded, added, attached"
@@ -73,6 +126,11 @@ orbital FileUploadOrbital {
     }
 
     config {
+      headless : boolean = false
+        @label "Headless"
+        @description "On: the atom draws nothing in any state, so a trait that drives the upload (UPLOAD in, STORAGE_UPLOAD and FILE_UPLOADED out) owns the screen; off draws the form and the uploading view as usual."
+        @synonyms "no ui, invisible, driven upload, background upload"
+        @tier "presentation"
       formTrait : trait
         @label "Form trait"
         @description "Trait rendered as the upload form"
@@ -92,6 +150,14 @@ orbital FileUploadOrbital {
       maxSize : number = 10485760
         @label "Max size"
         @description "Largest file accepted, in bytes."
+        @tier "domain"
+      randomKey : boolean = false
+        @label "Random key"
+        @description "Store the file under keyPrefix + a random value + its sanitised name, so a public link is unguessable; off keeps storage's own key."
+        @tier "domain"
+      keyPrefix : string = ""
+        @label "Key prefix"
+        @description "Prefix of the stored key when randomKey is on."
         @tier "domain"
       storedMessage : string = (i18n/t "stored")
         @label "Stored message"

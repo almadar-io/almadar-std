@@ -1,0 +1,242 @@
+app std-oauth-resource [
+  version: "1.0.0",
+  inbound: ["oauth-protected-resource", "oauth-authorization-server"],
+  signIn: "/login",
+  entries: ["/oauth/authorize?client_id&redirect_uri&state&code_challenge&code_challenge_method&response_type&resource&scope"],
+  net: { "127.0.0.1:8080": [tcp] },
+  description: "std-oauth-resource — lets a native OAuth client such as a coding agent's MCP connection sign in to an app as the person using it, with std-auth-issuer as the authorization server. Two hooks publish the metadata a client discovers: oauth-protected-resource (RFC 9728) names the app origin as the authorization server, and oauth-authorization-server (RFC 8414) names the app's /oauth/authorize page and the issuer's oauth-token and oauth-register endpoints, S256 PKCE and public clients only. The authorize page asks the signed-in person to allow the client; Allow reads the person's own ID token (auth/sign-in { method: \"session\" }) and asks the issuer's oauth-code hook from the server (std-http-client, on the box the app shares with the issuer by default) for a one-time code bound to the client, its loopback redirect URI and its code challenge, then sends the browser to the redirect URI with the code and state. Deny sends it there with error=access_denied. The person signs in as usual first: the page is authenticated."
+]
+;; @capabilities "oauth authorization server metadata, oauth consent page, mcp sign-in, protected resource metadata"
+
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+
+type OAuthCodeReply = { code : string! }
+type OAuthErrorReply = { error : string! }
+
+orbital OAuthResourceOrbital {
+  entity OAuthConsent [runtime] {
+    id : string!
+    clientId : string @description "The client_id the client registered." = ""
+    redirectUri : string @description "Where the browser goes back to: a loopback URI the client listens on." = ""
+    state : string @description "The client's state, sent back unchanged." = ""
+    challenge : string @description "The PKCE S256 code challenge." = ""
+    error : string @description "Why the page cannot go on." = ""
+    email : string @description "Who the client will act as: the signed-in person's email." = ""
+    idToken : string @description "The signed-in person's own ID token, read when the page opens; the issuer turns it into the client's code." = ""
+  }
+
+  entity OAuthMetaRun [runtime] {
+    id : string!
+    served : number @description "Metadata documents answered." = 0
+  }
+
+  trait OAuthConsent -> OAuthConsent [client] {
+    initial: asking
+
+    state asking {
+      INIT -> asking when (and (= (default ?response_type "") "code") (= (default ?code_challenge_method "") "S256") (!= (default ?code_challenge "") "") (!= (default ?client_id "") "") (array/some @config.redirectPrefixes (fn p (str/startsWith (default ?redirect_uri "") @p))))
+        (set @entity.clientId ?client_id)
+        (set @entity.redirectUri ?redirect_uri)
+        (set @entity.state (default ?state ""))
+        (set @entity.challenge ?code_challenge)
+        (set @entity.error "")
+        (auth/sign-in { method: "session" } { emit: { success: SESSION_READ, failure: SESSION_MISSING } })
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: typography, color: muted, content: "Checking who you are…" }] })
+      INIT -> asking when (not (and (= (default ?response_type "") "code") (= (default ?code_challenge_method "") "S256") (!= (default ?code_challenge "") "") (!= (default ?client_id "") "") (array/some @config.redirectPrefixes (fn p (str/startsWith (default ?redirect_uri "") @p)))))
+        (set @entity.error "This sign-in link is not one a coding agent can use: start again from the agent.")
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: alert, variant: error, message: @entity.error }] })
+      SESSION_READ -> asking
+        (set @entity.email (default ?email ""))
+        (set @entity.idToken (default ?idToken ""))
+        (render-ui main { type: box, className: "min-h-screen w-full", children: [{ type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: card, children: [{ type: stack, direction: vertical, gap: md, children: [
+          { type: typography, variant: h3, content: (str/concat "Allow a coding agent to work in " @config.appName "?") }
+          { type: typography, color: muted, content: (if (= @entity.email "") "It will act as you, and see and change what you can." (str/concat "It will act as you, " @entity.email ", and see and change what you can.")) }
+          { type: typography, size: sm, color: muted, content: (str/concat "It asked from " @entity.redirectUri ", on this computer.") }
+          { type: stack, direction: horizontal, gap: sm, align: center, children: [
+            { type: button, variant: primary, label: "Allow", action: ALLOW }
+            { type: button, variant: ghost, label: "Deny", action: DENY }
+          ] }
+        ] }] }] }] })
+      SESSION_MISSING -> asking
+        (set @entity.error "You are not signed in any more: sign in and open the agent's link again.")
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: alert, variant: error, message: @entity.error }] })
+      ALLOW -> working
+        (emit CODE_ASKED { idToken: @entity.idToken, clientId: @entity.clientId, redirectUri: @entity.redirectUri, codeChallenge: @entity.challenge })
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: typography, color: muted, content: "Signing the agent in…" }] })
+      DENY -> asking
+        (navigate (str/concat @entity.redirectUri (if (str/includes @entity.redirectUri "?") "&" "?") "error=access_denied&state=" (str/encode-uri-component @entity.state)))
+    }
+
+    state working {
+      INIT -> asking
+        (set @entity.error "")
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: typography, color: muted, content: "Open the agent's sign-in link again to go on." }] })
+      CODE_GIVEN -> working
+        (navigate (str/concat @entity.redirectUri (if (str/includes @entity.redirectUri "?") "&" "?") "code=" (str/encode-uri-component @payload.code) "&state=" (str/encode-uri-component @entity.state)))
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: alert, variant: success, message: "The agent is signed in. You can close this tab." }, { type: button, variant: ghost, label: (str/concat "Back to " @config.appName), action: HOME }] }] })
+      HOME -> working
+        (navigate "/")
+      CODE_REFUSED -> asking
+        (set @entity.error (str/concat "The agent could not be signed in (" @payload.error "). Start again from the agent."))
+        (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: alert, variant: error, message: @entity.error }] })
+    }
+
+    emits {
+      CODE_ASKED -> internal { idToken : string! clientId : string! redirectUri : string! codeChallenge : string! }
+        @description "Internal: Allow was clicked; the server asks the issuer for a code."
+        @tier "internal"
+    }
+
+    listens {
+      INIT {
+        client_id : string
+        redirect_uri : string
+        state : string
+        code_challenge : string
+        code_challenge_method : string
+        response_type : string
+        resource : string
+        scope : string
+      }
+      ALLOW {}
+        @description "The person allows the client."
+      DENY {}
+        @description "The person refuses the client."
+      HOME {}
+        @description "Back to the app, once the agent is signed in."
+      SESSION_READ { uid : string email : string displayName : string idToken : string }
+        @tier "internal"
+      SESSION_MISSING { error : string }
+        @tier "internal"
+      CODE_GIVEN { code : string! }
+        @tier "internal"
+      OAuthCodeAsk.OAUTH_CODE_GIVEN -> CODE_GIVEN
+      CODE_REFUSED { error : string! }
+        @tier "internal"
+      OAuthCodeAsk.OAUTH_CODE_REFUSED -> CODE_REFUSED
+    }
+
+    config {
+      appName : string = "this app"
+        @description "The app's name, shown on the consent card."
+      redirectPrefixes : [string] = ["http://localhost:", "http://127.0.0.1:", "http://localhost/", "http://127.0.0.1/"]
+        @description "The redirect URI prefixes the page sends a browser to: loopback only, for native clients (RFC 8252); the issuer checks the same."
+    }
+  }
+
+  trait OAuthCodeAsk -> OAuthConsent {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CODE_ASK -> idle
+        (emit OAUTH_HTTP_SEND { key: "oauth-code", method: "POST", target: @config.codeTarget, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.appId, idToken: @payload.idToken, clientId: @payload.clientId, redirectUri: @payload.redirectUri, codeChallenge: @payload.codeChallenge, codeChallengeMethod: "S256" })), stream: "none" })
+      CODE_REPLIED -> idle when (and (= @payload.status 200) (json/valid (default (bytes/to-string @payload.body) "")))
+        (emit OAUTH_CODE_GIVEN { code: (object/get (default (json/parse (default (bytes/to-string @payload.body) "") OAuthCodeReply) { code: "" }) "code" "") })
+      CODE_REPLIED -> idle when (not (and (= @payload.status 200) (json/valid (default (bytes/to-string @payload.body) ""))))
+        (log (str/concat "oauth-resource.code-refused: " @payload.status " " (default (bytes/to-string @payload.body) "")) warn)
+        (emit OAUTH_CODE_REFUSED { error: (if (json/valid (default (bytes/to-string @payload.body) "")) (object/get (default (json/parse (default (bytes/to-string @payload.body) "") OAuthErrorReply) { error: "" }) "error" "") (str/concat "status " @payload.status)) })
+      CODE_FAILED -> idle
+        (log (str/concat "oauth-resource.issuer-unreachable: " @payload.error) warn)
+        (emit OAUTH_CODE_REFUSED { error: "issuer-unreachable" })
+    }
+
+    emits {
+      OAUTH_HTTP_SEND -> internal { key : string! method : string! target : string! headers : [{ name : string!, value : string! }]! body : bytes! stream : string! }
+        @tier "internal"
+      OAUTH_CODE_GIVEN -> internal { code : string! }
+        @description "The issuer answered a code for the client."
+        @tier "internal"
+      OAUTH_CODE_REFUSED -> internal { error : string! }
+        @description "The issuer refused, or could not be reached."
+        @tier "internal"
+    }
+
+    listens {
+      CODE_ASK { idToken : string! clientId : string! redirectUri : string! codeChallenge : string! }
+        @tier "internal"
+      OAuthConsent.CODE_ASKED -> CODE_ASK
+      CODE_REPLIED { key : string! status : number! headers : Map string string body : bytes! }
+        @tier "internal"
+      OAuthHttp.HTTP_REPLIED -> CODE_REPLIED
+      CODE_FAILED { key : string! error : string! kind : string! }
+        @tier "internal"
+      OAuthHttp.HTTP_FAILED -> CODE_FAILED
+    }
+
+    config {
+      appId : string = "app"
+        @description "The app id the issuer knows this app by: the audience of its tokens."
+      codeTarget : string = "/apps/almadar-auth/api/hooks/oauth-code"
+        @description "The request target of the issuer's oauth-code hook on the server OAuthHttp reaches."
+    }
+  }
+
+  trait OAuthHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      OAuthHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait OAuthHttp = Http.traits.HttpClient {
+    config {
+      host: "127.0.0.1"
+      port: 8080
+      tls: false
+      serverName: "127.0.0.1"
+    }
+    listens {
+      OAuthCodeAsk.OAUTH_HTTP_SEND -> HTTP_SEND
+      OAuthHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      OAuthHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      OAuthHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait OAuthMetadata -> OAuthMetaRun {
+    initial: open
+
+    state open {
+      INIT -> open
+      RESOURCE_ASKED -> open
+        (set @entity.served (+ @entity.served 1))
+        (emit METADATA_ANSWERED { status: 200, body: (json/stringify { resource: (str/concat @config.appOrigin @config.resourcePath), authorization_servers: (list @config.appOrigin), bearer_methods_supported: ["header"], resource_name: @config.appName }), headers: { "content-type": "application/json", "cache-control": "no-store" } })
+      SERVER_ASKED -> open
+        (set @entity.served (+ @entity.served 1))
+        (emit METADATA_ANSWERED { status: 200, body: (json/stringify { issuer: @config.appOrigin, authorization_endpoint: (str/concat @config.appOrigin "/oauth/authorize"), token_endpoint: (str/concat @config.issuerOrigin "/v1/oauth-token"), registration_endpoint: (str/concat @config.issuerOrigin "/v1/oauth-register"), response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] }), headers: { "content-type": "application/json", "cache-control": "no-store" } })
+    }
+
+    emits {
+      METADATA_ANSWERED -> internal { status : number! body : string! headers : Map string string }
+        @description "A metadata document."
+    }
+
+    listens {
+      RESOURCE_ASKED -> inbound "oauth-protected-resource" answers METADATA_ANSWERED {
+        headers : Map string string
+        rawBody : string
+      }
+        @description "OAuth protected resource metadata (RFC 9728), served at /.well-known/oauth-protected-resource."
+      SERVER_ASKED -> inbound "oauth-authorization-server" answers METADATA_ANSWERED {
+        headers : Map string string
+        rawBody : string
+      }
+        @description "OAuth authorization server metadata (RFC 8414), served at /.well-known/oauth-authorization-server."
+    }
+
+    config {
+      appName : string = "this app"
+        @description "The app's name, in the resource metadata."
+      appOrigin : string = "http://app.localhost:8088"
+        @description "The app's public origin: the protected resource and the authorization server identifier."
+      resourcePath : string = "/api/hooks/mcp"
+        @description "The protected resource's path under the app origin."
+      issuerOrigin : string = "http://auth.localhost:8088"
+        @description "The issuer's public origin, where clients register and exchange codes."
+    }
+  }
+
+  page "/oauth/authorize?client_id&redirect_uri&state&code_challenge&code_challenge_method&response_type&resource&scope" as OAuthAuthorize -> OAuthConsent, OAuthCodeAsk, OAuthHttp, OAuthHttpFrame [access: authenticated]
+  page boot as OAuthResourceStart -> OAuthMetadata
+}

@@ -1,0 +1,54 @@
+{
+ "atom": "../ui/core/atoms/std-record-detail.lolo",
+ "trait": "RecordLinkChips",
+ "note": "linkFields paint one ghost button per non-empty field of the loaded row; each press is RELATION_OPEN.",
+ "cases": [
+  {
+   "id": "a-chip-per-non-empty-link-field",
+   "config": {"linkFields": [{"field": "ownerId", "kind": "person", "label": "Owner"}, {"field": "managerId", "kind": "person", "label": "Manager"}]},
+   "entity": {"id": "r1"},
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SHOW_LINKS",
+     "payload": {"data": {"id": "r1", "ownerId": "u7", "managerId": ""}},
+     "expect": {
+      "state": "idle",
+      "rendered": [{"slot": "main", "props": {"type": "stack", "children.0.type": "button", "children.0.label": "Owner", "children.0.action": "RELATION_OPEN", "children.0.actionPayload": {"field": "ownerId", "id": "u7", "name": "", "kind": "person"}}}]
+     },
+     "options": {"render": true, "renderProps": true}
+    }
+   ]
+  },
+  {
+   "id": "control-a-hydrated-row-labels-the-chip-from-its-label-field",
+   "config": {"linkFields": [{"field": "owner", "kind": "person", "labelField": "name"}]},
+   "entity": {"id": "r1"},
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SHOW_LINKS",
+     "payload": {"data": {"id": "r1", "owner": {"id": "u7", "name": "Ada"}}},
+     "expect": {
+      "state": "idle",
+      "rendered": [{"slot": "main", "props": {"children.0.label": "Ada", "children.0.actionPayload": {"field": "owner", "id": "u7", "name": "Ada", "kind": "person"}}}]
+     },
+     "options": {"render": true, "renderProps": true}
+    }
+   ]
+  },
+  {
+   "id": "control-no-link-fields-paints-nothing",
+   "entity": {"id": "r1"},
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SHOW_LINKS",
+     "payload": {"data": {"id": "r1", "ownerId": "u7"}},
+     "expect": {"state": "idle", "rendered": []},
+     "options": {"render": true, "renderProps": true}
+    }
+   ]
+  }
+ ]
+}

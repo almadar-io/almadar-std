@@ -1,0 +1,221 @@
+{
+  "atom": "agent/atoms/std-agent-draft.lolo",
+  "trait": "AgentDraftBar",
+  "note": "std-agent-draft AgentDraftBar draws the drafts of the targets its page shows; Save hands the draft to the app and deletes it only after the app commits; Discard deletes it.",
+  "cases": [
+    {
+      "id": "a-draft-of-a-shown-target-reloads",
+      "steps": [
+        {
+          "event": "DRAFT_STAGED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ]
+          },
+          "payload": {
+            "target": "lesson:g:c",
+            "kind": "lesson"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DraftsReload"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-draft-of-another-target-is-ignored",
+      "steps": [
+        {
+          "event": "DRAFT_STAGED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ]
+          },
+          "payload": {
+            "target": "lesson:g:other",
+            "kind": "lesson"
+          },
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "DraftsReload": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "save-hands-the-draft-to-the-app",
+      "steps": [
+        {
+          "event": "SAVE_DRAFT",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ],
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "T",
+                "value": "New text",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "pendingId": ""
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "pendingId": "r1"
+            },
+            "emits": [
+              {
+                "event": "DRAFT_ACCEPTED",
+                "payload": {
+                  "id": "r1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "value": "New text",
+                  "items": [
+                    {
+                      "label": "Module 1",
+                      "refs": [
+                        "c1"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-second-save-while-one-is-in-flight-does-nothing",
+      "steps": [
+        {
+          "event": "SAVE_DRAFT",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ],
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "T",
+                "value": "V",
+                "items": [],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "pendingId": "r1"
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "DRAFT_ACCEPTED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-commit-deletes-the-draft",
+      "steps": [
+        {
+          "event": "DRAFT_COMMITTED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pendingId": "r1"
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-commit-keeps-the-draft",
+      "steps": [
+        {
+          "event": "DRAFT_COMMIT_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pendingId": "r1",
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "T",
+                "value": "V",
+                "items": [],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ]
+          },
+          "payload": {
+            "id": "r1",
+            "error": "store down"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "pendingId": ""
+            },
+            "emitCounts": {
+              "DRAFT_ACCEPTED": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

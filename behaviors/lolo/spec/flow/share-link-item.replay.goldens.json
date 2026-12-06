@@ -1,0 +1,797 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "ReviewLinkGuest",
+  "note": "On an item page the holder pins comments with the typed name (an image x, y; a video at a second), compares a version with the one before, and decides once per version with a note; every write needs the resolved token and an open version.",
+  "cases": [
+    {
+      "id": "a-holder-leaves-a-pin-on-an-image-under-the-typed-name-and-token-id",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "from": "open",
+          "payload": {
+            "x": 20,
+            "y": 30,
+            "time": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "pinOpen": true,
+              "pinX": 20,
+              "pinY": 30
+            }
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner"
+          }
+        },
+        {
+          "event": "PIN_BODY_TYPED",
+          "from": "open",
+          "payload": {
+            "value": "Logo bigger"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open"
+          }
+        },
+        {
+          "event": "PIN_SAVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "LINK_PIN_ADD",
+                "payload": {
+                  "subject": "r2",
+                  "tokenId": "h1",
+                  "authorName": "Petra Kos",
+                  "body": "Logo bigger",
+                  "x": 20,
+                  "y": 30,
+                  "timeSec": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-holder-leaves-a-pin-on-a-video-at-a-second",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "from": "open",
+          "payload": {
+            "x": 50,
+            "y": 40,
+            "time": 12
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "pinTime": 12
+            }
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "video",
+            "viewMediaUrl": "https://cdn.example/b2.mp4",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner"
+          }
+        },
+        {
+          "event": "PIN_BODY_TYPED",
+          "from": "open",
+          "payload": {
+            "value": "Cut here"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open"
+          }
+        },
+        {
+          "event": "PIN_SAVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "LINK_PIN_ADD",
+                "payload": {
+                  "subject": "r2",
+                  "authorName": "Petra Kos",
+                  "timeSec": 12,
+                  "x": 50,
+                  "y": 40
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-needs-the-typed-name",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_SAVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "neverEmits": [
+              "LINK_PIN_ADD"
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "",
+            "pendingTargetId": "banner",
+            "pinBody": "Logo bigger"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-needs-a-comment",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_SAVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "neverEmits": [
+              "LINK_PIN_ADD"
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "pinBody": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-pin-is-left-without-a-resolved-token",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_SAVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "neverEmits": [
+              "LINK_PIN_ADD"
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "pinBody": "Logo bigger"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-decided-version-takes-no-pin",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_PLACE",
+          "from": "open",
+          "payload": {
+            "x": 20,
+            "y": 30,
+            "time": 0
+          },
+          "expect": {
+            "fired": false
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": false,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner"
+          }
+        },
+        {
+          "event": "PIN_SAVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "neverEmits": [
+              "LINK_PIN_ADD"
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": false,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "pinBody": "late"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pins-read-for-a-subject-replace-only-that-subjects-pins",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PINS",
+          "from": "open",
+          "payload": {
+            "subjects": [
+              {
+                "subject": "r2",
+                "pins": [
+                  {
+                    "id": "p2",
+                    "x": 5,
+                    "y": 6,
+                    "time": 0,
+                    "label": "Petra Kos: Move it",
+                    "resolved": false
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "PAINT"
+              }
+            ],
+            "entity": {
+              "pins": [
+                {
+                  "subject": "r1",
+                  "pins": [
+                    {
+                      "id": "p1",
+                      "x": 10,
+                      "y": 10,
+                      "time": 0,
+                      "label": "Petra Kos: Logo bigger",
+                      "resolved": true
+                    }
+                  ]
+                },
+                {
+                  "subject": "r2",
+                  "pins": [
+                    {
+                      "id": "p2",
+                      "x": 5,
+                      "y": 6,
+                      "time": 0,
+                      "label": "Petra Kos: Move it",
+                      "resolved": false
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "pins": [
+              {
+                "subject": "r1",
+                "pins": [
+                  {
+                    "id": "p1",
+                    "x": 10,
+                    "y": 10,
+                    "time": 0,
+                    "label": "Petra Kos: Logo bigger",
+                    "resolved": true
+                  }
+                ]
+              },
+              {
+                "subject": "r2",
+                "pins": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-compare-toggles-between-the-two-versions",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "COMPARE_TOGGLE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "PAINT"
+              }
+            ],
+            "entity": {
+              "compare": true
+            }
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "pins": [
+              {
+                "subject": "r1",
+                "pins": [
+                  {
+                    "id": "p1",
+                    "x": 10,
+                    "y": 10,
+                    "time": 0,
+                    "label": "Petra Kos: Logo bigger",
+                    "resolved": true
+                  }
+                ]
+              },
+              {
+                "subject": "r2",
+                "pins": []
+              }
+            ]
+          }
+        },
+        {
+          "event": "COMPARE_TOGGLE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "compare": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-holder-approves-an-item-and-the-decision-is-kept-in-its-history",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "APPROVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "deciding",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ReviewRequest"
+              },
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewDecision"
+              }
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-holder-requests-changes-with-a-note",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "REQUEST_CHANGES",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "deciding",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ReviewRequest"
+              },
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewDecision"
+              }
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "draftNote": "Logo bigger"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-changes-need-a-note-on-a-hub-item",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "REQUEST_CHANGES",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "neverEmits": [
+              "LINK_DECIDED"
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "draftNote": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-approval-needs-the-name-on-a-hub-item",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "APPROVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open"
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "",
+            "pendingTargetId": "banner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-decided-version-takes-no-second-decision",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "APPROVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open"
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": false,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner"
+          }
+        },
+        {
+          "event": "REQUEST_CHANGES",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open"
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": false,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "draftNote": "x"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-decision-is-taken-without-a-resolved-token",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "APPROVE",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open"
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-saved-hub-decision-is-announced-with-its-scope-and-version",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "DecisionSaved",
+          "from": "deciding",
+          "payload": {
+            "id": "r2",
+            "status": "done"
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "emits": [
+              {
+                "event": "LINK_DECIDED",
+                "payload": {
+                  "targetId": "banner",
+                  "decision": "changes-requested",
+                  "reviewerName": "Petra Kos",
+                  "note": "Logo bigger",
+                  "scopeId": "client-1",
+                  "version": 2
+                }
+              }
+            ]
+          },
+          "entity": {
+            "linkKind": "hub",
+            "scopeId": "client-1",
+            "wantedItem": "banner",
+            "openHash": "h1",
+            "openToken": "tok123",
+            "curId": "r2",
+            "prevId": "r1",
+            "viewSubject": "r2",
+            "viewOpen": true,
+            "viewVersion": 2,
+            "viewMediaType": "image",
+            "viewMediaUrl": "https://cdn.example/b2.png",
+            "viewTitle": "Banner",
+            "draftName": "Petra Kos",
+            "pendingTargetId": "banner",
+            "pendingDecision": "changes-requested",
+            "draftNote": "Logo bigger"
+          }
+        }
+      ]
+    }
+  ]
+}

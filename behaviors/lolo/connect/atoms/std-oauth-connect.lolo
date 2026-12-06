@@ -5,7 +5,7 @@ app std-oauth-connect [
   egress: ["https://accounts.google.com", "https://oauth2.googleapis.com", "https://openidconnect.googleapis.com", "https://github.com", "https://api.github.com"],
   net: { "accounts.google.com:443": [tcp], "openidconnect.googleapis.com:443": [tcp], "oauth2.googleapis.com:443": [tcp], "api.github.com:443": [tcp] }
 ]
-;; Consumers: `orbital GoogleCalendarConnect = Connect.orbitals.OAuthConnectOrbital { config { oauthProvider: google, publicClientId: "<id>", callbackUrl: "https://<host>/settings/connect/callback/{code}/{state}", requestedScopes: [...] } }`; the host maps the provider's ?code&state redirect onto the callback page's path parameters.
+;; Consumers: `orbital GoogleCalendarConnect = Connect.orbitals.OAuthConnectOrbital { config { oauthProvider: google, publicClientId: "<id>", callbackUrl: "https://<host>/settings/connect/callback", requestedScopes: [...] } }`; the callback page declares the code and state query names the provider returns (EXEC-ENDPOINT-7).
 
 orbital OAuthConnectOrbital {
   uses OAuth from "std/behaviors/std-oauth"
@@ -48,7 +48,7 @@ orbital OAuthConnectOrbital {
       @tier "infra"
     callbackUrl : string = ""
       @label "Callback address"
-      @description "The absolute address the provider returns to after authorization; it must open the callback page, /settings/connect/callback/:code/:state, and be registered on the OAuth app."
+      @description "The absolute address the provider returns to after authorization; it must open the callback page, /settings/connect/callback, and be registered on the OAuth app."
       @synonyms "redirect uri, callback url"
       @tier "infra"
     requestedScopes : [string] = []
@@ -486,5 +486,5 @@ orbital OAuthConnectOrbital {
   }
 
   page "/settings/connect" as ConnectPage -> ConnectCard, ConnectOAuth, ConnectDiscoveryHttp, ConnectDiscoveryFrame, ConnectUserHttp, ConnectUserFrame, ConnectTimeout
-  page "/settings/connect/callback/:code/:state" as ConnectCallbackPage -> ConnectCallback, ConnectOAuth, ConnectDiscoveryHttp, ConnectDiscoveryFrame, ConnectUserHttp, ConnectUserFrame, ConnectTimeout
+  page "/settings/connect/callback?code&state" as ConnectCallbackPage -> ConnectCallback, ConnectOAuth, ConnectDiscoveryHttp, ConnectDiscoveryFrame, ConnectUserHttp, ConnectUserFrame, ConnectTimeout
 }

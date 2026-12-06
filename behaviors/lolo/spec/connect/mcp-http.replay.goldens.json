@@ -1,0 +1,88 @@
+{
+  "atom": "connect/atoms/std-mcp-http.lolo",
+  "trait": "McpHttp",
+  "note": "std-mcp-http: a POST is served, or, when the server names its protected resource metadata and nobody is signed in, answered 401 with the pointer an MCP client starts OAuth from.",
+  "cases": [
+    {
+      "id": "a-server-naming-its-resource-metadata-answers-an-anonymous-post-401-with-the-pointer",
+      "config": {
+        "resourceMetadata": "https://app.example/.well-known/oauth-protected-resource/api/hooks/mcp"
+      },
+      "steps": [
+        {
+          "event": "MCP_POSTED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+          },
+          "from": "open",
+          "entity": {
+            "id": "default",
+            "served": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MCP_ANSWERED",
+                "payload": {
+                  "status": 401,
+                  "headers": {
+                    "content-type": "application/json",
+                    "www-authenticate": "Bearer resource_metadata=\"https://app.example/.well-known/oauth-protected-resource/api/hooks/mcp\""
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_MESSAGE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "McpProtocol"
+      ]
+    },
+    {
+      "id": "control-a-server-naming-no-resource-metadata-serves-an-anonymous-post",
+      "config": {},
+      "steps": [
+        {
+          "event": "MCP_POSTED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+          },
+          "from": "open",
+          "entity": {
+            "id": "default",
+            "served": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MCP_MESSAGE",
+                "payload": {
+                  "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+                }
+              },
+              {
+                "event": "MCP_ANSWERED",
+                "payload": {
+                  "status": 200
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "McpProtocol"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,290 @@
+{
+  "atom": "agent/atoms/std-agent-draft.lolo",
+  "trait": "AgentDraftTool",
+  "note": "std-agent-draft AgentDraftTool keeps one draft per person, target and kind, answers the tool call once it is kept, and refuses kinds the app did not declare.",
+  "cases": [
+    {
+      "id": "an-undeclared-kind-is-refused",
+      "config": {
+        "kinds": [
+          "lesson"
+        ]
+      },
+      "steps": [
+        {
+          "event": "DRAFT_CHANGE",
+          "from": "ready",
+          "entity": {
+            "id": "d",
+            "callId": "c1"
+          },
+          "payload": {
+            "target": "lesson:g:c",
+            "kind": "poem",
+            "title": "x"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "kind must be one of: lesson"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "author"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-target-is-refused",
+      "config": {
+        "kinds": [
+          "lesson"
+        ]
+      },
+      "steps": [
+        {
+          "event": "DRAFT_CHANGE",
+          "from": "ready",
+          "entity": {
+            "id": "d",
+            "callId": "c1"
+          },
+          "payload": {
+            "target": " ",
+            "kind": "lesson",
+            "title": "x"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the target is empty"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "author"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-declared-kind-reads-the-targets-drafts",
+      "config": {
+        "kinds": [
+          "lesson"
+        ]
+      },
+      "steps": [
+        {
+          "event": "DRAFT_CHANGE",
+          "from": "ready",
+          "entity": {
+            "id": "d",
+            "callId": "c1"
+          },
+          "payload": {
+            "target": "lesson:g:c",
+            "kind": "lesson",
+            "title": "Shorter intro",
+            "value": "New text"
+          },
+          "expect": {
+            "state": "saving",
+            "entity": {
+              "target": "lesson:g:c",
+              "kind": "lesson",
+              "title": "Shorter intro",
+              "value": "New text"
+            },
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "author"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-draft-of-the-same-kind-is-replaced",
+      "steps": [
+        {
+          "event": "DraftsOfTarget",
+          "from": "saving",
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "target": "lesson:g:c",
+            "kind": "lesson",
+            "title": "T2",
+            "value": "V2"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "T",
+                "value": "V",
+                "items": [],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "saving",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-new-kind-creates-a-draft",
+      "steps": [
+        {
+          "event": "DraftsOfTarget",
+          "from": "saving",
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "target": "lesson:g:c",
+            "kind": "lesson",
+            "title": "T2",
+            "value": "V2"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "message",
+                "title": "T",
+                "value": "V",
+                "items": [],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "saving",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-over-the-cap-is-refused-not-duplicated",
+      "config": {
+        "maxDrafts": 1
+      },
+      "steps": [
+        {
+          "event": "DraftsOfTarget",
+          "from": "saving",
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "target": "lesson:g:c",
+            "kind": "lesson"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "T",
+                "value": "V",
+                "items": [],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "totalCount": 3
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the target has 3 drafts, over the maxDrafts cap of 1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-kept-draft-answers-the-call-and-tells-the-pages",
+      "steps": [
+        {
+          "event": "DraftKept",
+          "from": "saving",
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "target": "lesson:g:c",
+            "kind": "lesson",
+            "title": "Shorter intro"
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "Staged \"Shorter intro\" as a draft of lesson:g:c. It shows on that page for the person to save or discard; nothing has changed until they save it."
+                }
+              },
+              {
+                "event": "DRAFT_STAGED",
+                "payload": {
+                  "target": "lesson:g:c",
+                  "kind": "lesson"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

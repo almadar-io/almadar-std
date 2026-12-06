@@ -1,0 +1,270 @@
+{
+ "atom": "../ui/core/atoms/std-tabs.lolo",
+ "trait": "TabsItemTabs",
+ "cases": [
+  {
+   "id": "link-tabs-choosing-another-tab-navigates-to-its-page",
+   "note": "linkTabs on: choosing a tab goes to that tab's tabLinks href and leaves activeTab alone; navigation never reads tabs",
+   "config": {
+    "linkTabs": true,
+    "defaultTab": "overview",
+    "tabs": [
+     {
+      "id": "overview",
+      "label": "Overview"
+     },
+     {
+      "id": "details",
+      "label": "Details"
+     }
+    ],
+    "tabLinks": [
+     {
+      "id": "overview",
+      "href": "/p/overview"
+     },
+     {
+      "id": "details",
+      "href": "/p/details"
+     }
+    ]
+   },
+   "entity": {
+    "id": "e",
+    "activeTab": "overview"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "TAB_CHANGED",
+     "payload": {
+      "tabId": "details"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "navigate",
+        "arg0": [
+         "object/get",
+         [
+          "default",
+          [
+           "array/first",
+           [
+            "array/filter",
+            [
+             {
+              "id": "overview",
+              "href": "/p/overview"
+             },
+             {
+              "id": "details",
+              "href": "/p/details"
+             }
+            ],
+            [
+             "fn",
+             "t",
+             [
+              "=",
+              "@t.id",
+              "@payload.tabId"
+             ]
+            ]
+           ]
+          ],
+          {
+           "id": ""
+          }
+         ],
+         "href",
+         ""
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-link-tabs-choosing-the-active-tab-does-nothing",
+   "config": {
+    "linkTabs": true,
+    "tabs": [
+     {
+      "id": "overview",
+      "label": "Overview"
+     },
+     {
+      "id": "details",
+      "label": "Details"
+     }
+    ],
+    "tabLinks": [
+     {
+      "id": "overview",
+      "href": "/p/overview"
+     },
+     {
+      "id": "details",
+      "href": "/p/details"
+     }
+    ]
+   },
+   "entity": {
+    "id": "e",
+    "activeTab": "overview"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "TAB_CHANGED",
+     "payload": {
+      "tabId": "overview"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-link-tabs-off-switches-in-place",
+   "config": {
+    "tabs": [
+     {
+      "id": "overview",
+      "label": "Overview"
+     },
+     {
+      "id": "details",
+      "label": "Details"
+     }
+    ],
+    "tabLinks": [
+     {
+      "id": "overview",
+      "href": "/p/overview"
+     },
+     {
+      "id": "details",
+      "href": "/p/details"
+     }
+    ]
+   },
+   "entity": {
+    "id": "e",
+    "activeTab": "overview"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "TAB_CHANGED",
+     "payload": {
+      "tabId": "details"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "strip-renders-from-config-tabs-on-init",
+   "note": "the strip reads @config.tabs directly, not a copy in the entity",
+   "config": {
+    "tabs": [
+     {
+      "id": "overview",
+      "label": "Overview"
+     },
+     {
+      "id": "history",
+      "label": "History"
+     }
+    ],
+    "defaultTab": "overview"
+   },
+   "entity": {
+    "id": "e",
+    "activeTab": "overview"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "items.1.id": "history",
+         "items.1.label": "History",
+         "activeTab": "overview"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-tab-change-renders-from-config-tabs-and-selects",
+   "note": "control: choosing a tab re-renders the same config strip with the new active tab",
+   "config": {
+    "tabs": [
+     {
+      "id": "overview",
+      "label": "Overview"
+     },
+     {
+      "id": "history",
+      "label": "History"
+     }
+    ],
+    "defaultTab": "overview"
+   },
+   "entity": {
+    "id": "e",
+    "activeTab": "overview"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "TAB_CHANGED",
+     "payload": {
+      "tabId": "history"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "items.1.id": "history",
+         "items.1.label": "History",
+         "activeTab": "history"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  }
+ ]
+}

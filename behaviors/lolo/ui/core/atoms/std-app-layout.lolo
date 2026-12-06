@@ -7,6 +7,7 @@ app std-app-layout [
 type NavItem = { label : string!, href : string!, icon : string, badge : string, children : [NavItem], roles : [string] }
 type ActionOption = { id : string!, label : string!, selected : boolean }
 type ItemAction = { id : string, label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr, options : [ActionOption] }
+type PageNotice = { title : string, description : string, tone : "info" | "warning" | "neutral" }
 type AppLanguage = { code : string!, label : string! }
 type NotificationSpec = { id : string, message : string, variant : string, createdAt : string, read : boolean, link : string }
 orbital AppLayoutOrbital {
@@ -39,7 +40,7 @@ orbital AppLayoutOrbital {
             appName: @config.appName
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [@config.contentTrait]
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -52,6 +53,7 @@ orbital AppLayoutOrbital {
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -64,6 +66,8 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
           }]
         })
+        (when (and @config.assistantContext (!= @config.currentPath ""))
+          (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the page " @config.currentPath ".") label: @config.currentPath }))
       INIT -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
         (fetch AppLayoutData {
           limit: @config.maxRows
@@ -96,6 +100,7 @@ orbital AppLayoutOrbital {
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -120,7 +125,7 @@ orbital AppLayoutOrbital {
             appName: @config.appName
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [@config.contentTrait]
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -133,6 +138,7 @@ orbital AppLayoutOrbital {
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -175,6 +181,7 @@ orbital AppLayoutOrbital {
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -199,7 +206,7 @@ orbital AppLayoutOrbital {
             appName: @config.appName
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [@config.contentTrait]
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -212,6 +219,7 @@ orbital AppLayoutOrbital {
             navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
             notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
             searchEvent: (if @config.showSearch @config.searchEvent null)
             showThemeToggle: @config.showThemeToggle
@@ -263,6 +271,13 @@ orbital AppLayoutOrbital {
     }
 
     emits {
+      ASSISTANT_PAGE_CONTEXT -> external {
+        context : string!
+        label : string!
+      }
+        @description "Where the person is, for the docked assistant: the page's path, stated when the frame mounts. A page that knows more states its own context after it, and that wins."
+        @synonyms "page context, current page, where I am"
+        @tier "secondary"
       LANGUAGE_CHOSEN -> external {
         code : string!
       }
@@ -405,6 +420,10 @@ orbital AppLayoutOrbital {
         @label "Search event"
         @description "Event emitted when the user runs a global search"
         @tier "internal"
+      pageNotice : PageNotice = { title: "", description: "", tone: info }
+        @label "Notice at the top of the page"
+        @description "A banner above the page content, e.g. 'Coming soon · milestone 2.1' with what the page will do. Shown only when its title is non-empty."
+        @tier "presentation"
       searchPath : string = ""
         @label "Search page path"
         @description "When set, submitting the top-bar search also opens <searchPath>/<the query>"
@@ -472,6 +491,11 @@ orbital AppLayoutOrbital {
         @description "A page the bell opens, such as /notifications; blank keeps the bell's dropdown and NOTIFY_CLICK only."
         @synonyms "notifications page, bell link, inbox path"
         @tier "presentation"
+      bellPopover : boolean = true
+        @label "Does the bell open a dropdown?"
+        @description "On, the bell opens a dropdown of the notifications; off, it is a plain button that only emits NOTIFY_CLICK (and opens notificationsPath when set)."
+        @synonyms "bell dropdown, notification popover, bell opens page directly"
+        @tier "presentation"
       notificationClickEvent : event = NOTIFY_PICKED
         @label "Notification click event"
       notificationItemEvent : event = NOTIFY_ITEM_PICKED
@@ -499,6 +523,11 @@ orbital AppLayoutOrbital {
         @description "sidebar = left rail; topnav = top bar; bottomnav = mobile tab bar; minimal = no nav; drawer = navigation behind a menu button at every width, content full width."
         @synonyms "nav position, navigation style, menu placement, layout style"
         @tier "presentation"
+      assistantContext : boolean = true
+        @label "Tell the assistant the page"
+        @description "On: when the frame mounts it states the page to the assistant (ASSISTANT_PAGE_CONTEXT, from currentPath), so a question asked on any page is about that page. Off: only pages that state their own context do."
+        @synonyms "page context for the assistant, assistant knows the page"
+        @tier "presentation"
       currentPath : string = ""
         @label "Current path"
         @description "Nav-highlight ONLY: which nav item to mark active. This is NOT the page route — it does not change what page loads or where the orbital lives. To set the landing route or a page path, use the orbital's pagePath / page path, not this knob. When omitted, the layout reads the current route."
@@ -509,7 +538,7 @@ orbital AppLayoutOrbital {
         @description "On: at desktop width the sidebar and top bar stay fixed and the content area fills the rest of the window height, so a content trait that fills its height scrolls long lists inside their own panel instead of the page scrolling; the area has the padding fitContentClassName gives it and no width cap. Off: the page grows with its content and scrolls."
         @synonyms "no page scroll, fit screen, fill window, fixed shell, scroll inside panels, dynamic layout"
         @tier "presentation"
-      fitContentClassName : string = "h-full min-h-0 w-full flex-1 p-3 md:p-6"
+      fitContentClassName : string = "h-full min-h-0 w-full flex-1 p-3 @sm/dashboard:p-4 @md/dashboard:p-6"
         @label "Content wrapper class when fitting the window"
         @description "CSS class applied to the content wrapper when fitWindow is on, in place of contentClassName."
         @tier "internal"

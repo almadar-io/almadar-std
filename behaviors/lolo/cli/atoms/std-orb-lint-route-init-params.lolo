@@ -4,7 +4,7 @@ app std-orb-lint-route-init-params [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-route-init-params — the `orb lint route-init-params <file>` command. It lowers the file with program/read and, for every route page (a page with no protocol and a path) of every orbital, reports each field that a trait the page lists declares required on its INIT event (required, `!`) when the page path carries no `:<field>` segment of that name: program/navigate mounts the page with the route params as the INIT payload, so the mount is refused with a payload-validation failure on INIT. A trait is the orbital inline trait the page lists by name; an endpoint page is not read. Findings sit at `orbitals[i].pages[j].path` (status 500, exit 1). Clean answers `lint route-init-params: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-route-init-params — the `orb lint route-init-params <file>` command. It lowers the file with program/read and, for every route page (a page with no protocol and a path) of every orbital, reports each field that a trait the page lists declares required on its INIT event (required, `!`) when the page path carries no `:<field>` segment and declares no `?<field>` query name of that name (a declared query name is delivered as empty text when absent, EXEC-ENDPOINT-7): program/navigate mounts the page with the route params as the INIT payload, so the mount is refused with a payload-validation failure on INIT. A trait is the orbital inline trait the page lists by name; an endpoint page is not read. Findings sit at `orbitals[i].pages[j].path` (status 500, exit 1). Clean answers `lint route-init-params: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-route-init-params"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -45,7 +45,7 @@ orbital OrbLintRouteInitParamsOrbital {
                   (let ((pg (array/nth @pgs @pj)) (route (object/get (array/nth @pgs @pj) "path" null)))
                     (if (or (object/has @pg "protocol") (not (validate/string @route)))
                       []
-                      (let ((params (array/map (array/filter (str/split @route "/") (fn s (str/startsWith @s ":"))) (fn s (str/slice @s 1)))))
+                      (let ((params (array/concat (array/map (array/filter (str/split (default (array/first (str/split @route "?")) "") "/") (fn s (str/startsWith @s ":"))) (fn s (str/slice @s 1))) (array/filter (str/split (default (array/nth (str/split @route "?") 1) "") "&") (fn s (!= @s ""))))))
                         (array/flatten (array/map (object/get @pg "traits" []) (fn r
                           (let ((t (array/find @trs (fn x (= (object/get @x "name" null) (object/get @r "ref" null))))))
                             (if (= @t null)
@@ -55,7 +55,7 @@ orbital OrbLintRouteInitParamsOrbital {
                                   []
                                   (array/flatten (array/map (object/get @init "payloadSchema" []) (fn f
                                     (if (and (= (object/get @f "required" false) true) (not (array/includes @params (object/get @f "name" ""))))
-                                      [{ code: @config.codes.pRouteParamMissingForInit.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "].path"), message: (str/concat "Page '" (object/get @pg "name" "") "' has path '" @route "' with no ':" (object/get @f "name" "") "' segment, but trait '" (object/get @t "name" "") "' declares INIT payload field '" (object/get @f "name" "") "' required: navigating to the page is refused with Payload validation failed for event 'INIT'"), suggestion: (str/concat "Add ':" (object/get @f "name" "") "' to the page path (e.g. '" (if (= @route "/") "" @route) "/:" (object/get @f "name" "") "'), or declare the INIT field optional"), severity: "error" }]
+                                      [{ code: @config.codes.pRouteParamMissingForInit.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "].path"), message: (str/concat "Page '" (object/get @pg "name" "") "' has path '" @route "' with no ':" (object/get @f "name" "") "' segment, but trait '" (object/get @t "name" "") "' declares INIT payload field '" (object/get @f "name" "") "' required: navigating to the page is refused with Payload validation failed for event 'INIT'"), suggestion: (str/concat "Add ':" (object/get @f "name" "") "' to the page path (e.g. '" (if (= (default (array/first (str/split @route "?")) "") "/") "" (default (array/first (str/split @route "?")) "")) "/:" (object/get @f "name" "") "'), declare it as a query name ('?" (object/get @f "name" "") "'), or declare the INIT field optional"), severity: "error" }]
                                       []))))))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready

@@ -136,7 +136,7 @@
         "event": "DOC_TEXT_FAILED",
         "payload": {
          "key": "k1",
-         "error": "the file extension is in none of the pdf, image, text or Word lists",
+         "error": "the file extension is in none of the pdf, image, text, Word or spreadsheet lists",
          "code": "doc_unsupported"
         }
        }
@@ -2247,13 +2247,316 @@
         "event": "DOC_TEXT_FAILED",
         "payload": {
          "key": "k1",
-         "error": "the file extension is in none of the pdf, image, text or Word lists",
+         "error": "the file extension is in none of the pdf, image, text, Word or spreadsheet lists",
          "code": "doc_unsupported"
         }
        }
       ],
       "neverEmits": [
        "DOCX_EXEC"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a spreadsheet path runs pandoc and is answered as method sheet",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_TEXT_READ",
+     "from": "ready",
+     "payload": {
+      "key": "k1",
+      "path": "/s/stories.XLSX"
+     },
+     "entity": {
+      "id": "d",
+      "key": "",
+      "path": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "docx",
+      "emits": [
+       {
+        "event": "DOCX_EXEC",
+        "payload": {
+         "stage": "k1",
+         "argv": [
+          "--to",
+          "plain",
+          "--wrap",
+          "none",
+          "/s/stories.XLSX"
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "DOC_TEXT_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "DocumentText",
+     "event": "DOC_DOCX_RAN",
+     "from": "docx",
+     "payload": {
+      "stage": "k1",
+      "exitCode": 0,
+      "signal": 0,
+      "stdout": "Story  Points\nBook a visit  3",
+      "stdoutBytes": "",
+      "stderr": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "DOC_TEXT",
+        "payload": {
+         "key": "k1",
+         "pages": [
+          {
+           "page": 1,
+           "text": "Story  Points\nBook a visit  3"
+          }
+         ],
+         "method": "sheet"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a Word path read after a spreadsheet is answered as method docx",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_TEXT_READ",
+     "from": "ready",
+     "payload": {
+      "key": "k2",
+      "path": "/s/l.docx"
+     },
+     "entity": {
+      "id": "d",
+      "key": "",
+      "path": "",
+      "method": "sheet"
+     },
+     "expect": {
+      "fired": true,
+      "state": "docx"
+     }
+    },
+    {
+     "trait": "DocumentText",
+     "event": "DOC_DOCX_RAN",
+     "from": "docx",
+     "payload": {
+      "stage": "k2",
+      "exitCode": 0,
+      "signal": 0,
+      "stdout": "Dear sir",
+      "stdoutBytes": "",
+      "stderr": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "DOC_TEXT",
+        "payload": {
+         "key": "k2",
+         "pages": [
+          {
+           "page": 1,
+           "text": "Dear sir"
+          }
+         ],
+         "method": "docx"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an old .xls spreadsheet is in no list and is unsupported",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_TEXT_READ",
+     "from": "ready",
+     "payload": {
+      "key": "k3",
+      "path": "/s/old.xls"
+     },
+     "entity": {
+      "id": "d",
+      "key": "",
+      "path": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "DOC_TEXT_FAILED",
+        "payload": {
+         "key": "k3",
+         "error": "the file extension is in none of the pdf, image, text, Word or spreadsheet lists",
+         "code": "doc_unsupported"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an upload is saved under the upload directory by its sha-256, and a saved upload is read like a file",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_TEXT_UPLOAD",
+     "from": "ready",
+     "payload": {
+      "key": "u1",
+      "name": "Stories.XLSX",
+      "dataUrl": "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,aGk="
+     },
+     "entity": {
+      "id": "d",
+      "key": "",
+      "path": ""
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DOC_TEXT_FAILED",
+        "payload": {
+         "key": "u1",
+         "error": "the upload could not be saved to ~/.almadar/ocr/upload-8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4.xlsx: os/mkdir: no os host configured",
+         "code": "doc_unreadable"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "DocumentText",
+     "event": "DOC_UPLOAD_RESOLVED",
+     "from": "saving",
+     "payload": {
+      "path": "/home/orb/.almadar/ocr/upload-8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4.xlsx"
+     },
+     "entity": {
+      "id": "d",
+      "key": "u1",
+      "path": "~/.almadar/ocr/upload-8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4.xlsx"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DOC_TEXT_READ",
+        "payload": {
+         "key": "u1",
+         "path": "/home/orb/.almadar/ocr/upload-8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4.xlsx"
+        }
+       },
+       {
+        "event": "DOCX_EXEC",
+        "payload": {
+         "stage": "u1",
+         "argv": [
+          "--to",
+          "plain",
+          "--wrap",
+          "none",
+          "/home/orb/.almadar/ocr/upload-8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4.xlsx"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "DocxCli"
+   ]
+  },
+  {
+   "id": "control: an upload that is not a base64 data URL is refused unread",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_TEXT_UPLOAD",
+     "from": "ready",
+     "payload": {
+      "key": "u2",
+      "name": "a.pdf",
+      "dataUrl": "plain text"
+     },
+     "entity": {
+      "id": "d",
+      "key": "",
+      "path": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "DOC_TEXT_FAILED",
+        "payload": {
+         "key": "u2",
+         "error": "the upload is not a base64 data URL",
+         "code": "doc_unreadable"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a second read while an upload is being saved is busy",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_TEXT_READ",
+     "from": "saving",
+     "payload": {
+      "key": "k9",
+      "path": "a.txt"
+     },
+     "entity": {
+      "id": "d",
+      "key": "u1",
+      "path": "~/.almadar/ocr/upload-8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4.xlsx"
+     },
+     "expect": {
+      "fired": true,
+      "state": "saving",
+      "emits": [
+       {
+        "event": "DOC_TEXT_FAILED",
+        "payload": {
+         "key": "k9",
+         "error": "another document is being read",
+         "code": "doc_busy"
+        }
+       }
       ]
      }
     }

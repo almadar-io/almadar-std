@@ -1,0 +1,265 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "HubDesk",
+  "note": "Hub chores for the team: give a client a hub link only when it has none, and move an item's requests to Done.",
+  "cases": [
+    {
+      "id": "ensuring-a-hub-link-first-looks-for-an-open-one",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "ENSURE_HUB_LINK",
+          "payload": {
+            "scopeId": "c1",
+            "title": "Zeleni dom"
+          },
+          "expect": {
+            "state": "checking",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewLink"
+              }
+            ],
+            "entity": {
+              "key": "c1",
+              "title": "Zeleni dom"
+            }
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-client-with-an-open-hub-link-gets-no-second-one",
+      "steps": [
+        {
+          "from": "checking",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "HUB_CHECKED",
+          "payload": {
+            "data": [
+              {
+                "id": "L1",
+                "targetId": "c1",
+                "title": "Zeleni dom",
+                "status": "open",
+                "linkKind": "hub",
+                "scopeId": "c1",
+                "holderEmail": "",
+                "invitedBy": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "HUB_LINK_EXISTS",
+                "payload": {
+                  "scopeId": "c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "HUB_LINK_NEEDED"
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-client-with-none-gets-one-issued",
+      "steps": [
+        {
+          "from": "checking",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "Zeleni dom",
+            "days": 0
+          },
+          "event": "HUB_CHECKED",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "HUB_LINK_NEEDED",
+                "payload": {
+                  "scopeId": "c1",
+                  "title": "Zeleni dom",
+                  "days": 14
+                }
+              }
+            ],
+            "neverEmits": [
+              "HUB_LINK_EXISTS"
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-visitor-cannot-ensure-a-hub-link",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "ENSURE_HUB_LINK",
+          "payload": {
+            "scopeId": "c1"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "completing-a-request-reads-the-item-s-requests",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "COMPLETE_REQUEST",
+          "payload": {
+            "scopeId": "c1",
+            "itemId": "f1"
+          },
+          "expect": {
+            "state": "closing",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewRequest"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-open-requests-of-the-item-move-to-done-together",
+      "steps": [
+        {
+          "from": "closing",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "REQUESTS_FOUND",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "scopeId": "c1",
+                "itemId": "f1",
+                "status": "waiting"
+              },
+              {
+                "id": "r2",
+                "scopeId": "c1",
+                "itemId": "f1",
+                "status": "done"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "batch"
+              }
+            ],
+            "emits": [
+              {
+                "event": "REQUEST_COMPLETED",
+                "payload": {
+                  "scopeId": "c1"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-visitor-cannot-complete-a-request",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "COMPLETE_REQUEST",
+          "payload": {
+            "scopeId": "c1",
+            "itemId": "f1"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    }
+  ]
+}

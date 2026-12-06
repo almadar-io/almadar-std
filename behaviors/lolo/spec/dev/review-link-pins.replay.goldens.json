@@ -1,0 +1,272 @@
+{
+  "atom": "dev/atoms/std-review-pins.lolo",
+  "trait": "ReviewLinkPins",
+  "note": "The link holder is one declared author kind of the one ReviewPin model: a typed name and a token id, an image x, y or a video second, read back per version with the resolved flag.",
+  "cases": [
+    {
+      "id": "a-link-holders-pin-is-written-with-the-typed-name-and-token-id",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PIN_ADD",
+          "from": "ready",
+          "payload": {
+            "subject": "r2",
+            "tokenId": "h1",
+            "authorName": "Petra Kos",
+            "body": "Logo bigger",
+            "x": 20,
+            "y": 30,
+            "timeSec": 12
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewPin"
+              }
+            ],
+            "neverEmits": [
+              "LINK_PIN_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-without-a-name-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PIN_ADD",
+          "from": "ready",
+          "payload": {
+            "subject": "r2",
+            "tokenId": "h1",
+            "authorName": "",
+            "body": "Logo bigger"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINK_PIN_REFUSED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-without-a-token-id-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PIN_ADD",
+          "from": "ready",
+          "payload": {
+            "subject": "r2",
+            "tokenId": "",
+            "authorName": "Petra Kos",
+            "body": "Logo bigger"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINK_PIN_REFUSED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-without-a-comment-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PIN_ADD",
+          "from": "ready",
+          "payload": {
+            "subject": "r2",
+            "tokenId": "h1",
+            "authorName": "Petra Kos",
+            "body": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINK_PIN_REFUSED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "asking-for-subjects-reads-their-pins",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PINS_ASK",
+          "from": "ready",
+          "payload": {
+            "subjects": [
+              "r1",
+              "r2"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewPin"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pins-are-answered-per-subject-with-time-and-resolved",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PINS_READ",
+          "from": "ready",
+          "entity": {
+            "askedSubjects": [
+              "r1",
+              "r2"
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "r1",
+                "route": "",
+                "x": 50,
+                "y": 40,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "h1",
+                "authorName": "Petra Kos",
+                "status": "resolved",
+                "parentId": "",
+                "createdAt": "1",
+                "authorKind": "link",
+                "tokenId": "h1",
+                "timeSec": 12,
+                "resolvedBy": "Luka"
+              },
+              {
+                "id": "p2",
+                "subject": "r2",
+                "route": "",
+                "x": 10,
+                "y": 10,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "h1",
+                "authorName": "Petra Kos",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "1",
+                "authorKind": "link",
+                "tokenId": "h1",
+                "timeSec": 0,
+                "resolvedBy": ""
+              },
+              {
+                "id": "p3",
+                "subject": "r2",
+                "route": "",
+                "x": 10,
+                "y": 10,
+                "kind": "feedback",
+                "body": "reply",
+                "authorId": "h1",
+                "authorName": "Petra Kos",
+                "status": "open",
+                "parentId": "p2",
+                "createdAt": "1",
+                "authorKind": "link",
+                "tokenId": "h1",
+                "timeSec": 0,
+                "resolvedBy": ""
+              },
+              {
+                "id": "p4",
+                "subject": "other",
+                "route": "",
+                "x": 10,
+                "y": 10,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "h1",
+                "authorName": "Petra Kos",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "1",
+                "authorKind": "link",
+                "tokenId": "h1",
+                "timeSec": 0,
+                "resolvedBy": ""
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINK_PINS",
+                "payload": {
+                  "subjects": [
+                    {
+                      "subject": "r1",
+                      "pins": [
+                        {
+                          "id": "p1",
+                          "x": 50,
+                          "y": 40,
+                          "time": 12,
+                          "label": "Petra Kos: Logo bigger",
+                          "resolved": true
+                        }
+                      ]
+                    },
+                    {
+                      "subject": "r2",
+                      "pins": [
+                        {
+                          "id": "p2",
+                          "x": 10,
+                          "y": 10,
+                          "time": 0,
+                          "label": "Petra Kos: Logo bigger",
+                          "resolved": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

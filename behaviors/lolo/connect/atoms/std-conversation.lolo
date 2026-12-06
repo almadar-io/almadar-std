@@ -592,7 +592,14 @@ orbital ConversationOrbital {
 
     state idle {
       INIT -> idle
-      OPEN_DM -> opening when (and (validate/required ?id) (!= ?id @user.id) (!= @user.role "anonymous"))
+      OPEN_DM -> requesting when (and @config.channelFirst (validate/required ?id) (!= ?id @user.id) (!= @user.role "anonymous"))
+        (set @entity.dmTarget ?id)
+        (set @entity.dmTargetName ?name)
+        (set @entity.dmChannel (if (< @user.id ?id) (str/concat "dm-" @user.id "-" ?id) (str/concat "dm-" ?id "-" @user.id)))
+        (set @entity.dmSelfReady false)
+        (set @entity.dmPeerReady false)
+        (emit DM_CHANNEL_REQUESTED { channel: @entity.dmChannel, name: @entity.dmChannel, isDirect: true })
+      OPEN_DM -> opening when (and (not @config.channelFirst) (validate/required ?id) (!= ?id @user.id) (!= @user.role "anonymous"))
         (set @entity.dmTarget ?id)
         (set @entity.dmTargetName ?name)
         (set @entity.dmChannel (if (< @user.id ?id) (str/concat "dm-" @user.id "-" ?id) (str/concat "dm-" ?id "-" @user.id)))
@@ -605,6 +612,19 @@ orbital ConversationOrbital {
           emit: { failure: DM_OPEN_FAILED, success: DM_PEER_JOINED }
         })
       OPEN_DM -> idle when (not (and (validate/required ?id) (!= ?id @user.id) (!= @user.role "anonymous")))
+    }
+
+    state requesting {
+      INIT -> idle
+      DM_CHANNEL_READY -> opening
+        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: @entity.dmTargetName, isDirect: true, member: @user.id, memberName: @user.name } {
+          emit: { failure: DM_OPEN_FAILED, success: DM_SELF_JOINED }
+        })
+        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @entity.dmTarget), channel: @entity.dmChannel, channelName: (default @user.name ""), isDirect: true, member: @entity.dmTarget, memberName: @entity.dmTargetName } {
+          emit: { failure: DM_OPEN_FAILED, success: DM_PEER_JOINED }
+        })
+      DM_CHANNEL_FAILED -> opening
+        (emit DM_OPEN_FAILED { error: (default ?error ""), code: (default ?code "") })
     }
 
     state opening {
@@ -646,6 +666,22 @@ orbital ConversationOrbital {
         @description "Opening the direct message failed to persist."
         @synonyms "error, failure, dm failed"
         @tier "internal"
+      DM_CHANNEL_REQUESTED -> external {
+        channel : string!
+        name : string!
+        isDirect : boolean
+      }
+        @description "With channelFirst: the direct message's conversation row must exist before the memberships; the owner of the conversation rows writes it and answers DM_CHANNEL_READY or DM_CHANNEL_FAILED."
+        @synonyms "dm channel needed, create dm channel"
+        @tier "internal"
+    }
+
+    config {
+      channelFirst : boolean = false
+        @label "Write the conversation row first"
+        @description "On: opening a direct message first asks the conversation owner to write the conversation row (DM_CHANNEL_REQUESTED) and writes the two memberships only once it answers DM_CHANNEL_READY; needed when the membership's conversation is a relation to a stored entity. Off: the memberships are written at once."
+        @synonyms "conversation first, channel row first"
+        @tier "domain"
     }
 
     listens {
@@ -656,6 +692,17 @@ orbital ConversationOrbital {
         @description "Open (or start) the direct message with this person."
         @synonyms "message person, start dm, open conversation"
         @tier "domain"
+      DM_CHANNEL_READY {
+        id : string
+      }
+        @description "The direct message's conversation row is written (channelFirst)."
+        @tier "internal"
+      DM_CHANNEL_FAILED {
+        error : string
+        code : string
+      }
+        @description "The direct message's conversation row failed to write (channelFirst)."
+        @tier "internal"
     }
   }
 

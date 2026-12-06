@@ -1,0 +1,214 @@
+{
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentConversation",
+ "note": "The page in view is the focus by default: a page that names itself in PAGE_CONTEXT becomes what the next question is about when the person arrives on it, and again after each question; the same page restated keeps whatever the person chose (a picked element, or the focus dismissed).",
+ "cases": [
+  {
+   "id": "a-page-that-names-itself-is-the-focus-without-a-click",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "PAGE_CONTEXT",
+     "payload": {
+      "context": "The person is on the lesson page of BEAM VM.",
+      "label": "BEAM VM · Erlang"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "focus": {
+        "level": "page",
+        "orbital": "",
+        "label": "BEAM VM · Erlang"
+       },
+       "focusText": "The question is about what is on this page (BEAM VM · Erlang): read \"this\" and \"here\" as it."
+      }
+     },
+     "from": "idle"
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "ASK",
+     "payload": {
+      "message": "what is this about?"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_SEND",
+        "payload": {
+         "message": "what is this about?",
+         "page": "The person is on the lesson page of BEAM VM.\n\nThe question is about what is on this page (BEAM VM · Erlang): read \"this\" and \"here\" as it."
+        }
+       }
+      ],
+      "entity": {
+       "focus": {
+        "level": "page",
+        "orbital": "",
+        "label": "BEAM VM · Erlang"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "moving-to-another-page-makes-it-the-focus-over-a-picked-one",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "PAGE_CONTEXT",
+     "payload": {
+      "context": "Lesson BEAM VM.",
+      "label": "BEAM VM"
+     },
+     "expect": {
+      "fired": true
+     },
+     "from": "idle"
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "FOCUS",
+     "payload": {
+      "focus": {
+       "level": "node",
+       "orbital": "Lesson",
+       "label": "a quiz"
+      },
+      "text": "About the quiz."
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "focus": {
+        "level": "node",
+        "orbital": "Lesson",
+        "label": "a quiz"
+       }
+      }
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "PAGE_CONTEXT",
+     "payload": {
+      "context": "Lesson OTP.",
+      "label": "OTP"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "focus": {
+        "level": "page",
+        "orbital": "",
+        "label": "OTP"
+       },
+       "focusText": "The question is about what is on this page (OTP): read \"this\" and \"here\" as it.",
+       "pageContext": "Lesson OTP."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-same-page-restated-keeps-a-dismissed-focus-dismissed",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "PAGE_CONTEXT",
+     "payload": {
+      "context": "Lesson BEAM VM.",
+      "label": "BEAM VM"
+     },
+     "expect": {
+      "fired": true
+     },
+     "from": "idle"
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "ELEMENT_SELECTED",
+     "payload": {
+      "focus": null
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "focus": null,
+       "focusText": ""
+      }
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "PAGE_CONTEXT",
+     "payload": {
+      "context": "Lesson BEAM VM, section 2.",
+      "label": "BEAM VM"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "focus": null,
+       "focusText": "",
+       "pageContext": "Lesson BEAM VM, section 2."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-page-that-names-nothing-has-no-page-focus",
+   "config": {},
+   "defaults": [
+    "AgentChatKeeper"
+   ],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "PAGE_CONTEXT",
+     "payload": {
+      "context": "The person is on the settings page."
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "pageContext": "The person is on the settings page."
+      }
+     },
+     "from": "idle"
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "ASK",
+     "payload": {
+      "message": "hi"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_SEND",
+        "payload": {
+         "message": "hi",
+         "page": "The person is on the settings page."
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

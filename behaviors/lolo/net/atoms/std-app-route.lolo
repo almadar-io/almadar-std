@@ -175,7 +175,7 @@ orbital AppRouteOrbital {
         (emit TICKET_WAIT { key: (str/concat "atkt-" (default @entity.req.ticket "")), requestId: @entity.req.requestId })
         (emit APP_STREAM_TAKE { requestId: @entity.req.requestId, ticket: (default @entity.req.ticket "") })
 
-      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook"))
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.authorization ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
         (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
 
@@ -235,8 +235,8 @@ orbital AppRouteOrbital {
         (set @entity.req null)
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.key @payload.key))
-        (let ((r (as @payload.result AppRouteHookAnswer)))
-          (emit RESPOND { requestId: @entity.req.requestId, status: @r.status, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string @r.body) }))
+        (let ((r (as @payload.result AppRouteHookAnswer)) (own (default @r.headers {})) (names (object/keys @own)))
+          (emit RESPOND { requestId: @entity.req.requestId, status: @r.status, headers: (array/concat @entity.req.responseHeaders (if (array/some @names (fn k (= (str/lower @k) "content-type"))) [] [{ name: "content-type", value: "application/json" }]) (array/map @names (fn k { name: @k, value: (object/get @own @k "") }))), body: (bytes/from-string @r.body) }))
         (set @entity.req null)
 
       APP_FAILED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.key @payload.key))
