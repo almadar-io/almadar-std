@@ -183,12 +183,18 @@ orbital AppRouteOrbital {
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders, clientId: (str/concat "hook-" @entity.req.requestId) }))
         (emit APP_REQUEST { key: (str/concat @entity.req.key "-hookauth"), app: @entity.req.app, address: "BEARER_PRESENT", mounting: true, clientId: (str/concat "hook-" @entity.req.requestId), payload: { requestId: @entity.req.requestId, authorization: @entity.req.authorization, clientId: (str/concat "hook-" @entity.req.requestId) }, options: { entityId: (str/concat "bind-" @entity.req.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
 
-      APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key))
+      APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key) (let ((a (as @payload.result AppRouteAuthAnswer))) (!= @a.reply.event "IDENTITY_REFUSED")))
         (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, clientId: (default @entity.req.clientId ""), address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}), clientId: (default @entity.req.clientId "") }, payload: {}, mounting: false, options: {} })
 
+      APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key) (let ((a (as @payload.result AppRouteAuthAnswer))) (= @a.reply.event "IDENTITY_REFUSED")))
+        (log (str/concat "app-route.hook-identity-refused: " @entity.req.app "; the request was refused") warn)
+        (emit RESPOND { requestId: @entity.req.requestId, status: 401, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Unauthorized", code: "UNAUTHORIZED" })) })
+        (set @entity.req null)
+
       APP_FAILED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key))
-        (log (str/concat "app-route.hook-identity-failed: " @entity.req.app " " (default @payload.error "") "; the hook runs as nobody") warn)
-        (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
+        (log (str/concat "app-route.hook-identity-failed: " @entity.req.app " " (default @payload.error "") "; the request was refused") warn)
+        (emit RESPOND { requestId: @entity.req.requestId, status: 401, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Unauthorized", code: "UNAUTHORIZED" })) })
+        (set @entity.req null)
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (= (str/concat @entity.req.key "-mintauth") @payload.key) (let ((a (as @payload.result AppRouteAuthAnswer))) (!= @a.reply.event "IDENTITY_REFUSED")))
         (emit APP_TICKET_MINT { requestId: @entity.req.requestId, clientId: (default @entity.req.clientId "") })

@@ -3382,7 +3382,16 @@
           "event": "APP_ANSWERED",
           "payload": {
             "key": "31-hookauth",
-            "result": {}
+            "result": {
+              "success": true,
+              "reply": {
+                "event": "IDENTITY_BOUND",
+                "payload": {
+                  "requestId": 31,
+                  "subject": "u1"
+                }
+              }
+            }
           },
           "expect": {
             "fired": true,
@@ -3436,7 +3445,7 @@
       ]
     },
     {
-      "id": "control-the-hooks-sign-in-failing-still-sends-the-hook",
+      "id": "the-hooks-sign-in-failing-answers-401-and-never-runs-the-hook",
       "entity": {
         "id": "app-32",
         "req": {
@@ -3490,22 +3499,100 @@
             "fired": true,
             "emits": [
               {
-                "event": "APP_REQUEST",
+                "event": "RESPOND",
                 "payload": {
-                  "key": "32",
-                  "address": {
-                    "inbound": "mcp",
-                    "body": "{\"a\":1}",
-                    "headers": {
-                      "authorization": "Bearer sk_live_x"
-                    }
-                  }
+                  "requestId": 32,
+                  "status": 401
                 }
               }
             ],
             "neverEmits": [
-              "RESPOND"
-            ]
+              "APP_REQUEST"
+            ],
+            "entity": {
+              "req": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-hooks-sign-in-refused-answers-401-and-never-runs-the-hook",
+      "entity": {
+        "id": "app-33",
+        "req": {
+          "requestId": 33,
+          "key": "33",
+          "valid": false,
+          "app": "shop",
+          "orbital": "",
+          "body": "eyJhIjoxfQ==",
+          "responseHeaders": [],
+          "authorization": "Bearer sk_live_x",
+          "awaitingAuth": false,
+          "request": {
+            "key": "",
+            "app": "",
+            "address": "",
+            "payload": {},
+            "options": {},
+            "mounting": false
+          },
+          "kind": "hook",
+          "hook": "mcp",
+          "hookHeaders": {
+            "authorization": "Bearer sk_live_x"
+          },
+          "ticket": "",
+          "clientId": "",
+          "since": ""
+        }
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "APP_ROUTE",
+          "payload": {
+            "requestId": 33,
+            "responseHeaders": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "serving",
+          "event": "APP_ANSWERED",
+          "payload": {
+            "key": "33-hookauth",
+            "result": {
+              "success": true,
+              "reply": {
+                "event": "IDENTITY_REFUSED",
+                "payload": {
+                  "requestId": 33,
+                  "reason": "jws-expired"
+                }
+              }
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 33,
+                  "status": 401
+                }
+              }
+            ],
+            "neverEmits": [
+              "APP_REQUEST"
+            ],
+            "entity": {
+              "req": null
+            }
           }
         }
       ]

@@ -376,7 +376,7 @@ orbital GraphOrbital {
     }
 
     listens {
-      GRAPH_ADD_NODE -> input {
+      GRAPH_ADD_NODE {
         graphId : string!
         nodeId : string!
         nodeType : string!
@@ -386,9 +386,8 @@ orbital GraphOrbital {
         properties : (Map string GraphPropertyValue)?
       }
         @description "Add a node of a declared type to a graph."
-        @synonyms "create node, add concept, add vertex"
-        @tier "domain"
-      GRAPH_UPDATE_NODE -> input {
+        @tier "internal"
+      GRAPH_UPDATE_NODE {
         graphId : string!
         nodeId : string!
         name : string?
@@ -397,16 +396,14 @@ orbital GraphOrbital {
         properties : (Map string GraphPropertyValue)?
       }
         @description "Change a node's name, layer, sequence or properties; only the fields sent change."
-        @synonyms "edit node, rename node"
-        @tier "domain"
-      GRAPH_REMOVE_NODE -> input {
+        @tier "internal"
+      GRAPH_REMOVE_NODE {
         graphId : string!
         nodeId : string!
       }
         @description "Remove a node and every edge that touches it, then recompute depths and closures."
-        @synonyms "delete node, drop vertex"
-        @tier "domain"
-      GRAPH_ADD_EDGE -> input {
+        @tier "internal"
+      GRAPH_ADD_EDGE {
         graphId : string!
         source : string!
         target : string!
@@ -416,38 +413,33 @@ orbital GraphOrbital {
         metadata : (Map string string)?
       }
         @description "Add an edge of a declared type; an order-type edge that would close a cycle is refused. The edge id is rel-{source}-{type}-{target}."
-        @synonyms "connect nodes, add relationship, link"
-        @tier "domain"
-      GRAPH_REMOVE_EDGE -> input {
+        @tier "internal"
+      GRAPH_REMOVE_EDGE {
         graphId : string!
         source : string!
         target : string!
         edgeType : string!
       }
         @description "Remove one edge, then recompute depths and closures."
-        @synonyms "disconnect, delete relationship, unlink"
-        @tier "domain"
-      GRAPH_REACH -> input {
+        @tier "internal"
+      GRAPH_REACH {
         graphId : string!
         nodeId : string!
         direction : "descendants" | "ancestors"!
         edgeTypes : [string]!
       }
         @description "Find every node reached from a node over the given edge types, going forward (descendants) or backward (ancestors)."
-        @synonyms "descendants, ancestors, traverse, reachable"
-        @tier "domain"
-      GRAPH_ORDER -> input {
+        @tier "internal"
+      GRAPH_ORDER {
         graphId : string!
       }
         @description "Topologically sort a graph over its order edge types and report the nodes on or behind a cycle."
-        @synonyms "topo sort, cycle check, dependency order"
-        @tier "domain"
-      GRAPH_RECOMPUTE -> input {
+        @tier "internal"
+      GRAPH_RECOMPUTE {
         graphId : string!
       }
         @description "Recompute and store every node's depth and dependency closure; use after loading a graph in bulk."
-        @synonyms "rebuild closure, recompute layers, refresh depth"
-        @tier "domain"
+        @tier "internal"
       GraphNodesLoaded {
         data : [GraphNodeRow]!
         totalCount : number!
