@@ -267,7 +267,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -275,7 +275,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -2008,7 +2008,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Scratch)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Scratch', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Scratch', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Scratch: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Scratch"
@@ -2080,6 +2080,574 @@
                     ]
                   },
                   "traits": []
+                },
+                {
+                  "name": "ConsumerOtherOrbital",
+                  "entity": {
+                    "id": "ent_CONSUMEROTHERID00000000",
+                    "name": "ConsumerOther",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": []
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": [
+                  "WidgetView",
+                  "OtherFetcher"
+                ]
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "MainOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.MainOrbital",
+                  "entities": {
+                    "Other": "ConsumerOther"
+                  },
+                  "roles": {
+                    "approver": [
+                      "boss"
+                    ]
+                  }
+                },
+                "declaration": {
+                  "name": "MainOrbital",
+                  "entity": {
+                    "name": "Widget",
+                    "persistence": "persistent",
+                    "read_policy": [
+                      "=",
+                      "@user.role",
+                      "approver"
+                    ],
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "otherId",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Other",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "ThingOwner",
+                      "identity": true,
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "name": "role",
+                          "type": "string",
+                          "values": [
+                            "employee",
+                            "approver"
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "WidgetView",
+                      "linkedEntity": "Widget",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "OPEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "OPEN",
+                            "effects": []
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "OtherFetcher",
+                      "linkedEntity": "Widget",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "LOAD"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "LOAD",
+                            "guard": [
+                              "!=",
+                              "@Other.name",
+                              ""
+                            ],
+                            "effects": [
+                              [
+                                "fetch",
+                                "Other",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "MainPage",
+                      "path": "/main",
+                      "primaryEntity": "Widget",
+                      "traits": [
+                        {
+                          "ref": "WidgetView"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "aliasOrbitals": [
+                  {
+                    "name": "OtherOrbital",
+                    "entity": {
+                      "name": "Other",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "traits": []
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-closure",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_O_ROLE_TARGET_NOT_MEMBER",
+                      "path": "orbitals[0].roles(approver)",
+                      "message": "`roles { approver: boss }` target 'boss' is not a member of consumer field `role` on the roster (Member); allowed values: [member, owner]",
+                      "suggestion": "Map 'approver' to one of `role`'s declared values, or add 'boss' to it.",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "role-target-on-a-roster-the-consumer-expects-is-a-member",
+      "steps": [
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "name": "consumer",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "Local",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./upstream.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.MainOrbital.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.MainOrbital",
+                    "entities": {
+                      "Other": "ConsumerOther"
+                    },
+                    "roles": {
+                      "approver": [
+                        "owner"
+                      ]
+                    }
+                  },
+                  "expects": [
+                    {
+                      "kind": "identity",
+                      "name": "Member",
+                      "shape": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "name": "role",
+                          "type": "string",
+                          "values": [
+                            "owner",
+                            "member"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "ConsumerOtherOrbital",
+                  "entity": {
+                    "id": "ent_CONSUMEROTHERID00000000",
+                    "name": "ConsumerOther",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "traits": []
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": [
+                  "WidgetView",
+                  "OtherFetcher"
+                ]
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "MainOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.MainOrbital",
+                  "entities": {
+                    "Other": "ConsumerOther"
+                  },
+                  "roles": {
+                    "approver": [
+                      "owner"
+                    ]
+                  }
+                },
+                "declaration": {
+                  "name": "MainOrbital",
+                  "entity": {
+                    "name": "Widget",
+                    "persistence": "persistent",
+                    "read_policy": [
+                      "=",
+                      "@user.role",
+                      "approver"
+                    ],
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "otherId",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Other",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "ThingOwner",
+                      "identity": true,
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "name": "role",
+                          "type": "string",
+                          "values": [
+                            "employee",
+                            "approver"
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "WidgetView",
+                      "linkedEntity": "Widget",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "OPEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "OPEN",
+                            "effects": []
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "OtherFetcher",
+                      "linkedEntity": "Widget",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "LOAD"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "LOAD",
+                            "guard": [
+                              "!=",
+                              "@Other.name",
+                              ""
+                            ],
+                            "effects": [
+                              [
+                                "fetch",
+                                "Other",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "MainPage",
+                      "path": "/main",
+                      "primaryEntity": "Widget",
+                      "traits": [
+                        {
+                          "ref": "WidgetView"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "aliasOrbitals": [
+                  {
+                    "name": "OtherOrbital",
+                    "entity": {
+                      "name": "Other",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "traits": []
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-closure",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-role-target-not-on-a-roster-the-consumer-expects",
+      "steps": [
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "name": "consumer",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "Local",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./upstream.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.MainOrbital.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.MainOrbital",
+                    "entities": {
+                      "Other": "ConsumerOther"
+                    },
+                    "roles": {
+                      "approver": [
+                        "boss"
+                      ]
+                    }
+                  },
+                  "expects": [
+                    {
+                      "kind": "identity",
+                      "name": "Member",
+                      "shape": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "name": "role",
+                          "type": "string",
+                          "values": [
+                            "owner",
+                            "member"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 },
                 {
                   "name": "ConsumerOtherOrbital",
@@ -3749,7 +4317,7 @@
                     {
                       "code": "ORB_U_CONFIG_UNKNOWN_KEY",
                       "path": "orbitals[0].uses(Up).config(bogus)",
-                      "message": "Call-site config key 'bogus' on `uses Up from \"\u2026\" { config { \u2026 } }` does not match any app-level config knob declared by the imported behavior. It silently no-ops.",
+                      "message": "Call-site config key 'bogus' on `uses Up from \"…\" { config { … } }` does not match any app-level config knob declared by the imported behavior. It silently no-ops.",
                       "suggestion": "Remove 'bogus' or declare it in the imported behavior's app-level `config {}` block.",
                       "severity": "error"
                     }
@@ -4344,7 +4912,7 @@
                     {
                       "code": "ORB_U_CONFIG_UNKNOWN_KEY",
                       "path": "orbitals[0].uses(Up).config(title)",
-                      "message": "Call-site config key 'title' on `uses Up from \"\u2026\" { config { \u2026 } }` does not match any app-level config knob declared by the imported behavior. It silently no-ops.",
+                      "message": "Call-site config key 'title' on `uses Up from \"…\" { config { … } }` does not match any app-level config knob declared by the imported behavior. It silently no-ops.",
                       "suggestion": "Remove 'title' or declare it in the imported behavior's app-level `config {}` block.",
                       "severity": "error"
                     }
@@ -4640,7 +5208,7 @@
                     {
                       "code": "ORB_O_FIELD_RENAME_UNAPPLIED",
                       "path": "orbitals[0].fields(otherId)",
-                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'otherId' unapplied at WidgetView.config(cols) \u2014 the pre-rename upstream field name is still referenced here.",
+                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'otherId' unapplied at WidgetView.config(cols) — the pre-rename upstream field name is still referenced here.",
                       "suggestion": "'otherId' is a struct member this crate does not yet recognize as a field-name reference (outside the `key`/`name`/`field` set); rename it by hand to the `fields {}` target, or widen the recognized member set.",
                       "severity": "error",
                       "entity": "LocalWidget",
@@ -6086,7 +6654,7 @@
                     {
                       "code": "ORB_O_FIELD_RENAME_UNAPPLIED",
                       "path": "orbitals[0].fields(otherId)",
-                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'otherId' unapplied at WidgetView.config(cols) \u2014 the pre-rename upstream field name is still referenced here.",
+                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'otherId' unapplied at WidgetView.config(cols) — the pre-rename upstream field name is still referenced here.",
                       "suggestion": "'otherId' is a struct member this crate does not yet recognize as a field-name reference (outside the `key`/`name`/`field` set); rename it by hand to the `fields {}` target, or widen the recognized member set.",
                       "severity": "error",
                       "entity": "LocalWidget",
@@ -6658,7 +7226,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -6666,7 +7234,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -6945,7 +7513,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -6953,7 +7521,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -7237,7 +7805,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -7245,7 +7813,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'trait.OtherFetcher' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -7523,7 +8091,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -7798,7 +8366,7 @@
                     {
                       "code": "ORB_O_ENTITY_UNMAPPED",
                       "path": "orbitals[0].entities(Other)",
-                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it \u2014 the import splice has nothing to rebind it to.",
+                      "message": "'primaryEntity' references out-of-orbital entity 'Other', but `entities {}` on 'Up.orbitals.MainOrbital' never maps it — the import splice has nothing to rebind it to.",
                       "suggestion": "Add 'Other: <consumer entity>' to `entities {}`.",
                       "severity": "error",
                       "entity": "Other"
@@ -9912,7 +10480,7 @@
                     {
                       "code": "ORB_O_FIELD_RENAME_UNAPPLIED",
                       "path": "orbitals[0].fields(partnerId)",
-                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'partnerId' unapplied at WidgetView.config(cols) \u2014 the pre-rename upstream field name is still referenced here.",
+                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'partnerId' unapplied at WidgetView.config(cols) — the pre-rename upstream field name is still referenced here.",
                       "suggestion": "'partnerId' is a struct member this crate does not yet recognize as a field-name reference (outside the `key`/`name`/`field` set); rename it by hand to the `fields {}` target, or widen the recognized member set.",
                       "severity": "error",
                       "entity": "LocalWidget",
@@ -10500,7 +11068,7 @@
                     {
                       "code": "ORB_O_FIELD_RENAME_UNAPPLIED",
                       "path": "orbitals[0].fields(otherId)",
-                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'otherId' unapplied at WidgetView.config(cols) \u2014 the pre-rename upstream field name is still referenced here.",
+                      "message": "`fields {}` rename on 'Up.orbitals.MainOrbital' left 'otherId' unapplied at WidgetView.config(cols) — the pre-rename upstream field name is still referenced here.",
                       "suggestion": "'otherId' is a struct member this crate does not yet recognize as a field-name reference (outside the `key`/`name`/`field` set); rename it by hand to the `fields {}` target, or widen the recognized member set.",
                       "severity": "error",
                       "entity": "LocalWidget",
@@ -11615,6 +12183,532 @@
                   "rule": "orbital-ref-closure",
                   "scope": "",
                   "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "expected-entity-bound-to-a-consumer-expected-identity-is-found",
+      "steps": [
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "name": "consumer",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "Local",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./u.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.UserOrbital.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.UserOrbital",
+                    "entities": {
+                      "Rec": "Person"
+                    }
+                  },
+                  "expects": [
+                    {
+                      "kind": "identity",
+                      "name": "Person",
+                      "shape": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "P1",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./u.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.ProvOne.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.ProvOne"
+                  }
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": []
+              },
+              {
+                "orbital": 1,
+                "traits": []
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "UserOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.UserOrbital",
+                  "entities": {
+                    "Rec": "Person"
+                  }
+                },
+                "declaration": {
+                  "name": "UserOrbital",
+                  "entity": {
+                    "name": "Widget",
+                    "persistence": "persistent",
+                    "identity": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [],
+                  "traits": [],
+                  "pages": [],
+                  "expects": [
+                    {
+                      "kind": "entity",
+                      "name": "Rec",
+                      "fields": []
+                    }
+                  ]
+                },
+                "aliasOrbitals": []
+              },
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "ProvOne",
+                "path": "orbitals[1]",
+                "callSite": {
+                  "ref": "Up.orbitals.ProvOne",
+                  "entities": {}
+                },
+                "declaration": {
+                  "name": "ProvOne",
+                  "entity": {
+                    "name": "Rec",
+                    "persistence": "persistent",
+                    "identity": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [],
+                  "traits": [],
+                  "pages": [],
+                  "expects": []
+                },
+                "aliasOrbitals": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-closure",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "aux-entity-bound-to-a-consumer-expected-identity-is-found",
+      "steps": [
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "name": "consumer",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "Local",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./u.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.UserOrbital.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.UserOrbital",
+                    "entities": {
+                      "MeetPerson": "Person"
+                    }
+                  },
+                  "expects": [
+                    {
+                      "kind": "identity",
+                      "name": "Person",
+                      "shape": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "P1",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./u.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.ProvOne.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.ProvOne"
+                  }
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": []
+              },
+              {
+                "orbital": 1,
+                "traits": []
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "UserOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.UserOrbital",
+                  "entities": {
+                    "MeetPerson": "Person"
+                  }
+                },
+                "declaration": {
+                  "name": "UserOrbital",
+                  "entity": {
+                    "name": "Widget",
+                    "persistence": "persistent",
+                    "identity": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "MeetPerson",
+                      "persistence": "persistent",
+                      "identity": false,
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [],
+                  "pages": [],
+                  "expects": []
+                },
+                "aliasOrbitals": []
+              },
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "ProvOne",
+                "path": "orbitals[1]",
+                "callSite": {
+                  "ref": "Up.orbitals.ProvOne",
+                  "entities": {}
+                },
+                "declaration": {
+                  "name": "ProvOne",
+                  "entity": {
+                    "name": "Rec",
+                    "persistence": "persistent",
+                    "identity": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [],
+                  "traits": [],
+                  "pages": [],
+                  "expects": []
+                },
+                "aliasOrbitals": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-closure",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-aux-entity-bound-to-nothing-the-consumer-has-is-a-target-unknown",
+      "steps": [
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "name": "consumer",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "Local",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./u.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.UserOrbital.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.UserOrbital",
+                    "entities": {
+                      "MeetPerson": "Person"
+                    }
+                  }
+                },
+                {
+                  "name": "P1",
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./u.orb"
+                    }
+                  ],
+                  "entity": "Up.orbitals.ProvOne.entity",
+                  "traits": [],
+                  "reference": {
+                    "ref": "Up.orbitals.ProvOne"
+                  }
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": []
+              },
+              {
+                "orbital": 1,
+                "traits": []
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "UserOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.UserOrbital",
+                  "entities": {
+                    "MeetPerson": "Person"
+                  }
+                },
+                "declaration": {
+                  "name": "UserOrbital",
+                  "entity": {
+                    "name": "Widget",
+                    "persistence": "persistent",
+                    "identity": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "MeetPerson",
+                      "persistence": "persistent",
+                      "identity": false,
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [],
+                  "pages": [],
+                  "expects": []
+                },
+                "aliasOrbitals": []
+              },
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "ProvOne",
+                "path": "orbitals[1]",
+                "callSite": {
+                  "ref": "Up.orbitals.ProvOne",
+                  "entities": {}
+                },
+                "declaration": {
+                  "name": "ProvOne",
+                  "entity": {
+                    "name": "Rec",
+                    "persistence": "persistent",
+                    "identity": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [],
+                  "traits": [],
+                  "pages": [],
+                  "expects": []
+                },
+                "aliasOrbitals": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintOrbitalRefClosure",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-closure",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_O_ENTITY_TARGET_UNKNOWN",
+                      "path": "orbitals[0].entities(MeetPerson)",
+                      "message": "`entities { MeetPerson: Person }` names no entity the consumer schema declares.",
+                      "suggestion": "Declare 'Person' in the consumer schema, or fix the typo.",
+                      "severity": "error",
+                      "entity": "MeetPerson"
+                    }
+                  ]
                 }
               }
             ]

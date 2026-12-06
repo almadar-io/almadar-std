@@ -1,0 +1,35 @@
+app record-drawer-actions [
+  locales: [en],
+  version: "1.0.0",
+  description: "std-record-drawer composed with kinds that hand the drawer title-row actions."
+]
+
+uses RecordDrawer from "std/behaviors/std-record-drawer"
+
+orbital Acts {
+  entity ActRow [runtime] {
+    id : string!
+    title : string = ""
+  }
+
+  trait OneBody -> ActRow [client] {
+    initial: idle
+    state idle {
+      INIT -> idle
+        (render-ui main { type: typography, content: "one" })
+    }
+    listens {
+      INIT { }
+        @tier "presentation"
+    }
+  }
+
+  trait ActDrawer = RecordDrawer.traits.RecordDrawer -> ActRow {
+    config {
+      viewerRole: "manager"
+      kinds: [{ kind: two, children: [<trait.OneBody />], actions: [{ label: "Edit", event: EDIT_IT, icon: edit, variant: secondary }, { label: "Copy link", event: COPY_IT, icon: link }, { label: "Owner only", event: OWNER_IT, roles: ["owner"] }] }, { kind: three, children: [<trait.OneBody />], actions: [{ label: "A", event: A_IT }, { label: "B", event: B_IT }, { label: "C", event: C_IT }] }, { kind: none, children: [<trait.OneBody />] }, { kind: gated, children: [<trait.OneBody />], actions: [{ label: "Pause", event: PAUSE_IT, statuses: ["active"] }, { label: "Resume", event: RESUME_IT, statuses: ["paused"] }] }]
+    }
+  }
+
+  page "/acts" as ActsPage -> ActDrawer, OneBody
+}

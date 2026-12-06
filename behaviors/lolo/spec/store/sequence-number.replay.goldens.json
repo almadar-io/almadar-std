@@ -1,0 +1,658 @@
+{
+  "atom": "store/atoms/std-sequence-number.lolo",
+  "trait": "SequenceNumber",
+  "cases": [
+    {
+      "id": "a-first-request-in-an-empty-scope-is-issued-number-1",
+      "config": {},
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "the-first-number-in-an-empty-scope-creates-the-counter",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "creating",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "the-created-counter-answers-number-1",
+      "config": {},
+      "steps": [
+        {
+          "from": "creating",
+          "event": "CounterCreated",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-no-label-answers-the-padded-number-alone",
+      "config": {},
+      "steps": [
+        {
+          "from": "creating",
+          "event": "CounterCreated",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "0001"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "an-existing-counter-is-taken-with-a-conditional-update",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterRead",
+          "payload": {
+            "data": {
+              "id": "invoice-2026",
+              "next": 2
+            }
+          },
+          "expect": {
+            "state": "taking",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "the-second-number-is-2",
+      "config": {},
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterTaken",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 2,
+                  "formatted": "2026-0002"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-the-width-knob-pads-to-six",
+      "config": {
+        "width": 6
+      },
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterTaken",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 12,
+                  "formatted": "2026-000012"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 12
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "edge-a-number-wider-than-the-width-is-not-cut",
+      "config": {},
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterTaken",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 123456,
+                  "formatted": "123456"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 123456
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "two-scopes-are-independent-the-other-scope-starts-at-1",
+      "config": {},
+      "steps": [
+        {
+          "from": "creating",
+          "event": "CounterCreated",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2027",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2027-0001"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2027",
+            "requestId": "r1",
+            "label": "2027",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-lost-race-retries-and-reads-again",
+      "config": {},
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterNotTaken",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-lost-race-then-reads-the-next-number",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterRead",
+          "payload": {
+            "data": {
+              "id": "invoice-2026",
+              "next": 3
+            }
+          },
+          "expect": {
+            "state": "taking",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 1,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-lost-race-then-answers-the-next-number",
+      "config": {},
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterTaken",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 3,
+                  "formatted": "2026-0003"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 1,
+            "seen": 3
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-duplicate-id-on-create-retries-the-read",
+      "config": {},
+      "steps": [
+        {
+          "from": "creating",
+          "event": "CounterNotCreated",
+          "payload": {
+            "error": "exists",
+            "code": "duplicate-id"
+          },
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "max-retries-exhausted-on-a-lost-race-answers-failed",
+      "config": {
+        "maxRetries": 2
+      },
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterNotTaken",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "the counter is contended; retries ran out"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 2,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-one-retry-left-still-retries",
+      "config": {
+        "maxRetries": 2
+      },
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterNotTaken",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "reading",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 1,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "max-retries-exhausted-on-duplicate-create-answers-failed",
+      "config": {
+        "maxRetries": 1
+      },
+      "steps": [
+        {
+          "from": "creating",
+          "event": "CounterNotCreated",
+          "payload": {
+            "error": "exists",
+            "code": "duplicate-id"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "the counter is contended; retries ran out"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 1,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-store-failure-on-read-answers-failed",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "store down",
+            "code": "denied"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "store down"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-store-failure-on-take-answers-failed",
+      "config": {},
+      "steps": [
+        {
+          "from": "taking",
+          "event": "CounterNotTaken",
+          "payload": {
+            "error": "store down",
+            "code": "denied"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "store down"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-request-while-another-runs-answers-busy",
+      "config": {},
+      "steps": [
+        {
+          "from": "taking",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1"
+          },
+          "expect": {
+            "state": "taking",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "busy"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    }
+  ]
+}

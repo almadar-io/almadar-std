@@ -57,6 +57,8 @@ orbital PermissionMatrixOrbital {
     canApprove : boolean @description "Whether the role may approve or reject records in this module, and delete them." @synonyms "approve, reject, sign off, delete" = false
     createdAt : number @description "Timestamp indicating when the grant was created." @synonyms "creation time, created, date added" = 0
     page : number @intrinsic @description "The page the list shows." = 1
+    auditText : string @intrinsic @description "The latest audit line the app sent with AUDIT_LATEST; blank = none." = ""
+    auditAt : instant? @intrinsic @description "When the latest audited change happened."
   }
 
   entity PermissionHolder [persistent: permission_holders] {
@@ -194,11 +196,23 @@ orbital PermissionMatrixOrbital {
             showPageSize: false
             totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
             type: pagination
-          }]
+          }, (if (and @config.showLatestAudit (!= @entity.auditText "")) {
+            color: muted
+            content: (if (= @entity.auditAt null) @entity.auditText (str/concat @entity.auditText " · " (time/format-locale @entity.auditAt "date")))
+            type: typography
+            variant: caption
+          } {
+            children: []
+            gap: none
+            type: stack
+          })]
           direction: vertical
           gap: md
           type: stack
         })
+      AUDIT_LATEST -> loading
+        (set @entity.auditText ?text)
+        (set @entity.auditAt ?at)
       PermissionGrantLoadFailed -> error
         (render-ui main {
           children: [@trait.ErrorAlert]
@@ -217,6 +231,14 @@ orbital PermissionMatrixOrbital {
           emit: { failure: PermissionGrantLoadFailed, success: PermissionGrantLoaded }
           limit: @config.pageSize
           offset: 0
+        })
+      AUDIT_LATEST -> loading
+        (set @entity.auditText ?text)
+        (set @entity.auditAt ?at)
+        (fetch PermissionGrant {
+          emit: { failure: PermissionGrantLoadFailed, success: PermissionGrantLoaded }
+          limit: @config.pageSize
+          offset: (* (- @entity.page 1) @config.pageSize)
         })
       REFETCH_PAGE -> loading
         (set @entity.page ?page)
@@ -285,6 +307,13 @@ orbital PermissionMatrixOrbital {
         @description "Indicates failure to load the permission-grant collection."
         @synonyms "load error, failed load"
         @tier "internal"
+      AUDIT_LATEST {
+        text : string!
+        at : instant?
+      }
+        @description "The app's latest audit line about permission changes; shown under the matrix when showLatestAudit is on."
+        @synonyms "latest change, last audit entry"
+        @tier "domain"
       REFETCH_PAGE {
         page : number!
       }
@@ -350,6 +379,11 @@ orbital PermissionMatrixOrbital {
         @label "Role names"
         @description "Display name for each role key in the grant list (e.g. head_of_department to Head of department); a key with no entry shows as stored."
         @synonyms "role labels, role display names, readable roles"
+        @tier "presentation"
+      showLatestAudit : boolean = false
+        @label "Show the latest audit line"
+        @description "On: one muted line under the matrix shows the text and time of the last AUDIT_LATEST the app sent. Off: nothing is shown."
+        @synonyms "last change line, audit footer"
         @tier "presentation"
       moduleLabels : Map string string = {}
         @label "Module names"

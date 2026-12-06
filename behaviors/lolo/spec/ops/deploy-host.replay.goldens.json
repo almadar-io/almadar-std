@@ -6800,6 +6800,364 @@
           }
         }
       ]
+    },
+    {
+      "id": "P062 cutover a prebuilt site runs its client build with the shell origin and its own origin, and ships no server release",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "idle",
+          "event": "FL_START",
+          "payload": {
+            "name": "site",
+            "program": "",
+            "site": "",
+            "staticDir": "",
+            "dataDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "client": true,
+            "stageDir": "/w/fleet/site",
+            "origin": "https://site.example",
+            "shellOrigin": "https://shell.example",
+            "clientBuild": "pnpm --dir site build",
+            "clientDir": "site/build"
+          },
+          "expect": {
+            "state": "building",
+            "emits": [
+              {
+                "event": "FL_SH_RUN",
+                "payload": {
+                  "stage": "site|f-build",
+                  "argv": [
+                    "-c",
+                    "pnpm --dir site build",
+                    "sh",
+                    "https://shell.example",
+                    "https://site.example"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "FL_ORB_RUN",
+              "FL_DEPLOY_APP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 cutover control: an app with a program still prepares its server release",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "idle",
+          "event": "FL_START",
+          "payload": {
+            "name": "site",
+            "program": "lolo/site.lolo",
+            "site": "",
+            "staticDir": "",
+            "dataDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "client": true,
+            "stageDir": "/w/fleet/site",
+            "origin": "https://site.example",
+            "shellOrigin": "https://shell.example",
+            "clientBuild": "",
+            "clientDir": ""
+          },
+          "expect": {
+            "state": "preparing",
+            "neverEmits": [
+              "CLIENT_PUBLISH"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 cutover a built site publishes its client folder with its shell build",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "building",
+          "entity": {
+            "id": "site",
+            "app": "site",
+            "program": "",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "stageDir": "/w/fleet/site",
+            "origin": "https://site.example",
+            "shellOrigin": "https://shell.example",
+            "clientBuild": "pnpm --dir site build",
+            "clientDir": "site/build",
+            "pending": 1,
+            "version": 0,
+            "failures": [],
+            "client": true
+          },
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "site|f-build",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "CLIENT_PUBLISH",
+                "payload": {
+                  "app": "site",
+                  "site": "",
+                  "dir": "site/build/web-client",
+                  "shellDir": "site/build/web-shell"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 cutover control: a built site with no shell origin publishes no shell folder",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "building",
+          "entity": {
+            "id": "site",
+            "app": "site",
+            "program": "",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "stageDir": "/w/fleet/site",
+            "origin": "https://site.example",
+            "shellOrigin": "",
+            "clientBuild": "pnpm --dir site build",
+            "clientDir": "site/build",
+            "pending": 1,
+            "version": 0,
+            "failures": [],
+            "client": true
+          },
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "site|f-build",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "shipping",
+            "emits": [
+              {
+                "event": "CLIENT_PUBLISH",
+                "payload": {
+                  "app": "site",
+                  "dir": "site/build/web-client",
+                  "shellDir": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 cutover a failed site build answers at build and publishes nothing",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example",
+        "shellOrigin": "https://shell.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "building",
+          "entity": {
+            "id": "site",
+            "app": "site",
+            "program": "",
+            "site": "",
+            "staticDir": "",
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "stageDir": "/w/fleet/site",
+            "origin": "https://site.example",
+            "shellOrigin": "https://shell.example",
+            "clientBuild": "pnpm --dir site build",
+            "clientDir": "site/build",
+            "pending": 1,
+            "version": 0,
+            "failures": [],
+            "client": true
+          },
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "site|f-build",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "vite exploded"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FL_DONE",
+                "payload": {
+                  "app": "site",
+                  "version": 0,
+                  "failures": [
+                    "build: vite exploded"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CLIENT_PUBLISH"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

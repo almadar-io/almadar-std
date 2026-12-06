@@ -312,6 +312,11 @@ orbital CalendarEventOrbital {
         @label "Title"
         @description "Header text shown above the calendar body."
         @tier "presentation"
+      showHeader : boolean = true
+        @label "Show the calendar's header row?"
+        @description "The title and range bar (1W / 1M / 3M / 1Y), or the title and week arrows in the week timeline, above the calendar body (all three calendarLook trees). Defaults true; a page that already carries its own title row sets it false."
+        @synonyms "hide title, header row, range bar"
+        @tier "presentation"
       agendaItemActions : [ItemAction] = []
         @label "Agenda item actions"
         @description "Per-item action buttons on agenda-list rows — data-list itemActions descriptors (label/event/icon/variant). Consumers override to wire their own row actions (View/Edit/Delete) so agenda hosts never need a second table for actions."
@@ -374,7 +379,7 @@ orbital CalendarEventOrbital {
         @synonyms "filter bar style, facet style, chips, pills"
         @tier "presentation"
       bodyContent : render-ui = {
-        children: [{
+        children: [(if @config.showHeader {
           align: center
           children: [{
             align: center
@@ -396,7 +401,11 @@ orbital CalendarEventOrbital {
           justify: between
           type: stack
           wrap: true
-        }, (if @config.bodySearch {
+        } {
+          children: []
+          gap: none
+          type: stack
+        }), (if @config.bodySearch {
           children: [{
             className: "w-full max-w-md"
             clearable: true
@@ -426,7 +435,7 @@ orbital CalendarEventOrbital {
           children: []
           gap: none
           type: stack
-        }), { type: divider }, {
+        }), (if @config.showHeader { type: divider } { children: [], gap: none, type: stack }), {
           events: (array/filter ?data (fn item @config.rowWhen))
           onEventClick: @config.onEventClick
           renderItem: (fn item {
@@ -456,7 +465,7 @@ orbital CalendarEventOrbital {
         @description "Render-ui SExpr rendered after events load for calendarLook='month' — the month-grid + upcoming-events list. calendarLook='agenda-list' / 'week-timeline' render agendaListBodyContent / weekTimelineBodyContent instead; all three share this trait's state machine, emits, and listens."
         @tier "internal"
       agendaListBodyContent : render-ui = {
-        children: [{
+        children: [(if @config.showHeader {
           align: center
           children: [{
             align: center
@@ -479,7 +488,11 @@ orbital CalendarEventOrbital {
           justify: between
           type: stack
           wrap: true
-        }, (if @config.bodySearch {
+        } {
+          children: []
+          gap: none
+          type: stack
+        }), (if @config.bodySearch {
           children: [{
             className: "w-full max-w-md"
             clearable: true
@@ -509,7 +522,7 @@ orbital CalendarEventOrbital {
           children: []
           gap: none
           type: stack
-        }), { type: divider }, {
+        }), (if @config.showHeader { type: divider } { children: [], gap: none, type: stack }), {
           entity: (array/filter ?data (fn item @config.rowWhen))
           fields: []
           gap: md
@@ -593,7 +606,7 @@ orbital CalendarEventOrbital {
         @description "Render-ui SExpr for calendarLook='agenda-list' — events grouped by day with overline day headers (Today, Tomorrow, …) and a time marker per event."
         @tier "internal"
       weekTimelineBodyContent : render-ui = {
-        children: [{
+        children: [(if @config.showHeader {
           align: center
           children: [{
             align: center
@@ -634,7 +647,11 @@ orbital CalendarEventOrbital {
           justify: between
           type: stack
           wrap: true
-        }, (if @config.bodySearch {
+        } {
+          children: []
+          gap: none
+          type: stack
+        }), (if @config.bodySearch {
           children: [{
             className: "w-full max-w-md"
             clearable: true
@@ -664,7 +681,7 @@ orbital CalendarEventOrbital {
           children: []
           gap: none
           type: stack
-        }), { type: divider }, {
+        }), (if @config.showHeader { type: divider } { children: [], gap: none, type: stack }), {
           className: w-full
           dayWindow: 7
           events: (array/filter ?data (fn item @config.rowWhen))

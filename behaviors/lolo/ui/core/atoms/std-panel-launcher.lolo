@@ -7,6 +7,8 @@ app std-panel-launcher [
 orbital PanelLauncherOrbital {
   entity PanelLauncherView [runtime] {
     id : string!
+    busy : boolean @description "The panel's content is working; the button shows busyImage." = false
+    hint : string @description "The line in the speech bubble beside the closed button; empty shows none." = ""
   }
 
   trait PanelLauncher -> @rebindable PanelLauncherView [client] {
@@ -31,6 +33,14 @@ orbital PanelLauncherOrbital {
       closeLabel : string = (i18n/t "closePanel")
         @label "Close button label"
         @tier "presentation"
+      image : string = ""
+        @label "Button picture"
+        @description "A picture shown on the floating button in place of the icon (a mascot, an avatar); empty keeps the icon."
+        @tier "presentation"
+      busyImage : string = ""
+        @label "Busy picture"
+        @description "The picture the button shows while LAUNCHER_BUSY says the content is working; empty keeps the button picture."
+        @tier "presentation"
       panelSlot : slot = dock
         @label "Where the panel opens"
         @description "`dock` pushes the page aside (a side sheet on small screens); `drawer` slides over it."
@@ -43,6 +53,43 @@ orbital PanelLauncherOrbital {
         (render-ui floating {
           action: OPEN
           icon: @config.icon
+          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+          hint: @entity.hint
+          hintAction: HINT_HUSHED
+          label: @config.label
+          type: floating-action-button
+        })
+      LAUNCHER_HINT -> closed
+        (set @entity.hint ?hint)
+        (render-ui floating {
+          action: OPEN
+          icon: @config.icon
+          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+          hint: @entity.hint
+          hintAction: HINT_HUSHED
+          label: @config.label
+          type: floating-action-button
+        })
+      LAUNCHER_BUSY -> closed
+        (set @entity.busy ?busy)
+        (render-ui floating {
+          action: OPEN
+          icon: @config.icon
+          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+          hint: @entity.hint
+          hintAction: HINT_HUSHED
+          label: @config.label
+          type: floating-action-button
+        })
+      HINT_HUSHED -> closed
+        (set @entity.hint "")
+        (emit LAUNCHER_HINT_HUSHED { hint: ?hint })
+        (render-ui floating {
+          action: OPEN
+          icon: @config.icon
+          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+          hint: @entity.hint
+          hintAction: HINT_HUSHED
           label: @config.label
           type: floating-action-button
         })
@@ -74,11 +121,18 @@ orbital PanelLauncherOrbital {
     }
 
     state open {
+      LAUNCHER_HINT -> open
+        (set @entity.hint ?hint)
+      LAUNCHER_BUSY -> open
+        (set @entity.busy ?busy)
       INIT -> closed
         (render-ui @config.panelSlot null)
         (render-ui floating {
           action: OPEN
           icon: @config.icon
+          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+          hint: @entity.hint
+          hintAction: HINT_HUSHED
           label: @config.label
           type: floating-action-button
         })
@@ -87,6 +141,9 @@ orbital PanelLauncherOrbital {
         (render-ui floating {
           action: OPEN
           icon: @config.icon
+          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+          hint: @entity.hint
+          hintAction: HINT_HUSHED
           label: @config.label
           type: floating-action-button
         })
@@ -101,6 +158,19 @@ orbital PanelLauncherOrbital {
         @description "Close the panel."
         @synonyms "hide, dismiss, collapse"
         @tier "presentation"
+      HINT_HUSHED { hint : string! }
+        @description "The speech bubble beside the button was dismissed."
+        @tier "presentation"
+      LAUNCHER_HINT_HUSHED -> external { hint : string! }
+        @description "Tell the composer which line was dismissed, so it stops offering it."
+        @tier "presentation"
+    }
+
+    listens {
+      LAUNCHER_HINT { hint : string! }
+        @description "Show this line in a speech bubble beside the closed button; empty hides it."
+      LAUNCHER_BUSY { busy : boolean! }
+        @description "The panel's content started or stopped working; the button swaps to busyImage."
     }
   }
 

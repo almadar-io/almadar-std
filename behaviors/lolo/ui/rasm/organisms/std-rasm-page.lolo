@@ -107,7 +107,7 @@ orbital RasmPage {
       rootRect: { x: 0, y: 0, w: 1280, h: 800 }
       fill: true
       pageScroll: true
-      fixed: (array/concat (array/concat @config.fixed (let ((ids : [string] (if @config.switcher ["themeBar", "themePrev", "themeLabel", "themeNext"] []))) @ids)) (array/concat (let ((snd : [string] (if (> (array/len (object/keys @config.sounds)) 0) ["soundToggle"] []))) @snd) (let ((md : [string] (if (> (array/len (object/keys @config.modes)) 0) ["modeToggle"] []))) @md)))
+      fixed: (array/concat (array/concat @config.fixed (let ((ids : [string] (if @config.switcher ["themeBar", "themePrev", "themeLabel", "themeNext"] []))) @ids)) (array/concat (let ((snd : [string] (if (> (array/len (object/keys @config.sounds)) 0) ["soundToggle"] []))) @snd) (let ((md : [string] (if (and @config.modeToggle (> (array/len (object/keys @config.modes)) 0)) ["modeToggle"] []))) @md)))
       fixedOn: @config.fixedOn
       transition: @config.transition
       scrollReportMs: 120
@@ -137,7 +137,7 @@ orbital RasmPage {
 
   trait Focus = FocusAtom.traits.RasmFocus {
     config {
-      order: (array/concat (let ((ids : [string] (if @config.switcher ["themePrev", "themeNext"] []))) @ids) (array/concat (let ((snd : [string] (if (> (array/len (object/keys @config.sounds)) 0) ["soundToggle"] []))) @snd) (let ((md : [string] (if (> (array/len (object/keys @config.modes)) 0) ["modeToggle"] []))) @md)))
+      order: (array/concat (let ((ids : [string] (if @config.switcher ["themePrev", "themeNext"] []))) @ids) (array/concat (let ((snd : [string] (if (> (array/len (object/keys @config.sounds)) 0) ["soundToggle"] []))) @snd) (let ((md : [string] (if (and @config.modeToggle (> (array/len (object/keys @config.modes)) 0)) ["modeToggle"] []))) @md)))
     }
     listens {
       Surface.RASM_KEY -> RASM_KEY
@@ -344,7 +344,7 @@ orbital RasmPage {
     config {
       anchor: "page"
       child: "modeToggle"
-      enabled: (> (array/len (object/keys @config.modes)) 0)
+      enabled: (and @config.modeToggle (> (array/len (object/keys @config.modes)) 0))
       edge: bottom
       width: 44
       height: 44
@@ -428,6 +428,10 @@ orbital RasmPage {
     mode : string = ""
       @label "Mode"
       @description "The mode the page starts in, a key of `modes`; empty wears none."
+      @tier "presentation"
+    modeToggle : boolean = true
+      @label "Mode toggle"
+      @description "On, a system with modes gets a button pinned to the bottom corner that steps through them; off, the page still wears modes (its mode knob, or a RASM_MODE_SET another trait sends, such as a story that changes with the light) but shows no button."
       @tier "presentation"
     pageLooks : Map string RasmLook = {}
       @label "Page looks"

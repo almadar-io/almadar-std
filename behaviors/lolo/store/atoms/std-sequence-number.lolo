@@ -1,0 +1,152 @@
+app std-sequence-number [
+  version: "1.0.0",
+  description: "std-sequence-number — gapless sequential numbers per scope (invoices, tickets, receipts). NEXT_NUMBER_REQUESTED { scope, requestId, label? } hands out the next number of the scope, 1 for a scope never used, and answers NEXT_NUMBER_ISSUED { scope, requestId, number, formatted }: `formatted` is the number left-padded with zeros to the width knob, prefixed by `<label>-` when the request names a label (label 2026, number 7 gives 2026-0007). The counter row is read, then taken with one conditional update that only succeeds while the row still holds the number that was read, so of two concurrent requests exactly one takes it and the other retries with the next number; a first request creates the row, and a duplicate-id on that create means another writer created it first, so the request reads again. Retries are bounded by the maxRetries knob; when they run out, or the store fails, it answers NEXT_NUMBER_FAILED { scope, requestId, error }. One request runs at a time; one asked while another runs answers NEXT_NUMBER_FAILED with error `busy`. The number is consumed when it is issued: a caller that must stay gapless across a failed create writes its record and the counter in one persist batch of its own, or takes the number only in the transition that saves the record. Headless."
+]
+
+type SequenceCounterRow = { id : string!, next : number! }
+
+orbital SequenceNumberOrbital {
+  entity SequenceCounter [persistent: sequence_counters] {
+    @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    id : string! @description "The scope, for example invoice-2026."
+    next : number! @description "The next number to hand out in the scope."
+  }
+
+  entity SequenceRun [runtime] {
+    id : string!
+    scope : string @description "The scope of the request in flight." = ""
+    requestId : string @description "The request id of the request in flight; its answer carries it." = ""
+    label : string @description "The label the formatted number is prefixed with; empty for none." = ""
+    attempts : number @description "How many times the request in flight has retried." = 0
+    seen : number @description "The number the request in flight is taking." = 0
+  }
+
+  trait SequenceNumber -> SequenceRun [server] {
+    initial: ready
+
+    config {
+      maxRetries : number = 5
+        @label "Retries"
+        @description "How many times a request retries after losing a race for the counter before it answers NEXT_NUMBER_FAILED."
+        @synonyms "attempts, race retries"
+        @tier "policy"
+      width : number = 4
+        @label "Digits"
+        @description "How many digits the formatted number is left-padded with zeros to."
+        @synonyms "padding, zero fill"
+        @tier "domain"
+    }
+
+    state ready {
+      INIT -> ready
+      NEXT_NUMBER_REQUESTED -> reading
+        (set @entity.scope ?scope)
+        (set @entity.requestId ?requestId)
+        (set @entity.label (default ?label ""))
+        (set @entity.attempts 0)
+        (fetch SequenceCounter { id: ?scope, emit: { success: CounterRead, failure: CounterUnread } })
+    }
+
+    state reading {
+      INIT -> ready
+      NEXT_NUMBER_REQUESTED -> reading
+        (emit NEXT_NUMBER_FAILED { scope: ?scope, requestId: ?requestId, error: "busy" })
+      CounterRead -> taking
+        (set @entity.seen ?data.next)
+        (persist update SequenceCounter { id: @entity.scope, next: (+ ?data.next 1) } {
+          where: (fn row (= @row.next ?data.next))
+          emit: { success: CounterTaken, failure: CounterNotTaken }
+        })
+      CounterUnread -> creating when (= ?code "not-found")
+        (persist create SequenceCounter { id: @entity.scope, next: 2 } {
+          emit: { success: CounterCreated, failure: CounterNotCreated }
+        })
+      CounterUnread -> ready when (!= ?code "not-found")
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: (default ?error "the counter could not be read") })
+    }
+
+    state creating {
+      INIT -> ready
+      NEXT_NUMBER_REQUESTED -> creating
+        (emit NEXT_NUMBER_FAILED { scope: ?scope, requestId: ?requestId, error: "busy" })
+      CounterCreated -> ready
+        (emit NEXT_NUMBER_ISSUED {
+          scope: @entity.scope
+          requestId: @entity.requestId
+          number: 1
+          formatted: (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width 1))) "1")
+        })
+      CounterNotCreated -> reading when (and (= ?code "duplicate-id") (< @entity.attempts @config.maxRetries))
+        (set @entity.attempts (+ @entity.attempts 1))
+        (fetch SequenceCounter { id: @entity.scope, emit: { success: CounterRead, failure: CounterUnread } })
+      CounterNotCreated -> ready when (and (= ?code "duplicate-id") (>= @entity.attempts @config.maxRetries))
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: "the counter is contended; retries ran out" })
+      CounterNotCreated -> ready when (!= ?code "duplicate-id")
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: (default ?error "the counter could not be created") })
+    }
+
+    state taking {
+      INIT -> ready
+      NEXT_NUMBER_REQUESTED -> taking
+        (emit NEXT_NUMBER_FAILED { scope: ?scope, requestId: ?requestId, error: "busy" })
+      CounterTaken -> ready
+        (emit NEXT_NUMBER_ISSUED {
+          scope: @entity.scope
+          requestId: @entity.requestId
+          number: @entity.seen
+          formatted: (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width (str/len (str/concat "" @entity.seen))))) (str/concat "" @entity.seen))
+        })
+      CounterNotTaken -> reading when (and (= ?code "not-found") (< @entity.attempts @config.maxRetries))
+        (set @entity.attempts (+ @entity.attempts 1))
+        (fetch SequenceCounter { id: @entity.scope, emit: { success: CounterRead, failure: CounterUnread } })
+      CounterNotTaken -> ready when (and (= ?code "not-found") (>= @entity.attempts @config.maxRetries))
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: "the counter is contended; retries ran out" })
+      CounterNotTaken -> ready when (!= ?code "not-found")
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: (default ?error "the counter could not be saved") })
+    }
+
+    emits {
+      NEXT_NUMBER_ISSUED -> external {
+        scope : string!
+        requestId : string!
+        number : number!
+        formatted : string!
+      }
+        @description "The next number of the scope is issued; `formatted` is it left-padded to the width knob and prefixed by the request's label."
+        @tier "primary"
+      NEXT_NUMBER_FAILED -> external {
+        scope : string!
+        requestId : string!
+        error : string!
+      }
+        @description "No number is issued: another request is running (`busy`), retries ran out, or the counter could not be read or saved."
+        @tier "primary"
+    }
+
+    listens {
+      NEXT_NUMBER_REQUESTED -> input {
+        scope : string! @description "The numbering scope, for example invoice-2026; each scope counts on its own from 1."
+        requestId : string! @description "The asker's id; the answer carries it."
+        label : string? @description "Optional prefix of the formatted number, for example 2026."
+      }
+        @description "Hand out the next number of this scope, with no gap and no repeat."
+        @synonyms "next number, invoice number, sequence number, gapless counter, take a number"
+      CounterRead { data : SequenceCounterRow! }
+        @tier "internal"
+      CounterUnread { error : string, code : string }
+        @tier "internal"
+      CounterTaken { }
+        @tier "internal"
+      CounterNotTaken { error : string, code : string }
+        @tier "internal"
+      CounterCreated { }
+        @tier "internal"
+      CounterNotCreated { error : string, code : string }
+        @tier "internal"
+    }
+  }
+
+  page boot as SequenceNumberPage -> SequenceNumber
+}

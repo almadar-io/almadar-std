@@ -1,7 +1,7 @@
 app std-rasm-loader [
   version: "0.1.0",
   locales: [en, ar, sl, es],
-  description: "std-rasm-loader — a Rasm page's boot loader: one full-viewport loading-state (untilReady) in the center slot showing the `quotes` knob's lines one at a time in the active locale, each up for `messageMs`, over the `background` colour in the `foreground` colour, with the optional `title` above them and, under them, pulsing dots with the `label` message as its visible loading status. It paints once on INIT and is never cleared: the prerendered page carries it as static HTML, so it shows before any script runs, and it fades by CSS once every scene canvas reports it is laid out (data-orb-ready). The lines rotate by CSS alone. An empty `quotes` knob renders nothing."
+  description: "std-rasm-loader — a Rasm page's boot loader: one full-viewport loading-state (untilReady) in the center slot showing the `quotes` knob's lines one at a time in the active locale, each up for `messageMs`, over the `background` colour in the `foreground` colour, with the optional `image` (a picture such as an animated mascot) and the optional `title` above them and, under them, pulsing dots with the `label` message as its visible loading status. It paints once on INIT and is never cleared: the prerendered page carries it as static HTML, so it shows before any script runs, and it fades by CSS once every scene canvas reports it is laid out (data-orb-ready). The lines rotate by CSS alone. An empty `quotes` knob renders nothing."
 ]
 
 orbital RasmLoaderOrbital {
@@ -23,6 +23,7 @@ orbital RasmLoaderOrbital {
             title: (if (= @config.title "") "" (i18n/t @config.title))
             background: @config.background
             foreground: @config.foreground
+            image: @config.image
             message: (i18n/t @config.label)
           }))
     }
@@ -36,6 +37,8 @@ orbital RasmLoaderOrbital {
         @description "An optional catalog key shown above the lines; empty shows none."
       label : MessageKey = "loader.loading"
         @description "The catalog key of the visible loading status under the dots."
+      image : string = ""
+        @description "An optional picture above the lines (an animated SVG plays as it is), such as the site's mascot; empty shows none. It is decorative, so it adds no spoken name."
       background : string = "#FFFFFF"
         @description "The loader's background colour."
       foreground : string = "#111111"

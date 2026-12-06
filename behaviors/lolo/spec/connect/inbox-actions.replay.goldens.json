@@ -81,6 +81,94 @@
       ]
     },
     {
+      "id": "subject-click-marks-read-and-emits-the-subject",
+      "config": {
+        "subjectClick": true,
+        "subjectClickEvent": "SUBJECT_OPENED"
+      },
+      "steps": [
+        {
+          "trait": "InboxActions",
+          "from": "idle",
+          "event": "OPEN_SUBJECT",
+          "payload": {
+            "id": "n1",
+            "row": {
+              "id": "n1",
+              "recipient": "u1",
+              "message": "Ana approved",
+              "read": false,
+              "link": "/x",
+              "subjectKind": "client",
+              "subjectId": "c7",
+              "subjectLabel": "Mlinar Bakery"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NOTIFICATION_READ",
+                "payload": {
+                  "notificationId": "n1"
+                }
+              },
+              {
+                "event": "SUBJECT_OPENED",
+                "payload": {
+                  "kind": "client",
+                  "id": "c7"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-opening-a-notification-never-emits-the-subject",
+      "config": {
+        "subjectClick": false
+      },
+      "steps": [
+        {
+          "trait": "InboxActions",
+          "from": "idle",
+          "event": "OPEN_NOTIFICATION",
+          "payload": {
+            "id": "n1",
+            "row": {
+              "id": "n1",
+              "recipient": "u1",
+              "message": "Ana approved",
+              "read": false,
+              "link": "",
+              "subjectKind": "client",
+              "subjectId": "c7"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NOTIFICATION_READ",
+                "payload": {
+                  "notificationId": "n1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control-marking-read-does-not-navigate-or-open",
       "steps": [
         {
