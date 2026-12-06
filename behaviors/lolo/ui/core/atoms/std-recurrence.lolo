@@ -244,6 +244,9 @@ orbital RecurrenceOrbital {
         (set @entity.currentOccurrenceId ?row.id)
         (set @entity.currentOccurrenceDate ?row.date)
         (set @entity.currentOccurrenceLabel ?row.title)
+        (set @entity.rescheduleDate ?row.date)
+        (emit EXCEPTION_PAINT)
+      EXCEPTION_PAINT -> awaiting_exception_decision
         (render-ui main {
           children: [{
             align: center
@@ -272,8 +275,14 @@ orbital RecurrenceOrbital {
                 type: typography
                 variant: body
               }, {
-                align: center
+                align: end
                 children: [{
+                  inputType: date
+                  label: "New date"
+                  onChange: RESCHEDULE_DATE_CHOSEN
+                  type: input
+                  value: @entity.rescheduleDate
+                }, {
                   action: SKIP_OCCURRENCE
                   actionPayload: { id: @entity.currentOccurrenceId }
                   icon: skip-forward
@@ -282,7 +291,7 @@ orbital RecurrenceOrbital {
                   variant: secondary
                 }, {
                   action: RESCHEDULE_OCCURRENCE
-                  actionPayload: { id: @entity.currentOccurrenceId }
+                  actionPayload: { id: @entity.currentOccurrenceId, newDate: @entity.rescheduleDate }
                   icon: calendar-clock
                   label: Reschedule
                   type: button
@@ -376,6 +385,9 @@ orbital RecurrenceOrbital {
         (persist update RecurrenceView { id: ?id, status: skipped } {
           emit: { failure: RecurrenceSaveFailed, success: RecurrenceSaved }
         })
+      RESCHEDULE_DATE_CHOSEN -> awaiting_exception_decision
+        (set @entity.rescheduleDate ?value)
+        (emit EXCEPTION_PAINT)
       RESCHEDULE_OCCURRENCE -> loading when (validate/required ?newDate)
         (set @entity.rescheduleDate ?newDate)
         (persist update RecurrenceView {
@@ -472,6 +484,14 @@ orbital RecurrenceOrbital {
         @description "Signals a scheduled occurrence has been moved to a new date/time."
         @synonyms "move, change, update, shift"
         @tier "presentation"
+      RESCHEDULE_DATE_CHOSEN {
+        value : string!
+      }
+        @description "A new date was picked for the occurrence being rescheduled."
+        @tier "presentation"
+      EXCEPTION_PAINT
+        @description "Draws the occurrence decision panel."
+        @tier "internal"
       CANCEL_SCHEDULE
         @description "Signals a scheduled occurrence has been cancelled."
         @synonyms "delete, remove, invalidate"
@@ -544,6 +564,14 @@ orbital RecurrenceOrbital {
         @description "A scheduled occurrence has been modified."
         @synonyms "update, change, move, shift"
         @tier "presentation"
+      RESCHEDULE_DATE_CHOSEN {
+        value : string!
+      }
+        @description "A new date was picked for the occurrence being rescheduled."
+        @tier "presentation"
+      EXCEPTION_PAINT
+        @description "Draws the occurrence decision panel."
+        @tier "internal"
       CANCEL_SCHEDULE
         @description "A scheduled occurrence has been removed from the recurrence."
         @synonyms "delete, remove, revoke, undo"

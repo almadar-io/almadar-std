@@ -6,8 +6,8 @@ app std-agent-fix-loop [
 ;; @capabilities "program repair, fix validation errors, evaluate a program, repair suggestion"
 
 type FixIssue = {
-  code : string!
-  message : string!
+  code : string
+  message : string
 }
 type Evaluated = {
   behavior : string!
@@ -116,7 +116,7 @@ orbital AgentFixLoopOrbital {
         (set @entity.status fixing)
         (render-ui main <typography content={(str/concat "Does not validate: " ?error)} variant="caption" />)
         (emit LLM_GENERATE {
-          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (default ?errors []) (fn issue (str/concat (object/get @issue code) ": " (object/get @issue message)))) "\n"))
+          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (default ?errors []) (fn issue (str/concat (default (object/get @issue code) "") ": " (default (object/get @issue message) "")))) "\n"))
         })
     }
 

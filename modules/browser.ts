@@ -225,7 +225,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: PAGE_FACTS_PRODUCES },
+    effect: { kind: 'custom', produces: PAGE_FACTS_PRODUCES, failure: 'host-keyed' },
     example: '["browser/page-facts", ["referrer", "screenWidth"], { "emit": { "success": "FACTS", "failure": "FACTS_FAILED" } }]',
   },
   'browser/beacon': {
@@ -282,7 +282,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: PROMPT_PRODUCES },
+    effect: { kind: 'custom', produces: PROMPT_PRODUCES, failure: 'model' },
     example: '["browser/prompt", "@payload.text", ["json/stringify", { "type": "object" }], { "key": "@entity.batchId", "emit": { "success": "REPLIED", "failure": "PROMPT_FAILED", "cancelled": "PROMPT_CANCELLED" } }]',
   },
   'browser/embed': {
@@ -308,7 +308,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: EMBED_PRODUCES },
+    effect: { kind: 'custom', produces: EMBED_PRODUCES, failure: 'model' },
     example: '["browser/embed", "@payload.texts", { "key": "@entity.batchId", "emit": { "success": "EMBEDDED", "failure": "EMBED_FAILED", "cancelled": "EMBED_CANCELLED" } }]',
   },
   'browser/tab-list': {
@@ -334,7 +334,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_LIST_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_LIST_PRODUCES, failure: 'tab' },
     example: '["browser/tab-list", { "match": "https://example.com/*" }, { "emit": { "success": "TABS", "failure": "TABS_FAILED" } }]',
   },
   'browser/tab-open': {
@@ -360,7 +360,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_OPEN_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_OPEN_PRODUCES, failure: 'tab' },
     example: '["browser/tab-open", { "url": "https://example.com/search", "params": { "q": "@payload.query" }, "match": "https://example.com/*", "active": false }, { "emit": { "success": "TAB_OPENED", "failure": "OPEN_FAILED" } }]',
   },
   'browser/tab-close': {
@@ -386,7 +386,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_CLOSE_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_CLOSE_PRODUCES, failure: 'tab' },
     example: '["browser/tab-close", { "tab": "@entity.tab" }, { "emit": { "success": "TAB_CLOSED", "failure": "CLOSE_FAILED" } }]',
   },
   'browser/tab-navigate': {
@@ -412,7 +412,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_NAVIGATE_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_NAVIGATE_PRODUCES, failure: 'tab' },
     example: '["browser/tab-navigate", { "tab": "@entity.tab", "url": "https://example.com/next" }, { "emit": { "success": "NAVIGATED", "failure": "NAVIGATE_FAILED" } }]',
   },
   'browser/tab-query': {
@@ -438,7 +438,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_QUERY_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_QUERY_PRODUCES, failure: 'tab' },
     example: '["browser/tab-query", { "tab": "@entity.tab", "selector": ".result", "fields": { "title": { "selector": "h2" } }, "limit": 10, "waitMs": 8000 }, { "emit": { "success": "RESULTS_READ", "failure": "QUERY_FAILED" } }]',
   },
   'browser/tab-watch': {
@@ -464,7 +464,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_WATCH_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_WATCH_PRODUCES, failure: 'tab' },
     example: '["browser/tab-watch", { "match": "https://example.com/*", "selector": ".item", "fields": { "title": { "selector": "h2" } }, "event": "PageWatch.ITEM_FOUND" }, { "emit": { "success": "WATCHING", "failure": "WATCH_FAILED" } }]',
   },
   'browser/tab-unwatch': {
@@ -490,7 +490,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_UNWATCH_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_UNWATCH_PRODUCES, failure: 'tab' },
     example: '["browser/tab-unwatch", { "watchId": "@entity.watchId" }, { "emit": { "success": "UNWATCHED", "failure": "UNWATCH_FAILED" } }]',
   },
   'browser/tab-apply': {
@@ -516,7 +516,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_APPLY_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_APPLY_PRODUCES, failure: 'tab' },
     example: '["browser/tab-apply", { "tab": "@payload.tab", "elementId": "@payload.elementId", "treatment": "hide", "label": "Not now" }, { "emit": { "success": "APPLIED", "failure": "APPLY_FAILED" } }]',
   },
   'browser/tab-apply-many': {
@@ -542,7 +542,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_APPLY_MANY_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_APPLY_MANY_PRODUCES, failure: 'tab' },
     example: '["browser/tab-apply-many", { "items": "@payload.items" }, { "emit": { "success": "APPLIED_MANY", "failure": "APPLY_FAILED" } }]',
   },
   'browser/tab-act': {
@@ -568,7 +568,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_ACT_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_ACT_PRODUCES, failure: 'tab' },
     example: '["browser/tab-act", { "tab": "@payload.tab", "elementId": "@payload.elementId", "action": "click" }, { "emit": { "success": "DONE", "failure": "ACT_FAILED" } }]',
   },
   'browser/tab-capture': {
@@ -594,7 +594,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_CAPTURE_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_CAPTURE_PRODUCES, failure: 'tab' },
     example: '["browser/tab-capture", { "tab": "@entity.tab", "format": "png" }, { "emit": { "success": "CAPTURED", "failure": "CAPTURE_FAILED" } }]',
   },
   'browser/read-file': {
@@ -609,7 +609,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     runsOn: 'client',
     returnType: 'void',
     params: [{ name: 'file', type: 'file', description: 'The picked file value, as the file picker or upload zone delivered it' }],
-    effect: { kind: 'custom', produces: READ_FILE_PRODUCES },
+    effect: { kind: 'custom', produces: READ_FILE_PRODUCES, failure: 'substrate' },
     example: '["browser/read-file", "@payload.file", { "emit": { "success": "FILE_BYTES", "failure": "FILE_UNREADABLE" } }]',
   },
 };

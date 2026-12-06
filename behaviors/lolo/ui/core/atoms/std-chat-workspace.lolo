@@ -6,8 +6,8 @@ app std-chat-workspace [
 ;; @capabilities "slack-like chat, team chat workspace, channel rail, direct messages list, message feed, thread side panel, channel members, add people, pinned messages, message composer"
 
 type ChatTool = { icon : string!, label : string!, event : event!, tagKind : string }
-type ChatTagOption = { value : string!, label : string!, kind : string!, id : string!, badge : string, description : string, href : string }
-type ChatTag = { kind : string!, id : string!, label : string!, href : string }
+type ChatTagOption = { value : string!, label : string!, kind : string!, id : string!, badge : string, description : string, href : string, phone : string }
+type ChatTag = { kind : string!, id : string!, label : string!, href : string, phone : string }
 type FeedAction = { label : string!, event : event!, icon : string, variant : primary | secondary | ghost | danger }
 type DirectUnread = { channel : string!, unread : number! }
 
@@ -968,8 +968,8 @@ orbital ChatWorkspaceOrbital {
               (set @entity.draft (str/concat (if (> (array/len @hits) 0) (str/slice @d 0 (object/get (default (array/last @hits) { start: 0, end: 0, text: "" }) "start")) @d) (quote "@") @opt.label " "))
               (set @entity.suggestions [])
               (set @entity.tagScope "")
-              (set @entity.tags (array/concat (array/filter @entity.tags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href "") }]))
-              (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label })
+              (set @entity.tags (array/concat (array/filter @entity.tags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href ""), phone: (default @opt.phone "") }]))
+              (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label, phone: (default @opt.phone "") })
               (emit PAINT { }))))
       TAG_SUGGESTION_PICKED -> ready when (= (array/find @entity.tagPool (fn t (= @t.value ?value))) null)
       EMOJI_PICKED -> ready
@@ -1015,8 +1015,9 @@ orbital ChatWorkspaceOrbital {
         kind : string!
         id : string!
         label : string!
+        phone : string
       }
-        @description "The viewer named a record with @ in the draft: a person to mention, or a record to link; `kind` is the tag source's kind."
+        @description "The viewer named a record with @ in the draft: a person to mention, or a record to link; `kind` is the tag source's kind; `phone` is the record's phone number when its source has one, else empty."
         @synonyms "mention picked, tag picked, record tagged"
         @tier "domain"
       SUGGEST -> internal { }
@@ -1120,7 +1121,7 @@ orbital ChatWorkspaceOrbital {
         })
       INIT -> idle when (not @config.enabled)
       TagRowsLoaded -> idle
-        (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)) })) })
+        (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)), phone: (default (object/get @r "phone" "") "") })) })
       TagLoadFailed -> idle
         (notify error (str/concat (i18n/t "couldntLoadThe") " " @config.badge " " (i18n/t "recordsAtCanName")))
     }

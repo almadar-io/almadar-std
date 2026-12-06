@@ -325,7 +325,9 @@ orbital OrbMcpOrbital {
       MCP_TEST_ANSWERED -> working
         (let ((r (json/parse @payload.body McpJson))) (if (= @r null) (emit MCP_TOOL_FAILED { error: @payload.body }) (if (str/startsWith (str/trim @payload.body) "{") (emit MCP_TOOL_DONE { result: (default @r "") }) (emit MCP_TOOL_FAILED { error: @payload.body }))))
       MCP_RUN -> working when (array/includes @entity.hookNames @entity.tool)
-        (program/dispatch { inbound: @entity.tool body: (if (= (object/get @entity.args "body") null) "" (json/stringify (object/get @entity.args "body"))) headers: (default (object/get @entity.args "headers") (json/parse "{}" McpJson)) } { emit: { success: MCP_TOOL_DONE, failure: MCP_TOOL_FAILED } })
+        (program/dispatch { inbound: @entity.tool body: (if (= (object/get @entity.args "body") null) "" (json/stringify (object/get @entity.args "body"))) headers: (default (object/get @entity.args "headers") (json/parse "{}" McpJson)) } { emit: { success: MCP_HOOK_DONE, failure: MCP_TOOL_FAILED } })
+      MCP_HOOK_DONE -> working
+        (emit MCP_TOOL_DONE { result: (as @payload.value McpJson) })
       MCP_TOOL_DONE -> serving
       MCP_TOOL_FAILED -> serving
     }
@@ -412,6 +414,11 @@ orbital OrbMcpOrbital {
         value : SExpr!
       }
         @description "program/read's success."
+        @tier "internal"
+      MCP_HOOK_DONE {
+        value : McpJson!
+      }
+        @description "program/dispatch's success for a hook tool."
         @tier "internal"
       MCP_PRINTED {
         value : string!

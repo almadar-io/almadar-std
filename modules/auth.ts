@@ -18,7 +18,7 @@ export const AUTH_OPERATORS: Record<string, StdOperatorMeta> = {
     description: 'Start the viewer session through the host auth provider. The request names the method: google (with viewer false, it only answers a credential: the sign-in runs on a separate session and the viewer does not change); email (email, password); emailLink with a continueUrl sends the link, with a link completes the sign-in (exactly one of the two); customToken (token); session answers the viewer this host already has signed in, with no prompt, and fails denied when none is. Success carries { uid, email?, displayName?, idToken? }, idToken being the ID token of the viewer (emailLink send: { sent: true }); failure carries { error, kind } with kind cancelled, denied, invalid or unavailable.',
     hasSideEffects: true, runsOn: 'client', returnType: 'void',
     exampleSource: 'module',
-    effect: { kind: 'custom', produces: withKey(shape({ uid: STRING, email: STRING, displayName: STRING, sent: BOOLEAN, idToken: STRING }, ['idToken', 'uid', 'email', 'displayName', 'sent'])) },
+    effect: { kind: 'custom', produces: withKey(shape({ uid: STRING, email: STRING, displayName: STRING, sent: BOOLEAN, idToken: STRING }, ['idToken', 'uid', 'email', 'displayName', 'sent'])), failure: 'substrate' },
     params: [
       { name: 'request', type: shape({ method: STRING, email: STRING, password: STRING, token: STRING, continueUrl: STRING, link: STRING, viewer: BOOLEAN }, ['email', 'password', 'token', 'continueUrl', 'link', 'viewer']), description: 'The method (google | email | emailLink | customToken) and the credentials it takes' },
       { name: 'options', type: EMIT_ENVELOPE, description: 'Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure', optional: true }
@@ -32,7 +32,7 @@ export const AUTH_OPERATORS: Record<string, StdOperatorMeta> = {
     description: 'Send the viewer to an authorization URL through the host and return the redirect it ends on. The request is { authorizeUrl }; the host opens it, waits for the redirect back, and answers the code and state query params of the final URL as they are (state checking stays in the program). Success carries { code, state }; failure carries { error, kind } with kind cancelled, denied, invalid or unavailable.',
     hasSideEffects: true, runsOn: 'client', returnType: 'void',
     exampleSource: 'module',
-    effect: { kind: 'custom', produces: withKey(shape({ code: STRING, state: STRING }, [])) },
+    effect: { kind: 'custom', produces: withKey(shape({ code: STRING, state: STRING }, [])), failure: 'substrate' },
     params: [
       { name: 'request', type: shape({ authorizeUrl: STRING }, []), description: 'The authorization URL the viewer is sent to' },
       { name: 'options', type: EMIT_ENVELOPE, description: 'Optional trailing options: { emit: { success, failure, key? } } routes the { code, state } payload and the { error, kind } failure', optional: true }

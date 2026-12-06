@@ -41,7 +41,7 @@ function kvEffect(def: { grant: OsGrantNeed[]; description: string; params: KvPa
     returnType: 'void',
     params: [...def.params, OPTIONS],
     example: def.example,
-    ...(def.answer === undefined ? {} : { effect: { kind: 'custom', produces: withKey(def.answer) } }),
+    ...(def.answer === undefined ? {} : { effect: { kind: 'custom', produces: withKey(def.answer), failure: 'os' as const } }),
   };
 }
 

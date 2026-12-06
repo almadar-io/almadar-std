@@ -424,7 +424,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "value": 5
                   }
                 }
@@ -588,7 +588,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "candidates": [],
                     "context": "none",
                     "prefix": ""
@@ -677,7 +677,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "failed": 0,
                     "outcomes": [],
                     "passed": 3,
@@ -709,7 +709,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "failed": 1,
                     "outcomes": [
                       {
@@ -924,7 +924,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "source": "app x [\n]"
                   }
                 }
@@ -956,7 +956,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "source": "app x [\n]"
                   }
                 }
@@ -1023,7 +1023,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "source": "app x [\n]"
                   }
                 }
@@ -1579,7 +1579,7 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": [
+                  "result": [
                     {
                       "trait": "T",
                       "event": "GO",
@@ -1612,7 +1612,7 @@
           "from": "calling",
           "event": "MCP_TOOL_RESULT",
           "payload": {
-            "value": {
+            "result": {
               "path": "/p/std-x.lolo",
               "source": "app std-x [ version: \"1.0.0\" ]"
             }
@@ -1732,12 +1732,62 @@
               {
                 "event": "MCP_TOOL_DONE",
                 "payload": {
-                  "value": {
+                  "result": {
                     "operators": []
                   }
                 }
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-hook-dispatch-success-is-the-tool-s-result",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_HOOK_DONE",
+          "payload": {
+            "value": {
+              "ok": true
+            }
+          },
+          "entity": {
+            "tool": "HOOK_A"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "MCP_TOOL_DONE",
+                "payload": {
+                  "result": {
+                    "ok": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-hook-dispatch-failure-is-a-tool-error",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_TOOL_FAILED",
+          "payload": {
+            "error": "no such hook"
+          },
+          "entity": {
+            "tool": "HOOK_A"
+          },
+          "expect": {
+            "state": "serving"
           }
         }
       ]

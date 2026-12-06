@@ -326,6 +326,7 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
     effect: {
       kind: 'custom',
       produces: shape({ answer: STRING }),
+      failure: 'substrate',
     },
     params: [
       { name: 'ask', type: STRING, description: 'The ask text a guest answer carried in `hostAsks`' },

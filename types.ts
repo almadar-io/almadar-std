@@ -424,6 +424,20 @@ export type OperatorTypeRef =
   /** A structural fold's childResults over the record `of` (the call's shape): every field of `of` declared the shape, a list of it or a map of it, with the shape replaced by `result`. */
   | { kind: 'childrenOf'; of: string; result: string };
 
+/** The failure answers an effect's `emit.failure` can carry; each names one shape in the kernel's emit contract. */
+export type OperatorFailureName =
+  | 'os'
+  | 'tab'
+  | 'model'
+  | 'host'
+  | 'host-keyed'
+  | 'identity'
+  | 'kind'
+  | 'credential-admin'
+  | 'persist'
+  | 'fetch'
+  | 'substrate';
+
 /**
  * Effect-specific metadata (Schema v2).
  * Populated only when `hasSideEffects: true`. Describes what the effect
@@ -468,6 +482,8 @@ export interface OperatorEffectMeta {
   events?: OperatorTypeRef;
   /** What the effect puts onto the bus when called with no `onMessage` route, where that differs from `produces`. */
   unrouted?: OperatorTypeRef;
+  /** The answer the effect puts onto the bus when it fails (`emit.failure`), by the name of its shape. */
+  failure?: OperatorFailureName;
   /** Effect-specific config keys and their declared types. */
   config?: Record<string, OperatorTypeRef>;
 }
