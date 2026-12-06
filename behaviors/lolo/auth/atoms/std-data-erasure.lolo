@@ -100,7 +100,7 @@ orbital DataErasureOrbital {
 
     state idle {
       ERASURE_REQUESTED -> idle
-        (persist create ErasureRequest { subjectId: ?subjectId, targetEntity: ?targetEntity, notes: ?notes, requestedAt: (time/now) } {
+        (persist create ErasureRequest { subjectId: ?subjectId, targetEntity: ?targetEntity, notes: (default ?notes ""), requestedAt: (time/now) } {
           emit: { failure: ErasureSaveFailed, success: ErasureSaved }
         })
       ErasureSaved -> idle
@@ -233,7 +233,7 @@ orbital DataErasureOrbital {
 
     state browsing {
       ERASURE_REQUESTED -> browsing
-        (persist create ErasureRequest { subjectId: ?subjectId, targetEntity: ?targetEntity, notes: ?notes, requestedAt: (time/now) } {
+        (persist create ErasureRequest { subjectId: ?subjectId, targetEntity: ?targetEntity, notes: (default ?notes ""), requestedAt: (time/now) } {
           emit: { failure: ErasureSaveFailed, success: ErasureSaved }
         })
       ;; Stays in `browsing`: this persist's result arms (ErasureSaved /
@@ -353,8 +353,8 @@ orbital DataErasureOrbital {
 
     listens {
       ERASURE_REQUESTED {
-        subjectId : string
-        targetEntity : string
+        subjectId : string!
+        targetEntity : string!
         notes : string
       }
         @description "A data subject has requested erasure of their data."

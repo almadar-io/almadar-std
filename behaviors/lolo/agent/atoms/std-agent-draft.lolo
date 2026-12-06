@@ -12,6 +12,8 @@ orbital AgentDraftOrbital {
   entity AgentDraft [persistent: agentDrafts] {
     @create none "A substrate atom: the composing program decides who reaches the traits that write these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId", "target"], orderBy: "createdAt" }
     id : string!
     ownerId : string! @description "Whose draft this is (the real @user the assistant worked for). Every read of this atom filters on it; the binding organism scopes @read to it." @synonyms "user, owner, account"
@@ -230,8 +232,10 @@ orbital AgentDraftOrbital {
         (persist delete AgentDraft ?id {
           emit: { success: DraftDiscarded, failure: DraftDeleteFailed }
         })
-      DraftDiscarded -> idle
+      DraftDiscarded -> idle when (!= ?id null)
         (emit DRAFT_DISCARDED { id: ?id })
+        (emit DraftsReload)
+      DraftDiscarded -> idle when (= ?id null)
         (emit DraftsReload)
       DraftDeleteFailed -> idle
         (set @entity.pendingId "")
@@ -258,37 +262,16 @@ orbital AgentDraftOrbital {
     }
 
     listens {
-      DRAFT_TARGETS -> input {
-        targets : [string]!
-      }
-        @description "The targets the page shows; their drafts are drawn."
-        @tier "internal"
+      DRAFT_TARGETS { targets : [string]! }
       *.DRAFT_TARGETS -> DRAFT_TARGETS
       *.DRAFT_STAGED -> DRAFT_STAGED
       *.DRAFT_COMMITTED -> DRAFT_COMMITTED
       *.DRAFT_COMMIT_FAILED -> DRAFT_COMMIT_FAILED
       DRAFT_STAGED { target : string!, kind : string! }
-      DRAFT_COMMITTED -> input {
-        id : string!
-      }
-        @description "The app committed the saved draft."
-        @tier "internal"
-      DRAFT_COMMIT_FAILED -> input {
-        id : string!
-        error : string!
-      }
-        @description "The app could not commit the saved draft."
-        @tier "internal"
-      SAVE_DRAFT -> input {
-        id : string!
-      }
-        @description "Save was pressed on a draft."
-        @tier "internal"
-      DISCARD_DRAFT -> input {
-        id : string!
-      }
-        @description "Discard was pressed on a draft."
-        @tier "internal"
+      DRAFT_COMMITTED { id : string! }
+      DRAFT_COMMIT_FAILED { id : string!, error : string! }
+      SAVE_DRAFT { id : string! }
+      DISCARD_DRAFT { id : string! }
       DraftsLoaded { data : [AgentDraftRow]!, totalCount : number! }
       DraftsLoadFailed { error : string }
       DraftSaved { id : string }
