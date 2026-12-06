@@ -9,7 +9,7 @@ type AppRouteBody = { event : string, targetTrait : string, entityId : string, p
 type AppRouteOptions = Map string AppRouteJson?
 type AppRouteHook = { inbound : string!, body : string!, headers : Map string string }
 type AppRouteAddress = string | AppRouteHook
-type AppRouteHookAnswer = { status : number!, body : string! }
+type AppRouteHookAnswer = { status : number!, body : string!, headers : Map string string }
 type AppRouteAuthReply = { event : string!, payload : AppRouteJson }
 type AppRouteAuthAnswer = { reply : AppRouteAuthReply! }
 type AppRouteRequest = { key : string!, app : string!, address : AppRouteAddress!, payload : AppRouteJson, options : AppRouteOptions, clientId : string, mounting : boolean! }
@@ -177,6 +177,17 @@ orbital AppRouteOrbital {
 
       APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= @entity.req.authorization ""))
         (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders }))
+        (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
+
+      APP_ROUTE -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (!= @entity.req.authorization ""))
+        (set @entity.req (object/merge @entity.req { responseHeaders: @payload.responseHeaders, clientId: (str/concat "hook-" @entity.req.requestId) }))
+        (emit APP_REQUEST { key: (str/concat @entity.req.key "-hookauth"), app: @entity.req.app, address: "BEARER_PRESENT", mounting: true, clientId: (str/concat "hook-" @entity.req.requestId), payload: { requestId: @entity.req.requestId, authorization: @entity.req.authorization, clientId: (str/concat "hook-" @entity.req.requestId) }, options: { entityId: (str/concat "bind-" @entity.req.requestId), reply: { events: ["IDENTITY_BOUND", "IDENTITY_ANONYMOUS", "IDENTITY_REFUSED"], match: "requestId", timeoutMs: @config.identityTimeoutMs } } })
+
+      APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key))
+        (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, clientId: (default @entity.req.clientId ""), address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}), clientId: (default @entity.req.clientId "") }, payload: {}, mounting: false, options: {} })
+
+      APP_FAILED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "hook") (= (str/concat @entity.req.key "-hookauth") @payload.key))
+        (log (str/concat "app-route.hook-identity-failed: " @entity.req.app " " (default @payload.error "") "; the hook runs as nobody") warn)
         (emit APP_REQUEST { key: @entity.req.key, app: @entity.req.app, address: { inbound: (default @entity.req.hook ""), body: (default (bytes/to-string @entity.req.body) ""), headers: (default @entity.req.hookHeaders {}) }, payload: {}, mounting: false, options: {} })
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (= (default (object/get @entity.req "kind") "") "mint") (= (str/concat @entity.req.key "-mintauth") @payload.key) (let ((a (as @payload.result AppRouteAuthAnswer))) (!= @a.reply.event "IDENTITY_REFUSED")))

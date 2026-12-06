@@ -302,48 +302,6 @@ orbital NotifyOnEventOrbital {
       NOTIFY_AUDIENCE_LOADED -> idle
         (set @entity.queue (array/unique (array/filter (array/map ?data (fn s (default (object/get @s userId) ""))) (fn r (and (!= @r "") (not (and @config.excludeActor (= @r @user.id))) (or (= (array/len @entity.onlyList) 0) (array/includes @entity.onlyList @r)))))))
         (emit NOTIFY_NEXT {})
-      CHANNEL_DELIVER -> idle when (and (array/includes ["email", "push"] ?channel) (> (array/len (array/filter (default ?recipients []) (fn r (validate/required @r)))) 0))
-        (set @entity.message ?message)
-        (set @entity.severity (default ?severity "info"))
-        (set @entity.current "")
-        (set @entity.forcedChannel ?channel)
-        (set @entity.deliverLink (default ?link ""))
-        (set @entity.emailTo "")
-        (set @entity.pushRest [])
-        (set @entity.queue (array/unique (array/filter ?recipients (fn r (validate/required @r)))))
-        (emit NOTIFY_CHANNEL_NEXT {})
-      NOTIFY_CHANNEL_NEXT -> idle when (> (array/len @entity.queue) 0)
-        (set @entity.current (array/first @entity.queue))
-        (set @entity.queue (array/slice @entity.queue 1))
-        (set @entity.channel @entity.forcedChannel)
-        (set @entity.dispatched false)
-        (set @entity.emailTo "")
-        (set @entity.recordedAt @now)
-        (if (array/includes @config.suppressionList @entity.current) (emit NOTIFY_SKIPPED {}) (if (= @entity.channel "email") (fetch @config.personEntity { limit: @config.maxPersonRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PERSON_LOADED } }) (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PUSH_SUBS } })))
-      NOTIFY_CHANNEL_NEXT -> idle when (= (array/len @entity.queue) 0)
-      NOTIFY_PERSON_LOADED -> idle when (> ?totalCount (array/len ?data))
-        (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "The person entity has " ?totalCount " rows, over the maxPersonRows cap of " @config.maxPersonRows) })
-      NOTIFY_PERSON_LOADED -> idle
-        (set @entity.emailTo (let ((row (array/first (array/filter ?data (fn p (= (object/get @p id) @entity.current)))))) (if (or (= @row null) (= @config.emailField null)) "" (default (object/get @row @config.emailField) ""))))
-        (if (= @entity.emailTo "") (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: "no-email-address"
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (emit EMAIL_SEND {
-          body: (if (= @entity.deliverLink "") @entity.message (str/concat @entity.message "\n" @config.appBaseUrl @entity.deliverLink))
-          subject: (if (= @config.emailSubject "") @entity.message @config.emailSubject)
-          to: @entity.emailTo
-        }))
-      NOTIFY_ADVANCE -> idle when (> (array/len @entity.pushRest) 0)
-        (emit NOTIFY_PUSH_NEXT {})
-      NOTIFY_ADVANCE -> idle when (and (= (array/len @entity.pushRest) 0) (!= @entity.forcedChannel ""))
-        (emit NOTIFY_CHANNEL_NEXT {})
-      NOTIFY_ADVANCE -> idle when (and (= (array/len @entity.pushRest) 0) (= @entity.forcedChannel ""))
-        (emit NOTIFY_NEXT {})
       NOTIFY_NEXT -> idle when (> (array/len @entity.queue) 0)
         (set @entity.current (array/first @entity.queue))
         (set @entity.queue (array/slice @entity.queue 1))
@@ -373,7 +331,7 @@ orbital NotifyOnEventOrbital {
       NOTIFY_HANDED_OFF -> idle
         (emit NOTIFY_NEXT {})
       NOTIFY_SEND_FAILED -> idle
-        (notify error (str/concat (if (= ?channel "email") (i18n/t "couldntSendEmailWithError") (i18n/t "couldntSendPushWithError")) " " (default ?message "")))
+        (emit NOTIFY_TOAST { kind: (if (= ?channel "email") "emailFailed" "pushFailed"), severity: "error", detail: (default ?message "") })
       NOTIFY_PREFS_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "NotificationPreference has " ?totalCount " rows, over the maxPreferenceRows cap of " @config.maxPreferenceRows) })
       NOTIFY_PREFS_LOADED -> idle
@@ -419,14 +377,32 @@ orbital NotifyOnEventOrbital {
           recipient: @entity.current
           recordedAt: @now
           severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (if (= @entity.channel email) (emit EMAIL_SEND {
-          body: @entity.message
-          subject: (if (= @config.emailSubject "") @entity.message @config.emailSubject)
-          to: @entity.current
+        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (if (= @entity.channel email) (emit CHANNEL_DELIVER {
+          channel: "email"
+          recipients: [@entity.current]
+          message: @entity.message
+          severity: @entity.severity
+          link: ""
+          eventKey: @config.eventKey
+          addressed: true
+          subject: @config.emailSubject
+          title: ""
+          icon: ""
         }) (if (= @entity.channel sms) (emit TWILIO_SEND_SMS {
           body: @entity.message
           to: @entity.current
-        }) (if (= @entity.channel push) (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_PUSH_SUBS } }) (if (= @config.webhookPath "") (persist create NotificationRecord {
+        }) (if (= @entity.channel push) (emit CHANNEL_DELIVER {
+          channel: "push"
+          recipients: [@entity.current]
+          message: @entity.message
+          severity: @entity.severity
+          link: @config.pushDeepLink
+          eventKey: @config.eventKey
+          addressed: false
+          subject: ""
+          title: @config.pushTitle
+          icon: @config.pushIcon
+        }) (if (= @config.webhookPath "") (persist create NotificationRecord {
           channel: @entity.channel
           dispatched: false
           message: @entity.message
@@ -437,65 +413,6 @@ orbital NotifyOnEventOrbital {
           event: @entity.message
           payload: { message: @entity.message, recipient: @entity.current, severity: @entity.severity }
         }))))))
-      NOTIFY_PUSH_SUBS -> idle when (> ?totalCount (array/len ?data))
-        (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
-      NOTIFY_PUSH_SUBS -> idle
-        (set @entity.pushRest (array/filter ?data (fn s (and (= (object/get @s userId) @entity.current) (array/includes ["webpush", "fcm", "apns"] (object/get @s kind))))))
-        (emit NOTIFY_PUSH_NEXT {})
-      NOTIFY_PUSH_NEXT -> idle
-        (let ((m (array/first @entity.pushRest))) (do (set @entity.pushKind (if (= @m null) "" (object/get @m kind))) (set @entity.pushToken (if (= @m null) "" (default (object/get @m token) ""))) (set @entity.pushEndpoint (if (= @m null) "" (object/get @m endpoint))) (set @entity.pushP256dh (if (= @m null) "" (object/get @m p256dh))) (set @entity.pushAuth (if (= @m null) "" (object/get @m auth)))))
-        (set @entity.pushRest (array/slice @entity.pushRest 1))
-        (if (= @entity.pushKind "") (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: "no-push-subscription"
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (if (= @entity.pushKind "fcm") (emit FCM_SEND {
-          token: @entity.pushToken
-          title: (if (= @config.pushTitle "") @entity.message @config.pushTitle)
-          body: @entity.message
-          url: (if (= @entity.deliverLink "") @config.pushDeepLink @entity.deliverLink)
-        }) (if (= @entity.pushKind "apns") (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: "apns-not-supported"
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } }) (emit PUSH_SEND {
-          subscription: { endpoint: @entity.pushEndpoint, keys: { auth: @entity.pushAuth, p256dh: @entity.pushP256dh } }
-          title: (if (= @config.pushTitle "") @entity.message @config.pushTitle)
-          body: @entity.message
-          url: (if (= @entity.deliverLink "") @config.pushDeepLink @entity.deliverLink)
-          icon: @config.pushIcon
-        }))))
-      NOTIFY_EMAIL_SENT -> idle
-        (set @entity.dispatched true)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: true
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-      NOTIFY_EMAIL_FAILED -> idle
-        (set @entity.dispatched false)
-        (set @entity.error ?message)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: @entity.error
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (emit NOTIFY_TOAST { kind: "emailFailed", severity: "error", detail: ?message })
       NOTIFY_SMS_SENT -> idle
         (set @entity.dispatched true)
         (persist create NotificationRecord {
@@ -542,29 +459,6 @@ orbital NotifyOnEventOrbital {
           severity: @entity.severity
         } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
         (emit NOTIFY_TOAST { kind: "webhookFailed", severity: "error", detail: ?message })
-      NOTIFY_PUSH_SENT -> idle
-        (set @entity.dispatched true)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: true
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-      NOTIFY_PUSH_FAILED -> idle
-        (set @entity.dispatched false)
-        (set @entity.error ?message)
-        (persist create NotificationRecord {
-          channel: @entity.channel
-          dispatched: false
-          error: @entity.error
-          message: @entity.message
-          recipient: @entity.current
-          recordedAt: @now
-          severity: @entity.severity
-        } { emit: { failure: NOTIFY_WRITE_FAILED, success: NOTIFY_RECORDED } })
-        (emit NOTIFY_TOAST { kind: "pushFailed", severity: "error", detail: ?message })
       NOTIFY_LOOKUP_FAILED -> idle
         (set @entity.dispatched false)
         (set @entity.error ?error)
@@ -580,7 +474,7 @@ orbital NotifyOnEventOrbital {
         (emit NOTIFY_TOAST { kind: "lookupFailed", severity: "error", detail: ?error })
       NOTIFY_WRITE_FAILED -> idle
         (emit NOTIFY_TOAST { kind: "writeFailed", severity: "error", detail: ?error })
-        (emit NOTIFY_ADVANCE {})
+        (emit NOTIFY_NEXT {})
     }
 
     emits {
@@ -1385,6 +1279,6 @@ orbital NotifyOnEventOrbital {
     }
   }
 
-  page boot as InboxDeliveryStart -> InboxDelivery, NotifyOnEventListener, NotifyFcmApi, NotifyFcmHttp, NotifyFcmHttpFrame, NotifyEmailApi, NotifyEmailApiSendgridHttp, NotifyEmailApiResendHttp, NotifyEmailApiTimeout, NotifySmsApi, NotifySmsApiHttp, NotifySmsApiTimeout, NotifyPushApi, NotifyPushFcmHttp, NotifyPushAndroidHttp, NotifyPushMozillaHttp, NotifyPushAppleHttp, NotifyPushWnsHttp, NotifyWebhookApi, NotifyWebhookApiHttp, NotifyWebhookApiTimeout, NotifyWebhookRetry
+  page boot as InboxDeliveryStart -> InboxDelivery, NotifyOnEventListener, ChannelSender, NotifyFcmApi, NotifyFcmHttp, NotifyFcmHttpFrame, NotifyEmailApi, NotifyEmailApiSendgridHttp, NotifyEmailApiResendHttp, NotifyEmailApiTimeout, NotifySmsApi, NotifySmsApiHttp, NotifySmsApiTimeout, NotifyPushApi, NotifyPushFcmHttp, NotifyPushAndroidHttp, NotifyPushMozillaHttp, NotifyPushAppleHttp, NotifyPushWnsHttp, NotifyWebhookApi, NotifyWebhookApiHttp, NotifyWebhookApiTimeout, NotifyWebhookRetry
   page "/notify-on-event" as NotifyOnEventPage -> InboxList, InboxActions, NotifyToaster
 }

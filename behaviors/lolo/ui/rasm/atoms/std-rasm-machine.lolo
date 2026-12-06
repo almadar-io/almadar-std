@@ -80,7 +80,7 @@ orbital RasmMachineOrbital {
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
       MACHINE_DESCRIBED -> measuring
         (let ((ts (array/filter ?value.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
-          (let ((keys (array/unique (array/map @ts (fn t (str/concat @t.from " " @t.to))))))
+          (let ((keys (array/unique (array/map @ts (fn t (str/concat @t.from " " @t.to " " @t.event))))))
             (set @entity.groups (array/map (array/range 0 (array/len @keys)) (fn i
               (let ((k (array/nth @keys @i)))
                 (let ((mine (array/filter @ts (fn t (= (str/concat @t.from " " @t.to " " @t.event) @k)))))
@@ -91,8 +91,8 @@ orbital RasmMachineOrbital {
                         (let ((arms (array/filter @mine (fn t (= @t.event @ev)))))
                           (let ((arm (default (array/nth @arms 0) @none)))
                             { event: @ev, guarded: (array/some @arms (fn a (!= @a.guard null))),
-                              heads: (array/map (default @arm.effects []) (fn fx (default (as (array/nth (json/nodes @fx) 1) string) ""))),
-                              notes: (array/map (default @arm.effects []) (fn fx (str/trim (str/concat (default (as (array/nth (json/nodes @fx) 1) string) "") " " (default (as (array/nth (json/nodes @fx) 2) string) ""))))) })))) })))))))))
+                              heads: (array/map (array/filter (default @arm.effects []) (fn fx (not (and (= (default (as (array/nth (json/nodes @fx) 1) string) "") "emit") (array/includes @config.quietEmits (default (as (array/nth (json/nodes @fx) 2) string) "")))))) (fn fx (default (as (array/nth (json/nodes @fx) 1) string) ""))),
+                              notes: (array/map (array/filter (default @arm.effects []) (fn fx (not (and (= (default (as (array/nth (json/nodes @fx) 1) string) "") "emit") (array/includes @config.quietEmits (default (as (array/nth (json/nodes @fx) 2) string) "")))))) (fn fx (str/trim (str/concat (default (as (array/nth (json/nodes @fx) 1) string) "") " " (default (as (array/nth (json/nodes @fx) 2) string) ""))))) })))) })))))))))
         (set @entity.states ?value.machine.stateMachine.states)
         (set @entity.trans ?value.machine.stateMachine.transitions)
         (set @entity.srcLines (if (= ?value.source null) [] (str/split ?value.source.text "\n")))

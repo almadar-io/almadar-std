@@ -6222,6 +6222,490 @@
      }
     }
    ]
-  }
+  },
+    {
+      "id": "a-field-read-by-a-trait-of-another-orbital-is-read",
+      "steps": [
+        {
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "ledger": {
+                "entries": {
+                  "evt_GNZW0RJDN76TKWYVXDT1NK2HF1": {
+                    "bakedName": "OPEN",
+                    "curName": "OPEN",
+                    "id": "evt_GNZW0RJDN76TKWYVXDT1NK2HF1",
+                    "kind": "event",
+                    "owner": "workspace",
+                    "parent": "trt_04BPN3FWVFYDQTAXX2JV2MP38K",
+                    "renames": []
+                  },
+                  "orb_1F8TGDBMC9T64X0PZ1EE4KXASE": {
+                    "bakedName": "Account",
+                    "curName": "Account",
+                    "id": "orb_1F8TGDBMC9T64X0PZ1EE4KXASE",
+                    "kind": "orbital",
+                    "owner": "workspace",
+                    "renames": []
+                  },
+                  "trt_04BPN3FWVFYDQTAXX2JV2MP38K": {
+                    "bakedName": "Stamper",
+                    "curName": "Stamper",
+                    "id": "trt_04BPN3FWVFYDQTAXX2JV2MP38K",
+                    "kind": "trait",
+                    "owner": "workspace",
+                    "renames": []
+                  }
+                },
+                "schemaVersion": 1
+              },
+              "name": "c",
+              "orbitals": [
+                {
+                  "entity": "Up.orbitals.NoteOrbital.entity",
+                  "id": "orb_1F8TGDBMC9T64X0PZ1EE4KXASE",
+                  "name": "Account",
+                  "reference": {
+                    "extend": [
+                      {
+                        "name": "orphan",
+                        "type": "string"
+                      }
+                    ],
+                    "ref": "Up.orbitals.NoteOrbital"
+                  },
+                  "traits": [],
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./upstream.orb"
+                    }
+                  ]
+                },
+                {
+                  "name": "Other",
+                  "id": "orb_OTHER",
+                  "entity": {
+                    "name": "Row",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Reader",
+                      "linkedEntity": "Row",
+                      "id": "trt_R",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "states": [
+                          {
+                            "isInitial": true,
+                            "name": "idle"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO",
+                            "from": "idle",
+                            "to": "idle",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "typography",
+                                  "content": "@row.orphan"
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1,
+              "version": "1.0.0"
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": [
+                  "NoteList"
+                ]
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "NoteOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.NoteOrbital",
+                  "extend": [
+                    {
+                      "name": "orphan",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "declaration": {
+                  "name": "NoteOrbital",
+                  "traits": [
+                    {
+                      "name": "NoteList",
+                      "id": "trt_T60ZVNVVZGXZR31EYB50NC1A5P",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "OPEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "OPEN",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "typography",
+                                  "content": "@entity.title"
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "Note",
+                    "id": "ent_HXRASC0DT86X40PEGX52DSE07B",
+                    "collection": "upstream_notes",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      },
+                      {
+                        "name": "count",
+                        "type": "number",
+                        "default": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_SITES_READY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_SITES_READY",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-extend",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-field-read-by-no-orbital-is-still-unread",
+      "steps": [
+        {
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "c.orb",
+            "program": {
+              "ledger": {
+                "entries": {
+                  "evt_GNZW0RJDN76TKWYVXDT1NK2HF1": {
+                    "bakedName": "OPEN",
+                    "curName": "OPEN",
+                    "id": "evt_GNZW0RJDN76TKWYVXDT1NK2HF1",
+                    "kind": "event",
+                    "owner": "workspace",
+                    "parent": "trt_04BPN3FWVFYDQTAXX2JV2MP38K",
+                    "renames": []
+                  },
+                  "orb_1F8TGDBMC9T64X0PZ1EE4KXASE": {
+                    "bakedName": "Account",
+                    "curName": "Account",
+                    "id": "orb_1F8TGDBMC9T64X0PZ1EE4KXASE",
+                    "kind": "orbital",
+                    "owner": "workspace",
+                    "renames": []
+                  },
+                  "trt_04BPN3FWVFYDQTAXX2JV2MP38K": {
+                    "bakedName": "Stamper",
+                    "curName": "Stamper",
+                    "id": "trt_04BPN3FWVFYDQTAXX2JV2MP38K",
+                    "kind": "trait",
+                    "owner": "workspace",
+                    "renames": []
+                  }
+                },
+                "schemaVersion": 1
+              },
+              "name": "c",
+              "orbitals": [
+                {
+                  "entity": "Up.orbitals.NoteOrbital.entity",
+                  "id": "orb_1F8TGDBMC9T64X0PZ1EE4KXASE",
+                  "name": "Account",
+                  "reference": {
+                    "extend": [
+                      {
+                        "name": "orphan",
+                        "type": "string"
+                      }
+                    ],
+                    "ref": "Up.orbitals.NoteOrbital"
+                  },
+                  "traits": [],
+                  "uses": [
+                    {
+                      "as": "Up",
+                      "from": "./upstream.orb"
+                    }
+                  ]
+                },
+                {
+                  "name": "Other",
+                  "id": "orb_OTHER",
+                  "entity": {
+                    "name": "Row",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Reader",
+                      "linkedEntity": "Row",
+                      "id": "trt_R",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "GO"
+                          }
+                        ],
+                        "states": [
+                          {
+                            "isInitial": true,
+                            "name": "idle"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "GO",
+                            "from": "idle",
+                            "to": "idle",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "typography",
+                                  "content": "@row.other"
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1,
+              "version": "1.0.0"
+            },
+            "kept": [
+              {
+                "orbital": 0,
+                "traits": [
+                  "NoteList"
+                ]
+              }
+            ],
+            "references": [
+              {
+                "kind": "orbital",
+                "alias": "Up",
+                "name": "NoteOrbital",
+                "path": "orbitals[0]",
+                "callSite": {
+                  "ref": "Up.orbitals.NoteOrbital",
+                  "extend": [
+                    {
+                      "name": "orphan",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "declaration": {
+                  "name": "NoteOrbital",
+                  "traits": [
+                    {
+                      "name": "NoteList",
+                      "id": "trt_T60ZVNVVZGXZR31EYB50NC1A5P",
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "key": "OPEN"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "OPEN",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "typography",
+                                  "content": "@entity.title"
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "Note",
+                    "id": "ent_HXRASC0DT86X40PEGX52DSE07B",
+                    "collection": "upstream_notes",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      },
+                      {
+                        "name": "count",
+                        "type": "number",
+                        "default": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_SITES_READY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_SITES_READY",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "orbital-ref-extend",
+                  "findings": [
+                    {
+                      "code": "ORB_O_EXTEND_FIELD_UNREAD",
+                      "path": "orbitals[0].extend(orphan)",
+                      "message": "`extend {}` field 'orphan' on 'Up.orbitals.NoteOrbital' is never read, set, rendered, or forwarded by a config knob value — a live wire terminating in nothing.",
+                      "suggestion": "Wire 'orphan' into a trait (guard/effect/render) or an orbital-level config knob (e.g. a `browseColumns`/`formFields` list entry), or remove it from `extend {}`.",
+                      "severity": "warning"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
  ]
 }

@@ -82,6 +82,7 @@ orbital BearerVerifyOrbital {
         (emit VERIFY_KEY { requestId: @entity.requestId, token: @entity.token })
         (set @entity.token "")
       BEARER_KEYS_GIVEN -> idle when (and (!= @payload.outcome "busy") (str/startsWith @entity.token @config.keyPrefix) (not @payload.keysEnabled))
+        (log "bearer.api-key-refused: keys-disabled (ALMADAR_API_KEY_SALT was not set at boot)" warn)
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-disabled" })
         (set @entity.requestId 0)
         (set @entity.attempt 1)
@@ -146,6 +147,7 @@ orbital BearerVerifyOrbital {
         (set @entity.audience "")
         (set @entity.audiences [])
       API_KEY_REFUSED -> idle
+        (log (str/concat "bearer.api-key-refused: " @payload.reason) warn)
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (str/concat "api-key-" @payload.reason) })
         (set @entity.requestId 0)
         (set @entity.attempt 1)

@@ -11,7 +11,7 @@ type GoldenPayload = Map string GoldenValue?
 type GoldenEmit = { event : string!, payload : GoldenPayload, optionsAt : number }
 type GoldenEmitted = { type : string!, payload : GoldenPayload }
 type GoldenRefused = { refusedEmitPayloads : number, refusedNullFields : number, refusedEntryPayloads : number }
-type GoldenExpect = { fired : boolean, state : string, emits : [GoldenEmit], neverEmits : [string], exactEmits : [GoldenEmit], emitCounts : Map string number, effects : [GoldenEffect], rendered : [GoldenPayload], entity : GoldenPayload, refuses : [string] }
+type GoldenExpect = { fired : boolean, state : string, emits : [GoldenEmit], neverEmits : [string], neverEffects : [string], exactEmits : [GoldenEmit], emitCounts : Map string number, effects : [GoldenEffect], rendered : [GoldenPayload], entity : GoldenPayload, refuses : [string] }
 type GoldenIdentity = Map string GoldenValue?
 type GoldenAnswerError = { kind : string!, message : string! }
 type GoldenAnswer = { operator : string!, ok : GoldenValue?, error : GoldenAnswerError }
@@ -198,7 +198,7 @@ orbital GoldensOrbital {
           (array/flatten (array/reduce (object/get @cc "steps") [] (fn acc s
             (array/append @acc (array/concat
               (array/map (array/filter (object/keys @s) (fn k (not (array/includes ["answers", "keep", "keepField", "now", "identity", "session", "entity", "trait", "orbital", "from", "event", "payload", "options", "expect"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown step key: " @k)))
-              (array/map (array/filter (object/keys (object/get @s "expect" {})) (fn k (not (array/includes ["fired", "state", "emits", "neverEmits", "exactEmits", "emitCounts", "effects", "rendered", "entity", "refuses"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown expect key: " @k)))
+              (array/map (array/filter (object/keys (object/get @s "expect" {})) (fn k (not (array/includes ["fired", "state", "emits", "neverEmits", "neverEffects", "exactEmits", "emitCounts", "effects", "rendered", "entity", "refuses"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown expect key: " @k)))
               (if (object/has @s "options")
                 (let ((op (as (object/get @s "options") GoldenPayload)))
                   (if (= @op null)

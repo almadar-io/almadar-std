@@ -285,9 +285,9 @@ orbital OrbMcpOrbital {
       MCP_PROGRAM -> working when (= @entity.tool "play")
         (program/step @payload.value (object/get @entity.args "steps") { emit: { success: MCP_PLAYED, failure: MCP_TOOL_FAILED } })
       MCP_PLAYED -> working
-        (emit MCP_TOOL_DONE { value: (as @payload.value McpJson) })
+        (emit MCP_TOOL_DONE { result: (as @payload.value McpJson) })
       MCP_PRINTED -> working when (!= (object/get @entity.args "write") true)
-        (emit MCP_TOOL_DONE { value: { source: @payload.value } })
+        (emit MCP_TOOL_DONE { result: { source: @payload.value } })
       MCP_PRINTED -> working when (and (= (object/get @entity.args "write") true) (not (os/path-is-absolute (default (object/get @entity.args "path") ""))))
         (set @entity.source @payload.value)
         (os/write-file { anchor: "cwd" path: (default (object/get @entity.args "path") "") } (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
@@ -295,11 +295,11 @@ orbital OrbMcpOrbital {
         (set @entity.source @payload.value)
         (os/write-file (str/concat "/" (str/slice (default (object/get @entity.args "path") "") 1 (str/len (default (object/get @entity.args "path") "")))) (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
       MCP_FORMAT_WRITTEN -> working
-        (emit MCP_TOOL_DONE { value: { source: @entity.source } })
+        (emit MCP_TOOL_DONE { result: { source: @entity.source } })
       MCP_RUN -> working when (array/includes ["validate", "describe_behavior", "read_behavior", "behaviors", "operators", "patterns", "reference"] @entity.tool)
         (emit MCP_LOOKUP { key: "mcp", tool: @entity.tool, args: { path: @entity.args.path, final: @entity.args.final, name: @entity.args.name, category: @entity.args.category, scopes: @entity.args.scopes, exposure: @entity.args.exposure, spec: @entity.args.spec, topic: @entity.args.topic }, cwd: @entity.cwd })
       McpLookupFound -> working when (= ?key "mcp")
-        (emit MCP_TOOL_DONE { value: (as ?result McpJson) })
+        (emit MCP_TOOL_DONE { result: (as ?result McpJson) })
       McpLookupFailed -> working when (= ?key "mcp")
         (emit MCP_TOOL_FAILED { error: ?error })
       MCP_RUN -> working when (and (= @entity.tool "evaluate") (not (object/has @entity.args "expr")))
@@ -307,7 +307,7 @@ orbital OrbMcpOrbital {
       MCP_RUN -> working when (and (= @entity.tool "evaluate") (object/has @entity.args "expr"))
         (emit MCP_EVAL_START { expr: (object/get @entity.args "expr"), entity: (default (object/get @entity.args "entity") {}), payload: (default (object/get @entity.args "payload") {}), hasIdentity: false })
       MCP_EVAL_DONE -> working
-        (emit MCP_TOOL_DONE { value: { value: @payload.value } })
+        (emit MCP_TOOL_DONE { result: { value: @payload.value } })
       MCP_EVAL_FAILED -> working
         (emit MCP_TOOL_FAILED { error: @payload.error })
       MCP_RUN -> working when (and (= @entity.tool "complete") (not (and (object/has @entity.args "path") (object/has @entity.args "offset"))))
@@ -315,7 +315,7 @@ orbital OrbMcpOrbital {
       MCP_RUN -> working when (and (= @entity.tool "complete") (object/has @entity.args "path") (object/has @entity.args "offset"))
         (emit MCP_COMPLETE_START { file: (default (object/get @entity.args "path") ""), stdin: false, offset: (default (object/get @entity.args "offset") 0), cwd: @entity.cwd })
       MCP_COMPLETE_ANSWERED -> working when (= @payload.status 200)
-        (let ((r (json/parse @payload.body McpJson))) (if (= @r null) (emit MCP_TOOL_FAILED { error: @payload.body }) (emit MCP_TOOL_DONE { value: (default @r "") })))
+        (let ((r (json/parse @payload.body McpJson))) (if (= @r null) (emit MCP_TOOL_FAILED { error: @payload.body }) (emit MCP_TOOL_DONE { result: (default @r "") })))
       MCP_COMPLETE_ANSWERED -> working when (!= @payload.status 200)
         (emit MCP_TOOL_FAILED { error: @payload.body })
       MCP_RUN -> working when (and (= @entity.tool "test") (not (object/has @entity.args "path")))
@@ -323,13 +323,10 @@ orbital OrbMcpOrbital {
       MCP_RUN -> working when (and (= @entity.tool "test") (object/has @entity.args "path"))
         (emit MCP_TEST_START { cwd: @entity.cwd, file: (default (object/get @entity.args "path") ""), traitFilter: "", report: "json" })
       MCP_TEST_ANSWERED -> working
-        (let ((r (json/parse @payload.body McpJson))) (if (= @r null) (emit MCP_TOOL_FAILED { error: @payload.body }) (if (str/startsWith (str/trim @payload.body) "{") (emit MCP_TOOL_DONE { value: (default @r "") }) (emit MCP_TOOL_FAILED { error: @payload.body }))))
+        (let ((r (json/parse @payload.body McpJson))) (if (= @r null) (emit MCP_TOOL_FAILED { error: @payload.body }) (if (str/startsWith (str/trim @payload.body) "{") (emit MCP_TOOL_DONE { result: (default @r "") }) (emit MCP_TOOL_FAILED { error: @payload.body }))))
       MCP_RUN -> working when (array/includes @entity.hookNames @entity.tool)
         (program/dispatch { inbound: @entity.tool body: (if (= (object/get @entity.args "body") null) "" (json/stringify (object/get @entity.args "body"))) headers: (default (object/get @entity.args "headers") (json/parse "{}" McpJson)) } { emit: { success: MCP_TOOL_DONE, failure: MCP_TOOL_FAILED } })
       MCP_TOOL_DONE -> serving
-        (set @entity.reply (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { content: [{ type: "text" text: (json/stringify @payload.value) }] structuredContent: @payload.value isError: false } }))
-        (emit MCP_LINE_OUT { line: @entity.reply })
-        (emit MCP_INPUT_NEXT {})
       MCP_TOOL_FAILED -> serving
     }
 
@@ -463,8 +460,8 @@ orbital OrbMcpOrbital {
       }
         @description "Internal: program/step's success for the play tool."
         @tier "internal"
-      MCP_TOOL_DONE {
-        value : McpJson
+      MCP_TOOL_DONE -> internal {
+        result : McpJson!
       }
         @description "A tool's success."
         @tier "internal"

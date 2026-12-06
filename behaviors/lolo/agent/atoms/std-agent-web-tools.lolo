@@ -223,11 +223,11 @@ orbital AgentWebToolsOrbital {
     state resolvingRoot {
       INIT -> ready
       TOOL_PENDING -> resolvingRoot
-      DL_ROOT -> ready when (or (os/path-is-absolute (os/path-relative @payload.path @entity.dlPath)) (== (os/path-relative @payload.path @entity.dlPath) "..") (str/startsWith (os/path-relative @payload.path @entity.dlPath) "../"))
+      DL_ROOT -> ready when (or (os/path-is-absolute (os/path-relative @payload.value.path @entity.dlPath)) (== (os/path-relative @payload.value.path @entity.dlPath) "..") (str/startsWith (os/path-relative @payload.value.path @entity.dlPath) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the download was saved outside the workspace" })
-      DL_ROOT -> hashing when (not (or (os/path-is-absolute (os/path-relative @payload.path @entity.dlPath)) (== (os/path-relative @payload.path @entity.dlPath) "..") (str/startsWith (os/path-relative @payload.path @entity.dlPath) "../")))
-        (set @entity.dlRel (os/path-relative @payload.path @entity.dlPath))
-        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir (os/path-relative @payload.path @entity.dlPath)) } { emit: { success: DL_READ, failure: DL_FAILED } })
+      DL_ROOT -> hashing when (not (or (os/path-is-absolute (os/path-relative @payload.value.path @entity.dlPath)) (== (os/path-relative @payload.value.path @entity.dlPath) "..") (str/startsWith (os/path-relative @payload.value.path @entity.dlPath) "../")))
+        (set @entity.dlRel (os/path-relative @payload.value.path @entity.dlPath))
+        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir (os/path-relative @payload.value.path @entity.dlPath)) } { emit: { success: DL_READ, failure: DL_FAILED } })
       DL_FAILED -> ready
         (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the downloaded file could not be read") })
     }
@@ -235,13 +235,13 @@ orbital AgentWebToolsOrbital {
     state hashing {
       INIT -> ready
       TOOL_PENDING -> hashing
-      DL_READ -> ready when (== (hash/sha 256 @payload.data "hex" "bytes") null)
+      DL_READ -> ready when (== (hash/sha 256 @payload.value.data "hex" "bytes") null)
         (emit TOOL_FAILED { callId: @entity.callId, error: "the downloaded file could not be hashed" })
-      DL_READ -> ready when (and (!= (hash/sha 256 @payload.data "hex" "bytes") null) (not @config.recordDownloads))
-        (set @entity.sha (default (hash/sha 256 @payload.data "hex" "bytes") ""))
+      DL_READ -> ready when (and (!= (hash/sha 256 @payload.value.data "hex" "bytes") null) (not @config.recordDownloads))
+        (set @entity.sha (default (hash/sha 256 @payload.value.data "hex" "bytes") ""))
         (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify { path: @entity.dlRel, url: @entity.dlUrl, size: @entity.dlSize, sha256: @entity.sha }) })
-      DL_READ -> recording when (and (!= (hash/sha 256 @payload.data "hex" "bytes") null) @config.recordDownloads)
-        (set @entity.sha (default (hash/sha 256 @payload.data "hex" "bytes") ""))
+      DL_READ -> recording when (and (!= (hash/sha 256 @payload.value.data "hex" "bytes") null) @config.recordDownloads)
+        (set @entity.sha (default (hash/sha 256 @payload.value.data "hex" "bytes") ""))
         (emit WEB_DOWNLOAD_RECORD { key: @entity.reqKey, url: @entity.dlUrl, path: @entity.dlRel, size: @entity.dlSize, sha256: @entity.sha })
       DL_FAILED -> ready
         (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the downloaded file could not be read") })
@@ -308,12 +308,12 @@ orbital AgentWebToolsOrbital {
         @description "With recordDownloads on: a download is saved and hashed; the composer records it and answers WEB_DOWNLOAD_RECORDED or WEB_DOWNLOAD_RECORD_FAILED with the same key."
         @tier "secondary"
       DL_ROOT -> internal {
-        path : string!
+        value : { path : string! }!
       }
         @description "Internal: the os/realpath answer for the workspace root."
         @tier "internal"
       DL_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: the bytes of the downloaded file."
         @tier "internal"

@@ -1,394 +1,327 @@
 {
-  "atom": "net/atoms/std-app-route.lolo",
-  "trait": "AppRoute",
-  "note": "The HTTP door to central-host apps, one keyed row per request (id app-<requestId>): APP_OPEN (from AppRouteFront) holds the parsed request, ROUTE_EXTERNAL (the router's hand-off) turns a valid events path into APP_REQUEST, and APP_ANSWERED / APP_FAILED answer it. Bodies are asserted through RESPOND.",
-  "cases": [
+ "atom": "net/atoms/std-app-route.lolo",
+ "trait": "AppRoute",
+ "note": "The HTTP door to central-host apps, one keyed row per request (id app-<requestId>): APP_OPEN (from AppRouteFront) holds the parsed request, ROUTE_EXTERNAL (the router's hand-off) turns a valid events path into APP_REQUEST, and APP_ANSWERED / APP_FAILED answer it. Bodies are asserted through RESPOND.",
+ "cases": [
+  {
+   "id": "handed-off-events-path-emits-app-request-with-the-parsed-app-and-address",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJwYXlsb2FkIjp7InNrdSI6ImEifX0=",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "handed-off-events-path-emits-app-request-with-the-parsed-app-and-address",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "payload": {
+          "sku": "a"
+         },
+         "options": {
+          "wire": true,
+          "client": true,
           "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJwYXlsb2FkIjp7InNrdSI6ImEifX0=",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "payload": {
-                    "sku": "a"
-                  },
-                  "options": {
-                    "wire": true,
-                    "client": true,
-                    "orbital": "Cart",
-                    "targetTrait": "CartFlow",
-                    "entityId": "",
-                    "event": "ADD",
-                    "traits": null,
-                    "mount": [],
-                    "unmount": [],
-                    "route": "",
-                    "crumb": "",
-                    "clientId": "",
-                    "locale": "",
-                    "delivery": {},
-                    "dispatchLog": {},
-                    "entityByTrait": {},
-                    "framesSince": null
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "app-answered-answers-200-with-the-result",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ANSWERED",
-          "payload": {
-            "key": "7",
-            "result": {
-              "success": true,
-              "transitioned": true
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 7,
-                  "status": 200
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "app-failed-answers-502",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "7",
-            "error": "no app"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 7,
-                  "status": 502
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-bad-path-answers-404",
-      "entity": {
-        "id": "app-8",
-        "req": {
-          "requestId": 8,
-          "key": "8",
-          "valid": false,
-          "app": "",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "",
-          "hook": "",
-          "hookHeaders": {},
-          "ticket": "",
+          "targetTrait": "CartFlow",
+          "entityId": "",
+          "event": "ADD",
+          "traits": null,
+          "mount": [],
+          "unmount": [],
+          "route": "",
+          "crumb": "",
           "clientId": "",
-          "since": ""
+          "locale": "",
+          "delivery": {},
+          "dispatchLog": {},
+          "entityByTrait": {},
+          "framesSince": null
+         }
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 8,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 8,
-                  "status": 404
-                }
-              }
-            ],
-            "neverEmits": [
-              "APP_REQUEST"
-            ]
-          }
-        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "app-answered-answers-200-with-the-result",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "authorization-presents-the-bearer-first-and-holds-the-request",
-      "entity": {
-        "id": "app-9",
-        "req": {
-          "requestId": 9,
-          "key": "9",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
-          "responseHeaders": [],
-          "authorization": "Bearer t1",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
+     "from": "serving",
+     "event": "APP_ANSWERED",
+     "payload": {
+      "key": "7",
+      "result": {
+       "success": true,
+       "transitioned": true
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 7,
+         "status": 200
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 9,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "9-auth",
-                  "app": "shop",
-                  "address": "BEARER_PRESENT",
-                  "payload": {
-                    "requestId": 9,
-                    "authorization": "Bearer t1",
-                    "clientId": "c1"
-                  },
-                  "options": {
-                    "entityId": "bind-9",
-                    "reply": {
-                      "events": [
-                        "IDENTITY_BOUND",
-                        "IDENTITY_ANONYMOUS",
-                        "IDENTITY_REFUSED"
-                      ],
-                      "match": "requestId",
-                      "timeoutMs": 30000
-                    }
-                  },
-                  "clientId": "c1"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
+       }
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "app-failed-answers-502",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "auth-answered-sends-the-held-request",
-      "entity": {
-        "id": "app-9",
-        "req": {
-          "requestId": 9,
-          "key": "9",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
-          "responseHeaders": [],
-          "authorization": "Bearer t1",
-          "awaitingAuth": true,
-          "request": {
-            "key": "9",
-            "app": "shop",
-            "address": "Cart.CartFlow.ADD",
-            "payload": {
-              "sku": "a"
-            },
-            "options": {
-              "wire": true,
-              "clientId": "c1"
-            },
-            "clientId": "c3"
-          },
-          "hook": ""
+     "from": "serving",
+     "event": "APP_FAILED",
+     "payload": {
+      "key": "7",
+      "error": "no app"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 7,
+         "status": 502
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ANSWERED",
-          "payload": {
-            "key": "9-auth",
-            "result": {
-              "success": true
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "9",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "payload": {
-                    "sku": "a"
-                  },
-                  "clientId": "c3"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
+       }
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-bad-path-answers-404",
+   "entity": {
+    "id": "app-8",
+    "req": {
+     "requestId": 8,
+     "key": "8",
+     "valid": false,
+     "app": "",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "",
+     "hook": "",
+     "hookHeaders": {},
+     "ticket": "",
+     "clientId": "",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "auth-failed-still-sends-the-held-request",
-      "entity": {
-        "id": "app-9",
-        "req": {
-          "requestId": 9,
-          "key": "9",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
-          "responseHeaders": [],
-          "authorization": "Bearer t1",
-          "awaitingAuth": true,
-          "request": {
-            "key": "9",
-            "app": "shop",
-            "address": "Cart.CartFlow.ADD",
-            "payload": {
-              "sku": "a"
-            },
-            "options": {
-              "wire": true,
-              "clientId": "c1"
-            }
-          },
-          "hook": ""
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 8,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 8,
+         "status": 404
         }
+       }
+      ],
+      "neverEmits": [
+       "APP_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "authorization-presents-the-bearer-first-and-holds-the-request",
+   "entity": {
+    "id": "app-9",
+    "req": {
+     "requestId": 9,
+     "key": "9",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
+     "responseHeaders": [],
+     "authorization": "Bearer t1",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 9,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "9-auth",
+         "app": "shop",
+         "address": "BEARER_PRESENT",
+         "payload": {
+          "requestId": 9,
+          "authorization": "Bearer t1",
+          "clientId": "c1"
+         },
+         "options": {
+          "entityId": "bind-9",
+          "reply": {
+           "events": [
+            "IDENTITY_BOUND",
+            "IDENTITY_ANONYMOUS",
+            "IDENTITY_REFUSED"
+           ],
+           "match": "requestId",
+           "timeoutMs": 30000
+          }
+         },
+         "clientId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "auth-answered-sends-the-held-request",
+   "entity": {
+    "id": "app-9",
+    "req": {
+     "requestId": 9,
+     "key": "9",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
+     "responseHeaders": [],
+     "authorization": "Bearer t1",
+     "awaitingAuth": true,
+     "request": {
+      "key": "9",
+      "app": "shop",
+      "address": "Cart.CartFlow.ADD",
+      "payload": {
+       "sku": "a"
+      },
+      "options": {
+       "wire": true,
+       "clientId": "c1"
       },
       "clientId": "c3"
      },
@@ -426,6 +359,10 @@
          },
          "clientId": "c3"
         }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
      }
     }
@@ -585,129 +522,155 @@
    },
    "steps": [
     {
-      "id": "handed-off-ticket-request-mints-for-its-client",
-      "entity": {
-        "id": "app-11",
-        "req": {
-          "requestId": 11,
-          "key": "11",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "mint",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 9,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "9",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "payload": {
+          "sku": "a"
+         }
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 11,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_TICKET_MINT",
-                "payload": {
-                  "requestId": 11,
-                  "clientId": "c1"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND",
-              "APP_REQUEST"
-            ]
-          }
-        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "handed-off-ticket-request-mints-for-its-client",
+   "entity": {
+    "id": "app-11",
+    "req": {
+     "requestId": 11,
+     "key": "11",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "kind": "mint",
+     "ticket": "",
+     "clientId": "c1",
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "ticket-request-with-authorization-presents-the-bearer-first",
-      "entity": {
-        "id": "app-11",
-        "req": {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 11,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_TICKET_MINT",
+        "payload": {
+         "requestId": 11,
+         "clientId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND",
+       "APP_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ticket-request-with-authorization-presents-the-bearer-first",
+   "entity": {
+    "id": "app-11",
+    "req": {
+     "requestId": 11,
+     "key": "11",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "Bearer t1",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "kind": "mint",
+     "ticket": "",
+     "clientId": "c1",
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 11,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "11-mintauth",
+         "app": "shop",
+         "address": "BEARER_PRESENT",
+         "payload": {
           "requestId": 11,
-          "key": "11",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
           "authorization": "Bearer t1",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "mint",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 11,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "11-mintauth",
-                  "app": "shop",
-                  "address": "BEARER_PRESENT",
-                  "payload": {
-                    "requestId": 11,
-                    "authorization": "Bearer t1",
-                    "clientId": "c1"
-                  },
-                  "options": {
-                    "entityId": "bind-11",
-                    "reply": {
-                      "events": [
-                        "IDENTITY_BOUND",
-                        "IDENTITY_ANONYMOUS",
-                        "IDENTITY_REFUSED"
-                      ],
-                      "match": "requestId",
-                      "timeoutMs": 30000
-                    }
-                  },
-                  "clientId": "c1"
-                }
-              }
-            ],
-            "neverEmits": [
-              "APP_TICKET_MINT"
-            ]
+          "clientId": "c1"
+         },
+         "options": {
+          "entityId": "bind-11",
+          "reply": {
+           "events": [
+            "IDENTITY_BOUND",
+            "IDENTITY_ANONYMOUS",
+            "IDENTITY_REFUSED"
+           ],
+           "match": "requestId",
+           "timeoutMs": 30000
           }
+         },
+         "clientId": "c1"
         }
+       }
+      ],
+      "neverEmits": [
+       "APP_TICKET_MINT"
       ]
      }
     }
@@ -1488,727 +1451,31 @@
      }
     },
     {
-      "id": "bearer-answered-mints-the-held-ticket",
-      "entity": {
-        "id": "app-11",
-        "req": {
-          "requestId": 11,
-          "key": "11",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "Bearer t1",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "mint",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
+     "from": "serving",
+     "event": "APP_ANSWERED",
+     "payload": {
+      "key": "21",
+      "result": {
+       "status": 202,
+       "body": "pong"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 21,
+         "status": 202,
+         "body": "cG9uZw=="
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ANSWERED",
-          "payload": {
-            "key": "11-mintauth",
-            "result": {}
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_TICKET_MINT",
-                "payload": {
-                  "requestId": 11,
-                  "clientId": "c1"
-                }
-              }
-            ]
-          }
-        }
+       }
       ]
-    },
-    {
-      "id": "bearer-failed-still-mints-the-held-ticket",
-      "entity": {
-        "id": "app-11",
-        "req": {
-          "requestId": 11,
-          "key": "11",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "Bearer t1",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "mint",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "11-mintauth",
-            "error": "refused"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_TICKET_MINT",
-                "payload": {
-                  "requestId": 11,
-                  "clientId": "c1"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "ticket-minted-answers-200",
-      "entity": {
-        "id": "app-11",
-        "req": {
-          "requestId": 11,
-          "key": "11",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "mint",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "TICKET_MINTED",
-          "payload": {
-            "ticket": "tk",
-            "expiresAt": "2026-11-18T00:00:00.000Z",
-            "requestId": 11
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 11,
-                  "status": 200
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-ticket-refused-answers-503",
-      "entity": {
-        "id": "app-11",
-        "req": {
-          "requestId": 11,
-          "key": "11",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "mint",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "TICKET_REFUSED",
-          "payload": {
-            "code": "store",
-            "message": "down",
-            "requestId": 11
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 11,
-                  "status": 503
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "handed-off-stream-request-asks-the-ticket-to-be-spent",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "tk",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 12,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_STREAM_TAKE",
-                "payload": {
-                  "requestId": 12,
-                  "ticket": "tk"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "spent-ticket-asks-the-app-for-its-guest",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "tk",
-          "clientId": "",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "TICKET_SPENT",
-          "payload": {
-            "key": "app-12",
-            "ticket": "tk",
-            "clientId": "c9"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_GUEST",
-                "payload": {
-                  "key": "12-guest",
-                  "app": "shop",
-                  "clientId": "c9"
-                }
-              }
-            ],
-            "neverEmits": [
-              "SSE_OPEN",
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "guest-answered-opens-the-stream-and-follows-the-guest",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "tk",
-          "clientId": "c9",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_GUEST_ANSWERED",
-          "payload": {
-            "key": "12-guest",
-            "guest": "g-1"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SSE_OPEN",
-                "payload": {
-                  "requestId": 12
-                }
-              },
-              {
-                "event": "APP_STREAM_AUTHORIZED",
-                "payload": {
-                  "requestId": 12,
-                  "clientId": "c9",
-                  "guest": "g-1"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-an-unknown-app-answers-502-and-opens-nothing",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "nope",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "tk",
-          "clientId": "c9",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "12-guest",
-            "error": "no such file"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 12,
-                  "status": 502
-                }
-              }
-            ],
-            "neverEmits": [
-              "SSE_OPEN",
-              "APP_STREAM_AUTHORIZED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-refused-ticket-answers-401",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "bad",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "TICKET_DENIED",
-          "payload": {
-            "key": "app-12"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 12,
-                  "status": 401
-                }
-              }
-            ],
-            "neverEmits": [
-              "SSE_OPEN"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-stream-without-a-ticket-answers-401",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "",
-          "clientId": "c1",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 12,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 12,
-                  "status": 401
-                }
-              }
-            ],
-            "neverEmits": [
-              "APP_STREAM_TAKE"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-the-wrong-method-on-the-stream-path-answers-404",
-      "entity": {
-        "id": "app-13",
-        "req": {
-          "requestId": 13,
-          "key": "13",
-          "valid": false,
-          "app": "",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "",
-          "hook": "",
-          "hookHeaders": {},
-          "ticket": "",
-          "clientId": "",
-          "since": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 13,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 13,
-                  "status": 404
-                }
-              }
-            ],
-            "neverEmits": [
-              "APP_STREAM_TAKE",
-              "APP_TICKET_MINT"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-hook-post-is-delivered-to-the-app-as-an-inbound-address",
-      "entity": {
-        "id": "app-20",
-        "req": {
-          "requestId": 20,
-          "key": "20",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "eyJhIjoxfQ==",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "hook",
-          "hook": "ping",
-          "hookHeaders": {
-            "x-sig": "abc"
-          },
-          "ticket": "",
-          "clientId": "",
-          "since": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 20,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "20",
-                  "app": "shop",
-                  "address": {
-                    "inbound": "ping",
-                    "body": "{\"a\":1}",
-                    "headers": {
-                      "x-sig": "abc"
-                    }
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-hooks-answer-is-written-with-the-handlers-status-and-body",
-      "entity": {
-        "id": "app-21",
-        "req": {
-          "requestId": 21,
-          "key": "21",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "eyJhIjoxfQ==",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "hook",
-          "hook": "ping",
-          "hookHeaders": {
-            "x-sig": "abc"
-          },
-          "ticket": "",
-          "clientId": "",
-          "since": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 21,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true
-          }
-        },
-        {
-          "from": "serving",
-          "event": "APP_ANSWERED",
-          "payload": {
-            "key": "21",
-            "result": {
-              "status": 202,
-              "body": "pong"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 21,
-                  "status": 202,
-                  "body": "cG9uZw=="
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
+     }
+    }
+   ]
+  },
     {
       "id": "a-hooks-answer-headers-are-written-and-its-content-type-wins",
       "entity": {
@@ -2369,1638 +1636,1638 @@
         }
       ]
     },
+  {
+   "id": "control-a-hook-the-app-fails-answers-502",
+   "entity": {
+    "id": "app-22",
+    "req": {
+     "requestId": 22,
+     "key": "22",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "eyJhIjoxfQ==",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "hook",
+     "hook": "ping",
+     "hookHeaders": {
+      "x-sig": "abc"
+     },
+     "ticket": "",
+     "clientId": "",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "control-a-hook-the-app-fails-answers-502",
-      "entity": {
-        "id": "app-22",
-        "req": {
-          "requestId": 22,
-          "key": "22",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "eyJhIjoxfQ==",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "hook",
-          "hook": "ping",
-          "hookHeaders": {
-            "x-sig": "abc"
-          },
-          "ticket": "",
-          "clientId": "",
-          "since": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 22,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true
-          }
-        },
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "22",
-            "error": "boom"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 22,
-                  "status": 502
-                }
-              }
-            ]
-          }
-        }
-      ]
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 22,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true
+     }
     },
     {
-      "id": "control-a-get-on-the-hooks-path-answers-404",
-      "entity": {
-        "id": "app-23",
-        "req": {
-          "requestId": 23,
-          "key": "23",
-          "valid": false,
-          "app": "",
-          "orbital": "",
-          "body": "eyJhIjoxfQ==",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "",
-          "hook": "",
-          "hookHeaders": {
-            "x-sig": "abc"
-          },
-          "ticket": "",
-          "clientId": "",
-          "since": ""
+     "from": "serving",
+     "event": "APP_FAILED",
+     "payload": {
+      "key": "22",
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 22,
+         "status": 502
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 23,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 23,
-                  "status": 404
-                }
-              }
-            ],
-            "neverEmits": [
-              "APP_REQUEST"
-            ]
-          }
-        }
+       }
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-get-on-the-hooks-path-answers-404",
+   "entity": {
+    "id": "app-23",
+    "req": {
+     "requestId": 23,
+     "key": "23",
+     "valid": false,
+     "app": "",
+     "orbital": "",
+     "body": "eyJhIjoxfQ==",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "",
+     "hook": "",
+     "hookHeaders": {
+      "x-sig": "abc"
+     },
+     "ticket": "",
+     "clientId": "",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "an-events-request-names-its-client-so-a-pinned-tab-reaches-its-own-release",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 23,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 23,
+         "status": 404
+        }
+       }
+      ],
+      "neverEmits": [
+       "APP_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-events-request-names-its-client-so-a-pinned-tab-reaches-its-own-release",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJwYXlsb2FkIjp7InNrdSI6ImEifSwiY2xpZW50SWQiOiJjNyJ9",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "clientId": "c7"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-events-request-with-mounts-in-its-body-is-emitted-as-mounting",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwibW91bnQiOlt7InRyYWl0IjoiQ2FydEZsb3cifV0sInBheWxvYWQiOnt9fQ==",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "mounting": true
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-events-request-with-an-empty-mount-list-is-not-mounting",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwibW91bnQiOltdLCJwYXlsb2FkIjp7fX0=",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "mounting": false
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-events-request-with-no-mount-list-is-not-mounting",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6e319",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "mounting": false
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "app-failed-with-status-and-code-answers-them-as-409-session-ended",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_FAILED",
+     "payload": {
+      "key": "7",
+      "error": "session ended",
+      "status": 409,
+      "code": "SESSION_ENDED"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 7,
+         "status": 409
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-app-failed-without-status-and-code-still-answers-502",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_FAILED",
+     "payload": {
+      "key": "7",
+      "error": "no app"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 7,
+         "status": 502
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "auth-failed-session-ended-answers-409-and-drops-the-held-request",
+   "entity": {
+    "id": "app-9",
+    "req": {
+     "requestId": 9,
+     "key": "9",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
+     "responseHeaders": [],
+     "authorization": "Bearer t1",
+     "awaitingAuth": true,
+     "request": {
+      "key": "9",
+      "app": "shop",
+      "address": "Cart.CartFlow.ADD",
+      "payload": {
+       "sku": "a"
+      },
+      "options": {
+       "wire": true,
+       "clientId": "c1"
+      }
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_FAILED",
+     "payload": {
+      "key": "9-auth",
+      "error": "session ended",
+      "status": 409,
+      "code": "SESSION_ENDED"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 9,
+         "status": 409
+        }
+       }
+      ],
+      "neverEmits": [
+       "APP_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unmount-request-reaches-the-app-with-the-traits-it-releases",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IiRVTk1PVU5UIiwiY2xpZW50SWQiOiJjMSIsInVubW91bnQiOlsiQ2FydEZsb3ciLCJDYXJ0TGF5b3V0Il19",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "clientId": "c1",
+         "mounting": false,
+         "address": "Cart..$UNMOUNT",
+         "payload": {},
+         "options": {
+          "wire": true,
+          "client": true,
           "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJwYXlsb2FkIjp7InNrdSI6ImEifSwiY2xpZW50SWQiOiJjNyJ9",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "clientId": "c7"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-events-request-with-mounts-in-its-body-is-emitted-as-mounting",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwibW91bnQiOlt7InRyYWl0IjoiQ2FydEZsb3cifV0sInBheWxvYWQiOnt9fQ==",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "mounting": true
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-an-events-request-with-an-empty-mount-list-is-not-mounting",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwibW91bnQiOltdLCJwYXlsb2FkIjp7fX0=",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "mounting": false
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-an-events-request-with-no-mount-list-is-not-mounting",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6e319",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "mounting": false
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "app-failed-with-status-and-code-answers-them-as-409-session-ended",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "7",
-            "error": "session ended",
-            "status": 409,
-            "code": "SESSION_ENDED"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 7,
-                  "status": 409
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-app-failed-without-status-and-code-still-answers-502",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "7",
-            "error": "no app"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 7,
-                  "status": 502
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "auth-failed-session-ended-answers-409-and-drops-the-held-request",
-      "entity": {
-        "id": "app-9",
-        "req": {
-          "requestId": 9,
-          "key": "9",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6eyJza3UiOiJhIn19",
-          "responseHeaders": [],
-          "authorization": "Bearer t1",
-          "awaitingAuth": true,
-          "request": {
-            "key": "9",
-            "app": "shop",
-            "address": "Cart.CartFlow.ADD",
-            "payload": {
-              "sku": "a"
-            },
-            "options": {
-              "wire": true,
-              "clientId": "c1"
-            }
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_FAILED",
-          "payload": {
-            "key": "9-auth",
-            "error": "session ended",
-            "status": 409,
-            "code": "SESSION_ENDED"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 9,
-                  "status": 409
-                }
-              }
-            ],
-            "neverEmits": [
-              "APP_REQUEST"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-unmount-request-reaches-the-app-with-the-traits-it-releases",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IiRVTk1PVU5UIiwiY2xpZW50SWQiOiJjMSIsInVubW91bnQiOlsiQ2FydEZsb3ciLCJDYXJ0TGF5b3V0Il19",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "clientId": "c1",
-                  "mounting": false,
-                  "address": "Cart..$UNMOUNT",
-                  "payload": {},
-                  "options": {
-                    "wire": true,
-                    "client": true,
-                    "orbital": "Cart",
-                    "targetTrait": "",
-                    "entityId": "",
-                    "event": "$UNMOUNT",
-                    "traits": null,
-                    "mount": [],
-                    "unmount": [
-                      "CartFlow",
-                      "CartLayout"
-                    ],
-                    "route": "",
-                    "crumb": "",
-                    "clientId": "c1",
-                    "locale": "",
-                    "delivery": {},
-                    "dispatchLog": {},
-                    "entityByTrait": {},
-                    "framesSince": null
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-request-that-names-no-unmount-carries-none",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6e319",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "clientId": "c1",
-                  "mounting": false,
-                  "address": "Cart.CartFlow.ADD",
-                  "payload": {},
-                  "options": {
-                    "wire": true,
-                    "client": true,
-                    "orbital": "Cart",
-                    "targetTrait": "CartFlow",
-                    "entityId": "",
-                    "event": "ADD",
-                    "traits": null,
-                    "mount": [],
-                    "unmount": [],
-                    "route": "",
-                    "crumb": "",
-                    "clientId": "c1",
-                    "locale": "",
-                    "delivery": {},
-                    "dispatchLog": {},
-                    "entityByTrait": {},
-                    "framesSince": null
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-mount-opened-by-a-crumbed-navigate-reaches-the-app-with-its-crumb",
-      "entity": {
-        "id": "app-7",
-        "req": {
-          "requestId": 7,
-          "key": "7",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6ImMxIiwibW91bnQiOlt7InRyYWl0IjoiQ2FydEZsb3ciLCJldmVudCI6IklOSVQifV0sInJvdXRlIjoiL2NhcnQiLCJjcnVtYiI6IkNhcnQiLCJwYXlsb2FkIjp7fX0=",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "7",
-                  "app": "shop",
-                  "clientId": "c1",
-                  "mounting": true,
-                  "address": "Cart..INIT",
-                  "payload": {},
-                  "options": {
-                    "wire": true,
-                    "client": true,
-                    "orbital": "Cart",
-                    "targetTrait": "",
-                    "entityId": "",
-                    "event": "INIT",
-                    "traits": null,
-                    "mount": [
-                      {
-                        "trait": "CartFlow",
-                        "event": "INIT"
-                      }
-                    ],
-                    "unmount": [],
-                    "route": "/cart",
-                    "crumb": "Cart",
-                    "clientId": "c1",
-                    "locale": "",
-                    "delivery": {},
-                    "dispatchLog": {},
-                    "entityByTrait": {},
-                    "framesSince": null
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "g-cross-853-a-stream-reopened-after-a-frame-follows-the-guest-from-that-frame",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "tk",
-          "clientId": "c9",
-          "since": "boot1-7",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_GUEST_ANSWERED",
-          "payload": {
-            "key": "12-guest",
-            "guest": "g-1"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SSE_OPEN",
-                "payload": {
-                  "requestId": 12
-                }
-              },
-              {
-                "event": "APP_STREAM_AUTHORIZED",
-                "payload": {
-                  "requestId": 12,
-                  "clientId": "c9",
-                  "guest": "g-1",
-                  "since": "boot1-7"
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-stream-naming-no-frame-carries-an-empty-resume-point",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {}
-          },
-          "kind": "stream",
-          "ticket": "tk",
-          "clientId": "c9",
-          "hook": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_GUEST_ANSWERED",
-          "payload": {
-            "key": "12-guest",
-            "guest": "g-1"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SSE_OPEN",
-                "payload": {
-                  "requestId": 12
-                }
-              },
-              {
-                "event": "APP_STREAM_AUTHORIZED",
-                "payload": {
-                  "requestId": 12,
-                  "clientId": "c9",
-                  "guest": "g-1",
-                  "since": ""
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-hand-off-carrying-an-app-request-opens-and-routes-its-row-in-one-step",
-      "note": "G-CROSS-884: the request and its route arrive in one event from one sender, so the row cannot hear the route before the request.",
-      "entity": {
-        "id": "app-30"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 30,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/orbitals/Cart/events",
-              "query": "",
-              "headers": {},
-              "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJwYXlsb2FkIjp7InNrdSI6ImEifX0=",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "requestId": 30,
-                  "appKey": "30",
-                  "valid": true,
-                  "app": "shop",
-                  "orbital": "Cart"
-                }
-              },
-              {
-                "event": "APP_REQUEST",
-                "payload": {
-                  "key": "30",
-                  "app": "shop",
-                  "address": "Cart.CartFlow.ADD",
-                  "payload": {
-                    "sku": "a"
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESPOND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "request-answered-by-the-router-drops-the-row",
-      "entity": {
-        "id": "app-30",
-        "req": {
-          "requestId": 30,
-          "key": "30",
-          "valid": true,
-          "app": "shop",
-          "orbital": "Cart",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "",
-          "hook": "",
-          "hookHeaders": {},
-          "ticket": "",
-          "clientId": "",
-          "since": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "REQUEST_ANSWERED",
-          "payload": {
-            "requestId": 30,
-            "status": 200,
-            "body": ""
-          },
-          "expect": {
-            "fired": true,
-            "entity": {
-              "req": null
-            },
-            "neverEmits": [
-              "RESPOND",
-              "APP_REQUEST"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-row-that-holds_nothing-ignores-a-hand-off",
-      "entity": {
-        "id": "app-31"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 31,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/api/other",
-              "query": "",
-              "headers": {},
-              "body": "",
-              "peer": ""
-            }
-          },
-          "expect": {
-            "fired": false,
-            "neverEmits": [
-              "RESPOND",
-              "APP_REQUEST",
-              "APP_TICKET_MINT",
-              "APP_STREAM_TAKE"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "stream-handed-off-opens-the-ticket-wait-row",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "stream",
-          "hook": "",
-          "hookHeaders": {},
-          "ticket": "tk",
+          "targetTrait": "",
+          "entityId": "",
+          "event": "$UNMOUNT",
+          "traits": null,
+          "mount": [],
+          "unmount": [
+           "CartFlow",
+           "CartLayout"
+          ],
+          "route": "",
+          "crumb": "",
           "clientId": "c1",
-          "since": ""
+          "locale": "",
+          "delivery": {},
+          "dispatchLog": {},
+          "entityByTrait": {},
+          "framesSince": null
+         }
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "APP_ROUTE",
-          "payload": {
-            "requestId": 12,
-            "responseHeaders": []
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "TICKET_WAIT",
-                "payload": {
-                  "key": "atkt-tk",
-                  "requestId": 12
-                }
-              },
-              {
-                "event": "APP_STREAM_TAKE",
-                "payload": {
-                  "requestId": 12,
-                  "ticket": "tk"
-                }
-              }
-            ]
-          }
-        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-request-that-names-no-unmount-carries-none",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJjbGllbnRJZCI6ImMxIiwicGF5bG9hZCI6e319",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "stream-closed-before-its-ticket-is-spent-drops-the-ticket-wait",
-      "entity": {
-        "id": "app-12",
-        "req": {
-          "requestId": 12,
-          "key": "12",
-          "valid": false,
-          "app": "shop",
-          "orbital": "",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "stream",
-          "hook": "",
-          "hookHeaders": {},
-          "ticket": "tk",
-          "clientId": "c1",
-          "since": ""
-        }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "STREAM_CLOSED",
-          "payload": {
-            "requestId": 12,
-            "reason": "client"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "TICKET_WAIT_DROP",
-                "payload": {
-                  "key": "atkt-tk"
-                }
-              }
-            ],
-            "entity": {
-              "req": null
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-stream-closed-on-an-events-request-keeps-it",
-      "entity": {
-        "id": "app-30",
-        "req": {
-          "requestId": 30,
-          "key": "30",
-          "valid": true,
-          "app": "shop",
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "clientId": "c1",
+         "mounting": false,
+         "address": "Cart.CartFlow.ADD",
+         "payload": {},
+         "options": {
+          "wire": true,
+          "client": true,
           "orbital": "Cart",
-          "body": "",
-          "responseHeaders": [],
-          "authorization": "",
-          "awaitingAuth": false,
-          "request": {
-            "key": "",
-            "app": "",
-            "address": "",
-            "payload": {},
-            "options": {},
-            "mounting": false
-          },
-          "kind": "",
-          "hook": "",
-          "hookHeaders": {},
-          "ticket": "",
-          "clientId": "",
-          "since": ""
+          "targetTrait": "CartFlow",
+          "entityId": "",
+          "event": "ADD",
+          "traits": null,
+          "mount": [],
+          "unmount": [],
+          "route": "",
+          "crumb": "",
+          "clientId": "c1",
+          "locale": "",
+          "delivery": {},
+          "dispatchLog": {},
+          "entityByTrait": {},
+          "framesSince": null
+         }
         }
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "STREAM_CLOSED",
-          "payload": {
-            "requestId": 30,
-            "reason": "client"
-          },
-          "expect": {
-            "fired": false,
-            "neverEmits": [
-              "TICKET_WAIT_DROP"
-            ]
-          }
-        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-mount-opened-by-a-crumbed-navigate-reaches-the-app-with-its-crumb",
+   "entity": {
+    "id": "app-7",
+    "req": {
+     "requestId": 7,
+     "key": "7",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6ImMxIiwibW91bnQiOlt7InRyYWl0IjoiQ2FydEZsb3ciLCJldmVudCI6IklOSVQifV0sInJvdXRlIjoiL2NhcnQiLCJjcnVtYiI6IkNhcnQiLCJwYXlsb2FkIjp7fX0=",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "events-path-is-recorded-with-its-app-and-orbital",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 7,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/orbitals/Cart/events",
-              "query": "",
-              "headers": {},
-              "body": "",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-7",
-                  "requestId": 7,
-                  "appKey": "7",
-                  "valid": true,
-                  "app": "shop",
-                  "orbital": "Cart",
-                  "body": "",
-                  "authorization": "",
-                  "kind": "",
-                  "hook": "",
-                  "hookHeaders": {},
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "7",
+         "app": "shop",
+         "clientId": "c1",
+         "mounting": true,
+         "address": "Cart..INIT",
+         "payload": {},
+         "options": {
+          "wire": true,
+          "client": true,
+          "orbital": "Cart",
+          "targetTrait": "",
+          "entityId": "",
+          "event": "INIT",
+          "traits": null,
+          "mount": [
+           {
+            "trait": "CartFlow",
+            "event": "INIT"
+           }
+          ],
+          "unmount": [],
+          "route": "/cart",
+          "crumb": "Cart",
+          "clientId": "c1",
+          "locale": "",
+          "delivery": {},
+          "dispatchLog": {},
+          "entityByTrait": {},
+          "framesSince": null
+         }
         }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "g-cross-853-a-stream-reopened-after-a-frame-follows-the-guest-from-that-frame",
+   "entity": {
+    "id": "app-12",
+    "req": {
+     "requestId": 12,
+     "key": "12",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "kind": "stream",
+     "ticket": "tk",
+     "clientId": "c9",
+     "since": "boot1-7",
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "front-control-bad-path-answers-404",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 8,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/other",
-              "query": "",
-              "headers": {},
-              "body": "",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-8",
-                  "requestId": 8,
-                  "appKey": "8",
-                  "valid": false,
-                  "app": "",
-                  "orbital": "",
-                  "body": "",
-                  "authorization": "",
-                  "kind": "",
-                  "hook": "",
-                  "hookHeaders": {},
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "APP_GUEST_ANSWERED",
+     "payload": {
+      "key": "12-guest",
+      "guest": "g-1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SSE_OPEN",
+        "payload": {
+         "requestId": 12
         }
+       },
+       {
+        "event": "APP_STREAM_AUTHORIZED",
+        "payload": {
+         "requestId": 12,
+         "clientId": "c9",
+         "guest": "g-1",
+         "since": "boot1-7"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-stream-naming-no-frame-carries-an-empty-resume-point",
+   "entity": {
+    "id": "app-12",
+    "req": {
+     "requestId": 12,
+     "key": "12",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {}
+     },
+     "kind": "stream",
+     "ticket": "tk",
+     "clientId": "c9",
+     "hook": ""
+    }
+   },
+   "steps": [
     {
-      "id": "ticket-path-is-recorded-without-answering",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 11,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/events/ticket",
-              "query": "clientId=c1",
-              "headers": {},
-              "body": "",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-11",
-                  "requestId": 11,
-                  "appKey": "11",
-                  "valid": false,
-                  "app": "shop",
-                  "orbital": "",
-                  "body": "",
-                  "authorization": "",
-                  "kind": "mint",
-                  "hook": "",
-                  "hookHeaders": {},
-                  "ticket": "",
-                  "clientId": "c1",
-                  "since": ""
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "APP_GUEST_ANSWERED",
+     "payload": {
+      "key": "12-guest",
+      "guest": "g-1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SSE_OPEN",
+        "payload": {
+         "requestId": 12
         }
+       },
+       {
+        "event": "APP_STREAM_AUTHORIZED",
+        "payload": {
+         "requestId": 12,
+         "clientId": "c9",
+         "guest": "g-1",
+         "since": ""
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-hand-off-carrying-an-app-request-opens-and-routes-its-row-in-one-step",
+   "note": "G-CROSS-884: the request and its route arrive in one event from one sender, so the row cannot hear the route before the request.",
+   "entity": {
+    "id": "app-30"
+   },
+   "steps": [
     {
-      "id": "stream-path-is-recorded-without-answering",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 12,
-            "responseHeaders": [],
-            "request": {
-              "method": "GET",
-              "path": "/apps/shop/api/events",
-              "query": "ticket=tk&clientId=c1",
-              "headers": {},
-              "body": "",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-12",
-                  "requestId": 12,
-                  "appKey": "12",
-                  "valid": false,
-                  "app": "shop",
-                  "orbital": "",
-                  "body": "",
-                  "authorization": "",
-                  "kind": "stream",
-                  "hook": "",
-                  "hookHeaders": {},
-                  "ticket": "tk",
-                  "clientId": "c1",
-                  "since": ""
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 30,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/orbitals/Cart/events",
+       "query": "",
+       "headers": {},
+       "body": "eyJldmVudCI6IkFERCIsInRhcmdldFRyYWl0IjoiQ2FydEZsb3ciLCJwYXlsb2FkIjp7InNrdSI6ImEifX0=",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "requestId": 30,
+         "appKey": "30",
+         "valid": true,
+         "app": "shop",
+         "orbital": "Cart"
         }
+       },
+       {
+        "event": "APP_REQUEST",
+        "payload": {
+         "key": "30",
+         "app": "shop",
+         "address": "Cart.CartFlow.ADD",
+         "payload": {
+          "sku": "a"
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESPOND"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "request-answered-by-the-router-drops-the-row",
+   "entity": {
+    "id": "app-30",
+    "req": {
+     "requestId": 30,
+     "key": "30",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "",
+     "hook": "",
+     "hookHeaders": {},
+     "ticket": "",
+     "clientId": "",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "front-control-the-wrong-method-on-the-stream-path-answers-404",
+     "from": "serving",
+     "event": "REQUEST_ANSWERED",
+     "payload": {
+      "requestId": 30,
+      "status": 200,
+      "body": ""
+     },
+     "expect": {
+      "fired": true,
       "entity": {
-        "id": "singleton"
+       "req": null
       },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 13,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/events",
-              "query": "",
-              "headers": {},
-              "body": "",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-13",
-                  "requestId": 13,
-                  "appKey": "13",
-                  "valid": false,
-                  "app": "",
-                  "orbital": "",
-                  "body": "",
-                  "authorization": "",
-                  "kind": "",
-                  "hook": "",
-                  "hookHeaders": {},
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
-        }
+      "neverEmits": [
+       "RESPOND",
+       "APP_REQUEST"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-row-that-holds_nothing-ignores-a-hand-off",
+   "entity": {
+    "id": "app-31"
+   },
+   "steps": [
     {
-      "id": "front-a-hook-post-is-delivered-to-the-app-as-an-inbound-address",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 20,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/hooks/ping",
-              "query": "",
-              "headers": {
-                "x-sig": "abc"
-              },
-              "body": "eyJhIjoxfQ==",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-20",
-                  "requestId": 20,
-                  "appKey": "20",
-                  "valid": false,
-                  "app": "shop",
-                  "orbital": "",
-                  "body": "eyJhIjoxfQ==",
-                  "authorization": "",
-                  "kind": "hook",
-                  "hook": "ping",
-                  "hookHeaders": {
-                    "x-sig": "abc"
-                  },
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
-        }
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 31,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/api/other",
+       "query": "",
+       "headers": {},
+       "body": "",
+       "peer": ""
+      }
+     },
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "RESPOND",
+       "APP_REQUEST",
+       "APP_TICKET_MINT",
+       "APP_STREAM_TAKE"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "stream-handed-off-opens-the-ticket-wait-row",
+   "entity": {
+    "id": "app-12",
+    "req": {
+     "requestId": 12,
+     "key": "12",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "stream",
+     "hook": "",
+     "hookHeaders": {},
+     "ticket": "tk",
+     "clientId": "c1",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "front-a-hooks-answer-is-written-with-the-handlers-status-and-body",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 21,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/hooks/ping",
-              "query": "",
-              "headers": {
-                "x-sig": "abc"
-              },
-              "body": "eyJhIjoxfQ==",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-21",
-                  "requestId": 21,
-                  "appKey": "21",
-                  "valid": false,
-                  "app": "shop",
-                  "orbital": "",
-                  "body": "eyJhIjoxfQ==",
-                  "authorization": "",
-                  "kind": "hook",
-                  "hook": "ping",
-                  "hookHeaders": {
-                    "x-sig": "abc"
-                  },
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "APP_ROUTE",
+     "payload": {
+      "requestId": 12,
+      "responseHeaders": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TICKET_WAIT",
+        "payload": {
+         "key": "atkt-tk",
+         "requestId": 12
         }
+       },
+       {
+        "event": "APP_STREAM_TAKE",
+        "payload": {
+         "requestId": 12,
+         "ticket": "tk"
+        }
+       }
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "stream-closed-before-its-ticket-is-spent-drops-the-ticket-wait",
+   "entity": {
+    "id": "app-12",
+    "req": {
+     "requestId": 12,
+     "key": "12",
+     "valid": false,
+     "app": "shop",
+     "orbital": "",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "stream",
+     "hook": "",
+     "hookHeaders": {},
+     "ticket": "tk",
+     "clientId": "c1",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "front-control-a-hook-the-app-fails-answers-502",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 22,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/apps/shop/api/hooks/ping",
-              "query": "",
-              "headers": {
-                "x-sig": "abc"
-              },
-              "body": "eyJhIjoxfQ==",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-22",
-                  "requestId": 22,
-                  "appKey": "22",
-                  "valid": false,
-                  "app": "shop",
-                  "orbital": "",
-                  "body": "eyJhIjoxfQ==",
-                  "authorization": "",
-                  "kind": "hook",
-                  "hook": "ping",
-                  "hookHeaders": {
-                    "x-sig": "abc"
-                  },
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "STREAM_CLOSED",
+     "payload": {
+      "requestId": 12,
+      "reason": "client"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TICKET_WAIT_DROP",
+        "payload": {
+         "key": "atkt-tk"
         }
-      ]
-    },
+       }
+      ],
+      "entity": {
+       "req": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-stream-closed-on-an-events-request-keeps-it",
+   "entity": {
+    "id": "app-30",
+    "req": {
+     "requestId": 30,
+     "key": "30",
+     "valid": true,
+     "app": "shop",
+     "orbital": "Cart",
+     "body": "",
+     "responseHeaders": [],
+     "authorization": "",
+     "awaitingAuth": false,
+     "request": {
+      "key": "",
+      "app": "",
+      "address": "",
+      "payload": {},
+      "options": {},
+      "mounting": false
+     },
+     "kind": "",
+     "hook": "",
+     "hookHeaders": {},
+     "ticket": "",
+     "clientId": "",
+     "since": ""
+    }
+   },
+   "steps": [
     {
-      "id": "front-control-a-get-on-the-hooks-path-answers-404",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 23,
-            "responseHeaders": [],
-            "request": {
-              "method": "GET",
-              "path": "/apps/shop/api/hooks/ping",
-              "query": "",
-              "headers": {
-                "x-sig": "abc"
-              },
-              "body": "eyJhIjoxfQ==",
-              "peer": "1.2.3.4:5000"
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-23",
-                  "requestId": 23,
-                  "appKey": "23",
-                  "valid": false,
-                  "app": "",
-                  "orbital": "",
-                  "body": "eyJhIjoxfQ==",
-                  "authorization": "",
-                  "kind": "",
-                  "hook": "",
-                  "hookHeaders": {
-                    "x-sig": "abc"
-                  },
-                  "ticket": "",
-                  "clientId": "",
-                  "since": ""
-                }
-              }
-            ]
-          }
-        }
+     "from": "serving",
+     "event": "STREAM_CLOSED",
+     "payload": {
+      "requestId": 30,
+      "reason": "client"
+     },
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "TICKET_WAIT_DROP"
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "events-path-is-recorded-with-its-app-and-orbital",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
     {
-      "id": "g-cross-853-a-stream-request-keeps-the-frame-its-query-names",
-      "entity": {
-        "id": "singleton"
-      },
-      "steps": [
-        {
-          "from": "serving",
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 21,
-            "responseHeaders": [],
-            "request": {
-              "method": "GET",
-              "path": "/apps/shop/api/events",
-              "query": "clientId=c9&ticket=tk&since=boot1-7",
-              "headers": {},
-              "body": "",
-              "peer": ""
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "APP_OPEN",
-                "payload": {
-                  "key": "app-21",
-                  "requestId": 21,
-                  "appKey": "21",
-                  "valid": false,
-                  "app": "shop",
-                  "orbital": "",
-                  "body": "",
-                  "authorization": "",
-                  "kind": "stream",
-                  "hook": "",
-                  "hookHeaders": {},
-                  "ticket": "tk",
-                  "clientId": "c9",
-                  "since": "boot1-7"
-                }
-              }
-            ]
-          }
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 7,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/orbitals/Cart/events",
+       "query": "",
+       "headers": {},
+       "body": "",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-7",
+         "requestId": 7,
+         "appKey": "7",
+         "valid": true,
+         "app": "shop",
+         "orbital": "Cart",
+         "body": "",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "",
+         "since": ""
         }
+       }
       ]
-    },
+     }
+    }
+   ]
+  },
+  {
+   "id": "front-control-bad-path-answers-404",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 8,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/other",
+       "query": "",
+       "headers": {},
+       "body": "",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-8",
+         "requestId": 8,
+         "appKey": "8",
+         "valid": false,
+         "app": "",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ticket-path-is-recorded-without-answering",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 11,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/events/ticket",
+       "query": "clientId=c1",
+       "headers": {},
+       "body": "",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-11",
+         "requestId": 11,
+         "appKey": "11",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "mint",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "c1",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stream-path-is-recorded-without-answering",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 12,
+      "responseHeaders": [],
+      "request": {
+       "method": "GET",
+       "path": "/apps/shop/api/events",
+       "query": "ticket=tk&clientId=c1",
+       "headers": {},
+       "body": "",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-12",
+         "requestId": 12,
+         "appKey": "12",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "stream",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "tk",
+         "clientId": "c1",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "front-control-the-wrong-method-on-the-stream-path-answers-404",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 13,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/events",
+       "query": "",
+       "headers": {},
+       "body": "",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-13",
+         "requestId": 13,
+         "appKey": "13",
+         "valid": false,
+         "app": "",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "front-a-hook-post-is-delivered-to-the-app-as-an-inbound-address",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 20,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/hooks/ping",
+       "query": "",
+       "headers": {
+        "x-sig": "abc"
+       },
+       "body": "eyJhIjoxfQ==",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-20",
+         "requestId": 20,
+         "appKey": "20",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "hook",
+         "hook": "ping",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "front-a-hooks-answer-is-written-with-the-handlers-status-and-body",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 21,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/hooks/ping",
+       "query": "",
+       "headers": {
+        "x-sig": "abc"
+       },
+       "body": "eyJhIjoxfQ==",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-21",
+         "requestId": 21,
+         "appKey": "21",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "hook",
+         "hook": "ping",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "front-control-a-hook-the-app-fails-answers-502",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 22,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/apps/shop/api/hooks/ping",
+       "query": "",
+       "headers": {
+        "x-sig": "abc"
+       },
+       "body": "eyJhIjoxfQ==",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-22",
+         "requestId": 22,
+         "appKey": "22",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "hook",
+         "hook": "ping",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "front-control-a-get-on-the-hooks-path-answers-404",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 23,
+      "responseHeaders": [],
+      "request": {
+       "method": "GET",
+       "path": "/apps/shop/api/hooks/ping",
+       "query": "",
+       "headers": {
+        "x-sig": "abc"
+       },
+       "body": "eyJhIjoxfQ==",
+       "peer": "1.2.3.4:5000"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-23",
+         "requestId": 23,
+         "appKey": "23",
+         "valid": false,
+         "app": "",
+         "orbital": "",
+         "body": "eyJhIjoxfQ==",
+         "authorization": "",
+         "kind": "",
+         "hook": "",
+         "hookHeaders": {
+          "x-sig": "abc"
+         },
+         "ticket": "",
+         "clientId": "",
+         "since": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "g-cross-853-a-stream-request-keeps-the-frame-its-query-names",
+   "entity": {
+    "id": "singleton"
+   },
+   "steps": [
+    {
+     "from": "serving",
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 21,
+      "responseHeaders": [],
+      "request": {
+       "method": "GET",
+       "path": "/apps/shop/api/events",
+       "query": "clientId=c9&ticket=tk&since=boot1-7",
+       "headers": {},
+       "body": "",
+       "peer": ""
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_OPEN",
+        "payload": {
+         "key": "app-21",
+         "requestId": 21,
+         "appKey": "21",
+         "valid": false,
+         "app": "shop",
+         "orbital": "",
+         "body": "",
+         "authorization": "",
+         "kind": "stream",
+         "hook": "",
+         "hookHeaders": {},
+         "ticket": "tk",
+         "clientId": "c9",
+         "since": "boot1-7"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
     {
       "id": "a-hook-with-a-bearer-presents-it-first-and-holds-the-hook",
       "entity": {
@@ -4243,5 +3510,5 @@
         }
       ]
     }
-  ]
+ ]
 }
