@@ -401,6 +401,72 @@ orbital RecurrenceOrbital {
           title: "Rescheduling…"
           type: loading-state
         })
+      EXCEPTION_PAINT -> awaiting_exception_decision
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_EXCEPTION
+              icon: arrow-left
+              label: Back
+              type: button
+              variant: ghost
+            }, { name: calendar-clock, size: lg, type: icon }, {
+              content: @entity.currentOccurrenceLabel
+              type: typography
+              variant: h3
+            }, {
+              label: @entity.currentOccurrenceDate
+              type: badge
+              variant: primary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "What would you like to do with this occurrence?"
+                type: typography
+                variant: body
+              }, {
+                align: end
+                children: [{
+                  inputType: date
+                  label: "New date"
+                  onChange: RESCHEDULE_DATE_CHOSEN
+                  type: input
+                  value: @entity.rescheduleDate
+                }, {
+                  action: SKIP_OCCURRENCE
+                  actionPayload: { id: @entity.currentOccurrenceId }
+                  icon: skip-forward
+                  label: Skip
+                  type: button
+                  variant: secondary
+                }, {
+                  action: RESCHEDULE_OCCURRENCE
+                  actionPayload: { id: @entity.currentOccurrenceId, newDate: @entity.rescheduleDate }
+                  icon: calendar-clock
+                  label: Reschedule
+                  type: button
+                  variant: primary
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       CLOSE_EXCEPTION -> loading
         (fetch RecurrenceView {
           emit: { failure: RecurrenceLoadFailed, success: RecurrenceLoaded }
@@ -472,13 +538,13 @@ orbital RecurrenceOrbital {
         @synonyms "dismiss, close, hide"
         @tier "presentation"
       SKIP_OCCURRENCE {
-        id : string
+        id : string!
       }
         @description "Indicates a scheduled occurrence has been skipped."
         @synonyms "skip, omit, ignore"
         @tier "presentation"
       RESCHEDULE_OCCURRENCE {
-        id : string
+        id : string!
         newDate : date
       }
         @description "Signals a scheduled occurrence has been moved to a new date/time."
@@ -552,13 +618,13 @@ orbital RecurrenceOrbital {
         @synonyms "close, dismiss, cancel"
         @tier "presentation"
       SKIP_OCCURRENCE {
-        id : string
+        id : string!
       }
         @description "Indicates a scheduled occurrence has been skipped."
         @synonyms "omit, bypass, ignore"
         @tier "presentation"
       RESCHEDULE_OCCURRENCE {
-        id : string
+        id : string!
         newDate : date
       }
         @description "A scheduled occurrence has been modified."

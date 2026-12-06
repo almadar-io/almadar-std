@@ -605,7 +605,7 @@ orbital ConversationOrbital {
         (set @entity.dmChannel (if (< @user.id ?id) (str/concat "dm-" @user.id "-" ?id) (str/concat "dm-" ?id "-" @user.id)))
         (set @entity.dmSelfReady false)
         (set @entity.dmPeerReady false)
-        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: ?name, isDirect: true, member: @user.id, memberName: @user.name } {
+        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: ?name, isDirect: true, member: @user.id, memberName: (default @user.name "") } {
           emit: { failure: DM_OPEN_FAILED, success: DM_SELF_JOINED }
         })
         (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" ?id), channel: @entity.dmChannel, channelName: (default @user.name ""), isDirect: true, member: ?id, memberName: ?name } {
@@ -617,7 +617,7 @@ orbital ConversationOrbital {
     state requesting {
       INIT -> idle
       DM_CHANNEL_READY -> opening
-        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: @entity.dmTargetName, isDirect: true, member: @user.id, memberName: @user.name } {
+        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: @entity.dmTargetName, isDirect: true, member: @user.id, memberName: (default @user.name "") } {
           emit: { failure: DM_OPEN_FAILED, success: DM_SELF_JOINED }
         })
         (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @entity.dmTarget), channel: @entity.dmChannel, channelName: (default @user.name ""), isDirect: true, member: @entity.dmTarget, memberName: @entity.dmTargetName } {

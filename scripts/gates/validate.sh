@@ -33,7 +33,7 @@ findings() {
 status=0
 for t in $topics; do
   for kind in atoms organisms; do
-    files=$(find "behaviors/lolo/$t/$kind" -name '*.lolo' 2>/dev/null | LC_ALL=C sort)
+    files=$(find "behaviors/lolo/$t" -path "*/$kind/*.lolo" -not -path "*-imported/*" 2>/dev/null | LC_ALL=C sort)
     [ -z "$files" ] && continue
     if [ "$kind" = atoms ]; then label=validate; flags=""; else label=final-validate; flags="--final"; fi
     known=$G/known-failures/$label.$t.txt

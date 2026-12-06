@@ -334,7 +334,7 @@ orbital DocumentTextOrbital {
       DOC_UPLOAD_WROTE -> saving
         (os/realpath (str/concat @config.uploadDir @entity.uploadName) { emit: { success: DOC_UPLOAD_RESOLVED, failure: DOC_UPLOAD_FAILED } })
       DOC_UPLOAD_RESOLVED -> ready
-        (emit DOC_TEXT_READ { key: @entity.key, path: @payload.path })
+        (emit DOC_TEXT_READ { key: @entity.key, path: @payload.value })
       DOC_UPLOAD_FAILED -> ready
         (set @entity.upload "")
         (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "the upload could not be saved to " @entity.path ": " (default @payload.error "")), code: "doc_unreadable" })
@@ -555,7 +555,7 @@ orbital DocumentTextOrbital {
       DOC_UPLOAD_DIR {}
         @description "Internal: the upload folder exists; the file is written next."
       DOC_UPLOAD_WROTE {}
-      DOC_UPLOAD_RESOLVED { path : string! }
+      DOC_UPLOAD_RESOLVED { value : string! }
         @description "Internal: the saved upload's full path, with ~ resolved, for the external readers."
       DOC_UPLOAD_FAILED { error : string? }
       DocxCli.CLI_DONE -> DOC_DOCX_RAN

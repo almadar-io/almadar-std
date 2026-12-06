@@ -37,7 +37,7 @@ orbital ThreadPostOrbital {
 
     type SetThreadRoot = Event { rootId : string! } "Fired to scope every ThreadPost fetch, and new-reply threadRootId stamping, to the descendants of one document root"
 
-    type ThreadPostRow = { id : string!, parentId : string?, threadRootId : string, authorId : string, authorName : string, content : string, createdAt : instant, voteCount : number, replyCount : number }
+    type ThreadPostRow = { id : string!, parentId : string?, threadRootId : string, authorId : string, authorName : string?, content : string, createdAt : instant, voteCount : number, replyCount : number }
 
   entity ThreadPost [persistent: threadposts] {
     @read (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:view"))
@@ -49,7 +49,7 @@ orbital ThreadPostOrbital {
     threadRootId : string! @description "Identifier of the top-level thread this post belongs to." @synonyms "rootId, topLevelId, parentThreadId"
     taskId : string? @description "Identifier of the task this post is a comment on; none when the thread root is not a task." @synonyms "task, commented task, task link" = null
     authorId : string! @description "Unique identifier for the post's author." @synonyms "user id, creator id, author"
-    authorName : string! @description "The name of the post's author." @synonyms "author, username, poster"
+    authorName : string? @description "The name of the post's author." @synonyms "author, username, poster"
     authorAvatarUrl : string @description "Picture URL of the post's author, stamped when the post is created; blank shows the author's initials." @synonyms "author picture, author photo, avatar" = ""
     content : string! @description "The main text content of the post." @synonyms "text, message, body"
     createdAt : instant
