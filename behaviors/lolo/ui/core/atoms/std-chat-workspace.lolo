@@ -1231,6 +1231,12 @@ orbital ChatWorkspaceOrbital {
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
         (emit SEND_MESSAGE { data: { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot, isReply: true } })
         (set @entity.threadDraft "")
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (fetch WorkspaceMessage {
+          limit: @config.maxRows
+          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
+          filter: (or (= (object/get @entity id) @entity.threadRoot) (= (object/get @entity threadRootId) @entity.threadRoot))
+        })
       REPLY_SEND -> thread when (not (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) "")))
       REFRESH -> thread when (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot))
         (fetch WorkspaceMessage {

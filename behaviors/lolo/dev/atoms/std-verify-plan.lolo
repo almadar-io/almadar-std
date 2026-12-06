@@ -311,7 +311,7 @@ orbital VerifyPlanOrbital {
       PLAN_COMPUTED -> ready when (and (= (array/len @entity.rowJobs) 0) (> (array/len @entity.probes) 0) (or (= @entity.program null) (= @entity.fullProgram null)))
         (emit PLAN_FAILED { error: "verify-plan: the program was not kept for the baseline probe" })
       PLAN_COMPUTED -> ready when (and (= (array/len @entity.rowJobs) 0) (> (array/len @entity.probes) 0) (!= @entity.program null) (!= @entity.fullProgram null))
-        (let ((noForm : PlanForm []) (orbs (object/get @entity.program "orbitals")) (noGraph : PlanGraph {}))
+        (let ((noForm : PlanForm []) (orbs (object/get @entity.program "orbitals" [])) (noGraph : PlanGraph {}))
           (let ((noReq : [PlanReq] [])) (let ((reqs (array/reduce @entity.probes @noReq (fn (acc p)
             (let ((r (object/get @p "r")))
               (let ((o (array/find @orbs (fn o (= (object/get @o "name") (object/get @r "orbital"))))))

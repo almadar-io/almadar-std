@@ -12,38 +12,6 @@ type EvalCaseSpec = { id : string!, request : string!, expectTier : string! }
 uses Builder from "std/behaviors/std-agent-builder"
 uses Pool from "std/behaviors/std-agent-pool"
 
-orbital EvalPoolOrbital = Pool.orbitals.AgentPoolOrbital {
-  config {
-    pool: "eval-agent-builder"
-  }
-  listens {
-    EvalBuilderOrbital.BuilderPipeline.POOL_SEARCH -> AgentPoolSearch.SEARCH
-    EvalRunOrbital.EvalDriver.POOL_WRITE -> AgentPoolWriter.WRITE
-  }
-}
-
-orbital EvalBuilderOrbital = Builder.orbitals.AgentBuilderOrbital {
-  traits {
-    BuilderPipeline {
-      config {
-        ladder: [
-          { name: "pool", source: "pool", scope: [], threshold: 0.8, action: "adopt", take: 5 },
-          { name: "instrument", source: "catalog", scope: ["almadar-std/ui/learning/atoms"], threshold: 0, action: "fill", take: 3 }
-        ]
-        pickFields: [{ name: "howToPlay", type: "string", required: true, description: "How to play, in one short sentence of at most 12 words: the controls to use (tap, drag, slide, press) and the goal. Never name an item, a rule, a step, an order or a number; the learner works those out by playing." }]
-        fieldWordLimits: [{ name: "howToPlay", words: 12 }]
-        fillEvent: EvalBuilderOrbital.EvalBuilderOrbitalBuilderPipeline.FILL
-        pickEvent: EvalBuilderOrbital.EvalBuilderOrbitalBuilderPipeline.PICK
-        pickDecider: jev
-      }
-    }
-  }
-  listens {
-    EvalRunOrbital.EvalDriver.START_BUILD -> BuilderPipeline.START
-    EvalPoolOrbital.AgentPoolSearch.POOL_FOUND -> BuilderPipeline.POOL_FOUND
-  }
-}
-
 orbital EvalRunOrbital {
   entity EvalRunView [runtime] {
     id : string!
@@ -105,7 +73,7 @@ orbital EvalRunOrbital {
         (persist create EvalCase { caseId: @entity.current.id, request: @entity.current.request, expectTier: @entity.current.expectTier, tier: ?tier, behavior: ?behavior, hint: (object/get (default ?fields {}) howToPlay ""), latencyMs: (time/diff @now @entity.startedAt), verdict: (if (and (= ?tier @entity.current.expectTier) (!= (object/get (default ?fields {}) howToPlay "") "")) pass fail) } { emit: { failure: CASE_WRITE_FAILED } })
       BUILD_DONE -> idle when (!= ?tier "pool")
         (persist create EvalCase { caseId: @entity.current.id, request: @entity.current.request, expectTier: @entity.current.expectTier, tier: ?tier, behavior: ?behavior, hint: (object/get (default ?fields {}) howToPlay ""), latencyMs: (time/diff @now @entity.startedAt), verdict: (if (and (= ?tier @entity.current.expectTier) (!= (object/get (default ?fields {}) howToPlay "") "")) pass fail) } { emit: { failure: CASE_WRITE_FAILED } })
-        (emit POOL_WRITE { value: ?value, name: ?orbitalName, kind: "instrument", topic: "", fields: ?fields, description: @entity.current.request })
+        (emit POOL_WRITE { value: ?value, name: ?orbitalName, kind: "instrument", topic: "", fields: (default ?fields {}), description: @entity.current.request })
       BUILD_FAILED_CASE -> idle
         (persist create EvalCase { caseId: @entity.current.id, request: @entity.current.request, expectTier: @entity.current.expectTier, latencyMs: (time/diff @now @entity.startedAt), verdict: fail, error: ?error } { emit: { failure: CASE_WRITE_FAILED } })
     }
@@ -193,5 +161,37 @@ orbital EvalRunOrbital {
     }
   }
 
-  page "/" as EvalAgentBuilderPage -> EvalDriver, EvalBuilderOrbitalBuilderPipeline, EvalBuilderOrbitalBuilderTools, EvalPoolOrbitalAgentPoolWriter, EvalPoolOrbitalAgentPoolSearch, EvalPoolOrbitalAgentPoolSignal [initial]
+  page "/" as EvalAgentBuilderPage -> EvalDriver, EvalPoolOrbitalAgentPoolWriter, EvalPoolOrbitalAgentPoolSearch, EvalPoolOrbitalAgentPoolSignal [initial]
+}
+
+orbital EvalPoolOrbital = Pool.orbitals.AgentPoolOrbital {
+  config {
+    pool: "eval-agent-builder"
+  }
+  listens {
+    EvalBuilderOrbital.BuilderPipeline.POOL_SEARCH -> AgentPoolSearch.SEARCH
+    EvalRunOrbital.EvalDriver.POOL_WRITE -> AgentPoolWriter.WRITE
+  }
+}
+
+orbital EvalBuilderOrbital = Builder.orbitals.AgentBuilderOrbital {
+  traits {
+    BuilderPipeline {
+      config {
+        ladder: [
+          { name: "pool", source: "pool", scope: [], threshold: 0.8, action: "adopt", take: 5 },
+          { name: "instrument", source: "catalog", scope: ["almadar-std/ui/learning/atoms"], threshold: 0, action: "fill", take: 3 }
+        ]
+        pickFields: [{ name: "howToPlay", type: "string", required: true, description: "How to play, in one short sentence of at most 12 words: the controls to use (tap, drag, slide, press) and the goal. Never name an item, a rule, a step, an order or a number; the learner works those out by playing." }]
+        fieldWordLimits: [{ name: "howToPlay", words: 12 }]
+        fillEvent: EvalBuilderOrbital.EvalBuilderOrbitalBuilderPipeline.FILL
+        pickEvent: EvalBuilderOrbital.EvalBuilderOrbitalBuilderPipeline.PICK
+        pickDecider: jev
+      }
+    }
+  }
+  listens {
+    EvalRunOrbital.EvalDriver.START_BUILD -> BuilderPipeline.START
+    EvalPoolOrbital.AgentPoolSearch.POOL_FOUND -> BuilderPipeline.POOL_FOUND
+  }
 }

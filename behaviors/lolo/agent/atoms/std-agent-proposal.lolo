@@ -572,6 +572,30 @@ orbital AgentProposalOrbital {
         (set @entity.request (str/concat @entity.request "\n\nYour earlier proposal:\n" (json/stringify { summary: @entity.summary, items: @entity.items }) "\n\nRevise it: " @entity.feedback))
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
         (set @entity.feedback "")
+        (render-ui @config.slot {
+          children: [{
+            align: center
+            children: [{ size: sm, type: spinner }, {
+              color: muted
+              content: @config.workingText
+              type: typography
+              variant: caption
+            }]
+            direction: horizontal
+            gap: sm
+            role: status
+            type: stack
+          }, {
+            action: CANCEL
+            icon: x
+            label: @config.cancelButton
+            type: button
+            variant: ghost
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       REVISE -> review when (= (default @entity.feedback "") "")
         (notify warning (i18n/t "sayWhatShouldChange"))
       DISCARD -> idle when (== @config.slot main)

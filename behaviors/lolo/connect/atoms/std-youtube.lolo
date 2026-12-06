@@ -19,6 +19,8 @@ type YoutubeSearchItem = { id : YoutubeSearchId, snippet : YoutubeSnippet }
 type YoutubeSearchReply = { items : [YoutubeSearchItem]! }
 type YoutubeResource = { snippet : YoutubeSnippet, statistics : YoutubeStatistics }
 type YoutubeResourceReply = { items : [YoutubeResource]! }
+type YoutubeVideoResult = { title : string, description : string, viewCount : string, likeCount : string }
+type YoutubeChannelResult = { name : string, description : string, subscriberCount : string }
 type YoutubeErrorDetail = { message : string }
 type YoutubeErrorObject = { message : string, errors : [YoutubeErrorDetail] }
 type YoutubeErrorBody = { error : (string | YoutubeErrorObject) }
@@ -153,7 +155,7 @@ orbital YoutubeOrbital {
                       (emit YOUTUBE_VIDEO_FAILED { message: "YouTube replied for a request that is no longer pending" })
                       (emit YOUTUBE_REJECTED { kind: "video", message: (str/concat "Video not found: " @e.job.id) }))
                     (let ((kvs : [YoutubeKv] [{ k: "title", v: (object/get @it "snippet.title" null) }, { k: "description", v: (object/get @it "snippet.description" null) }, { k: "viewCount", v: (object/get @it "statistics.viewCount" null) }, { k: "likeCount", v: (object/get @it "statistics.likeCount" null) }]))
-                      (emit YOUTUBE_VIDEO_RESULT (object/fromEntries (array/map (array/filter @kvs (fn x (!= @x.v null))) (fn x [@x.k (default @x.v "")])))))))))))
+                      (let ((out : YoutubeVideoResult (default (as (object/fromEntries (array/map (array/filter @kvs (fn x (!= @x.v null))) (fn x [@x.k (default @x.v "")]))) YoutubeVideoResult) {}))) (emit YOUTUBE_VIDEO_RESULT @out)))))))))
       YOUTUBE_REPLIED -> idle when (and (not (or (and (>= @payload.status 200) (< @payload.status 300)) (= @payload.status 304))) (or (< @payload.status 200) (= @payload.status 408) (= @payload.status 429) (>= @payload.status 500)) (array/some @entity.pending (fn p (and (= @p.key @payload.key) (= @p.job.kind "video") (< @p.job.attempt 3)))))
         (let ((e (array/find @entity.pending (fn p (= @p.key @payload.key)))))
           (do
@@ -190,7 +192,7 @@ orbital YoutubeOrbital {
                       (emit YOUTUBE_CHANNEL_FAILED { message: "YouTube replied for a request that is no longer pending" })
                       (emit YOUTUBE_REJECTED { kind: "channel", message: (str/concat "Channel not found: " @e.job.id) }))
                     (let ((kvs : [YoutubeKv] [{ k: "name", v: (object/get @it "snippet.title" null) }, { k: "description", v: (object/get @it "snippet.description" null) }, { k: "subscriberCount", v: (object/get @it "statistics.subscriberCount" null) }]))
-                      (emit YOUTUBE_CHANNEL_RESULT (object/fromEntries (array/map (array/filter @kvs (fn x (!= @x.v null))) (fn x [@x.k (default @x.v "")])))))))))))
+                      (let ((out : YoutubeChannelResult (default (as (object/fromEntries (array/map (array/filter @kvs (fn x (!= @x.v null))) (fn x [@x.k (default @x.v "")]))) YoutubeChannelResult) {}))) (emit YOUTUBE_CHANNEL_RESULT @out)))))))))
       YOUTUBE_REPLIED -> idle when (and (not (or (and (>= @payload.status 200) (< @payload.status 300)) (= @payload.status 304))) (or (< @payload.status 200) (= @payload.status 408) (= @payload.status 429) (>= @payload.status 500)) (array/some @entity.pending (fn p (and (= @p.key @payload.key) (= @p.job.kind "channel") (< @p.job.attempt 3)))))
         (let ((e (array/find @entity.pending (fn p (= @p.key @payload.key)))))
           (do

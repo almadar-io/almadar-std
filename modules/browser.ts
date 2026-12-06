@@ -50,7 +50,8 @@ const TAB_WATCH_PRODUCES = shape({ watchId: STRING, key: nullable(STRING) });
 
 const TAB_UNWATCH_PRODUCES = shape({ stopped: BOOLEAN, key: nullable(STRING) });
 
-const TAB_APPLY_PRODUCES = shape({ applied: BOOLEAN, tab: NUMBER, elementId: STRING, treatment: STRING, key: nullable(STRING) });
+const TAB_TREATMENT = union(lit('hide'), lit('blur'), lit('highlight'), lit('label'), lit('restore'));
+const TAB_APPLY_PRODUCES = shape({ applied: BOOLEAN, tab: NUMBER, elementId: STRING, treatment: TAB_TREATMENT, key: nullable(STRING) });
 
 const TAB_APPLY_MANY_PRODUCES = shape({ applied: list(TAB_REF), missing: list(TAB_REF), key: nullable(STRING) });
 
@@ -62,7 +63,6 @@ const TAB_CAPTURE_PRODUCES = shape({ tab: NUMBER, format: TAB_IMAGE_FORMAT, imag
 
 const TAB_FIELD = openShape({ selector: STRING, attr: STRING, resolve: BOOLEAN, template: STRING, required: BOOLEAN });
 
-const TAB_TREATMENT = union(lit('hide'), lit('blur'), lit('highlight'), lit('label'), lit('restore'));
 
 const TAB_ACTION = union(lit('click'), lit('focus'), lit('type'));
 

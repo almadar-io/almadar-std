@@ -128,7 +128,7 @@ orbital MlSimilarityOrbital {
         (set @entity.candidates ?candidates)
         (set @entity.request ?request)
         (set @entity.status embedding)
-        (emit LLM_EMBED { texts: (array/prepend ?candidates ?query) })
+        (emit LLM_EMBED { texts: (array/prepend ?candidates ?query), key: "embed" })
 
       COMPARE -> resolved when (== (array/len ?candidates) 0)
         (set @entity.query ?query)
@@ -227,6 +227,7 @@ orbital MlSimilarityOrbital {
     emits {
       LLM_EMBED -> external {
         texts : [string]!
+        key : string!
       }
         @description "Ask std-llm to embed the query (index 0) followed by the candidates"
         @tier "secondary"

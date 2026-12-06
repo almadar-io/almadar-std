@@ -38,8 +38,8 @@ orbital RasmPinOrbital {
         (emit PIN_PLACE { })
       RASM_BREAKPOINT -> ready when (not (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant)))
       PIN_PLACE -> ready when (and @config.enabled (!= @entity.rect null) (or (= @config.edge "top") (> @entity.viewH 0)))
-        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin))) (let ((r @entity.rect) (w (math/min @cw (- @entity.rect.w (+ (* 2 @cm) @config.inset)))))
-          (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if (= (= @entity.dir "rtl") (= @config.side "end")) (+ @r.x (+ @cm @config.inset)) (- (+ @r.x @r.w) (+ @w (+ @cm @config.inset)))), y: (if (= @config.edge "bottom") (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: @w, h: @ch } }] }))))
+        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin))) (let ((r @entity.rect)) (let ((w (math/min @cw (- @r.w (+ (* 2 @cm) @config.inset)))))
+          (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if (= (= @entity.dir "rtl") (= @config.side "end")) (+ @r.x (+ @cm @config.inset)) (- (+ @r.x @r.w) (+ @w (+ @cm @config.inset)))), y: (if (= @config.edge "bottom") (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: @w, h: @ch } }] })))))
       PIN_PLACE -> ready when (not (and @config.enabled (!= @entity.rect null) (or (= @config.edge "top") (> @entity.viewH 0))))
     }
 

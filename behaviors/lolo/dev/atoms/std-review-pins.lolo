@@ -221,6 +221,7 @@ orbital ReviewPinsOrbital {
         (set @entity.pendingPin (if (= @entity.draftAction "") "" ?id))
         (set @entity.draftAction "")
         (emit PIN_LEFT { id: ?id, subject: @entity.viewSubject, route: @entity.viewRoute })
+        (emit PINS_PAINT {})
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
       PIN_WRITE_FAILED -> ready
         (set @entity.problem ?error)
@@ -251,6 +252,7 @@ orbital ReviewPinsOrbital {
         (persist create ReviewPin { subject: @entity.viewSubject, route: @entity.viewRoute, x: 0, y: 0, kind: feedback, body: (str/trim @entity.replyBody), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: @entity.activeId, createdAt: (str/concat "" @now) } { emit: { success: REPLY_WRITTEN, failure: PIN_WRITE_FAILED } })
       REPLY_WRITTEN -> ready
         (set @entity.replyBody "")
+        (emit PINS_PAINT {})
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
       PINS_SELECTED -> ready
         (set @entity.selectedIds ?selectedIds)

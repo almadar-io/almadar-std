@@ -8,7 +8,12 @@ type LlmProvider = "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" |
 type LlmEmbedProvider = "openrouter" | "openai" | "lmstudio"
 type LlmImage = { mediaType : string!, data : string! }
 type LlmJob = { stream : boolean, action : string!, attempt : number!, system : string!, user : string!, base : string!, model : string!, temperature : number!, maxTokens : number!, categories : [string], itemIds : [string], callKey : string, images : [LlmImage], ck : string }
-type WireKey = { kind : string!, id : string! }
+type LlmCacheControl = { type : string! }
+type LlmImageUrl = { url : string! }
+type LlmContentPart = { type : string!, text : string, cache_control : LlmCacheControl, image_url : LlmImageUrl }
+type LlmChatContent = string | [LlmContentPart]
+type LlmChatMessage = { role : string!, content : LlmChatContent! }
+type WireKey ={ kind : string!, id : string! }
 type LlmFirstByte = { key : string!, kind : string!, id : string!, body : string!, retried : boolean! }
 type LlmInFlight = { key : string!, httpKey : string!, wireKey : string! }
 type LlmStreamed = { key : string!, text : string!, inputTokens : number, outputTokens : number }
@@ -261,22 +266,20 @@ orbital LlmOrbital {
                     (object/merge @pre (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (!= @config.reasoning "default")) { reasoning: { enabled: (= @config.reasoning "on") } } (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "deepseek") (!= @config.reasoning "default")) { thinking: { type: (if (= @config.reasoning "on") "enabled" "disabled") } } {})))
                     (let ((po (object/merge (object/merge (if (!= @config.providerSort "") { sort: @config.providerSort } {}) (if (> (array/len @config.providerOrder) 0) { order: @config.providerOrder } {})) (if (> (array/len @config.providerQuantizations) 0) { quantizations: @config.providerQuantizations } {}))))
                       (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {})))))
-                (let ((sysc (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] @j.system)))
+                (let ((sysc : LlmChatContent (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] @j.system)))
                   (if (> (array/len (object/get @j images [])) 0)
-                    (json/stringify (object/merge @pre {
-                      messages: [
+                    (let ((msgs : [LlmChatMessage] [
                         { role: (if @lr "developer" "system"), content: @sysc },
                         { role: "user", content: (array/concat
                           [{ type: "text", text: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }]
                           (array/map (object/get @j images []) (fn im { type: "image_url", image_url: { url: (str/concat "data:" @im.mediaType ";base64," @im.data) } }))) }
-                      ]
-                    }))
-                    (json/stringify (object/merge @pre {
-                      messages: [
+                      ]))
+                      (json/stringify (object/merge @pre { messages: @msgs })))
+                    (let ((msgs : [LlmChatMessage] [
                         { role: (if @lr "developer" "system"), content: @sysc },
                         { role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }
-                      ]
-                    })))))))))
+                      ]))
+                      (json/stringify (object/merge @pre { messages: @msgs }))))))))))
         })
 
       LLM_CACHE_LOOKUP -> idle when (= (array/len @entity.cacheQueue) 0)

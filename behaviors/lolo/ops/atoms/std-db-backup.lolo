@@ -118,7 +118,7 @@ orbital DbBackupOrbital {
       INIT -> ready
         (os/getenv "ORB_BOX" { key: "box" emit: { success: DB_BOX, failure: DB_BOX_UNREAD } })
       DB_BOX -> ready
-        (set @entity.box (default ?value ""))
+        (set @entity.box (default ?value.value ""))
       DB_BOX_UNREAD -> ready
 
       BACKUP_ASKED -> ready when (not (default ?verified false))
@@ -330,7 +330,7 @@ orbital DbBackupOrbital {
       }
         @description "An operator starts a backup run, starts a restore or reads the status at /api/hooks/db-backup; verified is the kernel's constant-time check of x-fleet-key against the ORB_FLEET_KEY credential."
         @synonyms "run backup, back up the databases, dump postgres, restore database, restore backup, backup status"
-      DB_BOX { value : string }
+      DB_BOX { value : { value : string }! }
         @tier "internal"
       DB_BOX_UNREAD { error : string, kind : string, key : string }
         @tier "internal"
