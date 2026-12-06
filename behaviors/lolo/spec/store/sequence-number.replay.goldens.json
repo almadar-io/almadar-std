@@ -617,7 +617,7 @@
       ]
     },
     {
-      "id": "a-request-while-another-runs-answers-busy",
+      "id": "a-request-while-another-runs-is-queued-not-refused",
       "config": {},
       "steps": [
         {
@@ -625,21 +625,12 @@
           "event": "NEXT_NUMBER_REQUESTED",
           "payload": {
             "scope": "invoice-2026",
-            "requestId": "r1"
+            "requestId": "r2"
           },
           "expect": {
             "state": "taking",
-            "emits": [
-              {
-                "event": "NEXT_NUMBER_FAILED",
-                "payload": {
-                  "scope": "invoice-2026",
-                  "requestId": "r1",
-                  "error": "busy"
-                }
-              }
-            ],
             "neverEmits": [
+              "NEXT_NUMBER_FAILED",
               "NEXT_NUMBER_ISSUED"
             ]
           },
@@ -649,6 +640,889 @@
             "label": "",
             "attempts": 0,
             "seen": 2
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-a-single-request-still-gets-number-1",
+      "config": {},
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026"
+          },
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "creating",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "creating",
+          "event": "CounterCreated",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "two-requests-back-to-back-in-one-scope-get-1-and-2-in-order",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r2",
+            "label": "2026"
+          },
+          "expect": {
+            "state": "reading",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              },
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r2",
+                  "number": 2,
+                  "formatted": "2026-0002"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "three-requests-queued-in-one-scope-are-served-first-in-first-out",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r2",
+            "label": "2026"
+          },
+          "expect": {
+            "state": "reading",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r3",
+            "label": "2026"
+          },
+          "expect": {
+            "state": "reading",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              },
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r2",
+                  "number": 2,
+                  "formatted": "2026-0002"
+                }
+              },
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r3",
+                  "number": 3,
+                  "formatted": "2026-0003"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-request-for-scope-b-queued-behind-scope-a-gets-b-first-number",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2027",
+            "requestId": "r2",
+            "label": "2027"
+          },
+          "expect": {
+            "state": "reading",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              },
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2027",
+                  "requestId": "r2",
+                  "number": 1,
+                  "formatted": "2027-0001"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-failed-first-request-still-serves-the-queued-second",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r2",
+            "label": "2026"
+          },
+          "expect": {
+            "state": "reading",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "store down",
+            "code": "denied"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "store down"
+                }
+              },
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r2",
+                  "number": 1,
+                  "formatted": "2026-0001"
+                }
+              }
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "reserve-a-request-with-commit-caller-reads-the-counter-and-answers-nothing-yet",
+      "config": {},
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "commit": "caller"
+          },
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_RESERVED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001",
+                  "ops": [
+                    [
+                      "create",
+                      "SequenceClaim",
+                      {
+                        "id": "invoice-2026-1"
+                      }
+                    ],
+                    [
+                      "create",
+                      "SequenceCounter",
+                      {
+                        "id": "invoice-2026",
+                        "next": 2
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "reserve-in-an-empty-scope-answers-number-1-with-the-create-ops-and-writes-nothing",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "reserved",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_RESERVED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001",
+                  "ops": [
+                    [
+                      "create",
+                      "SequenceClaim",
+                      {
+                        "id": "invoice-2026-1"
+                      }
+                    ],
+                    [
+                      "create",
+                      "SequenceCounter",
+                      {
+                        "id": "invoice-2026",
+                        "next": 2
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ],
+            "neverEffects": [
+              "persist"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "reserve-with-an-existing-counter-answers-its-number-and-the-advance-ops-without-changing-the-counter",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterRead",
+          "payload": {
+            "data": {
+              "id": "invoice-2026",
+              "next": 5
+            }
+          },
+          "expect": {
+            "state": "reserved",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_RESERVED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 5,
+                  "formatted": "2026-0005",
+                  "ops": [
+                    [
+                      "create",
+                      "SequenceClaim",
+                      {
+                        "id": "invoice-2026-5"
+                      }
+                    ],
+                    [
+                      "update",
+                      "SequenceCounter",
+                      "invoice-2026",
+                      {
+                        "next": 6
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED",
+              "NEXT_NUMBER_ISSUED"
+            ],
+            "neverEffects": [
+              "persist"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-immediate-mode-still-takes-the-counter-and-never-reserves",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterRead",
+          "payload": {
+            "data": {
+              "id": "invoice-2026",
+              "next": 5
+            }
+          },
+          "expect": {
+            "state": "taking",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_RESERVED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 0
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-commit-immediate-is-the-immediate-mode",
+      "config": {},
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "commit": "immediate"
+          },
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-committed-reserve-returns-to-ready",
+      "config": {},
+      "steps": [
+        {
+          "from": "reserved",
+          "event": "NEXT_NUMBER_COMMITTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 5,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "an-abandoned-reserve-returns-to-ready-and-the-next-request-reads-the-same-number",
+      "config": {},
+      "steps": [
+        {
+          "from": "reserved",
+          "event": "NEXT_NUMBER_ABANDONED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 5,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r2",
+            "label": "2026",
+            "commit": "caller"
+          },
+          "expect": {
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reading",
+          "event": "CounterRead",
+          "payload": {
+            "data": {
+              "id": "invoice-2026",
+              "next": 5
+            }
+          },
+          "expect": {
+            "state": "reserved",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_RESERVED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r2",
+                  "number": 5,
+                  "formatted": "2026-0005",
+                  "ops": [
+                    [
+                      "create",
+                      "SequenceClaim",
+                      {
+                        "id": "invoice-2026-5"
+                      }
+                    ],
+                    [
+                      "update",
+                      "SequenceCounter",
+                      "invoice-2026",
+                      {
+                        "next": 6
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            "neverEffects": [
+              "persist"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-second-request-in-the-same-scope-waits-while-a-reserve-is-open",
+      "config": {},
+      "steps": [
+        {
+          "from": "reserved",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r2",
+            "label": "2026",
+            "commit": "caller"
+          },
+          "expect": {
+            "state": "reserved",
+            "neverEmits": [
+              "NEXT_NUMBER_RESERVED",
+              "NEXT_NUMBER_ISSUED",
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 5,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "two-reserves-in-one-scope-the-second-is-served-only-after-the-first-commits",
+      "config": {},
+      "steps": [
+        {
+          "from": "reserved",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r2",
+            "label": "2026",
+            "commit": "caller"
+          },
+          "expect": {
+            "state": "reserved",
+            "neverEmits": [
+              "NEXT_NUMBER_RESERVED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 5,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        },
+        {
+          "from": "reserved",
+          "event": "NEXT_NUMBER_COMMITTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_RESERVED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r2",
+                  "number": 1,
+                  "formatted": "2026-0001",
+                  "ops": [
+                    [
+                      "create",
+                      "SequenceClaim",
+                      {
+                        "id": "invoice-2026-1"
+                      }
+                    ],
+                    [
+                      "create",
+                      "SequenceCounter",
+                      {
+                        "id": "invoice-2026",
+                        "next": 2
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-a-report-for-another-request-does-not-release-the-reserve",
+      "config": {},
+      "steps": [
+        {
+          "from": "reserved",
+          "event": "NEXT_NUMBER_COMMITTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "other"
+          },
+          "expect": {
+            "state": "reserved",
+            "neverEmits": [
+              "NEXT_NUMBER_RESERVED",
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "attempts": 0,
+            "seen": 5,
+            "mode": "caller"
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "a-store-failure-on-read-in-caller-mode-answers-failed-not-reserved",
+      "config": {},
+      "steps": [
+        {
+          "from": "reading",
+          "event": "CounterUnread",
+          "payload": {
+            "error": "store down",
+            "code": "denied"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "store down"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_RESERVED"
+            ]
+          },
+          "entity": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "",
+            "attempts": 0,
+            "seen": 0,
+            "mode": "caller"
           },
           "trait": "SequenceNumber"
         }
