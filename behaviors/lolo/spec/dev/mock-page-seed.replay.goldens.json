@@ -1045,7 +1045,7 @@
       "now": 1760531445678
     },
     {
-      "id": "a-page-whose-writer-is-refused-fails-the-dataset",
+      "id": "a-page-whose-two-entity-chunk-is-refused-splits-it-per-entity",
       "steps": [
         {
           "event": "INIT",
@@ -1197,14 +1197,15 @@
           "expect": {
             "emits": [
               {
-                "event": "DATASET_FAILED",
+                "event": "DS_WRITE_NEXT",
                 "payload": {
-                  "error": "chunk written as '' (Beta14, Alpha14): store write refused"
+                  "at": 2
                 }
               }
             ],
             "neverEmits": [
-              "DATASET_DONE"
+              "DATASET_DONE",
+              "DATASET_FAILED"
             ]
           }
         }
@@ -1520,7 +1521,7 @@
         {
           "event": "PAGE_SELF_READ",
           "payload": {
-            "result": {
+            "value": {
               "orbitals": [
                 {
                   "entity": {
@@ -1604,15 +1605,14 @@
         {
           "event": "DS_CHUNK_DONE",
           "payload": {
-            "result": {
-              "ok": true,
-              "emitted": [
+            "key": "mock-seed-write",
+            "value": {
+              "emittedEvents": [
                 {
                   "event": "DS_CHUNK_WRITTEN"
                 }
               ]
-            },
-            "key": "mock-seed-write"
+            }
           },
           "expect": {
             "emits": [

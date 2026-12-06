@@ -1,0 +1,60 @@
+app std-rasm-trace [
+  version: "1.0.0",
+  description: "std-rasm-trace — draws a fixed line into a std-rasm-sketch pad as a progress value goes from 0 to 1, so a line appears to be drawn in. The composer declares the line once as `points` (fractions of the pad, 0 to 1 across and down) and the pad's id as `pad`. Each RASM_TWEEN_STEP for the `tween` id hands the pad the first part of the line through RASM_SKETCH_SET { id, strokes }: the points up to the step's progress t (at least two, so the start of the line shows), all of them at t = 1. Wire a std-rasm-tween's step here and set that tween's startOn, so the line draws in when its section enters; under reduced motion the tween lands at t = 1 at once and the whole line shows. RASM_TRACE_SHOW { id } shows the whole line without a tween."
+]
+
+type RasmSketchPoint = { x : number!, y : number! }
+type RasmSketchStroke = { points : [RasmSketchPoint]! }
+
+orbital RasmTraceOrbital {
+  entity RasmTraceRun [runtime] {
+    id : string!
+    shown : number @description "How many points the pad was last handed." = 0
+  }
+
+  trait RasmTrace -> RasmTraceRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RASM_TWEEN_STEP -> idle when (= ?id @config.tween)
+        (let ((n (array/len @config.points)) (k (math/clamp (math/ceil (* (math/clamp ?t 0 1) @n)) 2 @n)))
+          (do
+            (set @entity.shown @k)
+            (emit RASM_SKETCH_SET { id: @config.pad, strokes: [{ points: (array/take @config.points @k) }] })))
+      RASM_TRACE_SHOW -> idle when (= ?id @config.pad)
+        (set @entity.shown (array/len @config.points))
+        (emit RASM_SKETCH_SET { id: @config.pad, strokes: [{ points: @config.points }] })
+    }
+
+    emits {
+      RASM_SKETCH_SET -> external { id : string!, strokes : [RasmSketchStroke]! }
+        @description "The part of the line drawn so far, for the std-rasm-sketch pad named by `pad`."
+        @tier "presentation"
+    }
+
+    listens {
+      RASM_TWEEN_STEP { id : string!, value : number!, t : number! }
+        @description "One step of the driving std-rasm-tween; t is the progress from 0 to 1."
+      RASM_TRACE_SHOW { id : string! }
+        @description "Show the whole line on the pad with this id, without drawing it in."
+    }
+
+    config {
+      pad : string = "trace"
+        @label "Pad"
+        @description "The id of the std-rasm-sketch pad the line is drawn into; keep that pad's editable off."
+        @tier "domain"
+      tween : string = "trace"
+        @label "Tween"
+        @description "The id of the std-rasm-tween whose steps draw the line."
+        @tier "domain"
+      points : [RasmSketchPoint] = []
+        @label "Points"
+        @description "The line, as fractions of the pad: x from 0 (start) to 1 (end), y from 0 (top) to 1 (bottom)."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmTraceStart -> RasmTrace
+}
