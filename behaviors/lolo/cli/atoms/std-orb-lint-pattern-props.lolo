@@ -108,7 +108,7 @@ orbital OrbLintPatternPropsOrbital {
                       (array/flatten (array/map (array/range 0 (array/len @trans)) (fn ti
                         (let ((effs (if (array/includes (object/get @entity.iHeads (str/concat @oi "-" @tj "-" @ti) @nostrs) "render-ui") (object/get (array/nth @trans @ti) "effects" []) @noh))
                               (trEv (object/get (array/nth @trans @ti) "event" ""))
-                              (psch : [PtField]? (let ((evd (array/find (object/get (object/get @td "stateMachine" {}) "events" []) (fn q (= (object/get @q "key") (object/get (array/nth @trans @ti) "event" "")))))) (if (= @evd null) null (object/get @evd "payloadSchema" null)))))
+                              (psch : [PtField]? (let ((evd (array/find (object/get (object/get @td "stateMachine" {}) "events" []) (fn q (= (object/get @q "key") (object/get (array/nth @trans @ti) "event" "")))))) (if (= @evd null) null (let ((raw : [PtField]? (object/get @evd "payloadSchema" null))) (if (= @raw null) null (array/map @raw (fn pf (if (!= (object/get @pf "properties" null) null) @pf (let ((et (let ((ty (object/get @pf "type" ""))) (if (and (str/startsWith @ty "[") (str/endsWith @ty "]")) (str/replace (str/replace (str/replace @ty "[" "") "]" "") "?" "") "")))) (let ((ent (object/get @entIdx @et null)) (exs (array/find (object/get @orb "expects" []) (fn q (and (= (object/get @q "kind" "") "entity") (= (object/get @q "name" "") @et)))))) (if (!= @exs null) (object/merge @pf { properties: (object/get @exs "shape" []) }) (if (!= @ent null) (object/merge @pf { properties: (object/get @ent "fields" []) }) @pf)))))))))))))
                           (array/flatten (array/map (array/range 0 (array/len @effs)) (fn ej
                             (let ((e (array/nth @effs @ej)))
                               (let ((ea (if (validate/array @e) @e [])))
@@ -179,7 +179,7 @@ orbital OrbLintPatternPropsOrbital {
                                 (if (= @fm null) { lv: @nopf, ok: false }
                                   (let ((pp (object/get @fm "properties" null))) (if (= @pp null) { lv: @nopf, ok: false } { lv: @pp, ok: true })))))))
                           { lv: @nopf, ok: false })))
-                    (let ((def0 (object/get @entIdx @en2 null)) (exr (if (or (= @bound "") (!= (object/get @entIdx @bound null) null)) null (array/find (object/get @orb "expects" []) (fn q (and (= (object/get @q "kind" "") "entity") (= (object/get @q "name" "") @bound)))))))
+                    (let ((def0 (object/get @entIdx @en2 null)) (exr (if (or (= @bound "") (!= (object/get @entIdx @bound null) null) (validate/pattern @en3s "^@+(payload|data)($|\\.)")) null (array/find (object/get @orb "expects" []) (fn q (and (= (object/get @q "kind" "") "entity") (= (object/get @q "name" "") @bound)))))))
                     (let ((def (if (!= @def0 null) @def0 (if (= @exr null) null { name: @bound, fields: (object/get @exr "shape" []) }))))
                     (if (and (= @def null) (= @en2 "") (not (object/get @pl "ok"))) @noh
                       (let ((frm (object/get @fieldRefs @pt {})) (mrm (object/get @memberRefs @pt {})) (mof (object/get @memberOf @pt {})) (pof (object/get @propOf @pt {})))
