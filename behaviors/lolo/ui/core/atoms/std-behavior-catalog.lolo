@@ -193,14 +193,14 @@ orbital BehaviorCatalogOrbital {
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
         (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> loading when (and @config.loadOnInit @config.prefetch)
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
@@ -209,6 +209,7 @@ orbital BehaviorCatalogOrbital {
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
           traits: false
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       INIT -> loading when (and @config.loadOnInit (not @config.prefetch))
@@ -218,6 +219,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       INIT -> loading when (not @config.loadOnInit)
@@ -233,6 +235,7 @@ orbital BehaviorCatalogOrbital {
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
           traits: false
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       CATALOG_LOAD -> loading when (not @config.prefetch)
@@ -242,6 +245,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       SELECTION -> loading
@@ -274,14 +278,14 @@ orbital BehaviorCatalogOrbital {
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
         (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> ready
         (emit CATALOG_TOPICS { topics: @entity.topics })
         (emit CATALOG_SHOWN {})
@@ -299,6 +303,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.query ?searchTerm)
         (set @entity.status searching)
         (behavior/catalog { paths: (if (= @entity.topic "") (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) (let ((inTopic (array/find @entity.entries (fn e (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic)))))) (if (= @inTopic null) (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) [(str/concat (default (array/first (str/split @inTopic.behavior "/")) "") "/" @entity.topic)]))) } {
+          key: "behavior-catalog-search"
           emit: { success: SEARCH_LISTED, failure: SEARCH_LIST_FAILED }
         })
       PICK -> ready
@@ -329,14 +334,14 @@ orbital BehaviorCatalogOrbital {
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
         (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SEARCH_LISTED -> ready when (> (array/len (array/filter ?value (fn e (not (object/has (default @e.vectors {}) description))))) 0)
         (set @entity.error "The listed behaviors carry no embedding vectors: a plain behavior/catalog listing has none, and a search needs rows from std-catalog-vectors")
         (set @entity.status ready)
@@ -357,6 +362,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       EMBEDDED -> ready when (> (array/len ?embeddings) 0)
@@ -385,19 +391,20 @@ orbital BehaviorCatalogOrbital {
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
         (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> loading
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       DESCRIBED -> ready
@@ -421,14 +428,14 @@ orbital BehaviorCatalogOrbital {
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when @config.prefetch
         (set @entity.paths ?paths)
         (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> failed
         (emit CATALOG_SHOWN {})
       RETRY -> loading
@@ -436,6 +443,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
     }

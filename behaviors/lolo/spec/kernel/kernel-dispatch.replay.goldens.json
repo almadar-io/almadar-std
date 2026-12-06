@@ -1101,6 +1101,140 @@
    ]
   },
   {
+   "id": "parity-a-step-that-writes-its-instant-reads-the-one-stamp-both-kernels-step-on",
+   "steps": [
+    {
+     "trait": "KernelParity",
+     "event": "PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "stamped",
+       "description": "P-044 parity fixture: Stamper writes the instant of its dispatch into its row on STAMP.",
+       "resolved": { "orb": "19.0.0", "typeContractVersion": 2 },
+       "schemaVersion": 1,
+       "typeContractVersion": 1,
+       "version": "1.0.0",
+       "orbitals": [
+        {
+         "id": "orb_STAMPED",
+         "name": "Main",
+         "entity": {
+          "id": "ent_MARK",
+          "name": "Mark",
+          "persistence": "runtime",
+          "fields": [
+           { "name": "id", "type": "string", "required": true, "nullable": false },
+           { "name": "at", "type": "string", "required": true, "nullable": false, "default": "" }
+          ]
+         },
+         "pages": [
+          { "id": "pag_START", "name": "Start", "path": "", "protocol": "boot", "traits": [{ "ref": "Stamper", "refId": "trt_STAMPER" }] }
+         ],
+         "traits": [
+          {
+           "id": "trt_STAMPER",
+           "name": "Stamper",
+           "dispatch": "optimistic",
+           "linkedEntity": "Mark",
+           "linkedEntityId": "ent_MARK",
+           "entityRefIds": { "Mark": "ent_MARK" },
+           "effectRow": [{ "kind": "set", "resource": "@entity.at" }],
+           "emits": [],
+           "listens": [],
+           "stateMachine": {
+            "events": [
+             { "id": "evt_INIT", "key": "INIT", "name": "Initialize" },
+             { "id": "evt_STAMP", "key": "STAMP", "name": "Stamp", "input": true, "listened": true }
+            ],
+            "states": [{ "isInitial": true, "name": "idle" }],
+            "transitions": [
+             { "event": "INIT", "eventId": "evt_INIT", "from": "idle", "to": "idle" },
+             { "event": "STAMP", "eventId": "evt_STAMP", "from": "idle", "to": "idle", "effects": [["set", "@entity.at", "@now"]] }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "route": "",
+      "script": [{ "trait": "Stamper", "event": "STAMP", "payload": {} }]
+     },
+     "expect": {
+      "emits": [{ "event": "PARITY_ANSWERED", "payload": { "equal": true } }],
+      "emitCounts": { "PARITY_FAILED": 0 }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-parity-a-step-that-reads-no-clock-is-equal-too",
+   "steps": [
+    {
+     "trait": "KernelParity",
+     "event": "PARITY_RUN",
+     "payload": {
+      "program": {
+       "name": "unstamped",
+       "description": "P-044 parity fixture: Stamper writes a fixed text into its row on STAMP, reading no clock.",
+       "resolved": { "orb": "19.0.0", "typeContractVersion": 2 },
+       "schemaVersion": 1,
+       "typeContractVersion": 1,
+       "version": "1.0.0",
+       "orbitals": [
+        {
+         "id": "orb_STAMPED",
+         "name": "Main",
+         "entity": {
+          "id": "ent_MARK",
+          "name": "Mark",
+          "persistence": "runtime",
+          "fields": [
+           { "name": "id", "type": "string", "required": true, "nullable": false },
+           { "name": "at", "type": "string", "required": true, "nullable": false, "default": "" }
+          ]
+         },
+         "pages": [
+          { "id": "pag_START", "name": "Start", "path": "", "protocol": "boot", "traits": [{ "ref": "Stamper", "refId": "trt_STAMPER" }] }
+         ],
+         "traits": [
+          {
+           "id": "trt_STAMPER",
+           "name": "Stamper",
+           "dispatch": "optimistic",
+           "linkedEntity": "Mark",
+           "linkedEntityId": "ent_MARK",
+           "entityRefIds": { "Mark": "ent_MARK" },
+           "effectRow": [{ "kind": "set", "resource": "@entity.at" }],
+           "emits": [],
+           "listens": [],
+           "stateMachine": {
+            "events": [
+             { "id": "evt_INIT", "key": "INIT", "name": "Initialize" },
+             { "id": "evt_STAMP", "key": "STAMP", "name": "Stamp", "input": true, "listened": true }
+            ],
+            "states": [{ "isInitial": true, "name": "idle" }],
+            "transitions": [
+             { "event": "INIT", "eventId": "evt_INIT", "from": "idle", "to": "idle" },
+             { "event": "STAMP", "eventId": "evt_STAMP", "from": "idle", "to": "idle", "effects": [["set", "@entity.at", "fixed"]] }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "route": "",
+      "script": [{ "trait": "Stamper", "event": "STAMP", "payload": {} }]
+     },
+     "expect": {
+      "emits": [{ "event": "PARITY_ANSWERED", "payload": { "equal": true } }],
+      "emitCounts": { "PARITY_FAILED": 0 }
+     }
+    }
+   ]
+  },
+  {
    "id": "parity-pingpong-equals-the-native-guest",
    "steps": [
     {

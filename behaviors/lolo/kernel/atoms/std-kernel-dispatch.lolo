@@ -924,6 +924,7 @@ orbital KernelDispatchOrbital {
     loloRoute : string! = ""
     script : [KScriptStep]! = []
     at : number! = 0
+    stepNow : number! @description "The instant (ms since the epoch) of the dispatch that sent the native step: the .lolo kernel's step of the same script step runs on it, as both kernels step on one stamp (EXEC-SEED-1)." = 0
     judging : number! @description "The step being judged: -1 the mount, else the script step." = -1
     orbitals : [string]! = []
     orbitalAt : number! = 0
@@ -1118,6 +1119,7 @@ orbital KernelDispatchOrbital {
         (set @entity.nativeRefusal null)
         (emit KERNEL_TICK { ticks: ?value.ran })
       PARITY_NEXT -> stepping when (and (< @entity.at (array/len @entity.script)) (not (default (object/get (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} }) "tickPass") false)))
+        (set @entity.stepNow (time/epoch-ms @now))
         (let ((s : KScriptStep (default (array/nth @entity.script @entity.at) { trait: "", event: "", payload: {} })))
           (if (default @s.end false)
             (program/dispatch "" {} { guest: @entity.native, session: (default @s.session ""), end: true, emit: { success: PARITY_NATIVE_DONE, failure: PARITY_NATIVE_REFUSED } })
@@ -1154,10 +1156,10 @@ orbital KernelDispatchOrbital {
           (if (and (default @s.request false) (!= @s.mount null))
             (emit KERNEL_MOUNT_SEEDS { route: (default @s.route ""), seeds: (default @s.mount []), session: (default @s.session ""), payload: @s.payload, request: true })
           (if (default @s.request false)
-            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session ""), request: true, route: (default @s.route "") })
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session ""), request: true, route: (default @s.route ""), now: @entity.stepNow })
           (if (= (default @s.session "") "")
-            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload })
-            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session "") }))))))
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, now: @entity.stepNow })
+            (emit KERNEL_DISPATCH { trait: @s.trait, event: @s.event, payload: @s.payload, session: (default @s.session ""), now: @entity.stepNow }))))))
       PARITY_LOLO_ENDED -> judging
         (set @entity.judging @entity.at)
         (set @entity.loloStates (object/omit @entity.loloStates ?dropped))
