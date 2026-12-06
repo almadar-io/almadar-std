@@ -1,6 +1,6 @@
 app std-rasm-dock [
   version: "0.1.0",
-  description: "std-rasm-dock — docks one placed child to an edge of the viewport. On RASM_RESIZE it takes the canvas size and emits RASM_PLACE for `child`: along the top or bottom edge (`edge`), stretched across the width, or `width` px wide at the start, centre or end (start and end follow the reading direction), `height` px tall, `margin` px in from the edges. The rect is the one the child has at scroll offset 0, so a child listed as fixed on the surface keeps it while the page scrolls: a floating bar at the top, or a footer waiting at the bottom for the page to lift away. On the breakpoints in `idleOn` it places nothing, so the page's own layout can place the child there."
+  description: "std-rasm-dock — docks one placed child to an edge of the viewport. On RASM_RESIZE it takes the canvas size and emits RASM_PLACE for `child`: along the top or bottom edge (`edge`), stretched across the width, or `width` px wide at the start, centre or end (start and end follow the reading direction), `height` px tall (0 fills the viewport's height, for a backdrop), `margin` px in from the edges. The rect is the one the child has at scroll offset 0, so a child listed as fixed on the surface keeps it while the page scrolls: a floating bar at the top, or a footer waiting at the bottom for the page to lift away. On the breakpoints in `idleOn` it places nothing, so the page's own layout can place the child there."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -36,8 +36,8 @@ orbital RasmDockOrbital {
         (emit DOCK_PLACE { n: @entity.placed })
       DOCK_PLACE -> ready when (and (> @entity.viewW 0) (not (array/includes @config.idleOn @entity.bp)))
         (let ((span (math/max 0 (- @entity.viewW (* 2 @config.margin)))))
-          (let ((w (if (or (= @config.align "stretch") (<= @config.width 0)) @span (math/min @config.width @span))) (rtl (= @entity.dir "rtl")))
-            (emit RASM_PLACE { n: ?n, placed: [{ id: @config.child, rect: { x: (if (= @config.align "center") (/ (- @entity.viewW @w) 2) (if (or (= @config.align "stretch") (if @rtl (= @config.align "end") (= @config.align "start"))) @config.margin (- @entity.viewW (+ @w @config.margin)))), y: (if (= @config.edge "top") @config.margin (- @entity.viewH (+ @config.height @config.margin))), w: @w, h: @config.height } }] })))
+          (let ((w (if (or (= @config.align "stretch") (<= @config.width 0)) @span (math/min @config.width @span))) (rtl (= @entity.dir "rtl")) (h (if (<= @config.height 0) (math/max 0 (- @entity.viewH (* 2 @config.margin))) @config.height)))
+            (emit RASM_PLACE { n: ?n, placed: [{ id: @config.child, rect: { x: (if (= @config.align "center") (/ (- @entity.viewW @w) 2) (if (or (= @config.align "stretch") (if @rtl (= @config.align "end") (= @config.align "start"))) @config.margin (- @entity.viewW (+ @w @config.margin)))), y: (if (= @config.edge "top") @config.margin (- @entity.viewH (+ @h @config.margin))), w: @w, h: @h } }] })))
       DOCK_PLACE -> ready when (not (and (> @entity.viewW 0) (not (array/includes @config.idleOn @entity.bp))))
     }
 
@@ -83,7 +83,7 @@ orbital RasmDockOrbital {
         @tier "presentation"
       height : number = 56
         @label "Height"
-        @description "The child's height in px."
+        @description "The child's height in px; 0 fills the viewport's height less the margins."
         @tier "presentation"
       margin : number = 0
         @label "Margin"
