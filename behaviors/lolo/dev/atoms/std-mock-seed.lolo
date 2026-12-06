@@ -38,7 +38,7 @@ type SampleAcc = { stack : [SampleFrame]!, cells : [MockWalkCell]!, s : number! 
 type SampleStep = { cells : [MockWalkCell]!, push : [SampleFrame]!, s : number! }
 type WalkOut = { cells : [MockWalkCell], s : number, value : MockValue? }
 type SeedEmitted = { event : string!, payload : Map string MockValue? }
-type SeedSessionAnswer = { emittedEvents : [SeedEmitted]! }
+type SeedSessionAnswer = { emittedEvents : [SeedEmitted]!, failure : string? }
 type SeedWriteRow = { store : string!, i : number!, label : string!, entity : string!, owner : string!, checked : boolean!, runtime : boolean! }
 type SeedGroup = { owner : string!, runtime : boolean!, ops : [[MockValue?]]! }
 type SeedWrite = { owner : string!, ops : [[MockValue?]]! }
@@ -605,7 +605,7 @@ orbital MockSeedOrbital {
           (set @entity.dsWrites (let ((first (default (array/first @entity.dsWrites) { owner: "", ops: [] }))) (array/concat (array/map (array/unique (array/map (object/get @first "ops") (fn op (str/template "{{v}}" { v: (default (array/nth @op 1) "") })))) (fn l { owner: (object/get @first "owner"), ops: (array/filter (object/get @first "ops") (fn op (= (str/template "{{v}}" { v: (default (array/nth @op 1) "") }) @l))) })) (array/drop @entity.dsWrites 1))))
           (emit DS_WRITE_NEXT { at: (array/len @entity.dsWrites) }))
       DS_CHUNK_DONE -> ready when (and (!= @entity.dsMode "failed") (and (not (array/some ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_WRITTEN")))) (not (array/some ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_REFUSED")))) (<= (array/len (array/unique (array/map (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "ops") (fn op (str/template "{{v}}" { v: (default (array/nth @op 1) "") }))))) 1)))
-        (emit DATASET_FAILED { error: (str/template "chunk written as '{{owner}}' ({{entities}}): {{error}}" { owner: (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "owner"), entities: (str/join (array/unique (array/map (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "ops") (fn op (str/template "{{v}}" { v: (default (array/nth @op 1) "") })))) ", "), error: (let ((rf (array/find ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_REFUSED"))))) (if (= @rf null) "a seed write chunk took no effect" (object/get (object/get @rf "payload" { }) "error" ""))) }) })
+        (emit DATASET_FAILED { error: (str/template "chunk written as '{{owner}}' ({{entities}}): {{error}}" { owner: (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "owner"), entities: (str/join (array/unique (array/map (object/get (default (array/first @entity.dsWrites) { owner: "", ops: [] }) "ops") (fn op (str/template "{{v}}" { v: (default (array/nth @op 1) "") })))) ", "), error: (let ((rf (array/find ?value.emittedEvents (fn e (= (object/get @e "event") "DS_CHUNK_REFUSED"))))) (if (= @rf null) (str/concat "a seed write chunk took no effect: " (default ?value.failure "")) (object/get (object/get @rf "payload" { }) "error" ""))) }) })
       SEED_PERSONAS_ASK -> ready
         (emit SEED_PERSONAS { personas: (array/map @entity.dsIdRows (fn r { id: (str/template "{{v}}" { v: (object/get @r "id" "") }), name: (str/template "{{v}}" { v: (object/get @r "name" "") }), role: (str/template "{{v}}" { v: (object/get @r "role" "") }) })) })
       DATASET_DONE -> ready when (= (array/len @entity.dsPending) 0)
