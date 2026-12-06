@@ -1,0 +1,200 @@
+app std-orb-lint-control-set-without-render [
+  version: "1.0.0",
+  inbound: ["cli-lint-control-set-without-render"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-control-set-without-render — the `orb lint control-set-without-render <file>` command (G-CROSS-699). It lowers the file (through std-orb-lint-input) and reports ORB_T_CONTROL_SET_WITHOUT_RENDER: a transition of an inline trait that sets the entity field X (a `set` of the entity field X, a plain field name) and has no render-ui effect, while a render-ui of the same trait binds X as the whole value of a prop of a value control (a prop of an installed pattern whose registry entry lists `changedBy`: the input, textarea and select value). The control keeps the paint it had, so after the set it still shows the old value and snaps back. It reads only the lint input's shared facts: the `controls` rows of LINT_SITES (every whole entity binding that is a prop of a render-ui pattern, keyed by transition or tick), the `set` hits of LINT_SITES, the heads of each transition's effects in LINT_INDEX (a render-ui head anywhere in the effects, nested or not, counts as drawing again) and the pattern registry of LINT_PATTERNS. Only transitions are checked, not ticks. It is an error at `orbitals.<Orbital>.traits.<Trait>` (status 500, exit 1) with the hint to render again in that transition. Clean answers `lint control-set-without-render: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-control-set-without-render"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type CsVal = string | number | boolean | [CsVal?] | Map string CsVal?
+type CsStr = string
+type CsHit = { path : string, node : [CsVal?], at : number }
+type CsCtlRow = { k : string!, field : string!, prop : string!, pattern : string! }
+type CsPropShape = { changedBy : [string] }
+type CsPatternShape = { props : Map string CsPropShape }
+type CsTransition = { event : string }
+type CsMachine = { transitions : [CsTransition] }
+type CsTrait = { name : string, stateMachine : CsMachine }
+type CsOrbital = { name : string, traits : [CsTrait] }
+type CsProgram = { orbitals : [CsOrbital] }
+type CsSetRow = { u : string!, tk : string!, f : string! }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintControlSetWithoutRenderCodes = { lintIndexMissing : LintCodeDecl , tControlSetWithoutRender : LintCodeDecl }
+
+orbital OrbLintControlSetWithoutRenderOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintControlSetWithoutRenderRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+    heads : Map string [string] = {}
+    indexHeard : boolean = false
+    indexScope : string = ""
+    calls : Map string [CsHit] = {}
+    controls : [CsCtlRow] = []
+    sitesHeard : boolean = false
+    sitesScope : string = ""
+    controlProps : Map string [string] @description "Per pattern the props the registry gives a changedBy list: the value props of a control." = {}
+    patternsHeard : boolean = false
+  }
+
+  trait OrbLintControlSetWithoutRender -> OrbLintControlSetWithoutRenderRun [optimistic] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      INDEX_HEARD -> ready
+        (set @entity.heads @payload.heads)
+        (set @entity.indexScope @payload.scope)
+        (set @entity.indexHeard true)
+      SITES_HEARD -> ready
+        (set @entity.calls @payload.calls)
+        (set @entity.controls @payload.controls)
+        (set @entity.sitesScope @payload.scope)
+        (set @entity.sitesHeard true)
+      PATTERNS_HEARD -> ready
+        (set @entity.controlProps (object/mapValues @payload.patterns (fn e (array/filter (object/keys (object/get @e "props" {})) (fn p (> (array/len (object/get (object/get (object/get @e "props" {}) @p {}) "changedBy" [])) 0))))))
+        (set @entity.patternsHeard true)
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (if (not (and @entity.patternsHeard @entity.indexHeard @entity.sitesHeard (= @entity.indexScope @payload.scope) (= @entity.sitesScope @payload.scope)))
+          [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_INDEX, LINT_SITES or LINT_PATTERNS, so this rule cannot tell which controls a render-ui binds or which transitions render", suggestion: "std-orb-lint-input sends LINT_INDEX, LINT_SITES and LINT_PATTERNS before LINT_INPUT; this rule did not hear them", severity: "error" }]
+          (let ((orbitals : [CsOrbital] (object/get @payload.program "orbitals" [])) (norb : CsOrbital { name: "", traits: [] }) (ntr : CsTrait { name: "", stateMachine: { transitions: [] } }) (ntx : CsTransition { event: "" }) (nsr : CsSetRow { u: "", tk: "", f: "" }) (nstr : [string] []))
+            (let ((ctl : [CsCtlRow] (array/filter @entity.controls (fn c (array/includes (object/get @entity.controlProps (object/get @c "pattern") @nstr) (object/get @c "prop")))))
+                  (rows : [CsSetRow] (array/flatten (array/map (object/get @entity.calls "set" []) (fn h
+                    (let ((pa : string (object/get @h "path" "")) (tg : string (default (as (array/nth (object/get @h "node" []) 1) CsStr) "")))
+                      (if (and (validate/pattern @pa "^orbitals\\[[0-9]+\\]\\.traits\\[[0-9]+\\]\\.stateMachine\\.transitions\\[[0-9]+\\]\\.effects\\[[0-9]+\\]") (str/startsWith @tg (quote "@entity.")) (> (str/len @tg) 8) (not (str/includes (str/slice @tg 8) ".")) (not (str/includes (str/slice @tg 8) "[")))
+                        (let ((ps (str/split @pa "].traits[")))
+                          (let ((rest : string (default (array/nth @ps 1) "")))
+                            (let ((oi : string (str/slice (default (array/nth @ps 0) "") 9)) (ti : string (default (array/first (str/split @rest "]")) "")) (tj : string (default (array/first (str/split (default (array/nth (str/split @rest "[") 1) "") "]")) "")))
+                              (let ((row : CsSetRow { u: (str/concat @oi "-" @ti "-" @tj), tk: (str/concat @oi "-" @ti), f: (str/slice @tg 8) }))
+                                [@row]))))
+                        [])))))))
+              (array/flatten (array/map (array/range 0 (array/len @rows)) (fn i
+                (let ((r : CsSetRow (default (array/nth @rows @i) @nsr)))
+                  (if (and (not (array/some (array/take @rows @i) (fn p (and (= (object/get @p "u") (object/get @r "u")) (= (object/get @p "f") (object/get @r "f"))))))
+                           (not (array/includes (object/get @entity.heads (object/get @r "u") @nstr) "render-ui"))
+                           (array/some @ctl (fn c (and (= (object/get @c "field") (object/get @r "f")) (= (str/join (array/take (str/split (object/get @c "k") "-") 2) "-") (object/get @r "tk"))))))
+                    (let ((ix (str/split (object/get @r "u") "-")))
+                      (let ((o : CsOrbital (default (array/nth @orbitals (default (str/to-int (default (array/nth @ix 0) "")) 0)) @norb)))
+                        (let ((t : CsTrait (default (array/nth (object/get @o "traits" []) (default (str/to-int (default (array/nth @ix 1) "")) 0)) @ntr)))
+                          (let ((ev : string (object/get (default (array/nth (object/get (object/get @t "stateMachine" {}) "transitions" []) (default (str/to-int (default (array/nth @ix 2) "")) 0)) @ntx) "event" "")))
+                            [{ code: @config.codes.tControlSetWithoutRender.code, path: (str/concat "orbitals." (object/get @o "name" "") ".traits." (object/get @t "name" "")), message: (str/concat "Trait '" (object/get @t "name" "") "' sets the entity field '" (object/get @r "f") "' on " @ev " and renders nothing, but a control of the same trait shows that field as its value: the control keeps the old paint and snaps back"), suggestion: (str/concat "Add a render-ui effect after the set in the " @ev " transition so the control draws the new value of '" (object/get @r "f") "'"), severity: "error" }]))))
+                    [])))))))))
+        (set @entity.indexHeard false)
+        (set @entity.sitesHeard false)
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "control-set-without-render", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : CsProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+      INDEX_HEARD { scope : string!  heads : Map string [string]!  roots : Map string [string]! }
+        @description "std-orb-lint-input's LINT_INDEX: the operator heads of each transition's effects, keyed by orbital, trait and transition index."
+      OrbLintInput.LINT_INDEX -> INDEX_HEARD
+      SITES_HEARD { scope : string!  guardHeads : Map string [string]!  guardRoots : Map string [string]!  calls : Map string [CsHit]!  trait : [CsHit]!  entity : [CsHit]!  controls : [CsCtlRow]! }
+        @description "std-orb-lint-input's LINT_SITES: the call hits by head and the controls rows, every whole entity binding that is a prop of a render-ui pattern."
+      OrbLintInput.LINT_SITES -> SITES_HEARD
+      PATTERNS_HEARD { patterns : Map string CsPatternShape! }
+        @description "std-orb-lint-input's LINT_PATTERNS: the installed pattern registry, whose props carry changedBy for a value control."
+      OrbLintInput.LINT_PATTERNS -> PATTERNS_HEARD
+    }
+    config {
+      codes : LintControlSetWithoutRenderCodes = { lintIndexMissing: { code: "ORB_LINT_INDEX_MISSING", category: "lint", description: "The lint input arrived without a shared program fact the rule reads (the structural index, sites, units, embeds or entities), so the rule cannot check the program" }, tControlSetWithoutRender: { code: "ORB_T_CONTROL_SET_WITHOUT_RENDER", category: "trait", description: "A transition sets an entity field that a value control of the same trait shows and renders nothing, so the control keeps its old paint and snaps back" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintControlSetWithoutRenderCli -> OrbLintControlSetWithoutRenderRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint control-set-without-render <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint control-set-without-render <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "control-set-without-render") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint control-set-without-render: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "control-set-without-render") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint control-set-without-render: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-control-set-without-render" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint control-set-without-render` with its arguments and working directory."
+        @synonyms "orb lint control-set-without-render"
+      OrbLintControlSetWithoutRender.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintControlSetWithoutRenderCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintControlSetWithoutRenderOrbitalStart -> OrbLintControlSetWithoutRender, OrbLintControlSetWithoutRenderCli, OrbLintInput, Packs, Versions
+}

@@ -3112,7 +3112,8 @@
               "package": "@almadar/core",
               "file": "core/package.json",
               "tag": "core-v",
-              "registry": "npmjs"
+              "registry": "npmjs",
+              "lockfiles": []
             },
             "repo": "orbital-rust",
             "name": "@almadar/orb",
@@ -3564,7 +3565,8 @@
               "package": "@almadar/orb-shell-typescript",
               "file": "Cargo.toml",
               "tag": "v",
-              "registry": "npmjs"
+              "registry": "npmjs",
+              "lockfiles": []
             },
             "repo": "orbital-rust/crates/orbital-shell-typescript",
             "name": "@almadar/orb-shell-typescript",
@@ -5427,12 +5429,8 @@
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_CARGO_LOCK_READ",
-          "payload": {
-            "value": {
-              "data": "IyBsb2NrCg=="
-            }
-          },
+          "event": "REL_LOCK_NEXT",
+          "payload": {},
           "expect": {
             "state": "running",
             "emits": [
@@ -5717,6 +5715,12 @@
                   "file": "Cargo.toml",
                   "tag": "v",
                   "registry": "npmjs",
+                  "lockfiles": [
+                    {
+                      "repo": "orbital-rust",
+                      "path": "Cargo.lock"
+                    }
+                  ],
                   "steps": [
                     {
                       "phase": "build",
@@ -7544,16 +7548,18 @@
           },
           "expect": {
             "state": "running",
-            "effects": [
+            "emits": [
               {
-                "type": "os/exists",
-                "key": "cargo-lock",
-                "optionsAt": 1
+                "event": "REL_LOCK_NEXT",
+                "payload": {}
               }
             ],
             "neverEmits": [
               "REL_STEPS_START"
-            ]
+            ],
+            "entity": {
+              "lockAt": 0
+            }
           },
           "entity": {
             "root": "/w",
@@ -7563,7 +7569,13 @@
               "package": "@almadar/orb",
               "file": "Cargo.toml",
               "tag": "v",
-              "registry": "npmjs"
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "repo": "orbital-rust",
             "name": "@almadar/orb",
@@ -7591,12 +7603,8 @@
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_CARGO_LOCK_EXISTS",
-          "payload": {
-            "value": {
-              "ok": true
-            }
-          },
+          "event": "REL_LOCK_NEXT",
+          "payload": {},
           "expect": {
             "state": "running",
             "effects": [
@@ -7613,12 +7621,19 @@
           "entity": {
             "root": "/w",
             "publish": true,
+            "lockAt": 0,
             "cur": {
               "repo": "orbital-rust",
               "package": "@almadar/orb",
               "file": "Cargo.toml",
               "tag": "v",
-              "registry": "npmjs"
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "repo": "orbital-rust",
             "name": "@almadar/orb",
@@ -7680,7 +7695,13 @@
                     "package": "@almadar/orb",
                     "file": "Cargo.toml",
                     "tag": "v",
-                    "registry": "npmjs"
+                    "registry": "npmjs",
+                    "lockfiles": [
+                      {
+                        "repo": "orbital-rust",
+                        "path": "Cargo.lock"
+                      }
+                    ]
                   },
                   "target": "19.2.0",
                   "mode": "release",
@@ -7694,12 +7715,19 @@
           "entity": {
             "root": "/w",
             "publish": true,
+            "lockAt": 0,
             "cur": {
               "repo": "orbital-rust",
               "package": "@almadar/orb",
               "file": "Cargo.toml",
               "tag": "v",
-              "registry": "npmjs"
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "repo": "orbital-rust",
             "name": "@almadar/orb",
@@ -7733,17 +7761,13 @@
       ]
     },
     {
-      "id": "control: a Cargo.toml with no Cargo.lock beside it ships its own file only",
+      "id": "control: a Cargo.toml entry that declares an empty lockfiles list ships its own file only",
       "steps": [
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_CARGO_LOCK_EXISTS",
-          "payload": {
-            "value": {
-              "ok": false
-            }
-          },
+          "event": "REL_LOCK_NEXT",
+          "payload": {},
           "expect": {
             "state": "running",
             "emits": [
@@ -7754,6 +7778,9 @@
                 }
               }
             ],
+            "neverEmits": [
+              "REL_FAIL"
+            ],
             "entity": {
               "ships": [
                 {
@@ -7762,7 +7789,8 @@
                     "package": "@almadar/orb",
                     "file": "Cargo.toml",
                     "tag": "v",
-                    "registry": "npmjs"
+                    "registry": "npmjs",
+                    "lockfiles": []
                   },
                   "target": "19.2.0",
                   "mode": "release",
@@ -7776,12 +7804,14 @@
           "entity": {
             "root": "/w",
             "publish": true,
+            "lockAt": 0,
             "cur": {
               "repo": "orbital-rust",
               "package": "@almadar/orb",
               "file": "Cargo.toml",
               "tag": "v",
-              "registry": "npmjs"
+              "registry": "npmjs",
+              "lockfiles": []
             },
             "repo": "orbital-rust",
             "name": "@almadar/orb",
@@ -7856,6 +7886,20 @@
             "tagPrefix": "v",
             "mode": "release",
             "target": "19.2.0",
+            "lockAt": 0,
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
+            },
             "restores": [
               {
                 "path": "orbital-rust/Cargo.toml",
@@ -7870,6 +7914,898 @@
                 "text": "C"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a member crate's workspace lockfile in another repo is added and committed there after the entry's own commit and before the tag",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_DONE",
+          "payload": {
+            "requestId": "commit",
+            "op": "commit",
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "lock-add",
+                  "cwd": "/w/orbital-rust",
+                  "op": "add",
+                  "args": [
+                    "Cargo.lock"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "restores": [
+                {
+                  "path": "orbital-rust/Cargo.lock",
+                  "text": "B"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipping": true,
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/orb-shell-typescript",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "mode": "release",
+            "target": "19.4.2",
+            "lockAt": 0,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/orb-shell-typescript",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
+            },
+            "restores": [
+              {
+                "path": "orbital-rust/crates/orbital-shell-typescript/Cargo.toml",
+                "text": "A"
+              },
+              {
+                "path": "orbital-rust/Cargo.lock",
+                "text": "B"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_DONE",
+          "payload": {
+            "requestId": "lock-add",
+            "op": "add",
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "lock-commit",
+                  "cwd": "/w/orbital-rust",
+                  "op": "commit",
+                  "args": [
+                    "release @almadar/orb-shell-typescript 19.4.2: lockfile"
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipping": true,
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/orb-shell-typescript",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "mode": "release",
+            "target": "19.4.2",
+            "lockAt": 0,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/orb-shell-typescript",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_DONE",
+          "payload": {
+            "requestId": "lock-commit",
+            "op": "commit",
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "tag",
+                  "cwd": "/w/orbital-rust/crates/orbital-shell-typescript",
+                  "op": "tag",
+                  "args": [
+                    "v19.4.2"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "restores": []
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipping": true,
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/orb-shell-typescript",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "mode": "release",
+            "target": "19.4.2",
+            "lockAt": 0,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/orb-shell-typescript",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
+            },
+            "restores": [
+              {
+                "path": "orbital-rust/Cargo.lock",
+                "text": "B"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a lockfile git finds unchanged in the other repo is left as it is and the release goes on to the tag",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_FAILED",
+          "payload": {
+            "requestId": "lock-commit",
+            "op": "commit",
+            "code": "git_nothing_to_commit",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "tag",
+                  "cwd": "/w/orbital-rust/crates/orbital-shell-typescript",
+                  "op": "tag",
+                  "args": [
+                    "v19.4.2"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipping": true,
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/orb-shell-typescript",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "mode": "release",
+            "target": "19.4.2",
+            "lockAt": 0,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/orb-shell-typescript",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_FAILED",
+          "payload": {
+            "requestId": "lock-commit",
+            "op": "commit",
+            "code": "git_failed",
+            "stderr": "boom"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "git commit failed (git_failed): boom"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipping": true,
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/orb-shell-typescript",
+            "file": "Cargo.toml",
+            "mode": "release",
+            "target": "19.4.2",
+            "lockAt": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a lockfile in the entry's own repo is added with the entry's file and gets no commit of its own",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LOCK_SHIP",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "tag",
+                  "cwd": "/w/orbital-rust",
+                  "op": "tag",
+                  "args": [
+                    "v19.2.0"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipping": true,
+            "repo": "orbital-rust",
+            "name": "@almadar/orb",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "mode": "release",
+            "target": "19.2.0",
+            "lockAt": 0,
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust",
+                  "path": "Cargo.lock"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a Cargo.toml entry whose release.json declares no lockfiles stops the run and names it",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PARSED",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "Cargo.toml is a Cargo.toml entry and release.json declares no lockfiles for it (an empty list when its build rewrites none)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_CHECK"
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs"
+            },
+            "repo": "orbital-rust",
+            "name": "@almadar/orb",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "19.5.0",
+            "root": "/w",
+            "cursor": 0
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PARSED",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_CHECK",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "lockfiles": []
+            },
+            "repo": "orbital-rust",
+            "name": "@almadar/orb",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "19.5.0",
+            "root": "/w",
+            "cursor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "a release whose changelog has no section for the new version stops the run naming the file and the version",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROWN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "key": "changelog",
+                "optionsAt": 1
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY",
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "publish": false,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/core",
+              "file": "core/package.json",
+              "tag": "core-v",
+              "registry": "npmjs",
+              "changelog": "CHANGELOG.md"
+            },
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/core",
+            "file": "core/package.json",
+            "mode": "release",
+            "target": "11.0.1",
+            "next": "11.0.1",
+            "cursor": 0
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NOTES_READ",
+          "payload": {
+            "value": {
+              "data": "IyBDaGFuZ2Vsb2cKCiMjIFVucmVsZWFzZWQKLSBmaXhlcwo="
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "CHANGELOG.md has no section \"## 11.0.1\" for the version @almadar/core is released as"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/core",
+              "file": "core/package.json",
+              "tag": "core-v",
+              "registry": "npmjs",
+              "changelog": "CHANGELOG.md"
+            },
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/core",
+            "file": "core/package.json",
+            "mode": "release",
+            "target": "11.0.1",
+            "next": "11.0.1",
+            "cursor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a changelog section of a longer version number, such as 11.0.10, does not stand for 11.0.1",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NOTES_READ",
+          "payload": {
+            "value": {
+              "data": "IyBDaGFuZ2Vsb2cKCiMjIDExLjAuMTAKLSBmaXhlcwo="
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "CHANGELOG.md has no section \"## 11.0.1\" for the version @almadar/core is released as"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/core",
+              "file": "core/package.json",
+              "tag": "core-v",
+              "registry": "npmjs",
+              "changelog": "CHANGELOG.md"
+            },
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/core",
+            "file": "core/package.json",
+            "mode": "release",
+            "target": "11.0.1",
+            "next": "11.0.1",
+            "cursor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a released entry that declares no changelog plans and releases as before, and an entry that is not released needs none",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROWN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "publish": false,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/core",
+              "file": "core/package.json",
+              "tag": "core-v",
+              "registry": "npmjs"
+            },
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/core",
+            "file": "core/package.json",
+            "mode": "release",
+            "target": "11.0.1",
+            "next": "11.0.1",
+            "cursor": 0
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROWN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "publish": false,
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/core",
+              "file": "core/package.json",
+              "tag": "core-v",
+              "registry": "npmjs"
+            },
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/core",
+            "file": "core/package.json",
+            "mode": "released",
+            "target": "11.0.0",
+            "cursor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "a publish step that declares its package asks the registry for that package's versions before it runs",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_STEP_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_NPM_RUN",
+                "payload": {
+                  "stage": "step",
+                  "argv": [
+                    "view",
+                    "@almadar/orb-linux-x64",
+                    "versions",
+                    "--json",
+                    "--registry",
+                    "https://registry.npmjs.org"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_STEP_GO",
+              "REL_STEP_NPM"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "name": "@almadar/orb",
+            "registry": "npmjs",
+            "target": "19.2.0",
+            "stepPhase": "publish",
+            "stepAt": 0,
+            "lines": [],
+            "steps": [
+              {
+                "phase": "publish",
+                "tool": "npm",
+                "args": [
+                  "publish",
+                  "stage/orb-linux-x64-{version}"
+                ],
+                "env": {},
+                "package": "@almadar/orb-linux-x64"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LOOKED",
+          "payload": {
+            "requestId": "step",
+            "versions": [
+              "19.1.0",
+              "19.2.0"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_STEP_GO",
+              "REL_STEP_NPM"
+            ],
+            "entity": {
+              "stepAt": 1,
+              "lines": [
+                "     publish step 1 skipped: @almadar/orb-linux-x64@19.2.0 is already listed"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "name": "@almadar/orb",
+            "registry": "npmjs",
+            "target": "19.2.0",
+            "stepPhase": "publish",
+            "stepAt": 0,
+            "lines": [],
+            "steps": [
+              {
+                "phase": "publish",
+                "tool": "npm",
+                "args": [
+                  "publish",
+                  "stage/orb-linux-x64-{version}"
+                ],
+                "env": {},
+                "package": "@almadar/orb-linux-x64"
+              }
+            ],
+            "step": {
+              "phase": "publish",
+              "tool": "npm",
+              "args": [
+                "publish",
+                "stage/orb-linux-x64-{version}"
+              ],
+              "env": {},
+              "package": "@almadar/orb-linux-x64"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a publish step whose package version is not listed runs, and a step that declares no package runs without a registry question",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LOOKED",
+          "payload": {
+            "requestId": "step",
+            "versions": [
+              "19.1.0"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_GO",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_RETRY_START"
+            ],
+            "entity": {
+              "stepAt": 0
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "name": "@almadar/orb",
+            "registry": "npmjs",
+            "target": "19.2.0",
+            "stepPhase": "publish",
+            "stepAt": 0,
+            "lines": [],
+            "steps": [
+              {
+                "phase": "publish",
+                "tool": "npm",
+                "args": [
+                  "publish",
+                  "stage/orb-linux-x64-{version}"
+                ],
+                "env": {},
+                "package": "@almadar/orb-linux-x64"
+              }
+            ],
+            "step": {
+              "phase": "publish",
+              "tool": "npm",
+              "args": [
+                "publish",
+                "stage/orb-linux-x64-{version}"
+              ],
+              "env": {},
+              "package": "@almadar/orb-linux-x64"
+            }
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_STEP_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_GO",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_NPM_RUN"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "name": "@almadar/orb",
+            "registry": "npmjs",
+            "target": "19.2.0",
+            "stepPhase": "publish",
+            "stepAt": 0,
+            "lines": [],
+            "steps": [
+              {
+                "phase": "publish",
+                "tool": "gh",
+                "args": [
+                  "release",
+                  "create",
+                  "v{version}"
+                ],
+                "env": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_REFUSED",
+          "payload": {
+            "requestId": "step",
+            "error": "npm error code E503"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "the registry refused the version check for @almadar/orb-linux-x64: npm error code E503"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "name": "@almadar/orb",
+            "registry": "npmjs",
+            "target": "19.2.0",
+            "stepPhase": "publish",
+            "stepAt": 0,
+            "step": {
+              "phase": "publish",
+              "tool": "npm",
+              "args": [
+                "publish",
+                "stage/orb-linux-x64-{version}"
+              ],
+              "env": {},
+              "package": "@almadar/orb-linux-x64"
+            }
           }
         }
       ]
@@ -7926,8 +8862,12 @@
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_ROWN",
-          "payload": {},
+          "event": "REL_NOTES_READ",
+          "payload": {
+            "value": {
+              "data": "IyBDaGFuZ2Vsb2cKCiMjIDExLjAuMQotIGZpeGVzCg=="
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -7948,12 +8888,14 @@
             "root": "/w",
             "check": true,
             "publish": false,
+            "next": "11.0.1",
             "cur": {
               "repo": "orbital-rust/crates/orbital-shell-typescript",
               "package": "@almadar/core",
               "file": "core/package.json",
               "tag": "core-v",
               "registry": "npmjs",
+              "changelog": "CHANGELOG.md",
               "steps": [
                 {
                   "phase": "build",
@@ -8425,7 +9367,13 @@
               "pins": [
                 "templates/almadar-shell/packages/client/package.json"
               ],
-              "pinLock": "templates/almadar-shell"
+              "pinLock": "templates/almadar-shell",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust/crates/orbital-shell-typescript",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "bump": "patch",
             "lines": [],
@@ -8507,7 +9455,13 @@
               "pins": [
                 "templates/almadar-shell/packages/client/package.json"
               ],
-              "pinLock": "templates/almadar-shell"
+              "pinLock": "templates/almadar-shell",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust/crates/orbital-shell-typescript",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "bump": "patch",
             "lines": [],
@@ -8590,7 +9544,13 @@
               "pins": [
                 "templates/almadar-shell/packages/client/package.json"
               ],
-              "pinLock": "templates/almadar-shell"
+              "pinLock": "templates/almadar-shell",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust/crates/orbital-shell-typescript",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "bump": "patch",
             "lines": [],
@@ -8671,7 +9631,13 @@
               "pins": [
                 "templates/almadar-shell/packages/client/package.json"
               ],
-              "pinLock": "templates/almadar-shell"
+              "pinLock": "templates/almadar-shell",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust/crates/orbital-shell-typescript",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "bump": "patch",
             "lines": [],
@@ -8847,7 +9813,13 @@
               "pins": [
                 "templates/almadar-shell/packages/client/package.json"
               ],
-              "pinLock": "templates/almadar-shell"
+              "pinLock": "templates/almadar-shell",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust/crates/orbital-shell-typescript",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "bump": "patch",
             "lines": [],
@@ -8935,7 +9907,13 @@
               "pins": [
                 "templates/almadar-shell/packages/client/package.json"
               ],
-              "pinLock": "templates/almadar-shell"
+              "pinLock": "templates/almadar-shell",
+              "lockfiles": [
+                {
+                  "repo": "orbital-rust/crates/orbital-shell-typescript",
+                  "path": "Cargo.lock"
+                }
+              ]
             },
             "bump": "patch",
             "lines": [],
