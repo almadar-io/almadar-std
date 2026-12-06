@@ -144,27 +144,27 @@ orbital StorageOrbital {
       STORAGE_UPLOAD -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (= (default @payload.key "") "") (str/startsWith (default @payload.key "") @config.clientKeyPrefix)))
         (emit STORAGE_DO_UPLOAD (object/merge @payload { bucket: @config.bucket }))
       STORAGE_UPLOAD -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (= (default @payload.key "") "") (str/startsWith (default @payload.key "") @config.clientKeyPrefix))))
-        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This upload is outside what this app lets a client store" })
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This upload is outside what this app lets a client store", key: (default @payload.key "") })
       STORAGE_UPLOAD_MANY -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)))
         (emit STORAGE_DO_UPLOAD_MANY (object/merge @payload { bucket: @config.bucket }))
       STORAGE_UPLOAD_MANY -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "upload") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket))))
-        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This upload is outside what this app lets a client store" })
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This upload is outside what this app lets a client store", key: "" })
       STORAGE_DOWNLOAD -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "download") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix)))
         (emit STORAGE_DO_DOWNLOAD (object/merge @payload { bucket: @config.bucket }))
       STORAGE_DOWNLOAD -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "download") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix))))
-        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This download is outside what this app lets a client read" })
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This download is outside what this app lets a client read", key: @payload.key })
       STORAGE_LIST -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "list") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith (default @payload.prefix "") @config.clientKeyPrefix)))
         (emit STORAGE_DO_LIST (object/merge @payload { bucket: @config.bucket }))
       STORAGE_LIST -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "list") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith (default @payload.prefix "") @config.clientKeyPrefix))))
-        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This listing is outside what this app lets a client see" })
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This listing is outside what this app lets a client see", key: "" })
       STORAGE_DELETE -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "delete") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix)))
         (emit STORAGE_DO_DELETE (object/merge @payload { bucket: @config.bucket }))
       STORAGE_DELETE -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps "delete") (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix))))
-        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This delete is outside what this app lets a client remove" })
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This delete is outside what this app lets a client remove", key: @payload.key })
       STORAGE_GET_SIGNED_URL -> idle when (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps (if (= (default @payload.operation "") "put") "signed-put" "signed-get")) (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix)))
         (emit STORAGE_DO_SIGNED_URL (object/merge @payload { bucket: @config.bucket }))
       STORAGE_GET_SIGNED_URL -> idle when (not (and (or (not @config.clientSignIn) (!= @user.role "anonymous")) (array/includes @config.clientOps (if (= (default @payload.operation "") "put") "signed-put" "signed-get")) (or (= (default @payload.bucket "") "") (= (default @payload.bucket "") @config.bucket)) (or (= @config.clientKeyPrefix "") (str/startsWith @payload.key @config.clientKeyPrefix))))
-        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This signed link is outside what this app lets a client get" })
+        (emit STORAGE_FAILED { code: "STORAGE_REFUSED", message: "This signed link is outside what this app lets a client get", key: @payload.key })
 
       STORAGE_DO_UPLOAD -> idle
         (let ((pf (default @payload.file {}))) (emit STORAGE_RESOLVE {
@@ -184,15 +184,15 @@ orbital StorageOrbital {
         }))
 
       STORAGE_RESOLVE -> idle when (and @payload.hasFile (> @payload.maxSize 0) (> @payload.fileSize @payload.maxSize))
-        (emit STORAGE_FAILED { message: (str/concat "Upload rejected: " @payload.fileName " is " @payload.fileSize " bytes (max " @payload.maxSize ")") })
+        (emit STORAGE_FAILED { message: (str/concat "Upload rejected: " @payload.fileName " is " @payload.fileSize " bytes (max " @payload.maxSize ")"), key: @payload.key })
       STORAGE_RESOLVE -> idle when (and (and @payload.hasFile (not (and (> @payload.maxSize 0) (> @payload.fileSize @payload.maxSize)))) (= @payload.raw ""))
-        (emit STORAGE_FAILED { message: (str/concat "Upload rejected: file payload for '" @payload.fileName "' carries no content — the uploader must include the base64 data URL") })
+        (emit STORAGE_FAILED { message: (str/concat "Upload rejected: file payload for '" @payload.fileName "' carries no content — the uploader must include the base64 data URL"), key: @payload.key })
       STORAGE_RESOLVE -> idle when (and (or (and (and @payload.hasFile (not (and (> @payload.maxSize 0) (> @payload.fileSize @payload.maxSize)))) (!= @payload.raw "")) (and (not @payload.hasFile) (!= @payload.key "") @payload.hasContent)) (and (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (not (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64")) (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5) ";"))) (not (str/uri-component-valid (str/join (array/drop (str/split @payload.raw ",") 1) ",")))))
-        (emit STORAGE_FAILED { message: "URI malformed" })
+        (emit STORAGE_FAILED { message: "URI malformed", key: @payload.key })
       STORAGE_RESOLVE -> idle when (and (or (and (and @payload.hasFile (not (and (> @payload.maxSize 0) (> @payload.fileSize @payload.maxSize)))) (!= @payload.raw "")) (and (not @payload.hasFile) (!= @payload.key "") @payload.hasContent)) (and (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64") (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5 (- (str/len (default (array/nth (str/split @payload.raw ",") 0) "")) 7)) ";"))) (not (validate/pattern (str/join (array/drop (str/split @payload.raw ",") 1) ",") "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"))))
-        (emit STORAGE_FAILED { code: "INVALID_BASE64", message: "Upload rejected: the data URL base64 payload is malformed" })
+        (emit STORAGE_FAILED { code: "INVALID_BASE64", message: "Upload rejected: the data URL base64 payload is malformed", key: @payload.key })
       STORAGE_RESOLVE -> idle when (and (or (and (and @payload.hasFile (not (and (> @payload.maxSize 0) (> @payload.fileSize @payload.maxSize)))) (!= @payload.raw "")) (and (not @payload.hasFile) (!= @payload.key "") @payload.hasContent)) (not (and (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (not (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64")) (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5) ";"))) (not (str/uri-component-valid (str/join (array/drop (str/split @payload.raw ",") 1) ","))))) (not (and (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64") (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5 (- (str/len (default (array/nth (str/split @payload.raw ",") 0) "")) 7)) ";"))) (not (validate/pattern (str/join (array/drop (str/split @payload.raw ",") 1) ",") "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$")))))
-        (let ((dec (if (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (not (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64")) (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5) ";"))) (str/decode-uri-component (str/join (array/drop (str/split @payload.raw ",") 1) ",")) @payload.raw))) (if (= @dec null) (emit STORAGE_FAILED { message: "URI malformed" }) (let ((em (hash/md5 (if (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64") (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5 (- (str/len (default (array/nth (str/split @payload.raw ",") 0) "")) 7)) ";"))) (str/join (array/drop (str/split @payload.raw ",") 1) ",") (base64/encode @dec)) "hex"))) (if (= @em null) (emit STORAGE_FAILED { message: "The upload content could not be hashed" }) (emit STORAGE_PUT {
+        (let ((dec (if (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (not (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64")) (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5) ";"))) (str/decode-uri-component (str/join (array/drop (str/split @payload.raw ",") 1) ",")) @payload.raw))) (if (= @dec null) (emit STORAGE_FAILED { message: "URI malformed", key: @payload.key })(let ((em (hash/md5 (if (and (and (str/startsWith @payload.raw "data:") (str/includes @payload.raw ",")) (str/endsWith (default (array/nth (str/split @payload.raw ",") 0) "") ";base64") (not (str/includes (str/slice (default (array/nth (str/split @payload.raw ",") 0) "") 5 (- (str/len (default (array/nth (str/split @payload.raw ",") 0) "")) 7)) ";"))) (str/join (array/drop (str/split @payload.raw ",") 1) ",") (base64/encode @dec)) "hex"))) (if (= @em null) (emit STORAGE_FAILED { message: "The upload content could not be hashed", key: @payload.key }) (emit STORAGE_PUT {
           mode: @payload.mode,
           bucket: @payload.bucket,
           key: (if (and @payload.hasFile (= @payload.key "")) (str/concat @now "-" (str/join (array/map (array/filter (str/split @payload.fileName "") (fn c (!= @c ""))) (fn c (if (str/includes "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-" @c) @c (if (= (str/len (str/encode-uri-component @c)) 12) "__" "_")))) "")) @payload.key),
@@ -207,13 +207,13 @@ orbital StorageOrbital {
           batch: @payload.batch
         })))))
       STORAGE_RESOLVE -> idle when (and (not @payload.hasFile) (not (and (not @payload.hasFile) (!= @payload.key "") @payload.hasContent)))
-        (emit STORAGE_FAILED { message: "upload requires either `file` (with content) or the `key` + `content` pair" })
+        (emit STORAGE_FAILED { message: "upload requires either `file` (with content) or the `key` + `content` pair", key: @payload.key })
       STORAGE_PUT -> idle when (= @payload.bucket "")
-        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
+        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket.", key: @payload.key })
       STORAGE_PUT -> idle when (!= @payload.bucket "")
         (emit STORAGE_REQUEST { verb: "put", method: "PUT", bucket: @payload.bucket, objKey: @payload.key, query: [{ name: "x-id", value: "PutObject" }], headers: (if @payload.isPublic [{ name: "content-type", value: @payload.contentType }, { name: "x-amz-acl", value: "public-read" }] [{ name: "content-type", value: @payload.contentType }]), b64: @payload.b64, expires: 0, putMode: @payload.mode, putSize: @payload.size, putPublic: @payload.isPublic, putFileName: @payload.fileName, putFileSize: @payload.fileSize, putFileKind: @payload.fileKind, putEtag: @payload.etag, batch: @payload.batch })
       STORAGE_DO_UPLOAD_MANY -> idle when (= (array/len (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null))))) 0)
-        (emit STORAGE_FAILED { message: "uploadMany requires a non-empty `files` array (UploadDropZone batch shape)" })
+        (emit STORAGE_FAILED { message: "uploadMany requires a non-empty `files` array (UploadDropZone batch shape)", key: "" })
       STORAGE_DO_UPLOAD_MANY -> idle when (> (array/len (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null))))) 0)
         (emit STORAGE_BATCH_NEXT { batch: { files: (array/filter (default @payload.files []) (fn f (validate/required (object/get @f name null)))), idx: 0, acl: (default @payload.acl ""), maxSize: (default @payload.maxSize 0), bucket: (default @payload.bucket @config.bucket), items: (array/take (default @payload.files []) 0) } })
       STORAGE_BATCH_NEXT -> idle when (>= @payload.batch.idx (array/len @payload.batch.files))
@@ -221,7 +221,7 @@ orbital StorageOrbital {
       STORAGE_BATCH_NEXT -> idle when (< @payload.batch.idx (array/len @payload.batch.files))
         (let ((f (if (>= @payload.batch.idx 0) (array/nth @payload.batch.files @payload.batch.idx) null)))
           (if (= @f null)
-            (emit STORAGE_FAILED { message: "The batch has no file at this position" })
+            (emit STORAGE_FAILED { message: "The batch has no file at this position", key: "" })
             (emit STORAGE_RESOLVE {
               mode: "batch",
               bucket: @payload.batch.bucket,
@@ -239,24 +239,24 @@ orbital StorageOrbital {
             })))
 
       STORAGE_DO_DOWNLOAD -> idle when (= (default @payload.bucket @config.bucket) "")
-        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
+        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket.", key: @payload.key })
       STORAGE_DO_DOWNLOAD -> idle when (!= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_REQUEST { verb: "download", method: "GET", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-id", value: "GetObject" }], headers: [], b64: "", expires: 0, putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
 
       STORAGE_DO_LIST -> idle when (= (default @payload.bucket @config.bucket) "")
-        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
+        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket.", key: "" })
       STORAGE_DO_LIST -> idle when (!= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_REQUEST { verb: "list", method: "GET", bucket: (default @payload.bucket @config.bucket), objKey: "", query: (array/filter [{ name: "continuation-token", value: (default @payload.continuationToken "") }, { name: "list-type", value: "2" }, { name: "max-keys", value: (str/concat "" (default @payload.maxKeys 1000)) }, { name: "prefix", value: (default @payload.prefix "") }] (fn q (!= @q.value ""))), headers: [], b64: "", expires: 0, putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
 
       STORAGE_DO_DELETE -> idle when (= (default @payload.bucket @config.bucket) "")
-        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
+        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket.", key: @payload.key })
       STORAGE_DO_DELETE -> idle when (!= (default @payload.bucket @config.bucket) "")
         (emit STORAGE_REQUEST { verb: "delete", method: "DELETE", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-id", value: "DeleteObject" }], headers: [], b64: "", expires: 0, putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
 
       STORAGE_DO_SIGNED_URL -> idle when (= (default @payload.bucket @config.bucket) "")
-        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket." })
+        (emit STORAGE_FAILED { message: "No value provided for input HTTP label: Bucket.", key: @payload.key })
       STORAGE_DO_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600)))))
-        (emit STORAGE_FAILED { message: "A presigned url expires in a whole number of seconds from 1 to 604800" })
+        (emit STORAGE_FAILED { message: "A presigned url expires in a whole number of seconds from 1 to 604800", key: @payload.key })
       STORAGE_DO_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (not (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600))))) (= @payload.operation "put"))
         (emit STORAGE_REQUEST { verb: "signed", method: "PUT", bucket: (default @payload.bucket @config.bucket), objKey: @payload.key, query: [{ name: "x-amz-checksum-crc32", value: "AAAAAA==" }, { name: "x-amz-sdk-checksum-algorithm", value: "CRC32" }, { name: "x-id", value: "PutObject" }], headers: [], b64: "", expires: (default @payload.expiresIn 3600), putMode: "", putSize: 0, putPublic: false, putFileName: "", putFileSize: 0, putFileKind: "", putEtag: "", batch: null })
       STORAGE_DO_SIGNED_URL -> idle when (and (!= (default @payload.bucket @config.bucket) "") (not (or (< (default @payload.expiresIn 3600) 1) (> (default @payload.expiresIn 3600) 604800) (!= (default @payload.expiresIn 3600) (math/floor (default @payload.expiresIn 3600))))) (!= @payload.operation "put"))
@@ -274,8 +274,9 @@ orbital StorageOrbital {
       STORAGE_FAILED -> external {
         code : string
         message : string!
+        key : string
       }
-        @description "An action failed: the store refused, could not be reached, a credential is missing, or the upload input was rejected."
+        @description "An action failed: the store refused, could not be reached, a credential is missing, or the upload input was rejected. key is the object key of the ask it answers; empty when the failure is not tied to one key."
         @synonyms "storage error, upload failed, s3 error"
         @tier "primary"
       STORAGE_RESOLVE -> internal {
@@ -562,19 +563,19 @@ orbital StorageOrbital {
         (set @entity.authority (if (= (str/trim (default @payload.value.value "")) "") "" (str/concat (str/trim (default @payload.value.value "")) (if (= @config.port (if @config.tls 443 80)) "" (str/concat ":" @config.port)))))
         (set @entity.origin (if (= (str/trim (default @payload.value.value "")) "") "" (str/concat (if @config.tls "https" "http") "://" (str/trim (default @payload.value.value "")) (if (= @config.port (if @config.tls 443 80)) "" (str/concat ":" @config.port)))))
       STORAGE_ENV_HOST_UNREAD -> idle
-        (emit STORAGE_FAILED { message: (str/concat "Storage host could not be read: " (default @payload.error "")) })
+        (emit STORAGE_FAILED { message: (str/concat "Storage host could not be read: " (default @payload.error "")), key: "" })
       STORAGE_ENV_REGION -> idle
         (set @entity.regionName (str/trim (default @payload.value.value "")))
       STORAGE_ENV_REGION_UNREAD -> idle
-        (emit STORAGE_FAILED { message: (str/concat "Storage region could not be read: " (default @payload.error "")) })
+        (emit STORAGE_FAILED { message: (str/concat "Storage region could not be read: " (default @payload.error "")), key: "" })
       STORAGE_ENV_KEY_ID -> idle
         (set @entity.keyId (str/trim (default @payload.value.value "")))
       STORAGE_ENV_KEY_ID_UNREAD -> idle
-        (emit STORAGE_FAILED { message: (str/concat "Storage access key id could not be read: " (default @payload.error "")) })
+        (emit STORAGE_FAILED { message: (str/concat "Storage access key id could not be read: " (default @payload.error "")), key: "" })
       STORAGE_ENV_PUBLIC -> idle
         (set @entity.publicUrl (str/trim (default @payload.value.value "")))
       STORAGE_ENV_PUBLIC_UNREAD -> idle
-        (emit STORAGE_FAILED { message: (str/concat "Storage public url could not be read: " (default @payload.error "")) })
+        (emit STORAGE_FAILED { message: (str/concat "Storage public url could not be read: " (default @payload.error "")), key: "" })
       STORAGE_REQUEST -> idle
         (set @entity.seq (+ @entity.seq 1))
         (emit STORAGE_READY { key: (str/concat @payload.verb ":" @entity.seq), verb: @payload.verb, method: @payload.method, bucket: @payload.bucket, objKey: @payload.objKey, query: @payload.query, headers: @payload.headers, b64: @payload.b64, expires: @payload.expires, putMode: @payload.putMode, putSize: @payload.putSize, putPublic: @payload.putPublic, putFileName: @payload.putFileName, putFileSize: @payload.putFileSize, putFileKind: @payload.putFileKind, putEtag: @payload.putEtag, batch: @payload.batch, hostText: @entity.hostText, keyId: @entity.keyId, authority: @entity.authority, origin: @entity.origin, publicUrl: @entity.publicUrl, region: (if (= @entity.regionName "") @config.region @entity.regionName) })
@@ -584,6 +585,7 @@ orbital StorageOrbital {
       STORAGE_FAILED -> external {
         code : string
         message : string!
+        key : string
       }
         @description "The host or region variable could not be read."
         @tier "primary"
@@ -744,7 +746,7 @@ orbital StorageOrbital {
         (emit STORAGE_HTTP_ERROR { text: @entity.lastBody })
         (emit STORAGE_CLEAR {})
       STORAGE_GAVE_UP -> idle when (= @entity.lastStatus 0)
-        (emit STORAGE_FAILED { message: (default @payload.error "") })
+        (emit STORAGE_FAILED { message: (default @payload.error ""), key: @entity.reqKey })
         (emit STORAGE_CLEAR {})
 
       STORAGE_PUT_REPLIED -> idle when (or (= @payload.status 429) (= @payload.status 500) (= @payload.status 502) (= @payload.status 503) (= @payload.status 504))
@@ -777,7 +779,7 @@ orbital StorageOrbital {
         (emit STORAGE_DOWNLOADED { content: @payload.body, contentType: (object/get (default @payload.headers {}) "content-type" "application/octet-stream"), size: (- (math/floor (/ (* (str/len @payload.body) 3) 4)) (if (str/endsWith @payload.body "==") 2 (if (str/endsWith @payload.body "=") 1 0))), metadata: (object/merge { } { }) })
         (emit STORAGE_CLEAR {})
       STORAGE_DOWNLOAD_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (or (= @payload.status 429) (= @payload.status 500) (= @payload.status 502) (= @payload.status 503) (= @payload.status 504))))
-        (if (base64/valid @payload.body) (let ((bd (base64/decode @payload.body))) (if (= @bd null) (emit STORAGE_FAILED { message: "The storage error response could not be decoded" }) (emit STORAGE_HTTP_ERROR { text: (default @bd "") }))) (emit STORAGE_FAILED { message: "The storage error response could not be decoded" }))
+        (if (base64/valid @payload.body) (let ((bd (base64/decode @payload.body))) (if (= @bd null) (emit STORAGE_FAILED { message: "The storage error response could not be decoded", key: @entity.reqKey }) (emit STORAGE_HTTP_ERROR { text: (default @bd "") }))) (emit STORAGE_FAILED { message: "The storage error response could not be decoded", key: @entity.reqKey }))
         (emit STORAGE_CLEAR {})
 
       STORAGE_LIST_REPLIED -> idle when (or (= @payload.status 429) (= @payload.status 500) (= @payload.status 502) (= @payload.status 503) (= @payload.status 504))
@@ -785,16 +787,16 @@ orbital StorageOrbital {
         (set @entity.lastBody @payload.body)
         (emit STORAGE_RETRY_FAILED { key: (as @payload.key CallKey), error: (str/concat "status " @payload.status) })
       STORAGE_LIST_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (not (xml/valid @payload.body)))
-        (emit STORAGE_FAILED { message: (str/concat (str/slice "a@" 1) "aws-sdk XML parse error: unexpected content.\n  Deserialization error: to see the raw response, inspect the hidden field {error}.$response on this object.") })
+        (emit STORAGE_FAILED { message: (str/concat (str/slice "a@" 1) "aws-sdk XML parse error: unexpected content.\n  Deserialization error: to see the raw response, inspect the hidden field {error}.$response on this object."), key: @entity.reqKey })
         (emit STORAGE_CLEAR {})
       ;; a listing entry whose Size or LastModified does not read fails the whole listing above, so the size and lastModified defaults below never fire
       STORAGE_LIST_REPLIED -> idle when (let ((gl (xml/parse @payload.body S3Listing))) (if (= @gl null) false (and (and (>= @payload.status 200) (< @payload.status 300)) (xml/valid @payload.body) (= (object/get @gl IsTruncated "") "true") (!= (object/get @gl NextContinuationToken null) null))))
-        (let ((l (xml/parse @payload.body S3Listing))) (if (or (= @l null) (not (array/every (object/get @l Contents []) (fn e (and (!= (as (object/get @e LastModified "") StorageInstant) null) (!= (str/to-number (object/get @e Size "0")) null)))))) (emit STORAGE_FAILED { message: "The listing could not be read" })
+        (let ((l (xml/parse @payload.body S3Listing))) (if (or (= @l null) (not (array/every (object/get @l Contents []) (fn e (and (!= (as (object/get @e LastModified "") StorageInstant) null) (!= (str/to-number (object/get @e Size "0")) null)))))) (emit STORAGE_FAILED { message: "The listing could not be read", key: @entity.reqKey })
           (emit STORAGE_LISTED { keys: (array/map (object/get @l Contents []) (fn e { key: (object/get @e Key ""), size: (default (str/to-number (object/get @e Size "0")) 0), lastModified: (let ((t (as (object/get @e LastModified "") StorageInstant)) (epoch : StorageInstant "1970-01-01T00:00:00Z")) (if (= @t null) 0 (default (time/diff @t @epoch "ms") 0))) })), truncated: true, nextToken: (object/get @l NextContinuationToken "") })))
         (emit STORAGE_CLEAR {})
       ;; a listing entry whose Size or LastModified does not read fails the whole listing above, so the size and lastModified defaults below never fire
       STORAGE_LIST_REPLIED -> idle when (let ((gl (xml/parse @payload.body S3Listing))) (if (= @gl null) false (and (and (>= @payload.status 200) (< @payload.status 300)) (xml/valid @payload.body) (not (and (= (object/get @gl IsTruncated "") "true") (!= (object/get @gl NextContinuationToken null) null))))))
-        (let ((l (xml/parse @payload.body S3Listing))) (if (or (= @l null) (not (array/every (object/get @l Contents []) (fn e (and (!= (as (object/get @e LastModified "") StorageInstant) null) (!= (str/to-number (object/get @e Size "0")) null)))))) (emit STORAGE_FAILED { message: "The listing could not be read" })
+        (let ((l (xml/parse @payload.body S3Listing))) (if (or (= @l null) (not (array/every (object/get @l Contents []) (fn e (and (!= (as (object/get @e LastModified "") StorageInstant) null) (!= (str/to-number (object/get @e Size "0")) null)))))) (emit STORAGE_FAILED { message: "The listing could not be read", key: @entity.reqKey })
           (emit STORAGE_LISTED { keys: (array/map (object/get @l Contents []) (fn e { key: (object/get @e Key ""), size: (default (str/to-number (object/get @e Size "0")) 0), lastModified: (let ((t (as (object/get @e LastModified "") StorageInstant)) (epoch : StorageInstant "1970-01-01T00:00:00Z")) (if (= @t null) 0 (default (time/diff @t @epoch "ms") 0))) })), truncated: (= (object/get @l IsTruncated "") "true") })))
         (emit STORAGE_CLEAR {})
       STORAGE_LIST_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (or (= @payload.status 429) (= @payload.status 500) (= @payload.status 502) (= @payload.status 503) (= @payload.status 504))))
@@ -815,7 +817,7 @@ orbital StorageOrbital {
       STORAGE_SIGNED_REPLIED -> idle
         (let ((ex (str/to-number (default (array/nth (str/split (default (array/nth (str/split @payload.url "X-Amz-Expires=") 1) "") "&") 0) ""))))
           (if (= @ex null)
-            (emit STORAGE_FAILED { message: "The signed url carries no expiry" })
+            (emit STORAGE_FAILED { message: "The signed url carries no expiry", key: @entity.reqKey })
             (emit STORAGE_SIGNED_URL { url: @payload.url, expiresAt: (time/add @now (* @ex 1000) "ms") })))
         (emit STORAGE_CLEAR {})
       STORAGE_HTTP_ERROR -> idle
@@ -823,25 +825,25 @@ orbital StorageOrbital {
           (let ((code (if (= @doc null) "" (str/trim (default (object/get @doc Code "") ""))))
                 (said (if (= @doc null) "" (let ((upper (str/trim (default (object/get @doc Message "") "")))) (if (!= @upper "") @upper (str/trim (default (object/get @doc message "") "")))))))
             (if (!= @code "")
-              (emit STORAGE_FAILED { code: @code, message: (if (!= @said "") @said @code) })
-              (emit STORAGE_FAILED { message: (if (= (str/trim @payload.text) "") "UnknownError" (if (not (xml/valid @payload.text)) (str/concat (str/slice "a@" 1) "aws-sdk XML parse error: unexpected content.\n  Deserialization error: to see the raw response, inspect the hidden field {error}.$response on this object.") (if (!= @said "") @said "UnknownError"))) }))))
+              (emit STORAGE_FAILED { code: @code, message: (if (!= @said "") @said @code), key: @entity.reqKey })
+              (emit STORAGE_FAILED { message: (if (= (str/trim @payload.text) "") "UnknownError" (if (not (xml/valid @payload.text)) (str/concat (str/slice "a@" 1) "aws-sdk XML parse error: unexpected content.\n  Deserialization error: to see the raw response, inspect the hidden field {error}.$response on this object.") (if (!= @said "") @said "UnknownError"))), key: @entity.reqKey }))))
 
       STORAGE_HTTP_FAILED -> idle when (and (!= @entity.verb "") (array/includes ["timeout", "io", "tls"] @payload.kind))
         (set @entity.lastStatus 0)
         (emit STORAGE_RETRY_FAILED { key: (as @payload.key CallKey), error: (if (= @payload.kind "timeout") "Connection timed out" @payload.error) })
       STORAGE_HTTP_FAILED -> idle when (and (!= @entity.verb "") (not (array/includes ["timeout", "io", "tls"] @payload.kind)))
         (emit STORAGE_RETRY_END { key: (as @payload.key CallKey) })
-        (emit STORAGE_FAILED { message: (if (= @payload.kind "timeout") "Connection timed out" @payload.error) })
+        (emit STORAGE_FAILED { message: (if (= @payload.kind "timeout") "Connection timed out" @payload.error), key: @entity.reqKey })
         (emit STORAGE_CLEAR {})
       STORAGE_HTTP_FAILED -> idle when (= @entity.verb "")
-        (emit STORAGE_FAILED { message: (if (= @payload.kind "timeout") "Connection timed out" @payload.error) })
+        (emit STORAGE_FAILED { message: (if (= @payload.kind "timeout") "Connection timed out" @payload.error), key: "" })
         (emit STORAGE_CLEAR {})
       STORAGE_SIGN_FAILED -> idle when (= @payload.mode "header")
         (emit STORAGE_RETRY_END { key: (as @entity.id CallKey) })
-        (emit STORAGE_FAILED { message: @payload.message })
+        (emit STORAGE_FAILED { message: @payload.message, key: @entity.reqKey })
         (emit STORAGE_CLEAR {})
       STORAGE_SIGN_FAILED -> idle when (!= @payload.mode "header")
-        (emit STORAGE_FAILED { message: @payload.message })
+        (emit STORAGE_FAILED { message: @payload.message, key: @entity.reqKey })
         (emit STORAGE_CLEAR {})
       STORAGE_CLEAR -> idle
         (set @entity.verb "")
@@ -946,8 +948,9 @@ orbital StorageOrbital {
       STORAGE_FAILED -> external {
         code : string
         message : string!
+        key : string
       }
-        @description "An action failed: the store refused, could not be reached, a credential is missing, or the upload input was rejected."
+        @description "An action failed: the store refused, could not be reached, a credential is missing, or the upload input was rejected. key is the object key of the call it answers."
         @synonyms "storage error, upload failed, s3 error"
         @tier "primary"
       STORAGE_BATCH_DONE {

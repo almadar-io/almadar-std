@@ -12,6 +12,7 @@ orbital FileUploadOrbital {
     fileName : string @intrinsic @description "The name of the file being uploaded, held until storage answers." = ""
     fileType : string @intrinsic @description "The content type of the file being uploaded." = ""
     fileSize : number @intrinsic @description "The byte size of the file being uploaded." = 0
+    uploadKey : string @intrinsic @description "The object key of the in-flight upload (randomKey on), so only storage's answer for this key is taken as its own; empty when idle." = ""
     pendingFile : file? @intrinsic @description "The chosen file, held while its random key is drawn (randomKey on)." = null
   }
 
@@ -50,7 +51,8 @@ orbital FileUploadOrbital {
           {@config.formTrait}
         </Stack>))
       UPLOAD_KEY_DRAWN -> uploading when (!= @entity.pendingFile null)
-        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, key: (str/concat @config.keyPrefix ?value "-" (str/replace-pattern @entity.fileName "[^\\p{L}\\p{N}._-]" "_")), file: @entity.pendingFile, maxSize: @config.maxSize })
+        (set @entity.uploadKey (str/concat @config.keyPrefix ?value "-" (str/replace-pattern @entity.fileName "[^\\p{L}\\p{N}._-]" "_")))
+        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, key: @entity.uploadKey, file: @entity.pendingFile, maxSize: @config.maxSize })
         (set @entity.pendingFile null)
       UPLOAD_KEY_FAILED -> ready
         (set @entity.pendingFile null)
@@ -62,10 +64,12 @@ orbital FileUploadOrbital {
         (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
           {@config.formTrait}
         </Stack>))
-      FILE_STORED -> ready
+      FILE_STORED -> ready when (or (not @config.randomKey) (= ?key @entity.uploadKey))
+        (set @entity.uploadKey "")
         (notify success @config.storedMessage)
         (emit FILE_UPLOADED { key: ?key, url: (default ?url ""), name: @entity.fileName, size: (default ?size @entity.fileSize), mimeType: @entity.fileType })
-      FILE_STORE_FAILED -> ready
+      FILE_STORE_FAILED -> ready when (or (not @config.randomKey) (= (default ?key "") @entity.uploadKey))
+        (set @entity.uploadKey "")
         (notify error @config.failedMessage)
     }
 
@@ -119,8 +123,9 @@ orbital FileUploadOrbital {
       FILE_STORE_FAILED {
         code : string
         message : string!
+        key : string
       }
-        @description "The file could not be stored."
+        @description "The file could not be stored; key is the object key of the failed ask, empty when storage had none."
         @synonyms "error, failure, upload problem"
         @tier "internal"
     }

@@ -38,6 +38,7 @@ orbital GraphOrbital {
     updatedAt : instant
     reqOp : string @intrinsic = ""
     reqGraphId : string @intrinsic = ""
+    reqKey : string @intrinsic = ""
     reqNodeId : string @intrinsic = ""
     reqSource : string @intrinsic = ""
     reqTarget : string @intrinsic = ""
@@ -85,6 +86,7 @@ orbital GraphOrbital {
       GRAPH_ADD_NODE -> writing when (array/includes @config.nodeTypes ?nodeType)
         (set @entity.reqOp "addNode")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (set @entity.reqNodeId ?nodeId)
         (persist create GraphNode {
           id: (str/concat ?graphId ":" ?nodeId)
@@ -102,21 +104,23 @@ orbital GraphOrbital {
           updatedAt: @now
         } { emit: { success: GraphWritten, failure: GraphFailed } })
       GRAPH_ADD_NODE -> idle when (not (array/includes @config.nodeTypes ?nodeType))
-        (emit GRAPH_REJECTED { reason: "unknown-node-type", graphId: ?graphId, subject: ?nodeId })
+        (emit GRAPH_REJECTED { reason: "unknown-node-type", graphId: ?graphId, subject: ?nodeId, key: (default @payload.key "") })
 
       GRAPH_UPDATE_NODE -> writing
         (set @entity.reqOp "updateNode")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (set @entity.reqNodeId ?nodeId)
         (persist update GraphNode (object/merge { id: (str/concat ?graphId ":" ?nodeId) } (if (= ?name null) {} { name: ?name }) (if (= ?layer null) {} { layer: ?layer }) (if (= ?sequence null) {} { sequence: ?sequence }) (if (= ?properties null) {} { properties: ?properties })) { emit: { success: GraphWritten, failure: GraphFailed } })
 
       GRAPH_ADD_EDGE -> idle when (= ?source ?target)
-        (emit GRAPH_REJECTED { reason: "self-edge", graphId: ?graphId, subject: ?source })
+        (emit GRAPH_REJECTED { reason: "self-edge", graphId: ?graphId, subject: ?source, key: (default @payload.key "") })
       GRAPH_ADD_EDGE -> idle when (and (!= ?source ?target) (not (array/includes @config.edgeTypes ?edgeType)))
-        (emit GRAPH_REJECTED { reason: "unknown-edge-type", graphId: ?graphId, subject: ?edgeType })
+        (emit GRAPH_REJECTED { reason: "unknown-edge-type", graphId: ?graphId, subject: ?edgeType, key: (default @payload.key "") })
       GRAPH_ADD_EDGE -> loadingNodes when (and (!= ?source ?target) (array/includes @config.edgeTypes ?edgeType))
         (set @entity.reqOp "addEdge")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (set @entity.reqSource ?source)
         (set @entity.reqTarget ?target)
         (set @entity.reqEdgeType ?edgeType)
@@ -128,6 +132,7 @@ orbital GraphOrbital {
       GRAPH_REMOVE_EDGE -> loadingNodes
         (set @entity.reqOp "removeEdge")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (set @entity.reqSource ?source)
         (set @entity.reqTarget ?target)
         (set @entity.reqEdgeType ?edgeType)
@@ -136,22 +141,26 @@ orbital GraphOrbital {
       GRAPH_REMOVE_NODE -> loadingNodes
         (set @entity.reqOp "removeNode")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (set @entity.reqNodeId ?nodeId)
         (fetch GraphNode { filter: (= (object/get @entity graphId) ?graphId), limit: @config.maxNodes, emit: { success: GraphNodesLoaded, failure: GraphFailed } })
 
       GRAPH_RECOMPUTE -> loadingNodes
         (set @entity.reqOp "recompute")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (fetch GraphNode { filter: (= (object/get @entity graphId) ?graphId), limit: @config.maxNodes, emit: { success: GraphNodesLoaded, failure: GraphFailed } })
 
       GRAPH_ORDER -> loadingNodes
         (set @entity.reqOp "order")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (fetch GraphNode { filter: (= (object/get @entity graphId) ?graphId), limit: @config.maxNodes, emit: { success: GraphNodesLoaded, failure: GraphFailed } })
 
       GRAPH_REACH -> loadingNodes
         (set @entity.reqOp "reach")
         (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
         (set @entity.reqNodeId ?nodeId)
         (set @entity.reqDirection ?direction)
         (set @entity.reqEdgeTypes ?edgeTypes)
@@ -166,7 +175,7 @@ orbital GraphOrbital {
         (set @entity.scratchNodes ?data)
         (fetch GraphEdge { filter: (= (object/get @entity graphId) @entity.reqGraphId), limit: @config.maxEdges, emit: { success: GraphEdgesLoaded, failure: GraphFailed } })
       GraphFailed -> idle
-        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId })
+        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId, key: @entity.reqKey })
     }
 
     state loadingEdges {
@@ -261,30 +270,30 @@ orbital GraphOrbital {
                     })))
                 (emit GraphComputed))))))
       GraphFailed -> idle
-        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId })
+        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId, key: @entity.reqKey })
     }
 
     state computed {
       INIT -> idle
 
       GraphComputed -> idle when (= @entity.reqOp "reach")
-        (emit GRAPH_REACHED { graphId: @entity.reqGraphId, nodeId: @entity.reqNodeId, direction: @entity.reqDirection, ids: @entity.reachIds })
+        (emit GRAPH_REACHED { graphId: @entity.reqGraphId, nodeId: @entity.reqNodeId, direction: @entity.reqDirection, ids: @entity.reachIds, key: @entity.reqKey })
       GraphComputed -> idle when (= @entity.reqOp "order")
-        (emit GRAPH_ORDERED { graphId: @entity.reqGraphId, order: @entity.engineOrder, cyclic: @entity.engineCyclic, cyclicIds: @entity.engineCyclicIds })
+        (emit GRAPH_ORDERED { graphId: @entity.reqGraphId, order: @entity.engineOrder, cyclic: @entity.engineCyclic, cyclicIds: @entity.engineCyclicIds, key: @entity.reqKey })
 
       GraphComputed -> idle when (and (= @entity.reqOp "addEdge") (not @entity.edgeEndpointsExist))
-        (emit GRAPH_REJECTED { reason: "missing-node", graphId: @entity.reqGraphId, subject: (str/concat @entity.reqSource " " @entity.reqTarget) })
+        (emit GRAPH_REJECTED { reason: "missing-node", graphId: @entity.reqGraphId, subject: (str/concat @entity.reqSource " " @entity.reqTarget), key: @entity.reqKey })
       GraphComputed -> idle when (and (= @entity.reqOp "addEdge") @entity.edgeEndpointsExist @entity.edgeDuplicate)
-        (emit GRAPH_REJECTED { reason: "duplicate-edge", graphId: @entity.reqGraphId, subject: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget) })
+        (emit GRAPH_REJECTED { reason: "duplicate-edge", graphId: @entity.reqGraphId, subject: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget), key: @entity.reqKey })
       GraphComputed -> idle when (and (= @entity.reqOp "addEdge") @entity.edgeEndpointsExist (not @entity.edgeDuplicate) @entity.engineCyclic)
-        (emit GRAPH_REJECTED { reason: "cycle", graphId: @entity.reqGraphId, subject: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget) })
+        (emit GRAPH_REJECTED { reason: "cycle", graphId: @entity.reqGraphId, subject: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget), key: @entity.reqKey })
       GraphComputed -> writing when (and (= @entity.reqOp "addEdge") (not @entity.engineCyclic) @entity.edgeEndpointsExist (not @entity.edgeDuplicate))
         (persist batch (array/concat [["create" "GraphEdge" { id: (str/concat @entity.reqGraphId ":rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget), graphId: @entity.reqGraphId, relId: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget), source: @entity.reqSource, target: @entity.reqTarget, edgeType: @entity.reqEdgeType, direction: @entity.reqDirection, strength: @entity.reqStrength, metadata: @entity.reqMetadata, createdAt: @now }]] (array/map @entity.pendingUpdates (fn u ["update" "GraphNode" (object/get @u rowId "") { depth: (object/get @u depth 0), dependencyIds: (let ((noStrs : GraphStrings [])) (object/get @u dependencyIds @noStrs)), dependencyClosure: (let ((noStrs : GraphStrings [])) (object/get @u dependencyClosure @noStrs)) }]))) { emit: { success: GraphBatchWritten, failure: GraphFailed } })
 
       GraphComputed -> writing when (and (= @entity.reqOp "removeEdge") @entity.edgeDuplicate)
         (persist batch (array/concat [["delete" "GraphEdge" (str/concat @entity.reqGraphId ":rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget)]] (array/map @entity.pendingUpdates (fn u ["update" "GraphNode" (object/get @u rowId "") { depth: (object/get @u depth 0), dependencyIds: (let ((noStrs : GraphStrings [])) (object/get @u dependencyIds @noStrs)), dependencyClosure: (let ((noStrs : GraphStrings [])) (object/get @u dependencyClosure @noStrs)) }]))) { emit: { success: GraphBatchWritten, failure: GraphFailed } })
       GraphComputed -> idle when (and (= @entity.reqOp "removeEdge") (not @entity.edgeDuplicate))
-        (emit GRAPH_REJECTED { reason: "missing-edge", graphId: @entity.reqGraphId, subject: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget) })
+        (emit GRAPH_REJECTED { reason: "missing-edge", graphId: @entity.reqGraphId, subject: (str/concat "rel-" @entity.reqSource "-" @entity.reqEdgeType "-" @entity.reqTarget), key: @entity.reqKey })
 
       GraphComputed -> writing when (= @entity.reqOp "removeNode")
         (persist batch (array/concat (array/prepend (array/map (array/filter @entity.scratchEdges (fn e (or (= (object/get @e source "") @entity.reqNodeId) (= (object/get @e target "") @entity.reqNodeId)))) (fn e ["delete" "GraphEdge" (object/get @e id "")])) ["delete" "GraphNode" (str/concat @entity.reqGraphId ":" @entity.reqNodeId)]) (array/map @entity.pendingUpdates (fn u ["update" "GraphNode" (object/get @u rowId "") { depth: (object/get @u depth 0), dependencyIds: (let ((noStrs : GraphStrings [])) (object/get @u dependencyIds @noStrs)), dependencyClosure: (let ((noStrs : GraphStrings [])) (object/get @u dependencyClosure @noStrs)) }]))) { emit: { success: GraphBatchWritten, failure: GraphFailed } })
@@ -292,27 +301,28 @@ orbital GraphOrbital {
       GraphComputed -> writing when (and (= @entity.reqOp "recompute") (> (array/len @entity.pendingUpdates) 0))
         (persist batch (array/map @entity.pendingUpdates (fn u ["update" "GraphNode" (object/get @u rowId "") { depth: (object/get @u depth 0), dependencyIds: (let ((noStrs : GraphStrings [])) (object/get @u dependencyIds @noStrs)), dependencyClosure: (let ((noStrs : GraphStrings [])) (object/get @u dependencyClosure @noStrs))}])) { emit: { success: GraphBatchWritten, failure: GraphFailed } })
       GraphComputed -> idle when (and (= @entity.reqOp "recompute") (= (array/len @entity.pendingUpdates) 0))
-        (emit GRAPH_WRITTEN { op: "recompute", graphId: @entity.reqGraphId })
+        (emit GRAPH_WRITTEN { op: "recompute", graphId: @entity.reqGraphId, key: @entity.reqKey })
       GraphFailed -> idle
-        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId })
+        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId, key: @entity.reqKey })
     }
 
     state writing {
       INIT -> idle
       GraphWritten -> idle
-        (emit GRAPH_WRITTEN { op: @entity.reqOp, graphId: @entity.reqGraphId })
+        (emit GRAPH_WRITTEN { op: @entity.reqOp, graphId: @entity.reqGraphId, key: @entity.reqKey })
       GraphBatchWritten -> idle when (= ?completedCount ?totalCount)
-        (emit GRAPH_WRITTEN { op: @entity.reqOp, graphId: @entity.reqGraphId })
+        (emit GRAPH_WRITTEN { op: @entity.reqOp, graphId: @entity.reqGraphId, key: @entity.reqKey })
       GraphBatchWritten -> idle when (!= ?completedCount ?totalCount)
-        (emit GRAPH_FAILED { error: (str/concat "the graph write landed " ?completedCount " of " ?totalCount " operations"), graphId: @entity.reqGraphId })
+        (emit GRAPH_FAILED { error: (str/concat "the graph write landed " ?completedCount " of " ?totalCount " operations"), graphId: @entity.reqGraphId, key: @entity.reqKey })
       GraphFailed -> idle
-        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId })
+        (emit GRAPH_FAILED { error: ?error, graphId: @entity.reqGraphId, key: @entity.reqKey })
     }
 
     emits {
       GRAPH_WRITTEN -> external {
         op : string!
         graphId : string!
+        key : string!
       }
         @description "A graph write finished: addNode, updateNode, addEdge, removeEdge, removeNode or recompute."
         @synonyms "graph saved, node saved, edge saved"
@@ -321,6 +331,7 @@ orbital GraphOrbital {
         reason : string!
         graphId : string!
         subject : string!
+        key : string!
       }
         @description "A write was refused: unknown-node-type, unknown-edge-type, self-edge, missing-node, duplicate-edge, cycle or missing-edge."
         @synonyms "graph refused, invalid edge, cycle refused"
@@ -328,6 +339,7 @@ orbital GraphOrbital {
       GRAPH_FAILED -> external {
         error : string
         graphId : string
+        key : string!
       }
         @description "A load or write against the store failed."
         @synonyms "graph error, store failure"
@@ -337,6 +349,7 @@ orbital GraphOrbital {
         nodeId : string!
         direction : string!
         ids : [string]!
+        key : string!
       }
         @description "The nodes reached from a start node: descendants follow edges forward, ancestors follow them back, over the asked edge types."
         @synonyms "descendants, ancestors, reachable nodes, closure"
@@ -346,6 +359,7 @@ orbital GraphOrbital {
         order : [string]!
         cyclic : boolean!
         cyclicIds : [string]!
+        key : string!
       }
         @description "The topological order of the graph over the order edge types, dependencies first, and the nodes it could not order (on a cycle or behind one)."
         @synonyms "topo sort, topological order, cycle check"
@@ -384,6 +398,7 @@ orbital GraphOrbital {
         layer : number?
         sequence : number?
         properties : (Map string GraphPropertyValue)?
+        key : string?
       }
         @description "Add a node of a declared type to a graph."
         @tier "internal"
@@ -394,12 +409,14 @@ orbital GraphOrbital {
         layer : number?
         sequence : number?
         properties : (Map string GraphPropertyValue)?
+        key : string?
       }
         @description "Change a node's name, layer, sequence or properties; only the fields sent change."
         @tier "internal"
       GRAPH_REMOVE_NODE {
         graphId : string!
         nodeId : string!
+        key : string?
       }
         @description "Remove a node and every edge that touches it, then recompute depths and closures."
         @tier "internal"
@@ -411,6 +428,7 @@ orbital GraphOrbital {
         direction : string?
         strength : number?
         metadata : (Map string string)?
+        key : string?
       }
         @description "Add an edge of a declared type; an order-type edge that would close a cycle is refused. The edge id is rel-{source}-{type}-{target}."
         @tier "internal"
@@ -419,6 +437,7 @@ orbital GraphOrbital {
         source : string!
         target : string!
         edgeType : string!
+        key : string?
       }
         @description "Remove one edge, then recompute depths and closures."
         @tier "internal"
@@ -427,16 +446,19 @@ orbital GraphOrbital {
         nodeId : string!
         direction : "descendants" | "ancestors"!
         edgeTypes : [string]!
+        key : string?
       }
         @description "Find every node reached from a node over the given edge types, going forward (descendants) or backward (ancestors)."
         @tier "internal"
       GRAPH_ORDER {
         graphId : string!
+        key : string?
       }
         @description "Topologically sort a graph over its order edge types and report the nodes on or behind a cycle."
         @tier "internal"
       GRAPH_RECOMPUTE {
         graphId : string!
+        key : string?
       }
         @description "Recompute and store every node's depth and dependency closure; use after loading a graph in bulk."
         @tier "internal"
