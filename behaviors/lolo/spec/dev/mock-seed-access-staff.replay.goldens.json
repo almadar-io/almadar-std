@@ -1,0 +1,112 @@
+{
+  "atom": "spec/dev/mock-seed-access-staff-fixture.lolo",
+  "trait": "MockSeed",
+  "note": "The identity-roster case of mock-seed-access over a program whose one identity entity is HrStaff (mock-seed-access-staff-fixture): a checked create on the roster is written with no owner, so the persona rows exist.",
+  "cases": [
+    {
+      "id": "a-checked-create-on-the-identity-roster-is-written-with-no-owner-so-the-persona-rows-exist",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 3,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": "v9"
+          }
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
+          "payload": {
+            "value": {
+              "name": "App",
+              "orbitals": [
+                {
+                  "name": "HrStaffOrbital",
+                  "entity": {
+                    "name": "HrStaff",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "role",
+                        "type": "string"
+                      }
+                    ],
+                    "identity": true,
+                    "collection": "hrstaffs",
+                    "instances": [
+                      {
+                        "id": "hr1",
+                        "role": "hr"
+                      }
+                    ],
+                    "create_policy": [
+                      "=",
+                      "@user.role",
+                      "hr"
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE",
+              "DATASET_FAILED",
+              "AC_ASK"
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_NEXT",
+          "payload": {
+            "at": 1
+          },
+          "expect": {
+            "neverEmits": [
+              "DATASET_FAILED",
+              "DATASET_DONE"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

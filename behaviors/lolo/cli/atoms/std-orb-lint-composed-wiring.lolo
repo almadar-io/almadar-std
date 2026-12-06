@@ -13,7 +13,7 @@ type CwNode = string | number | boolean | [CwNode?] | Map string CwNode?
 type CwLit = string | number | boolean
 type CwFrom = string | [string]
 type CwState = { name : string, isInitial : boolean, isTerminal : boolean }
-type CwListen = { event : string, triggers : string }
+type CwListen = { event : string, triggers : string, guard : CwNode? }
 type CwEvent = { key : string, input : boolean, listened : boolean }
 type CwTransition = { from : CwFrom, to : string, event : string, guard : CwNode?, effects : [CwNode?] }
 type CwMachine = { states : [CwState], transitions : [CwTransition], events : [CwEvent] }
@@ -31,6 +31,7 @@ type CwHt = { e : string!, s : [string]!, r : [string]! }
 type CwCh = { n : string!, c : [string]! }
 type CwTr = { f : [string]!, e : string!, to : string!, live : boolean! }
 type CwStrs = Map string [string]
+type CwKy = { p : boolean!, k : boolean! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintComposedWiringCodes = { composedStateUnreachable : LintCodeDecl , composedTransitionUnreachable : LintCodeDecl , stateTrapped : LintCodeDecl , initArmNeverFires : LintCodeDecl , composedSharedAnswer : LintCodeDecl }
@@ -84,6 +85,7 @@ orbital OrbLintComposedWiringOrbital {
                 (ng : CwG { f: false, t: false, lit: false, v: "" })
                 (ns : CwS { s: @nos, b: false })
                 (np : CwP { s: @nos, r: @nos })
+                (nky : CwKy { p: false, k: false })
                 (orbitals (object/get @entity.program "orbitals" []))
                 (prodList : [string] (array/concat
                     (array/flatten (object/values @entity.byControl))
@@ -130,16 +132,16 @@ orbital OrbLintComposedWiringOrbital {
                                   (array/some (array/filter @allT (fn x (= (object/get @x "name" "") @rn))) (fn x
                                     (array/some (object/get @x "listens" @nolis) (fn l
                                       (and (= (object/get @l "event" "") @ev)
-                                           (not (object/has @l "guard"))
+                                           (not (and (!= (object/get @l "guard" null) null) (object/get (default (tree/fold (object/get @l "guard" null) (fn (n k) (if (validate/string @n) { p: (str/startsWith @n (quote "@payload.")), k: false } (if (validate/array @n) (let ((kr : [CwKy] (array/map @k (fn q (if (= @q null) @nky @q)))) (len (array/len @n)) (hd (if (> (array/len @n) 0) (array/nth @n 0) null))) { p: (array/some @kr (fn q (object/get @q "p"))), k: (or (array/some @kr (fn q (object/get @q "k"))) (and (= @len 3) (validate/string @hd) (or (= @hd "=") (= @hd "==")) (!= (object/get (default (array/nth @kr 1) @nky) "p") (object/get (default (array/nth @kr 2) @nky) "p")))) }) @nky))) "CwNode") @nky) "k")))
                                            (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @hn))
-                                           (not (array/some (object/get @x "stateMachine.transitions" @notr) (fn tr (and (= (object/get @tr "event" "") (object/get @l "triggers" "")) (!= (object/get @tr "guard" null) null)))))
+                                           (not (array/some (object/get @x "stateMachine.transitions" @notr) (fn tr (and (= (object/get @tr "event" "") (object/get @l "triggers" "")) (and (!= (object/get @tr "guard" null) null) (object/get (default (tree/fold (object/get @tr "guard" null) (fn (n k) (if (validate/string @n) { p: (str/startsWith @n (quote "@payload.")), k: false } (if (validate/array @n) (let ((kr : [CwKy] (array/map @k (fn q (if (= @q null) @nky @q)))) (len (array/len @n)) (hd (if (> (array/len @n) 0) (array/nth @n 0) null))) { p: (array/some @kr (fn q (object/get @q "p"))), k: (or (array/some @kr (fn q (object/get @q "k"))) (and (= @len 3) (validate/string @hd) (or (= @hd "=") (= @hd "==")) (!= (object/get (default (array/nth @kr 1) @nky) "p") (object/get (default (array/nth @kr 2) @nky) "p")))) }) @nky))) "CwNode") @nky) "k"))))))
                                            (array/some (object/get @x "stateMachine.states" @nost) (fn st
                                              (not (array/some (object/get @x "stateMachine.transitions" @notr) (fn tr
                                                (and (= (object/get @tr "event" "") (object/get @l "triggers" ""))
                                                     (let ((fr (object/get @tr "from" "")))
                                                       (if (validate/string @fr) (or (= @fr "*") (= @fr (object/get @st "name" ""))) (or (array/includes @fr "*") (array/includes @fr (object/get @st "name" ""))))))))))))))))))))
                               (if (< (array/len @lis) 2) @nof
-                                [{ code: @config.codes.composedSharedAnswer.code, path: (str/concat @hn "." @ev), message: (str/concat "'" @hn "' answers " (str/join (array/map @reqsE (fn r (str/concat "'" @r "'"))) ", ") " and its answer " @ev " is listened to by " (str/join (array/map @lis (fn r (str/concat "'" @r "'"))) ", ") " with no payload guard: an answer reaches a requester that did not ask, and an idle requester keeps it and reads it as the answer to its next request (EXEC-QUEUE-14)"), suggestion: (str/concat "compose one " @hn " per requester (each answer has exactly one listener, the one that asked)"), severity: "warning" }])))))))))))))))
+                                [{ code: @config.codes.composedSharedAnswer.code, path: (str/concat @hn "." @ev), message: (str/concat "'" @hn "' answers " (str/join (array/map @reqsE (fn r (str/concat "'" @r "'"))) ", ") " and its answer " @ev " is listened to by " (str/join (array/map @lis (fn r (str/concat "'" @r "'"))) ", ") " with no guard that matches the answer to its own request: an answer reaches a requester that did not ask, and an idle requester keeps it and reads it as the answer to its next request (EXEC-QUEUE-14)"), suggestion: (str/concat "compose one " @hn " per requester (each answer has exactly one listener, the one that asked), or guard each listener on a payload field equal to a value that is not the payload (a field of its own entity set when it asked, its own call key, or the user id)"), severity: "warning" }])))))))))))))))
             (array/concat (array/flatten (array/map @orbitals (fn (o oi)
               (array/flatten (array/map (object/get @o "traits" @notd) (fn (t ti)
                 (if (not (object/has @t "stateMachine")) @nof
@@ -238,7 +240,7 @@ orbital OrbLintComposedWiringOrbital {
     }
 
     config {
-      codes : LintComposedWiringCodes = { composedStateUnreachable: { code: "ORB_COMPOSED_STATE_UNREACHABLE", category: "circuit", description: "A composed trait can never enter some states because nothing in the program sends the events that enter them" }, initArmNeverFires: { code: "ORB_CIRCUIT_INIT_ARM_NEVER_FIRES", category: "circuit", description: "Every INIT arm of a trait's initial state is guarded by a condition that is false for the composition's config and no other arm of that state can fire, so the trait never starts" }, composedSharedAnswer: { code: "ORB_COMPOSED_SHARED_ANSWER", category: "wiring", description: "A composed helper answers two or more requesters and the answer is listened to by more than one of them with no payload guard, so an answer reaches a requester that did not ask" }, stateTrapped: { code: "ORB_STATE_TRAPPED", category: "composed", description: "A trait can reach a state that no event the program sends can take it out of" }, composedTransitionUnreachable: { code: "ORB_COMPOSED_TRANSITION_UNREACHABLE", category: "composed", description: "A composed trait handles events that nothing in the program ever sends" } }
+      codes : LintComposedWiringCodes = { composedStateUnreachable: { code: "ORB_COMPOSED_STATE_UNREACHABLE", category: "circuit", description: "A composed trait can never enter some states because nothing in the program sends the events that enter them" }, initArmNeverFires: { code: "ORB_CIRCUIT_INIT_ARM_NEVER_FIRES", category: "circuit", description: "Every INIT arm of a trait's initial state is guarded by a condition that is false for the composition's config and no other arm of that state can fire, so the trait never starts" }, composedSharedAnswer: { code: "ORB_COMPOSED_SHARED_ANSWER", category: "wiring", description: "A composed helper answers two or more requesters and the answer is listened to by more than one of them with no guard matching a payload field to a requester value, so an answer reaches a requester that did not ask" }, stateTrapped: { code: "ORB_STATE_TRAPPED", category: "composed", description: "A trait can reach a state that no event the program sends can take it out of" }, composedTransitionUnreachable: { code: "ORB_COMPOSED_TRANSITION_UNREACHABLE", category: "composed", description: "A composed trait handles events that nothing in the program ever sends" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
       overlaySlots : [string] = ["modal", "drawer", "dock", "overlay"]
