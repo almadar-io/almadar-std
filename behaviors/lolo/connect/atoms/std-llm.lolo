@@ -531,6 +531,7 @@ orbital LlmOrbital {
           inputTokens: (default @payload.inputTokens 0),
           outputTokens: (default @payload.outputTokens 0)
         })
+        (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.job LlmJob) {}) model "") " action=generate inputTokens=" (default @payload.inputTokens 0) " outputTokens=" (default @payload.outputTokens 0)) "info")
         (when (!= (object/get (default (json/parse @payload.job LlmJob) {}) ck "") "")
           (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.job LlmJob) {}) ck ""), result: @payload.content }))
       LLM_CHAT_CONTENT -> idle when (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
@@ -549,6 +550,7 @@ orbital LlmOrbital {
           inputTokens: (default @payload.inputTokens 0),
           outputTokens: (default @payload.outputTokens 0)
         })
+        (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.job LlmJob) {}) model "") " action=" (object/get (default (json/parse @payload.job LlmJob) {}) action "") " inputTokens=" (default @payload.inputTokens 0) " outputTokens=" (default @payload.outputTokens 0)) "info")
 
       LLM_CHAT_STRIPPED -> idle
         (emit LLM_CHAT_JSON {
@@ -890,6 +892,7 @@ orbital LlmOrbital {
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) prompt_tokens 0),
           outputTokens: (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) completion_tokens 0)
         })
+        (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.key ToolsSession) {}) model "") " action=call-tools inputTokens=" (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) prompt_tokens 0) " outputTokens=" (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) completion_tokens 0)) "info")
       LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= @config.provider "anthropic") (= (json/parse @payload.body AnthropicToolsReply) null))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "parseAnthropicToolsResponse: response did not match expected shape: " (str/slice @payload.body 0 400)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
@@ -938,6 +941,7 @@ orbital LlmOrbital {
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body AnthropicToolsReply) {}) usage {}) {}) input_tokens 0),
           outputTokens: (object/get (default (object/get (default (json/parse @payload.body AnthropicToolsReply) {}) usage {}) {}) output_tokens 0)
         })
+        (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.key ToolsSession) {}) model "") " action=call-tools inputTokens=" (object/get (default (object/get (default (json/parse @payload.body AnthropicToolsReply) {}) usage {}) {}) input_tokens 0) " outputTokens=" (object/get (default (object/get (default (json/parse @payload.body AnthropicToolsReply) {}) usage {}) {}) output_tokens 0)) "info")
 
       LLM_TOOLS_TURN -> idle when (and (= (object/get (default (json/parse @payload.session ToolsSession) {}) finish "") "length") (> (array/len (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])) 0))
         (emit LLM_TOOLS_STEP { activity: (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) steps [])), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
@@ -1098,6 +1102,7 @@ orbital LlmOrbital {
           action: "embed",
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)
         })
+        (log (str/concat "llm call: provider=" @config.embedProvider " model=" (object/get (default (json/parse @payload.key EmbedJob) {}) model "") " action=embed inputTokens=" (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)) "info")
       LLM_EMBED_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body EmbedReply) null) (!= (object/get (default (json/parse @payload.body EmbedReply) {}) data null) null)
           (= (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts [])))) (= (array/len (default (object/get (default (json/parse @payload.key EmbedJob) {}) rest []) [])) 0))
         (emit LLM_EMBED_RESULT {
@@ -1114,6 +1119,7 @@ orbital LlmOrbital {
           action: "embed",
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)
         })
+        (log (str/concat "llm call: provider=" @config.embedProvider " model=" (object/get (default (json/parse @payload.key EmbedJob) {}) model "") " action=embed inputTokens=" (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)) "info")
       LLM_EMBED_ERROR -> idle when (= (json/parse @payload.job EmbedJob) null)
         (emit LLM_FAILED { code: "INVALID_JOB", message: @payload.message, key: "" })
       LLM_EMBED_ERROR -> idle when (or (str/includes (str/lower @payload.message) "context length") (str/includes (str/lower @payload.message) "maximum input length") (str/includes (str/lower @payload.message) "reduce the length of the input") (str/includes (str/lower @payload.message) "input_tokens"))
