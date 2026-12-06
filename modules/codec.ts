@@ -92,6 +92,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'hash/scrypt': {
     module: 'hash',
+    credentialSlots: [{ operand: 2 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -108,6 +109,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'hash/pbkdf2': {
     module: 'hash',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 4,
@@ -126,6 +128,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'hash/md5-credential': {
     module: 'hash',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 3,
@@ -145,6 +148,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
 export const CREDENTIAL_VALUE_OPERATORS: Record<string, StdOperatorMeta> = {
   'credential/byte-length': {
     module: 'credential',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 1,
@@ -163,6 +167,7 @@ export const CREDENTIAL_VALUE_OPERATORS: Record<string, StdOperatorMeta> = {
 export const HMAC_OPERATORS: Record<string, StdOperatorMeta> = {
   'hmac/sha': {
     module: 'hmac',
+    credentialSlots: [{ operand: 3, whenKeyForm: { operand: 2, literal: 'credential' } }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 5,
@@ -257,6 +262,7 @@ export const RSA_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'rsa/sign': {
     module: 'rsa',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -337,6 +343,7 @@ export const ECDSA_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'ecdsa/p256-sign': {
     module: 'ecdsa',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -369,6 +376,7 @@ export const ECDSA_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'ecdsa/p384-sign': {
     module: 'ecdsa',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -403,6 +411,7 @@ export const ED25519_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'ed25519/sign': {
     module: 'ed25519',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -438,6 +447,7 @@ export const RSA_PSS_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'rsa-pss/sign': {
     module: 'rsa-pss',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,

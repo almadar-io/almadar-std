@@ -5,7 +5,7 @@
  */
 
 import { STD_OPERATORS, operatorVisualForm } from '../registry.js';
-import type { OperatorVisualForm, ClosedCallMeta, EffectHost, FailableMeta, RejectsMeta, EffectFamily, OsGrantNeed, ResultByOptionMeta, ResultSign, OperatorEffectMeta, OperatorTypeRef, RunsOn, StdOperatorMeta, StdModule } from '../types.js';
+import type { OperatorVisualForm, ClosedCallMeta, EffectHost, FailableMeta, RejectsMeta, EffectFamily, OsGrantNeed, ResultByOptionMeta, ResultSign, OperatorEffectMeta, OperatorTypeRef, RunsOn, StdOperatorMeta, StdModule, CredentialSlotMeta } from '../types.js';
 
 // ============================================================================
 // Category metadata (which platforms the category targets)
@@ -126,6 +126,7 @@ export interface CanonicalOperatorEntry {
     /** 0-indexed argument naming a data effect's target entity; the effect runs where that entity lives. */
     entityArgPosition?: number;
     pattern?: string;
+    credentialSlots?: CredentialSlotMeta[];
     /** Derived by orbital-core (`OPERATOR_WALK_METADATA_WRITE=<file> cargo test -p orbital-compiler --test it runs_on_drift`), merged into the table, never authored here; pinned by that test. */
     valueSourceSlots?: unknown;
     fieldProjection?: unknown;
@@ -200,6 +201,7 @@ function toCanonicalEntry(
     if (meta.host) entry.host = meta.host;
     if (meta.entityArgPosition != null) entry.entityArgPosition = meta.entityArgPosition;
     if (meta.pattern) entry.pattern = meta.pattern;
+    if (meta.credentialSlots) entry.credentialSlots = meta.credentialSlots;
     if (meta.acceptsLambda && meta.lambdaArgPosition != null) {
         entry.lambdaArgPosition = meta.lambdaArgPosition;
     }

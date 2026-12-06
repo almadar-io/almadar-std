@@ -499,6 +499,12 @@ export const OPERATOR_VISUAL_FORMS = [
 
 export type OperatorVisualForm = (typeof OPERATOR_VISUAL_FORMS)[number];
 
+/** An operand that names a credential: `operand` is the index in the call form, the operator name at 0; with `whenKeyForm` it is one only when the literal at that other operand is `literal`. */
+export interface CredentialSlotMeta {
+  operand: number;
+  whenKeyForm?: { operand: number; literal: string };
+}
+
 export interface StdOperatorMeta extends OperatorMeta {
   /** The std module this operator belongs to */
   module: StdModule;
@@ -542,6 +548,8 @@ export interface StdOperatorMeta extends OperatorMeta {
    * data effect on a client-resident entity runs on the client.
    */
   entityArgPosition?: number;
+  /** The operands that take a credential the kernel resolves itself (EXEC-SECRET); pinned to the kernel's `CREDENTIAL_OPERATORS` by the `runs_on_drift` test. */
+  credentialSlots?: CredentialSlotMeta[];
   /** The regex (shared dialect) a value must match: the one definition a `validate/<semantic type>` operator reads; owned by @almadar/core `SEMANTIC_STRING_PATTERNS`. */
   pattern?: string;
   /** Compile-time operator (resolved during .lolo lowering, not at runtime) */

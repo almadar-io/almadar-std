@@ -4,7 +4,7 @@ app std-orb-lint-control-set-without-render [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-control-set-without-render — the `orb lint control-set-without-render <file>` command (G-CROSS-699). It lowers the file (through std-orb-lint-input) and reports ORB_T_CONTROL_SET_WITHOUT_RENDER: a transition of an inline trait that sets the entity field X (a `set` of the entity field X, a plain field name) and has no render-ui effect, while a render-ui of the same trait binds X as the whole value of a prop of a value control (a prop of an installed pattern whose registry entry lists `changedBy`: the input, textarea and select value). The control keeps the paint it had, so after the set it still shows the old value and snaps back. It reads only the lint input's shared facts: the `controls` rows of LINT_SITES (every whole entity binding that is a prop of a render-ui pattern, keyed by transition or tick), the `set` hits of LINT_SITES, the heads of each transition's effects in LINT_INDEX (a render-ui head anywhere in the effects, nested or not, counts as drawing again) and the pattern registry of LINT_PATTERNS. Only transitions are checked, not ticks. It is an error at `orbitals.<Orbital>.traits.<Trait>` (status 500, exit 1) with the hint to render again in that transition. Clean answers `lint control-set-without-render: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-control-set-without-render — the `orb lint control-set-without-render <file>` command (G-CROSS-699). It lowers the file (through std-orb-lint-input) and reports ORB_T_CONTROL_SET_WITHOUT_RENDER: a transition of an inline trait that sets the entity field X (a `set` of the entity field X, a plain field name) and has no render-ui effect, while a render-ui of the same trait binds X as the whole value of a prop of a value control (a prop of an installed pattern whose registry entry lists `changedBy`: the input, textarea and select value). The control keeps the paint it had, so after the set it still shows the old value and snaps back. It reads only the lint input's shared facts: the `controls` rows of LINT_SITES (every whole entity binding that is a prop of a render-ui pattern, keyed by transition or tick), the `set` hits of LINT_SITES, the heads of each transition's effects in LINT_INDEX (a render-ui head anywhere in the effects, nested or not, counts as drawing again) and the pattern registry of LINT_PATTERNS. A transition that emits an event E (an `emit` hit of LINT_SITES at the transition's effects) while some transition of the same trait triggered by E has a render-ui head in LINT_INDEX repaints through that declared event and is not reported; this is one hop only, an emit chain of two or more events is not followed. Only transitions are checked, not ticks. It is an error at `orbitals.<Orbital>.traits.<Trait>` (status 500, exit 1) with the hint to render again in that transition. Clean answers `lint control-set-without-render: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-control-set-without-render"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -75,17 +75,31 @@ orbital OrbLintControlSetWithoutRenderOrbital {
                               (let ((row : CsSetRow { u: (str/concat @oi "-" @ti "-" @tj), tk: (str/concat @oi "-" @ti), f: (str/slice @tg 8) }))
                                 [@row]))))
                         [])))))))
+              (let ((rep : [string] (array/flatten (array/map (object/get @entity.calls "emit" []) (fn h
+                    (let ((pa : string (object/get @h "path" "")) (ev : string (default (as (array/nth (object/get @h "node" []) 1) CsStr) "")))
+                      (if (and (validate/pattern @pa "^orbitals\\[[0-9]+\\]\\.traits\\[[0-9]+\\]\\.stateMachine\\.transitions\\[[0-9]+\\]\\.effects\\[[0-9]+\\]") (> (str/len @ev) 0))
+                        (let ((ps (str/split @pa "].traits[")))
+                          (let ((rest : string (default (array/nth @ps 1) "")))
+                            (let ((oi : string (str/slice (default (array/nth @ps 0) "") 9)) (ti : string (default (array/first (str/split @rest "]")) "")) (tj : string (default (array/first (str/split (default (array/nth (str/split @rest "[") 1) "") "]")) "")))
+                              (let ((o : CsOrbital (default (array/nth @orbitals (default (str/to-int @oi) 0)) @norb)))
+                                (let ((t : CsTrait (default (array/nth (object/get @o "traits" []) (default (str/to-int @ti) 0)) @ntr)))
+                                  (let ((trs : [CsTransition] (object/get (object/get @t "stateMachine" {}) "transitions" [])))
+                                    (if (array/some (array/range 0 (array/len @trs)) (fn n (and (= (object/get (default (array/nth @trs @n) @ntx) "event" "") @ev) (array/includes (object/get @entity.heads (str/concat @oi "-" @ti "-" @n) @nstr) "render-ui"))))
+                                      [(str/concat @oi "-" @ti "-" @tj)]
+                                      [])))))))
+                        [])))))))
               (array/flatten (array/map (array/range 0 (array/len @rows)) (fn i
                 (let ((r : CsSetRow (default (array/nth @rows @i) @nsr)))
                   (if (and (not (array/some (array/take @rows @i) (fn p (and (= (object/get @p "u") (object/get @r "u")) (= (object/get @p "f") (object/get @r "f"))))))
                            (not (array/includes (object/get @entity.heads (object/get @r "u") @nstr) "render-ui"))
+                           (not (array/includes @rep (object/get @r "u")))
                            (array/some @ctl (fn c (and (= (object/get @c "field") (object/get @r "f")) (= (str/join (array/take (str/split (object/get @c "k") "-") 2) "-") (object/get @r "tk"))))))
                     (let ((ix (str/split (object/get @r "u") "-")))
                       (let ((o : CsOrbital (default (array/nth @orbitals (default (str/to-int (default (array/nth @ix 0) "")) 0)) @norb)))
                         (let ((t : CsTrait (default (array/nth (object/get @o "traits" []) (default (str/to-int (default (array/nth @ix 1) "")) 0)) @ntr)))
                           (let ((ev : string (object/get (default (array/nth (object/get (object/get @t "stateMachine" {}) "transitions" []) (default (str/to-int (default (array/nth @ix 2) "")) 0)) @ntx) "event" "")))
                             [{ code: @config.codes.tControlSetWithoutRender.code, path: (str/concat "orbitals." (object/get @o "name" "") ".traits." (object/get @t "name" "")), message: (str/concat "Trait '" (object/get @t "name" "") "' sets the entity field '" (object/get @r "f") "' on " @ev " and renders nothing, but a control of the same trait shows that field as its value: the control keeps the old paint and snaps back"), suggestion: (str/concat "Add a render-ui effect after the set in the " @ev " transition so the control draws the new value of '" (object/get @r "f") "'"), severity: "error" }]))))
-                    [])))))))))
+                    []))))))))))
         (set @entity.indexHeard false)
         (set @entity.sitesHeard false)
         (emit LINT_FINISH { })
