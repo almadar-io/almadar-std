@@ -1,12 +1,12 @@
 app std-sequence-number [
   version: "1.0.0",
-  description: "std-sequence-number — gapless sequential numbers per scope (invoices, tickets, receipts). NEXT_NUMBER_REQUESTED { scope, requestId, label? } hands out the next number of the scope, 1 for a scope never used, and answers NEXT_NUMBER_ISSUED { scope, requestId, number, formatted }: `formatted` is the number left-padded with zeros to the width knob, prefixed by `<label>-` when the request names a label (label 2026, number 7 gives 2026-0007). The counter row is read, then taken with one conditional update that only succeeds while the row still holds the number that was read, so of two concurrent requests exactly one takes it and the other retries with the next number; a first request creates the row, and a duplicate-id on that create means another writer created it first, so the request reads again. Retries are bounded by the maxRetries knob; when they run out, or the store fails, it answers NEXT_NUMBER_FAILED { scope, requestId, error }. One request runs at a time; one asked while another runs is queued and served after it in the order asked, each answering with its own requestId, and a failed request does not stop the queue. By default the number is consumed when it is issued. A caller that must stay gapless across a failed create asks with commit caller: the atom reads the counter without changing it and answers NEXT_NUMBER_RESERVED { scope, requestId, number, formatted, ops }, where ops are a create of a claim row named scope-number and the counter's advance (an update, or a create for a new scope). The caller puts ops in the same persist batch as its own record; when another writer took the number first, the claim or counter create fails the whole batch and the caller asks again. The caller then reports NEXT_NUMBER_COMMITTED { scope, requestId } or NEXT_NUMBER_ABANDONED { scope, requestId }, and until it does the atom serves no other request (they queue in the order asked), so two reserves never hold the same number; an abandoned reserve leaves the counter as it was and the next request reads the same number. Headless."
+  description: "std-sequence-number — gapless sequential numbers per scope (invoices, tickets, receipts). NEXT_NUMBER_REQUESTED { scope, requestId, label?, record? } hands out the next number of the scope, 1 for a scope never used, and answers NEXT_NUMBER_ISSUED { scope, requestId, number, formatted, id? }: `formatted` is the number left-padded with zeros to the width knob, prefixed by `<label>-` when the request names a label (label 2026, number 7 gives 2026-0007). One request runs at a time; one asked while another runs is queued and served after it in the order asked, each answering with its own requestId, and a failed request does not stop the queue. Retries are bounded by the maxRetries knob; when they run out, or the store fails, the request answers NEXT_NUMBER_FAILED { scope, requestId, error }. Two modes, chosen by the request: a request WITHOUT a record (or with an empty one) takes the number at once. The counter row is read, then taken with one conditional update that only succeeds while the row still holds the number that was read, so of two concurrent requests exactly one takes it and the other retries with the next number; a first request creates the row, and a duplicate-id on that create means another writer created it first, so the request reads again. The number is consumed when it is issued. A request WITH a non-empty `record` (the row the number belongs to, as text and number fields) stays gapless across a failed save: the atom reads the counter and then writes, in ONE `persist batch` whose targets are fixed by the recordEntity and numberField knobs, the claim row named scope-number, the counter's advance (an update, or a create for a new scope) and a create of the recordEntity row, which is the record with its numberField set to `formatted` and its id set to the claim id when the record carries none. The batch lands whole or not at all, so a save that fails leaves the counter as it was; when another writer took the number first, the claim create fails the batch and the request reads again and tries the next number, within maxRetries. NEXT_NUMBER_ISSUED then follows the write, carrying the id of the created row. Headless."
 ]
 
-type SequenceCellValue = string | number
-type SequenceOpCell = string | Map string SequenceCellValue
+type SequenceCell = string | number | boolean
+type SequenceRecord = Map string SequenceCell?
 type SequenceCounterRow = { id : string!, next : number! }
-type SequenceAsk = { scope : string!, requestId : string!, label : string!, commit : string! }
+type SequenceAsk = { scope : string!, requestId : string!, label : string!, record : Map string SequenceCell? }
 
 orbital SequenceNumberOrbital {
   entity SequenceCounter [persistent: sequence_counters] {
@@ -24,14 +24,25 @@ orbital SequenceNumberOrbital {
     id : string! @description "The scope and the number, for example invoice-2026-7; a row exists once that number is taken, and a second create of it fails."
   }
 
+  entity SequenceRecord [persistent: sequence_records] {
+    @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    id : string! @description "The row's id: the record's own, or the claim id when the record carries none."
+    number : string @description "The formatted number, when the numberField knob keeps its default." = ""
+  }
+
   entity SequenceRun [runtime] {
     id : string!
     scope : string @description "The scope of the request in flight." = ""
     requestId : string @description "The request id of the request in flight; its answer carries it." = ""
     label : string @description "The label the formatted number is prefixed with; empty for none." = ""
-    mode : string @description "caller when the request in flight reserves its number for the caller's own persist batch; empty takes it at once." = ""
+    record : Map string SequenceCell? @description "The row the request in flight writes with its number; empty for none." = {}
+    recording : boolean @description "Whether the request in flight carries a record, so its number is written with the record in one batch." = false
     attempts : number @description "How many times the request in flight has retried." = 0
     seen : number @description "The number the request in flight is taking." = 0
+    formatted : string @description "The formatted number of the record batch in flight." = ""
+    recordId : string @description "The id of the record row the batch in flight creates." = ""
     waiting : [SequenceAsk] @description "Requests that arrived while another was in flight, oldest first." = []
   }
 
@@ -49,21 +60,30 @@ orbital SequenceNumberOrbital {
         @description "How many digits the formatted number is left-padded with zeros to."
         @synonyms "padding, zero fill"
         @tier "domain"
+      recordEntity : entity = SequenceRecord
+        @label "Record entity"
+        @description "The persisted entity a request's record is created in, in the same batch that claims its number; used only by requests that carry a record."
+        @synonyms "numbered entity, invoice entity"
+        @tier "domain"
+      numberField : string = "number"
+        @label "Number field"
+        @description "The field of the record entity that receives the formatted number."
+        @synonyms "number column, invoice number field"
+        @tier "domain"
     }
 
     state ready {
       INIT -> ready
-      NEXT_NUMBER_COMMITTED -> ready
-      NEXT_NUMBER_ABANDONED -> ready
       NEXT_NUMBER_REQUESTED -> ready when (> (array/len @entity.waiting) 0)
-        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), commit: (default ?commit "") }))
+        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), record: (default ?record {}) }))
       NEXT_NUMBER_DRAIN -> reading when (> (array/len @entity.waiting) 0)
         (let ((next (array/first @entity.waiting)))
           (do
             (set @entity.scope @next.scope)
             (set @entity.requestId @next.requestId)
             (set @entity.label @next.label)
-            (set @entity.mode @next.commit)
+            (set @entity.record @next.record)
+            (set @entity.recording (> (array/len (object/keys (default @next.record {}))) 0))
             (set @entity.attempts 0)
             (set @entity.waiting (array/drop @entity.waiting 1))
             (fetch SequenceCounter { id: @next.scope, emit: { success: CounterRead, failure: CounterUnread } })))
@@ -71,7 +91,8 @@ orbital SequenceNumberOrbital {
         (set @entity.scope ?scope)
         (set @entity.requestId ?requestId)
         (set @entity.label (default ?label ""))
-        (set @entity.mode (default ?commit ""))
+        (set @entity.record (default ?record {}))
+        (set @entity.recording (> (array/len (object/keys (default ?record {}))) 0))
         (set @entity.attempts 0)
         (fetch SequenceCounter { id: ?scope, emit: { success: CounterRead, failure: CounterUnread } })
     }
@@ -79,32 +100,36 @@ orbital SequenceNumberOrbital {
     state reading {
       INIT -> ready
       NEXT_NUMBER_REQUESTED -> reading
-        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), commit: (default ?commit "") }))
-      CounterRead -> reserved when (= @entity.mode "caller")
-        (set @entity.seen ?data.next)
-        (emit NEXT_NUMBER_RESERVED {
-          scope: @entity.scope
-          requestId: @entity.requestId
-          number: ?data.next
-          formatted: (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width (str/len (str/concat "" ?data.next))))) (str/concat "" ?data.next))
-          ops: [["create" "SequenceClaim" { id: (str/concat @entity.scope "-" ?data.next) }] ["update" "SequenceCounter" @entity.scope { next: (+ ?data.next 1) }]]
-        })
-      CounterRead -> taking when (!= @entity.mode "caller")
+        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), record: (default ?record {}) }))
+      CounterRead -> recording when @entity.recording
+        (let ((claimId (str/concat @entity.scope "-" ?data.next))
+              (formatted (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width (str/len (str/concat "" ?data.next))))) (str/concat "" ?data.next)))
+              (rowId (if (object/has @entity.record "id") (object/get @entity.record "id") (str/concat @entity.scope "-" ?data.next))))
+          (do
+            (set @entity.seen ?data.next)
+            (set @entity.formatted @formatted)
+            (set @entity.recordId @rowId)
+            (persist batch [["create" "SequenceClaim" { id: @claimId }] ["update" "SequenceCounter" @entity.scope { next: (+ ?data.next 1) }] ["create" @config.recordEntity (object/set (object/set @entity.record "id" @rowId) @config.numberField @formatted)]] {
+              emit: { success: RecordSaved, failure: RecordNotSaved }
+            })))
+      CounterRead -> taking when (not @entity.recording)
         (set @entity.seen ?data.next)
         (persist update SequenceCounter { id: @entity.scope, next: (+ ?data.next 1) } {
           where: (fn row (= @row.next ?data.next))
           emit: { success: CounterTaken, failure: CounterNotTaken }
         })
-      CounterUnread -> reserved when (and (= ?code "not-found") (= @entity.mode "caller"))
-        (set @entity.seen 1)
-        (emit NEXT_NUMBER_RESERVED {
-          scope: @entity.scope
-          requestId: @entity.requestId
-          number: 1
-          formatted: (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width 1))) "1")
-          ops: [["create" "SequenceClaim" { id: (str/concat @entity.scope "-1") }] ["create" "SequenceCounter" { id: @entity.scope, next: 2 }]]
-        })
-      CounterUnread -> creating when (and (= ?code "not-found") (!= @entity.mode "caller"))
+      CounterUnread -> recording when (and (= ?code "not-found") @entity.recording)
+        (let ((claimId (str/concat @entity.scope "-1"))
+              (formatted (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width 1))) "1"))
+              (rowId (if (object/has @entity.record "id") (object/get @entity.record "id") (str/concat @entity.scope "-1"))))
+          (do
+            (set @entity.seen 1)
+            (set @entity.formatted @formatted)
+            (set @entity.recordId @rowId)
+            (persist batch [["create" "SequenceClaim" { id: @claimId }] ["create" "SequenceCounter" { id: @entity.scope, next: 2 }] ["create" @config.recordEntity (object/set (object/set @entity.record "id" @rowId) @config.numberField @formatted)]] {
+              emit: { success: RecordSaved, failure: RecordNotSaved }
+            })))
+      CounterUnread -> creating when (and (= ?code "not-found") (not @entity.recording))
         (persist create SequenceCounter { id: @entity.scope, next: 2 } {
           emit: { success: CounterCreated, failure: CounterNotCreated }
         })
@@ -116,7 +141,7 @@ orbital SequenceNumberOrbital {
     state creating {
       INIT -> ready
       NEXT_NUMBER_REQUESTED -> creating
-        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), commit: (default ?commit "") }))
+        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), record: (default ?record {}) }))
       CounterCreated -> ready
         (emit NEXT_NUMBER_ISSUED {
           scope: @entity.scope
@@ -139,7 +164,7 @@ orbital SequenceNumberOrbital {
     state taking {
       INIT -> ready
       NEXT_NUMBER_REQUESTED -> taking
-        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), commit: (default ?commit "") }))
+        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), record: (default ?record {}) }))
       CounterTaken -> ready
         (emit NEXT_NUMBER_ISSUED {
           scope: @entity.scope
@@ -159,42 +184,46 @@ orbital SequenceNumberOrbital {
         (when (> (array/len @entity.waiting) 0) (emit NEXT_NUMBER_DRAIN { }))
     }
 
-    state reserved {
+    state recording {
       INIT -> ready
-      NEXT_NUMBER_REQUESTED -> reserved
-        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), commit: (default ?commit "") }))
-      NEXT_NUMBER_COMMITTED -> ready when (and (= ?scope @entity.scope) (= ?requestId @entity.requestId) (= (array/len @entity.waiting) 0))
-      NEXT_NUMBER_COMMITTED -> ready when (and (= ?scope @entity.scope) (= ?requestId @entity.requestId) (> (array/len @entity.waiting) 0))
-        (emit NEXT_NUMBER_DRAIN { })
-      NEXT_NUMBER_ABANDONED -> ready when (and (= ?scope @entity.scope) (= ?requestId @entity.requestId) (= (array/len @entity.waiting) 0))
-      NEXT_NUMBER_ABANDONED -> ready when (and (= ?scope @entity.scope) (= ?requestId @entity.requestId) (> (array/len @entity.waiting) 0))
-        (emit NEXT_NUMBER_DRAIN { })
+      NEXT_NUMBER_REQUESTED -> recording
+        (set @entity.waiting (array/append @entity.waiting { scope: ?scope, requestId: ?requestId, label: (default ?label ""), record: (default ?record {}) }))
+      RecordSaved -> ready
+        (emit NEXT_NUMBER_ISSUED {
+          scope: @entity.scope
+          requestId: @entity.requestId
+          number: @entity.seen
+          formatted: @entity.formatted
+          id: @entity.recordId
+        })
+        (when (> (array/len @entity.waiting) 0) (emit NEXT_NUMBER_DRAIN { }))
+      RecordNotSaved -> reading when (and (= ?code "duplicate-id") (< @entity.attempts @config.maxRetries))
+        (set @entity.attempts (+ @entity.attempts 1))
+        (fetch SequenceCounter { id: @entity.scope, emit: { success: CounterRead, failure: CounterUnread } })
+      RecordNotSaved -> ready when (and (= ?code "duplicate-id") (>= @entity.attempts @config.maxRetries))
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: "the counter is contended; retries ran out" })
+        (when (> (array/len @entity.waiting) 0) (emit NEXT_NUMBER_DRAIN { }))
+      RecordNotSaved -> ready when (!= ?code "duplicate-id")
+        (emit NEXT_NUMBER_FAILED { scope: @entity.scope, requestId: @entity.requestId, error: (default ?error "the record could not be saved") })
+        (when (> (array/len @entity.waiting) 0) (emit NEXT_NUMBER_DRAIN { }))
     }
 
     emits {
-      NEXT_NUMBER_RESERVED -> external {
-        scope : string!
-        requestId : string!
-        number : number!
-        formatted : string!
-        ops : [[SequenceOpCell]]!
-      }
-        @description "A request made with commit caller is answered without taking the number: `ops` are the persist batch ops the caller places in its own `persist batch` beside its record (a create of the claim row for this number and the counter's advance); the counter is untouched until that batch lands, and the claim row's id is taken only once, so a writer that took the number first fails the batch and the caller asks again."
-        @tier "primary"
       NEXT_NUMBER_ISSUED -> external {
         scope : string!
         requestId : string!
         number : number!
         formatted : string!
+        id : string?
       }
-        @description "The next number of the scope is issued; `formatted` is it left-padded to the width knob and prefixed by the request's label."
+        @description "The next number of the scope is issued; `formatted` is it left-padded to the width knob and prefixed by the request's label. A request with a record is answered after its batch landed, and `id` is the id of the record row it created."
         @tier "primary"
       NEXT_NUMBER_FAILED -> external {
         scope : string!
         requestId : string!
         error : string!
       }
-        @description "No number is issued: retries ran out, or the counter could not be read or saved."
+        @description "No number is issued and nothing is written: retries ran out, or the counter could not be read or saved, or the record batch failed."
         @tier "primary"
       NEXT_NUMBER_DRAIN { }
         @description "Internal sentinel: a request finished and others wait, so the oldest waiting one starts."
@@ -206,20 +235,10 @@ orbital SequenceNumberOrbital {
         scope : string! @description "The numbering scope, for example invoice-2026; each scope counts on its own from 1."
         requestId : string! @description "The asker's id; the answer carries it."
         label : string? @description "Optional prefix of the formatted number, for example 2026."
-        commit : string? @description "Empty or immediate takes the number now and answers NEXT_NUMBER_ISSUED; caller reserves it and answers NEXT_NUMBER_RESERVED, and the caller then reports NEXT_NUMBER_COMMITTED or NEXT_NUMBER_ABANDONED."
+        record : SequenceRecord? @description "Optional row to create with the number, as the recordEntity's fields without the number: the atom sets the numberField to the formatted number, and the id to the claim id when the record has none. Absent or empty takes the number at once with no row."
       }
         @description "Hand out the next number of this scope, with no gap and no repeat."
         @synonyms "next number, invoice number, sequence number, gapless counter, take a number"
-      NEXT_NUMBER_COMMITTED -> input {
-        scope : string! @description "The scope of the reserve."
-        requestId : string! @description "The request id the reserve answered."
-      }
-        @description "The caller's persist batch with these ops landed: the atom serves the next waiting request."
-      NEXT_NUMBER_ABANDONED -> input {
-        scope : string! @description "The scope of the reserve."
-        requestId : string! @description "The request id the reserve answered."
-      }
-        @description "The caller will not write the reserved number (its batch failed or was cancelled): the counter is unchanged and the atom serves the next waiting request, which reads the same number."
       NEXT_NUMBER_DRAIN { }
         @tier "internal"
       CounterRead { data : SequenceCounterRow! }
@@ -233,6 +252,10 @@ orbital SequenceNumberOrbital {
       CounterCreated { }
         @tier "internal"
       CounterNotCreated { error : string, code : string }
+        @tier "internal"
+      RecordSaved { }
+        @tier "internal"
+      RecordNotSaved { error : string, code : string }
         @tier "internal"
     }
   }

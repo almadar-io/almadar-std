@@ -50,6 +50,7 @@ orbital ShareLinkReviewOrbital {
     id : string!
     scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id"
     itemId : string! @description "The item the request is about; its versions are requests with the same itemId." @synonyms "asset, post, document"
+    parentId : string @description "The record this review request belongs to (for example a task); blank when it belongs to none." @synonyms "parent, owner record" = ""
     version : number @description "Which version of the item the request asks about." @synonyms "revision" = 1
     kind : string @description "What the team calls this kind of request (for example creative, post, form); the hub shows it as a badge." @synonyms "type, category" = ""
     title : string @description "What the person is asked to look at." @synonyms "name, subject" = ""
@@ -135,7 +136,7 @@ orbital ShareLinkReviewOrbital {
           ttlMs: (* (default ?days @config.defaultDays) 86400000)
         })
       ADD_REQUEST -> idle when (and (validate/required ?scopeId) (validate/required ?itemId))
-        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
+        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, parentId: (default ?parentId ""), version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
       REQUEST_ADDED -> idle
       REQUEST_NOT_ADDED -> idle
         (notify error (str/concat (i18n/t "couldntAddRequest") " " (default ?error "")))
@@ -218,6 +219,7 @@ orbital ShareLinkReviewOrbital {
       ADD_REQUEST -> input {
         scopeId : string!
         itemId : string!
+        parentId : string?
         version : number?
         kind : string?
         title : string?
