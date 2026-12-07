@@ -4,7 +4,7 @@ app std-board [
   description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
-type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string, statuses : [string] }
+type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : "default" | "primary" | "success" | "warning" | "error" | "info", statuses : [string] }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type BoardItemsRelatedRow = { id : string! }
 type BoardFilterSelection = { field : string!, value : string! }
@@ -66,7 +66,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
       BoardItemsLoaded -> loading when (> ?totalCount (array/len ?data))
@@ -131,7 +131,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
       OPEN_CARD -> viewing_card
@@ -344,6 +344,8 @@ orbital BoardOrbital {
         (if (= @config.boardLook kanban-classic)
           (if @config.cardBodyOpens (render-ui main @config.kanbanClassicBodyContentOpens) (render-ui main @config.kanbanClassicBodyContent))
           (if @config.cardBodyOpens (render-ui main @config.bodyContentOpens) (render-ui main @config.bodyContent)))
+      BOARD_LINKS_CHANGED -> viewing_board when @config.showLinks
+        (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } })
       BoardLinkRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "Link rows number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "BOARD_LINK_ROWS_OVER_CAP" })
       BoardLinkRowsLoaded -> viewing_board when @config.showLinks
@@ -379,7 +381,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
       CLOSE_CARD -> loading
@@ -419,7 +421,7 @@ orbital BoardOrbital {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoaded }
           include: @config.include
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id "")))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
       SAVE_CARD -> loading
@@ -651,6 +653,11 @@ orbital BoardOrbital {
         @description "Indicates a board card has been removed."
         @synonyms "remove, discard, delete"
         @tier "presentation"
+      BOARD_LINKS_CHANGED {
+      }
+        @description "A link row of linksEntity was written; with showLinks on, the board reads the link rows again so each card's links show the change without a reload."
+        @synonyms "links changed, dependency added, dependency removed, link written"
+        @tier "domain"
       REFETCH_QUERY {
         searchTerm : string!
       }

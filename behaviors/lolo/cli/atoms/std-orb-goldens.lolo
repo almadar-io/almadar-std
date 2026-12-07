@@ -64,6 +64,8 @@ orbital GoldensOrbital {
 
     state ready {
       INIT -> ready
+      GOLDENS_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1) (array/includes ["--help", "-h"] (default (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) "")))
+        (emit GOLDENS_ANSWERED { status: 200, body: "usage: orb goldens [--parity] <file.goldens.json | directory>" })
       GOLDENS_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (not (or (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1) (and (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 2) (= (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) "--parity")))))
         (emit GOLDENS_ANSWERED { status: 400, body: "usage: orb goldens [--parity] <file.goldens.json | directory>" })
       GOLDENS_CALLED -> reading when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (or (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1) (and (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 2) (= (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) "--parity"))) (str/endsWith (default (array/last (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) "") ".goldens.json"))
@@ -199,6 +201,7 @@ orbital GoldensOrbital {
             (array/append @acc (array/concat
               (array/map (array/filter (object/keys @s) (fn k (not (array/includes ["answers", "keep", "keepField", "now", "identity", "session", "entity", "trait", "orbital", "from", "event", "payload", "options", "expect"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown step key: " @k)))
               (array/map (array/filter (object/keys (object/get @s "expect" {})) (fn k (not (array/includes ["fired", "state", "emits", "neverEmits", "neverEffects", "exactEmits", "emitCounts", "effects", "rendered", "entity", "refuses"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown expect key: " @k)))
+              (array/map (array/filter (array/concat (default (as (object/get (object/get @s "expect" {}) "emits" []) GoldenGrantList) []) (default (as (object/get (object/get @s "expect" {}) "exactEmits" []) GoldenGrantList) [])) (fn e (not (validate/object @e)))) (fn e (str/concat "step " (array/len @acc) ": an emits entry must be { event, payload }, got " (json/stringify @e))))
               (if (object/has @s "options")
                 (let ((op (as (object/get @s "options") GoldenPayload)))
                   (if (= @op null)

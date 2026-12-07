@@ -6,14 +6,6 @@ app std-sequence-number [
 type SequenceCounterRow = { id : string!, next : number! }
 
 orbital SequenceNumberOrbital {
-  entity SequenceCounter [persistent: sequence_counters] {
-    @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
-    id : string! @description "The scope, for example invoice-2026."
-    next : number! @description "The next number to hand out in the scope."
-  }
-
   entity SequenceRun [runtime] {
     id : string!
     scope : string @description "The scope of the request in flight." = ""
@@ -21,6 +13,14 @@ orbital SequenceNumberOrbital {
     label : string @description "The label the formatted number is prefixed with; empty for none." = ""
     attempts : number @description "How many times the request in flight has retried." = 0
     seen : number @description "The number the request in flight is taking." = 0
+  }
+
+  entity SequenceCounter [persistent: sequence_counters] {
+    @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    id : string! @description "The scope, for example invoice-2026."
+    next : number! @description "The next number to hand out in the scope."
   }
 
   trait SequenceNumber -> SequenceRun [server] {

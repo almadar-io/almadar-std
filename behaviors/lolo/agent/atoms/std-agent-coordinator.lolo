@@ -133,6 +133,24 @@ orbital AgentCoordinatorOrbital {
       @tier "policy"
   }
 
+  entity AgentCoordinatorRun [runtime] {
+    id : string!
+    taskId : string @description "The task being run." = ""
+    ownerId : string @description "Who started the task being run (the real @user of its TASK_START); written on every row it creates, so a later step keeps the starter." = ""
+    task : string @description "What the task asks." = ""
+    instructions : [string] @description "The plan's steps, in order." = []
+    results : [string] @description "The results of the finished steps, in order." = []
+    stepRules : [CoordStepRule] @description "For each step in order, whether the run stops before it and which tools it is limited to; empty for a planned task." = []
+    declared : [CoordDeclaredStep] @description "The plan the caller declared with TASK_START; empty when the model plans the task." = []
+    index : number @description "The step being run." = 0
+    total : number @description "How many steps the plan has." = 0
+    saveCursor : number @description "The step row being written while a plan is stored." = 0
+    planParsed : boolean @description "The planner's answer read as { steps: [string] }." = false
+    pendingResult : string @description "The reply of the step being stored." = ""
+    failIndex : number @description "The step a failure belongs to; -1 when it is not a step." = -1
+    failError : string @description "Why the task failed." = ""
+  }
+
   entity AgentTask [persistent: agentTasks] {
     @read none "A binding stub: the app that binds its own entity here states the @read policy, and scopes it by ownerId (the member who started the task) when many members share one program; this atom is headless and reads and writes these rows as the program, because a background job has no signed-in viewer."
     @create none "A binding stub: the app that binds its own entity here states the @create policy; this headless atom writes these rows as the program."
@@ -161,24 +179,6 @@ orbital AgentCoordinatorOrbital {
     hold : boolean @description "The run stops before this step and says so (TASK_HELD) until the caller clears the mark and starts the task again." = false
     limited : boolean @description "The step is offered only the configured tools `tools` names; off, it is offered every configured tool." = false
     tools : [string] @description "For a limited step: the event addresses and entity names of the configured tools it may use." = []
-  }
-
-  entity AgentCoordinatorRun [runtime] {
-    id : string!
-    taskId : string @description "The task being run." = ""
-    ownerId : string @description "Who started the task being run (the real @user of its TASK_START); written on every row it creates, so a later step keeps the starter." = ""
-    task : string @description "What the task asks." = ""
-    instructions : [string] @description "The plan's steps, in order." = []
-    results : [string] @description "The results of the finished steps, in order." = []
-    stepRules : [CoordStepRule] @description "For each step in order, whether the run stops before it and which tools it is limited to; empty for a planned task." = []
-    declared : [CoordDeclaredStep] @description "The plan the caller declared with TASK_START; empty when the model plans the task." = []
-    index : number @description "The step being run." = 0
-    total : number @description "How many steps the plan has." = 0
-    saveCursor : number @description "The step row being written while a plan is stored." = 0
-    planParsed : boolean @description "The planner's answer read as { steps: [string] }." = false
-    pendingResult : string @description "The reply of the step being stored." = ""
-    failIndex : number @description "The step a failure belongs to; -1 when it is not a step." = -1
-    failError : string @description "Why the task failed." = ""
   }
 
   trait CoordLlm = Llm.traits.LlmClient {
@@ -253,7 +253,7 @@ orbital AgentCoordinatorOrbital {
     listens {
       AgentCoordinator.COMPACT -> COMPACT
       CoordLlm.LLM_SUMMARIZE_RESULT -> ContextSummarized
-      CoordLlm.LLM_FAILED -> ContextSummarizeFailed
+      CoordLlm.LLM_FAILED -> ContextSummarizeFailed when (= ?key "agent-context")
       ContextSummarized {
         summary : string!
         keyPoints : [string]!
@@ -421,6 +421,7 @@ orbital AgentCoordinatorOrbital {
         (emit LLM_EXTRACT {
           text: (str/concat @config.planInstructions "\n\nAt most " @config.maxSteps " steps.\n\nTask:\n" @entity.task)
           schema: "{\"type\":\"object\",\"properties\":{\"steps\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"steps\"],\"additionalProperties\":false}"
+          key: "agent-coordinator"
         })
       LlmFailed -> failing
         (set @entity.failIndex -1)
@@ -492,6 +493,7 @@ orbital AgentCoordinatorOrbital {
         (emit LLM_GENERATE {
           systemPrompt: @config.synthesisInstructions
           userPrompt: (str/concat "Task:\n" @entity.task "\n\nResults of the steps:\n\n" (str/join (array/map (array/range 0 (array/len @entity.results) 1) (fn j (str/concat "Step " (+ @j 1) " (" (default (array/nth @entity.instructions @j) "") "):\n" (default (array/nth @entity.results @j) "")))) "\n\n"))
+          key: "agent-coordinator"
         })
       STEP_NEXT -> idle when (and (< @entity.index @entity.total) (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.index) { hold: false, limited: false, tools: [] }))) @r.hold))
         (emit TASK_HELD { taskId: @entity.taskId, index: @entity.index, total: @entity.total, result: (default (array/last @entity.results) "") })
@@ -629,12 +631,14 @@ orbital AgentCoordinatorOrbital {
       LLM_EXTRACT -> external {
         text : string!
         schema : string!
+        key : string!
       }
         @description "Ask std-llm for the plan as { steps: [string] }."
         @tier "internal"
       LLM_GENERATE -> external {
         systemPrompt : string
         userPrompt : string!
+        key : string!
       }
         @description "Ask std-llm for the final answer from the task and the step results."
         @tier "internal"
@@ -680,7 +684,7 @@ orbital AgentCoordinatorOrbital {
         @synonyms "start task, run job, long task, resume task"
       CoordLlm.LLM_EXTRACT_RESULT -> PlanExtracted
       CoordLlm.LLM_GENERATE_RESULT -> AnswerGenerated
-      CoordLlm.LLM_FAILED -> LlmFailed
+      CoordLlm.LLM_FAILED -> LlmFailed when (= ?key "agent-coordinator")
       CoordContext.CONTEXT_NOTICE -> CONTEXT_NOTICE
       CoordLoop.ASSISTANT_REPLIED -> StepReplied
       CoordLoop.ASSISTANT_REPLY_FAILED -> StepReplyFailed

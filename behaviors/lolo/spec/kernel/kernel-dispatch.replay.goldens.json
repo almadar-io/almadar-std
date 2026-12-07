@@ -12022,27 +12022,51 @@
       "state": "ready",
       "effects": [
        {
+        "type": "emit"
+       }
+      ],
+      "emits": [
+       {
+        "event": "KERNEL_SETTLE_ASK",
+        "payload": {
+         "guest": "guest-1",
+         "leg": "leg-1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "KernelSettler",
+     "from": "ready",
+     "event": "KERNEL_SETTLE_ASK",
+     "payload": {
+      "guest": "guest-1",
+      "leg": "leg-1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
         "type": "program/dispatch",
         "arg2": {
-         "guest": "@entity.guest",
+         "guest": "@payload.guest",
          "lolo": "settle",
-         "leg": "@entity.leg"
+         "leg": "@payload.leg"
         }
        }
       ],
       "emits": [
        {
-        "event": "KERNEL_SETTLE_FAILED"
-       },
-       {
-        "event": "KERNEL_FAILED",
-        "payload": {
-         "error": "The leg's $MOUNT work could not settle: program/dispatch: no open guest 'guest-1' (it was never opened or is closed)"
-        }
+        "event": "KERNEL_SETTLER_FAILED"
        }
       ]
      }
     }
+   ],
+   "defaults": [
+    "KernelSettler"
    ]
   },
   {
@@ -15694,7 +15718,7 @@
          "outcomes": [
           {
            "trait": "Ticker",
-           "event": "",
+           "event": null,
            "from": "idle",
            "to": "idle",
            "fired": true,
@@ -15754,7 +15778,7 @@
          "outcomes": [
           {
            "trait": "Ticker",
-           "event": "",
+           "event": null,
            "from": "stopped",
            "to": "stopped",
            "fired": false,
@@ -17512,7 +17536,7 @@
          "outcomes": [
           {
            "trait": "Ticker",
-           "event": "",
+           "event": null,
            "from": "idle",
            "to": "idle",
            "fired": true,
@@ -17572,7 +17596,7 @@
          "outcomes": [
           {
            "trait": "Ticker",
-           "event": "",
+           "event": null,
            "from": "idle",
            "to": "idle",
            "fired": true,
@@ -17692,7 +17716,7 @@
          "outcomes": [
           {
            "trait": "Ticker",
-           "event": "",
+           "event": null,
            "from": "idle",
            "to": "idle",
            "fired": true,
@@ -38749,7 +38773,7 @@
          "outcomes": [
           {
            "trait": "Ticker",
-           "event": "",
+           "event": null,
            "from": "idle",
            "to": "idle",
            "fired": true,
@@ -63112,6 +63136,1195 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-host-that-starts-no-guest-kernels-answers-a-guest-ask-at-once",
+   "note": "G-STD-561 (owner 2026-12-07): a kernel composed with hostedGuests off asks no hosted guest to commit a step; the ask is refused at once with the native kernel's text (runtime kernel/resumable/hosts.rs unprovided, Guest).",
+   "config": {
+    "hostedGuests": false
+   },
+   "steps": [
+    {
+     "trait": "KernelDispatch",
+     "from": "ready",
+     "event": "KERNEL_NEXT",
+     "payload": {
+      "left": 5
+     },
+     "entity": {
+      "id": "k",
+      "guest": "guest-1",
+      "attached": true,
+      "runLeft": 5,
+      "last": {
+       "q": [
+        {
+         "trait": "Src",
+         "event": "GO",
+         "payload": {},
+         "seen": {},
+         "at": -1,
+         "seed": false,
+         "row": "",
+         "completion": false,
+         "src": ""
+        }
+       ],
+       "states": {},
+       "frames": {},
+       "outcomes": [],
+       "emitted": [],
+       "seen": [],
+       "pending": [],
+       "later": [],
+       "scopes": [],
+       "refused": "",
+       "next": [],
+       "nextPending": [],
+       "held": [],
+       "paints": [],
+       "navs": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "KERNEL_STEP_REFUSED",
+        "payload": {
+         "error": "program/dispatch: this host starts no guest kernels",
+         "kind": "unsupported"
+        }
+       },
+       {
+        "event": "KERNEL_FAILED",
+        "payload": {
+         "error": "A step was refused: program/dispatch: this host starts no guest kernels"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-host-that-starts-no-guest-kernels-answers-a-dry-run-guest-ask-at-once",
+   "note": "The same refusal for a guest the kernel only dry-runs (kernel/step).",
+   "config": {
+    "hostedGuests": false
+   },
+   "steps": [
+    {
+     "trait": "KernelDispatch",
+     "from": "ready",
+     "event": "KERNEL_NEXT",
+     "payload": {
+      "left": 5
+     },
+     "entity": {
+      "id": "k",
+      "guest": "guest-1",
+      "attached": false,
+      "runLeft": 5,
+      "last": {
+       "q": [
+        {
+         "trait": "Src",
+         "event": "GO",
+         "payload": {},
+         "seen": {},
+         "at": -1,
+         "seed": false,
+         "row": "",
+         "completion": false,
+         "src": ""
+        }
+       ],
+       "states": {},
+       "frames": {},
+       "outcomes": [],
+       "emitted": [],
+       "seen": [],
+       "pending": [],
+       "later": [],
+       "scopes": [],
+       "refused": "",
+       "next": [],
+       "nextPending": [],
+       "held": [],
+       "paints": [],
+       "navs": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "KERNEL_STEP_REFUSED",
+        "payload": {
+         "error": "program/dispatch: this host starts no guest kernels",
+         "kind": "unsupported"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-host-that-starts-guest-kernels-commits-the-step-to-its-guest",
+   "note": "hostedGuests on (the default): the step is committed to the hosted guest: the commit itself is what answers (here a guest that is not open), never the no-guest-kernels refusal.",
+   "steps": [
+    {
+     "trait": "KernelDispatch",
+     "from": "ready",
+     "event": "KERNEL_NEXT",
+     "payload": {
+      "left": 5
+     },
+     "entity": {
+      "id": "k",
+      "guest": "guest-1",
+      "attached": true,
+      "runLeft": 5,
+      "last": {
+       "q": [
+        {
+         "trait": "Src",
+         "event": "GO",
+         "payload": {},
+         "seen": {},
+         "at": -1,
+         "seed": false,
+         "row": "",
+         "completion": false,
+         "src": ""
+        }
+       ],
+       "states": {},
+       "frames": {},
+       "outcomes": [],
+       "emitted": [],
+       "seen": [],
+       "pending": [],
+       "later": [],
+       "scopes": [],
+       "refused": "",
+       "next": [],
+       "nextPending": [],
+       "held": [],
+       "paints": [],
+       "navs": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "KERNEL_STEP_REFUSED",
+        "payload": {
+         "error": "kernel/commit: no open guest 'guest-1' (it was never opened or is closed)",
+         "kind": "invalid"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-host-that-starts-no-guest-kernels-still-steps-its-own-program",
+   "note": "hostedGuests off with guest \"self\" (std-kernel-client in a browser): the step is committed in place: the commit itself is what answers, never the no-guest-kernels refusal.",
+   "config": {
+    "hostedGuests": false
+   },
+   "steps": [
+    {
+     "trait": "KernelDispatch",
+     "from": "ready",
+     "event": "KERNEL_NEXT",
+     "payload": {
+      "left": 5
+     },
+     "entity": {
+      "id": "k",
+      "guest": "self",
+      "attached": true,
+      "runLeft": 5,
+      "last": {
+       "q": [
+        {
+         "trait": "Src",
+         "event": "GO",
+         "payload": {},
+         "seen": {},
+         "at": -1,
+         "seed": false,
+         "row": "",
+         "completion": false,
+         "src": ""
+        }
+       ],
+       "states": {},
+       "frames": {},
+       "outcomes": [],
+       "emitted": [],
+       "seen": [],
+       "pending": [],
+       "later": [],
+       "scopes": [],
+       "refused": "",
+       "next": [],
+       "nextPending": [],
+       "held": [],
+       "paints": [],
+       "navs": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "KERNEL_STEP_REFUSED",
+        "payload": {
+         "error": "kernel/commit: \"self\" names the kernel the step runs on, and this one is not shared",
+         "kind": "invalid"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "parity-control-an-open-with-no-route-mount-has-no-write-before-the-lifecycle-entry",
+   "steps": [
+    {
+     "trait": "KernelParity",
+     "event": "PARITY_RUN",
+     "payload": {
+      "program": {
+       "description": "P-044 parity fixture: a route mount announces itself with $MOUNT to its listeners before the page's traits run INIT, and a delivery the announcement makes to a trait whose INIT has not run waits for it.",
+       "ledger": {
+        "entries": {
+         "ent_KVDVD58G0P80B4BS9ZWA1X9DMN": {
+          "bakedName": "Cell",
+          "curName": "Cell",
+          "id": "ent_KVDVD58G0P80B4BS9ZWA1X9DMN",
+          "kind": "entity",
+          "owner": "workspace",
+          "renames": []
+         },
+         "evt_43TWWYWRHXC8YG1VP5EFN0N5MK": {
+          "bakedName": "SEEN",
+          "curName": "SEEN",
+          "id": "evt_43TWWYWRHXC8YG1VP5EFN0N5MK",
+          "kind": "event",
+          "owner": "workspace",
+          "parent": "trt_6HR01TS52RJHCCK70750BM01YH",
+          "renames": []
+         },
+         "evt_8QZ1HTXVB8XNM66SD25JKD4CHY": {
+          "bakedName": "INIT",
+          "curName": "INIT",
+          "id": "evt_8QZ1HTXVB8XNM66SD25JKD4CHY",
+          "kind": "event",
+          "owner": "workspace",
+          "parent": "trt_9N43TSMVB7DNKPSQCW4P6RXHP9",
+          "renames": []
+         },
+         "evt_D5H891CJKR99W61QWYA7W7TJJB": {
+          "bakedName": "INIT",
+          "curName": "INIT",
+          "id": "evt_D5H891CJKR99W61QWYA7W7TJJB",
+          "kind": "event",
+          "owner": "workspace",
+          "parent": "trt_6HR01TS52RJHCCK70750BM01YH",
+          "renames": []
+         },
+         "evt_EHQDG9RZRZFWFVM6DFJJ8SV2VM": {
+          "bakedName": "NOTED",
+          "curName": "NOTED",
+          "id": "evt_EHQDG9RZRZFWFVM6DFJJ8SV2VM",
+          "kind": "event",
+          "owner": "workspace",
+          "parent": "trt_9N43TSMVB7DNKPSQCW4P6RXHP9",
+          "renames": []
+         },
+         "evt_JAAQPD08XV4EXYD983RK0HVES9": {
+          "bakedName": "NOTED",
+          "curName": "NOTED",
+          "id": "evt_JAAQPD08XV4EXYD983RK0HVES9",
+          "kind": "event",
+          "owner": "workspace",
+          "parent": "trt_6HR01TS52RJHCCK70750BM01YH",
+          "renames": []
+         },
+         "orb_VNCAJ1SW87Y43V6NF6AXHARQAW": {
+          "bakedName": "Main",
+          "curName": "Main",
+          "id": "orb_VNCAJ1SW87Y43V6NF6AXHARQAW",
+          "kind": "orbital",
+          "owner": "workspace",
+          "renames": []
+         },
+         "pag_2M2TGJ0MRSACCHVT5RH4195DMW": {
+          "bakedName": "Home",
+          "curName": "Home",
+          "id": "pag_2M2TGJ0MRSACCHVT5RH4195DMW",
+          "kind": "page",
+          "owner": "workspace",
+          "renames": []
+         },
+         "pag_TFN9YY365JK2SDFHC6Q9SE4QWH": {
+          "bakedName": "Start",
+          "curName": "Start",
+          "id": "pag_TFN9YY365JK2SDFHC6Q9SE4QWH",
+          "kind": "page",
+          "owner": "workspace",
+          "renames": []
+         },
+         "trt_6HR01TS52RJHCCK70750BM01YH": {
+          "bakedName": "Seer",
+          "curName": "Seer",
+          "id": "trt_6HR01TS52RJHCCK70750BM01YH",
+          "kind": "trait",
+          "owner": "workspace",
+          "renames": []
+         },
+         "trt_9N43TSMVB7DNKPSQCW4P6RXHP9": {
+          "bakedName": "Shelf",
+          "curName": "Shelf",
+          "id": "trt_9N43TSMVB7DNKPSQCW4P6RXHP9",
+          "kind": "trait",
+          "owner": "workspace",
+          "renames": []
+         }
+        },
+        "schemaVersion": 1
+       },
+       "name": "mount",
+       "orbitals": [
+        {
+         "entity": {
+          "fields": [
+           {
+            "name": "id",
+            "nullable": false,
+            "required": true,
+            "type": "string"
+           },
+           {
+            "default": "",
+            "name": "page",
+            "nullable": false,
+            "required": true,
+            "type": "string"
+           },
+           {
+            "default": 0,
+            "name": "seen",
+            "nullable": false,
+            "required": true,
+            "type": "number"
+           }
+          ],
+          "id": "ent_KVDVD58G0P80B4BS9ZWA1X9DMN",
+          "name": "Cell",
+          "persistence": "runtime"
+         },
+         "id": "orb_VNCAJ1SW87Y43V6NF6AXHARQAW",
+         "name": "Main",
+         "pages": [
+          {
+           "id": "pag_TFN9YY365JK2SDFHC6Q9SE4QWH",
+           "name": "Start",
+           "path": "",
+           "protocol": "boot",
+           "traits": [
+            {
+             "ref": "Seer",
+             "refId": "trt_6HR01TS52RJHCCK70750BM01YH"
+            }
+           ]
+          },
+          {
+           "id": "pag_2M2TGJ0MRSACCHVT5RH4195DMW",
+           "name": "Home",
+           "path": "/home",
+           "traits": [
+            {
+             "ref": "Shelf",
+             "refId": "trt_9N43TSMVB7DNKPSQCW4P6RXHP9"
+            }
+           ]
+          }
+         ],
+         "traits": [
+          {
+           "dispatch": "optimistic",
+           "effectRow": [
+            {
+             "kind": "emit",
+             "resource": "NOTED"
+            },
+            {
+             "kind": "set",
+             "resource": "@entity.page"
+            }
+           ],
+           "emits": [
+            {
+             "event": "NOTED",
+             "eventId": "evt_JAAQPD08XV4EXYD983RK0HVES9",
+             "payloadSchema": [
+              {
+               "name": "page",
+               "nullable": false,
+               "required": true,
+               "type": "string"
+              }
+             ],
+             "scope": "internal"
+            }
+           ],
+           "entityRefIds": {
+            "Cell": "ent_KVDVD58G0P80B4BS9ZWA1X9DMN"
+           },
+           "id": "trt_6HR01TS52RJHCCK70750BM01YH",
+           "linkedEntity": "Cell",
+           "linkedEntityId": "ent_KVDVD58G0P80B4BS9ZWA1X9DMN",
+           "listens": [
+            {
+             "event": "$MOUNT",
+             "triggers": "SEEN",
+             "triggersId": "evt_43TWWYWRHXC8YG1VP5EFN0N5MK"
+            }
+           ],
+           "name": "Seer",
+           "sourceDeclaration": {
+            "fingerprint": "898c2b58e19f65492dce332959c007eeb3a81cfc315bb9d0e8eaca28a2281f1e",
+            "traitId": "trt_6HR01TS52RJHCCK70750BM01YH"
+           },
+           "stateMachine": {
+            "events": [
+             {
+              "id": "evt_D5H891CJKR99W61QWYA7W7TJJB",
+              "key": "INIT",
+              "name": "Initialize"
+             },
+             {
+              "id": "evt_43TWWYWRHXC8YG1VP5EFN0N5MK",
+              "key": "SEEN",
+              "listened": true,
+              "name": "Seen",
+              "payloadSchema": [
+               {
+                "name": "page",
+                "nullable": false,
+                "required": true,
+                "type": "string"
+               }
+              ]
+             },
+             {
+              "id": "evt_JAAQPD08XV4EXYD983RK0HVES9",
+              "key": "NOTED",
+              "name": "Noted",
+              "payloadSchema": [
+               {
+                "name": "page",
+                "nullable": false,
+                "required": true,
+                "type": "string"
+               }
+              ]
+             }
+            ],
+            "states": [
+             {
+              "isInitial": true,
+              "name": "fresh"
+             },
+             {
+              "name": "ready"
+             }
+            ],
+            "transitions": [
+             {
+              "event": "INIT",
+              "eventId": "evt_D5H891CJKR99W61QWYA7W7TJJB",
+              "from": "fresh",
+              "to": "ready"
+             },
+             {
+              "effects": [
+               [
+                "set",
+                "@entity.page",
+                "@payload.page"
+               ],
+               [
+                "emit",
+                "NOTED",
+                {
+                 "page": "@payload.page"
+                }
+               ]
+              ],
+              "event": "SEEN",
+              "eventId": "evt_43TWWYWRHXC8YG1VP5EFN0N5MK",
+              "from": "fresh",
+              "to": "fresh"
+             },
+             {
+              "event": "INIT",
+              "eventId": "evt_D5H891CJKR99W61QWYA7W7TJJB",
+              "from": "ready",
+              "to": "ready"
+             },
+             {
+              "effects": [
+               [
+                "set",
+                "@entity.page",
+                "@payload.page"
+               ],
+               [
+                "emit",
+                "NOTED",
+                {
+                 "page": "@payload.page"
+                }
+               ]
+              ],
+              "event": "SEEN",
+              "eventId": "evt_43TWWYWRHXC8YG1VP5EFN0N5MK",
+              "from": "ready",
+              "to": "ready"
+             }
+            ]
+           }
+          },
+          {
+           "dispatch": "optimistic",
+           "effectRow": [
+            {
+             "kind": "render-ui",
+             "resource": "main"
+            },
+            {
+             "kind": "set",
+             "resource": "@entity.seen"
+            }
+           ],
+           "entityRefIds": {
+            "Cell": "ent_KVDVD58G0P80B4BS9ZWA1X9DMN"
+           },
+           "id": "trt_9N43TSMVB7DNKPSQCW4P6RXHP9",
+           "linkedEntity": "Cell",
+           "linkedEntityId": "ent_KVDVD58G0P80B4BS9ZWA1X9DMN",
+           "listens": [
+            {
+             "event": "NOTED",
+             "eventId": "evt_JAAQPD08XV4EXYD983RK0HVES9",
+             "source": {
+              "kind": "trait",
+              "trait": "Seer",
+              "traitId": "trt_6HR01TS52RJHCCK70750BM01YH"
+             },
+             "triggers": "NOTED",
+             "triggersId": "evt_EHQDG9RZRZFWFVM6DFJJ8SV2VM"
+            }
+           ],
+           "name": "Shelf",
+           "sourceDeclaration": {
+            "fingerprint": "3855c230f8f801f9181c846d5b0fefbbb0966d71dba7cc87375ef6e3a0cab908",
+            "traitId": "trt_9N43TSMVB7DNKPSQCW4P6RXHP9"
+           },
+           "stateMachine": {
+            "events": [
+             {
+              "id": "evt_8QZ1HTXVB8XNM66SD25JKD4CHY",
+              "key": "INIT",
+              "name": "Initialize"
+             },
+             {
+              "id": "evt_EHQDG9RZRZFWFVM6DFJJ8SV2VM",
+              "key": "NOTED",
+              "listened": true,
+              "name": "Noted",
+              "payloadSchema": [
+               {
+                "name": "page",
+                "nullable": false,
+                "required": true,
+                "type": "string"
+               }
+              ]
+             }
+            ],
+            "states": [
+             {
+              "isInitial": true,
+              "name": "fresh"
+             },
+             {
+              "name": "ready"
+             }
+            ],
+            "transitions": [
+             {
+              "effects": [
+               [
+                "render-ui",
+                "main",
+                {
+                 "content": "shelf",
+                 "type": "typography"
+                }
+               ]
+              ],
+              "event": "INIT",
+              "eventId": "evt_8QZ1HTXVB8XNM66SD25JKD4CHY",
+              "from": "fresh",
+              "to": "ready"
+             },
+             {
+              "effects": [
+               [
+                "render-ui",
+                "main",
+                {
+                 "content": "shelf",
+                 "type": "typography"
+                }
+               ]
+              ],
+              "event": "INIT",
+              "eventId": "evt_8QZ1HTXVB8XNM66SD25JKD4CHY",
+              "from": "ready",
+              "to": "ready"
+             },
+             {
+              "effects": [
+               [
+                "set",
+                "@entity.seen",
+                [
+                 "+",
+                 "@entity.seen",
+                 1
+                ]
+               ]
+              ],
+              "event": "NOTED",
+              "eventId": "evt_EHQDG9RZRZFWFVM6DFJJ8SV2VM",
+              "from": "ready",
+              "to": "ready"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ],
+       "resolved": {
+        "orb": "19.0.0",
+        "typeContractVersion": 2
+       },
+       "schemaVersion": 1,
+       "themeDefinitions": [
+        {
+         "displayName": "Minimalist",
+         "name": "minimalist",
+         "tokens": {
+          "colors": {
+           "accent": "#18181b",
+           "accent-foreground": "#fafafa",
+           "background": "#f8fafc",
+           "border": "#e4e4e7",
+           "card": "#ffffff",
+           "card-foreground": "#18181b",
+           "diagram-axis": "#65656e",
+           "diagram-fill": "#f4f4f5",
+           "diagram-grid": "#e4e4e7",
+           "diagram-guide": "#8d8d96",
+           "diagram-highlight": "#2563eb",
+           "diagram-ink": "#18181b",
+           "diagram-label": "#65656e",
+           "error": "#dc2626",
+           "error-foreground": "#ffffff",
+           "foreground": "#18181b",
+           "info": "#2563eb",
+           "info-foreground": "#ffffff",
+           "input": "#8f8f99",
+           "muted": "#f4f4f5",
+           "muted-foreground": "#65656e",
+           "primary": "#18181b",
+           "primary-foreground": "#fafafa",
+           "primary-hover": "#27272a",
+           "ring": "#18181b",
+           "scrim": "rgba(0, 0, 0, 0.6)",
+           "secondary": "#fafafa",
+           "secondary-foreground": "#18181b",
+           "secondary-hover": "#f4f4f5",
+           "series-1": "#0b618e",
+           "series-2": "#b45f3a",
+           "series-3": "#589373",
+           "series-4": "#8a5a9a",
+           "series-5": "#a3902c",
+           "series-6": "#536d73",
+           "series-7": "#a04a5a",
+           "series-8": "#3a8a9a",
+           "success": "#15803d",
+           "success-foreground": "#ffffff",
+           "surface": "#f4f4f5",
+           "warning": "#ca8a04",
+           "warning-foreground": "#000000"
+          },
+          "density": {
+           "buttonHeightLg": "44px",
+           "buttonHeightMd": "44px",
+           "buttonHeightSm": "28px",
+           "cardPaddingLg": "40px",
+           "cardPaddingMd": "32px",
+           "cardPaddingSm": "12px",
+           "dialogPadding": "24px",
+           "inputHeightLg": "44px",
+           "inputHeightMd": "44px",
+           "inputHeightSm": "28px",
+           "rowHeightCompact": "32px",
+           "rowHeightNormal": "52px",
+           "rowHeightSpacious": "48px",
+           "sectionGap": "64px",
+           "spacing": {
+            "space0": "0px",
+            "space1": "4px",
+            "space10": "40px",
+            "space11": "44px",
+            "space12": "48px",
+            "space2": "8px",
+            "space3": "12px",
+            "space4": "16px",
+            "space5": "20px",
+            "space6": "24px",
+            "space7": "28px",
+            "space8": "32px",
+            "space9": "36px"
+           }
+          },
+          "diagram": {
+           "corner": "0px",
+           "dash": "3 3",
+           "dot": "1 3",
+           "fillOpacity": "0.08",
+           "fillStyle": "outline",
+           "glow": "0",
+           "labelCase": "none",
+           "labelFont": "body",
+           "labelSize": "xs",
+           "labelWeight": "400",
+           "lineCap": "butt",
+           "lineJoin": "miter",
+           "marker": "line",
+           "roughness": "0",
+           "shadow": "none",
+           "strokeBold": "2",
+           "strokeNormal": "1",
+           "strokeThin": "1"
+          },
+          "elevation": {
+           "cardElevation": "none",
+           "dialogElevation": "none",
+           "interactiveElevation": "none",
+           "popoverElevation": "none",
+           "pressedElevation": "none",
+           "toastElevation": "none"
+          },
+          "geometry": {
+           "borderHairline": "1px",
+           "borderHeavy": "1px",
+           "borderStandard": "1px",
+           "borderStyle": "none",
+           "borderStyleInteractive": "solid",
+           "cornerShape": "round",
+           "cornerShapePill": "round",
+           "radiusContainer": "0px",
+           "radiusInteractive": "0px",
+           "radiusPill": "9999px"
+          },
+          "iconography": {
+           "defaultSize": "16px",
+           "family": "lucide",
+           "strokeWidth": "1.5"
+          },
+          "motion": {
+           "durations": {
+            "dramatic": "600ms",
+            "fast": "var(--transition-fast)",
+            "instant": "0ms",
+            "normal": "var(--transition-normal)",
+            "slow": "var(--transition-slow)"
+           },
+           "easings": {
+            "emphasized": "cubic-bezier(0.2, 0, 0, 1)",
+            "linear": "linear",
+            "spring": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+            "standard": "var(--transition-timing)"
+           },
+           "shapes": {
+            "modalEnter": "none",
+            "modalExit": "none",
+            "pageEnter": "none",
+            "popoverEnter": "none",
+            "popoverExit": "none",
+            "toastEnter": "none",
+            "toastExit": "none"
+           }
+          },
+          "radii": {
+           "full": "9999px",
+           "lg": "0px",
+           "md": "0px",
+           "none": "0px",
+           "sm": "0px",
+           "xl": "0px"
+          },
+          "scene": {
+           "fog": "0",
+           "lightAmbient": "0.7",
+           "lightKey": "0.8",
+           "lightKeyColor": "#ffffff",
+           "materialFlat": "0",
+           "materialMetalness": "0",
+           "materialOutline": "0",
+           "materialRoughness": "0.8"
+          },
+          "shadows": {
+           "active": "none",
+           "hover": "none",
+           "inner": "none",
+           "lg": "none",
+           "main": "none",
+           "none": "none",
+           "sm": "none"
+          },
+          "surface": {
+           "accentImage": "linear-gradient(180deg, color-mix(in oklab, var(--color-primary) 8%, var(--color-background)), var(--color-background))",
+           "edgeHeight": "clamp(16px, 4vw, 56px)",
+           "edgeMask": "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 100' preserveAspectRatio='none'><path d='M0 100 Q720 0 1440 100 Z'/></svg>\")",
+           "textureMask": "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M0 .5H40M.5 0V40' stroke='black' stroke-width='1' fill='none'/></svg>\")",
+           "textureSize": "40px 40px"
+          },
+          "typeScale": {
+           "bodyFamily": "\"Plus Jakarta Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+           "bodyFile": "https://raw.githubusercontent.com/google/fonts/main/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf",
+           "displayFamily": "\"Plus Jakarta Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+           "displayFile": "https://raw.githubusercontent.com/google/fonts/main/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf",
+           "fontImport": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap",
+           "headingShadow": "none",
+           "headingStyle": "normal",
+           "headingTracking": "-0.03em",
+           "headingTransform": "none",
+           "headingWeight": "300",
+           "intents": {
+            "bodyDefault": {
+             "size": "sm",
+             "slot": "body",
+             "weight": "normal"
+            },
+            "bodyEmphasis": {
+             "size": "base",
+             "slot": "body",
+             "weight": "medium"
+            },
+            "bodyQuiet": {
+             "size": "sm",
+             "slot": "body",
+             "weight": "normal"
+            },
+            "caption": {
+             "size": "xs",
+             "slot": "body",
+             "weight": "normal"
+            },
+            "headingMajor": {
+             "size": "2xl",
+             "slot": "display",
+             "weight": "bold"
+            },
+            "headingMinor": {
+             "size": "lg",
+             "slot": "display",
+             "weight": "bold"
+            },
+            "numeric": {
+             "size": "sm",
+             "slot": "mono",
+             "weight": "medium"
+            }
+           },
+           "monoFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+           "scale": {
+            "2xl": {
+             "lineHeight": "32px",
+             "size": "24px"
+            },
+            "3xl": {
+             "lineHeight": "36px",
+             "size": "30px"
+            },
+            "4xl": {
+             "lineHeight": "40px",
+             "size": "36px"
+            },
+            "base": {
+             "lineHeight": "24px",
+             "size": "16px"
+            },
+            "display-1": {
+             "lineHeight": "52px",
+             "size": "48px"
+            },
+            "display-2": {
+             "lineHeight": "64px",
+             "size": "60px"
+            },
+            "lg": {
+             "lineHeight": "28px",
+             "size": "18px"
+            },
+            "sm": {
+             "lineHeight": "20px",
+             "size": "14px"
+            },
+            "xl": {
+             "lineHeight": "28px",
+             "size": "20px"
+            },
+            "xs": {
+             "lineHeight": "16px",
+             "size": "12px"
+            }
+           }
+          },
+          "typography": {
+           "active-scale": "0.99",
+           "active-translate-y": "0",
+           "border-width": "1px",
+           "border-width-thick": "1px",
+           "border-width-thin": "1px",
+           "focus-ring-color": "#18181b",
+           "focus-ring-offset": "2px",
+           "focus-ring-width": "2px",
+           "font-family": "\"Plus Jakarta Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+           "font-weight-bold": "600",
+           "font-weight-medium": "500",
+           "font-weight-normal": "400",
+           "hover-scale": "1.01",
+           "hover-translate-x": "0",
+           "hover-translate-y": "-1px",
+           "icon-color": "currentColor",
+           "letter-spacing": "-0.005em",
+           "line-height": "1.75",
+           "transition-fast": "150ms",
+           "transition-normal": "240ms",
+           "transition-slow": "400ms",
+           "transition-timing": "cubic-bezier(0.4, 0, 0.2, 1)"
+          }
+         },
+         "variants": {
+          "dark": {
+           "colors": {
+            "accent": "#fafafa",
+            "accent-foreground": "#18181b",
+            "background": "#09090b",
+            "border": "#27272a",
+            "card": "#18181b",
+            "card-foreground": "#fafafa",
+            "diagram-axis": "#a1a1aa",
+            "diagram-fill": "#27272a",
+            "diagram-grid": "#27272a",
+            "diagram-guide": "#78787f",
+            "diagram-highlight": "#60a5fa",
+            "diagram-ink": "#fafafa",
+            "diagram-label": "#a1a1aa",
+            "error": "#f87171",
+            "error-foreground": "#000000",
+            "foreground": "#fafafa",
+            "info": "#60a5fa",
+            "info-foreground": "#000000",
+            "input": "#71717a",
+            "muted": "#27272a",
+            "muted-foreground": "#a1a1aa",
+            "primary": "#fafafa",
+            "primary-foreground": "#18181b",
+            "primary-hover": "#e4e4e7",
+            "ring": "#fafafa",
+            "scrim": "rgba(0, 0, 0, 0.7)",
+            "secondary": "#27272a",
+            "secondary-foreground": "#fafafa",
+            "secondary-hover": "#3f3f46",
+            "series-1": "#929bdf",
+            "series-2": "#e0906a",
+            "series-3": "#6fc09a",
+            "series-4": "#c49ad4",
+            "series-5": "#cebb6b",
+            "series-6": "#758996",
+            "series-7": "#de8aa1",
+            "series-8": "#6fbfd0",
+            "success": "#4ade80",
+            "success-foreground": "#000000",
+            "surface": "#27272a",
+            "warning": "#fbbf24",
+            "warning-foreground": "#000000"
+           },
+           "typography": {
+            "active-scale": "0.99",
+            "active-translate-y": "0",
+            "border-width": "1px",
+            "border-width-thick": "1px",
+            "border-width-thin": "1px",
+            "focus-ring-color": "#fafafa",
+            "focus-ring-offset": "2px",
+            "focus-ring-width": "2px",
+            "font-family": "\"Plus Jakarta Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "font-weight-bold": "600",
+            "font-weight-medium": "500",
+            "font-weight-normal": "400",
+            "hover-scale": "1.01",
+            "hover-translate-x": "0",
+            "hover-translate-y": "-1px",
+            "icon-color": "currentColor",
+            "letter-spacing": "-0.005em",
+            "line-height": "1.75",
+            "transition-fast": "150ms",
+            "transition-normal": "240ms",
+            "transition-slow": "400ms",
+            "transition-timing": "cubic-bezier(0.4, 0, 0.2, 1)"
+           }
+          }
+         }
+        }
+       ],
+       "typeContractVersion": 1,
+       "version": "1.0.0"
+      },
+      "script": [
+       {
+        "trait": "Seer",
+        "event": "SEEN",
+        "payload": {
+         "page": "x"
+        }
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PARITY_NATIVE_OPENED",
+        "payload": {}
+       },
+       {
+        "event": "PARITY_LOLO_OPENED",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_ATTACH",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_READ",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_MACHINE_READ",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_FACTS_READ",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_CHECK",
+        "payload": {}
+       },
+       {
+        "event": "MACHINE_ANSWERED",
+        "payload": {}
+       },
+       {
+        "event": "MACHINE_FACTS",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_CHECK",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_CHECK",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_OPENED",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_MOUNT_SEEDS",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_RUN",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_DISPATCHED",
+        "payload": {}
+       },
+       {
+        "event": "PARITY_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PARITY_NATIVE_DONE",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_DISPATCH",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_RUN",
+        "payload": {}
+       },
+       {
+        "event": "KERNEL_DISPATCHED",
+        "payload": {}
+       },
+       {
+        "event": "PARITY_NEXT",
+        "payload": {}
+       },
+       {
+        "event": "PARITY_ANSWERED",
+        "payload": {
+         "equal": true
+        }
+       }
+      ],
+      "emitCounts": {
+       "PARITY_FAILED": 0
+      }
+     }
+    }
+   ],
+   "note": "G-STD-561 control: the same program opened with no route announces no $MOUNT, so no frame is written before INIT; both kernels agree."
   }
  ]
 }

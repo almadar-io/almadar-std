@@ -15,11 +15,9 @@ type TrListing = [TrListed]
 type TrFound = { instanceId : string?, instanceType : string?, publicIp : string, launchTime : string? }
 type TrGpu = { name : string, temp : number, memoryUsed : number, memoryTotal : number, utilization : number }
 type TrProcess = { pid : number, cpu : number, memoryMb : number?, elapsed : string, command : string }
-type TrGpuMap = Map string TrGpu
-type TrProcessMap = Map string TrProcess
 type TrMetricText = Map string string
 type TrEpoch = { epoch : number, metrics : Map string number, time : number, isBest : boolean }
-type TrInstance = { instanceId : string, instanceType : string, publicIp : string, launchTime : string, uptime : string, gpu : TrGpu, process : TrProcess, epochs : [TrEpoch], logTail : [string] }
+type TrInstance = { instanceId : string, instanceType : string, publicIp : string, launchTime : string, uptime : string?, gpu : TrGpu?, process : TrProcess?, epochs : [TrEpoch], logTail : [string] }
 orbital TrainingBoardOrbital {
   uses Cli from "std/behaviors/std-cli"
   uses Board from "std/behaviors/std-status-board"
@@ -35,9 +33,6 @@ orbital TrainingBoardOrbital {
     found : [TrFound] @description "The instances the read in flight is visiting." = []
     collected : [TrInstance] = []
     cursor : number @description "Index of the instance being visited." = 0
-    noText : Map string string @description "Empty: read where a part is absent." = {}
-    noGpu : TrGpuMap @description "Empty: read where a GPU is absent." = {}
-    noProcess : TrProcessMap @description "Empty: read where a process is absent." = {}
     noMetrics : Map string number @description "Empty metrics." = {}
   }
 
@@ -122,9 +117,6 @@ orbital TrainingBoardOrbital {
         (set @entity.found [])
         (set @entity.collected [])
         (set @entity.cursor 0)
-        (set @entity.noText (object/fromEntries (array/take [["", ""]] 0)))
-        (set @entity.noGpu {})
-        (set @entity.noProcess {})
         (set @entity.noMetrics (object/fromEntries (array/take [["", 0]] 0)))
         (emit TR_AWS { stage: "list", argv: ["ec2", "describe-instances", "--region", @config.region, "--filters", "Name=instance-state-name,Values=running", (str/concat "Name=instance-type,Values=" (str/join @config.instanceTypes ",")), "--query", "Reservations[].Instances[].{Id:InstanceId,Type:InstanceType,IP:PublicIpAddress,Launch:LaunchTime}", "--output", "json"] })
       TRAINING_REFRESH -> reading
@@ -134,9 +126,6 @@ orbital TrainingBoardOrbital {
         (set @entity.found [])
         (set @entity.collected [])
         (set @entity.cursor 0)
-        (set @entity.noText (object/fromEntries (array/take [["", ""]] 0)))
-        (set @entity.noGpu {})
-        (set @entity.noProcess {})
         (set @entity.noMetrics (object/fromEntries (array/take [["", 0]] 0)))
         (emit TR_AWS { stage: "list", argv: ["ec2", "describe-instances", "--region", @config.region, "--filters", "Name=instance-state-name,Values=running", (str/concat "Name=instance-type,Values=" (str/join @config.instanceTypes ",")), "--query", "Reservations[].Instances[].{Id:InstanceId,Type:InstanceType,IP:PublicIpAddress,Launch:LaunchTime}", "--output", "json"] })
     }
@@ -174,9 +163,6 @@ orbital TrainingBoardOrbital {
       TR_SKIP -> reading
         (set @entity.collected (array/append @entity.collected (let ((inst (if (>= @entity.cursor 0) (array/nth @entity.found @entity.cursor) null)))
           { instanceId: @inst.instanceId, instanceType: @inst.instanceType, publicIp: @inst.publicIp, launchTime: @inst.launchTime,
-            uptime: (array/nth (object/values (object/pick @entity.noText [(str/concat "x")])) 0),
-            gpu: (array/nth (object/values (object/pick @entity.noGpu [(str/concat "x")])) 0),
-            process: (array/nth (object/values (object/pick @entity.noProcess [(str/concat "x")])) 0),
             epochs: [], logTail: [] })))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit TR_NEXT { })
@@ -196,9 +182,9 @@ orbital TrainingBoardOrbital {
                   (cols (array/filter (str/split @procText " ") (fn c (!= @c ""))))
                   (lines (if (and (!= @logText "") (!= @logText "NO LOG")) (str/split @logText "\n") (array/take [""] 0))))
               { instanceId: @inst.instanceId, instanceType: @inst.instanceType, publicIp: @inst.publicIp, launchTime: @inst.launchTime,
-                uptime: (if (= @upText "") (array/nth (object/values (object/pick @entity.noText [(str/concat "x")])) 0) @upText),
-                gpu: (if (and (!= @gpuText "") (!= @gpuText "N/A") (>= (array/len @gpuParts) 5)) { name: (array/nth @gpuParts 0), temp: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 1) "")) " ") 0) "")), memoryUsed: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 2) "")) " ") 0) "")), memoryTotal: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 3) "")) " ") 0) "")), utilization: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 4) "")) " ") 0) "")) } (array/nth (object/values (object/pick @entity.noGpu [(str/concat "x")])) 0)),
-                process: (if (and (!= @procText "") (!= @procText "NONE") (>= (array/len @cols) 11)) { pid: (str/to-number (default (array/nth @cols 1) "")), cpu: (str/to-number (default (array/nth @cols 2) "")), memoryMb: (let ((rss (str/to-number (default (array/nth @cols 5) "")))) (if (== @rss null) null (math/round (/ @rss 1024) 0))), elapsed: (array/nth @cols 9), command: (str/join (array/slice @cols 10) " ") } (array/nth (object/values (object/pick @entity.noProcess [(str/concat "x")])) 0)),
+                uptime: (if (= @upText "") null @upText),
+                gpu: (if (and (!= @gpuText "") (!= @gpuText "N/A") (>= (array/len @gpuParts) 5)) { name: (array/nth @gpuParts 0), temp: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 1) "")) " ") 0) "")), memoryUsed: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 2) "")) " ") 0) "")), memoryTotal: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 3) "")) " ") 0) "")), utilization: (str/to-number (default (array/nth (str/split (str/trim (default (array/nth @gpuParts 4) "")) " ") 0) "")) } null),
+                process: (if (and (!= @procText "") (!= @procText "NONE") (>= (array/len @cols) 11)) { pid: (str/to-number (default (array/nth @cols 1) "")), cpu: (str/to-number (default (array/nth @cols 2) "")), memoryMb: (let ((rss (str/to-number (default (array/nth @cols 5) "")))) (if (== @rss null) null (math/round (/ @rss 1024) 0))), elapsed: (array/nth @cols 9), command: (str/join (array/slice @cols 10) " ") } null),
                 epochs: (array/flatten (array/map @lines (fn l (if (validate/pattern @l "Epoch\\s+\\d+\\s*\\|.+\\(\\d+(?:\\.\\d+)?s\\)") [(let ((afterPipe (str/join (array/slice (str/split @l "|") 1) "|")))
             (let ((parts (str/split @afterPipe "(")))
               { epoch: (let ((head (default (array/nth (str/split @l "|") 0) ""))) (str/to-number (str/trim (default (let ((nxi (- (array/len (str/split @head "Epoch")) 1))) (if (>= @nxi 0) (array/nth (str/split @head "Epoch") @nxi) null)) "")))),
@@ -213,9 +199,6 @@ orbital TrainingBoardOrbital {
       TR_CLI_FAILED -> reading when (= @payload.stage "visit")
         (set @entity.collected (array/append @entity.collected (let ((inst (if (>= @entity.cursor 0) (array/nth @entity.found @entity.cursor) null)))
           { instanceId: @inst.instanceId, instanceType: @inst.instanceType, publicIp: @inst.publicIp, launchTime: @inst.launchTime,
-            uptime: (array/nth (object/values (object/pick @entity.noText [(str/concat "x")])) 0),
-            gpu: (array/nth (object/values (object/pick @entity.noGpu [(str/concat "x")])) 0),
-            process: (array/nth (object/values (object/pick @entity.noProcess [(str/concat "x")])) 0),
             epochs: [], logTail: [] })))
         (set @entity.cursor (+ @entity.cursor 1))
         (notify warning (str/concat "ssh could not run: " @payload.error))

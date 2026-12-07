@@ -22,6 +22,7 @@ orbital LoadUserOrbital {
     sentAt : instant? @description "When the request in flight was sent." = null
     stopping : boolean @description "Told to stop once its call in flight answers." = false
     streamLost : boolean @description "The user's live stream ended; it opens a new one before its next request, as a page reconnects." = false
+    streamPending : boolean @description "The user holds a stream it has not opened yet: it opens it once its first request has answered, as a page does." = false
     headers : [HttpHeader] @description "Headers the user sends on every request and its stream; never a credential, which is the credential knob." = []
   }
 
@@ -141,24 +142,14 @@ orbital LoadUserOrbital {
 
     state idle {
       INIT -> idle
-      VU_START -> ticketing when @payload.stream
+      VU_START -> sending
         (set @entity.clientId @payload.clientId)
         (set @entity.headers @payload.headers)
         (set @entity.journey @payload.journey)
         (set @entity.prefix @payload.prefix)
         (set @entity.thinkMs @payload.thinkMs)
-        (set @entity.stream true)
-        (set @entity.pos 0)
-        (set @entity.label "ticket")
-        (set @entity.sentAt @now)
-        (emit LOAD_HTTP_SEND { key: @payload.vu, method: "POST", target: (str/concat @payload.prefix "/api/events/ticket?clientId=" @payload.clientId), headers: (array/concat [{ name: "content-type", value: "application/json" }] @payload.headers), body: (bytes/from-string "{}"), stream: "none" })
-      VU_START -> sending when (not @payload.stream)
-        (set @entity.clientId @payload.clientId)
-        (set @entity.headers @payload.headers)
-        (set @entity.journey @payload.journey)
-        (set @entity.prefix @payload.prefix)
-        (set @entity.thinkMs @payload.thinkMs)
-        (set @entity.stream false)
+        (set @entity.stream @payload.stream)
+        (set @entity.streamPending @payload.stream)
         (set @entity.pos 0)
         (emit VU_NEXT { vu: @payload.vu })
       VU_REPLIED -> idle when (str/endsWith @payload.key "/s")
@@ -233,6 +224,8 @@ orbital LoadUserOrbital {
         (set @entity.sentAt @now)
         (emit LOAD_HTTP_SEND { key: @payload.vu, method: "POST", target: (str/concat @entity.prefix "/api/events/ticket?clientId=" @entity.clientId), headers: (array/concat [{ name: "content-type", value: "application/json" }] @entity.headers), body: (bytes/from-string "{}"), stream: "none" })
       VU_NEXT -> waiting when (and (not @entity.stopping) (not @entity.streamLost))
+        (set @entity.streamLost @entity.streamPending)
+        (set @entity.streamPending false)
         (let ((req (default (array/nth @entity.journey @entity.pos) { label: "", method: "GET", path: "/", body: "" })))
           (do
             (set @entity.label (default (object/get @req "label") ""))

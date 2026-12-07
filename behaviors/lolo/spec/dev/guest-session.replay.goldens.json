@@ -10507,7 +10507,7 @@
            "type": "drawer",
            "isOpen": true,
            "modal": false,
-           "title": "Trace · this behavior",
+           "title": "Trace \u00b7 this behavior",
            "position": "right",
            "width": "min(520px, 92vw)",
            "closeEvent": "GUEST_TRACE_CLOSED",
@@ -10752,7 +10752,7 @@
                    "variant": "caption",
                    "color": "muted",
                    "className": "break-all",
-                   "content": "••••1234"
+                   "content": "\u2022\u2022\u2022\u20221234"
                   },
                   {
                    "type": "button",
@@ -10878,7 +10878,7 @@
                    "variant": "caption",
                    "color": "muted",
                    "className": "break-all",
-                   "content": "••••abcd"
+                   "content": "\u2022\u2022\u2022\u2022abcd"
                   },
                   {
                    "type": "button",
@@ -10932,7 +10932,7 @@
                  "type": "typography",
                  "variant": "caption",
                  "color": "muted",
-                 "content": "slot-x — its name is only known at run time"
+                 "content": "slot-x \u2014 its name is only known at run time"
                 }
                ]
               },
@@ -11091,7 +11091,7 @@
                      "type": "badge",
                      "variant": "neutral",
                      "size": "sm",
-                     "label": "×3"
+                     "label": "\u00d73"
                     }
                    ]
                   },
@@ -11291,7 +11291,7 @@
            "type": "drawer",
            "isOpen": true,
            "modal": false,
-           "title": "Trace · this behavior",
+           "title": "Trace \u00b7 this behavior",
            "position": "right",
            "width": "min(520px, 92vw)",
            "closeEvent": "GUEST_TRACE_CLOSED",
@@ -11536,7 +11536,7 @@
                    "variant": "caption",
                    "color": "muted",
                    "className": "break-all",
-                   "content": "••••1234"
+                   "content": "\u2022\u2022\u2022\u20221234"
                   },
                   null
                  ]
@@ -11772,7 +11772,7 @@
            "type": "drawer",
            "isOpen": true,
            "modal": false,
-           "title": "Trace · this behavior",
+           "title": "Trace \u00b7 this behavior",
            "position": "right",
            "width": "min(520px, 92vw)",
            "closeEvent": "GUEST_TRACE_CLOSED",
@@ -15675,7 +15675,6 @@
            "k": "3"
           }
          },
-         "emitted": null,
          "seq": 3
         },
         {
@@ -15699,7 +15698,6 @@
            "k": "4"
           }
          },
-         "emitted": null,
          "seq": 4
         }
        ]
@@ -16293,9 +16291,6 @@
          "kind": "push",
          "clientId": "tab-1",
          "target": "origin",
-         "orbitalName": null,
-         "request": null,
-         "response": null,
          "emitted": {
           "event": "BUILD_COMPLETE",
           "payload": {
@@ -18073,6 +18068,155 @@
          "guest": "g1",
          "leg": "leg-7",
          "error": "boom"
+        }
+       }
+      ]
+     },
+     "trait": "GuestSession"
+    }
+   ]
+  },
+  {
+   "id": "G-CROSS-717: a leg answered SESSION_ENDED remounts the guest at its route",
+   "steps": [
+    {
+     "from": "live",
+     "entity": {
+      "id": "g",
+      "guestHandle": "g1",
+      "guestLeg": "leg-7",
+      "guestLostHandle": "",
+      "guestRoute": "/tasks"
+     },
+     "event": "GUEST_LEG_FAILED",
+     "payload": {
+      "error": "session g1 ended: mount again with the frames the client holds",
+      "errors": [
+       {
+        "code": "SESSION_ENDED",
+        "message": "session ended"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "exactEmits": [
+       {
+        "event": "GUEST_LEG_DONE",
+        "payload": {
+         "guest": "g1",
+         "leg": "leg-7",
+         "error": "session g1 ended: mount again with the frames the client holds"
+        }
+       },
+       {
+        "event": "GUEST_NAVIGATE_FAILED",
+        "payload": {
+         "error": "program/navigate: no open guest 'g1' (it was never opened or is closed)",
+         "errors": [
+          {
+           "kind": "closed",
+           "message": "program/navigate: no open guest 'g1' (it was never opened or is closed)"
+          }
+         ],
+         "kind": "closed"
+        }
+       },
+       {
+        "event": "GUEST_NOTICE",
+        "payload": {
+         "message": "program/navigate: no open guest 'g1' (it was never opened or is closed)"
+        }
+       }
+      ]
+     },
+     "trait": "GuestSession"
+    }
+   ]
+  },
+  {
+   "id": "G-CROSS-717: a local guest whose leg answered SESSION_ENDED remounts through the local op",
+   "steps": [
+    {
+     "from": "live",
+     "entity": {
+      "id": "g",
+      "guestHandle": "g1",
+      "guestLeg": "leg-7",
+      "guestLostHandle": "",
+      "guestRoute": "/tasks",
+      "guestLocal": true
+     },
+     "event": "GUEST_LEG_FAILED",
+     "payload": {
+      "error": "session g1 ended: mount again with the frames the client holds",
+      "errors": [
+       {
+        "code": "SESSION_ENDED",
+        "message": "session ended"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "exactEmits": [
+       {
+        "event": "GUEST_LEG_DONE",
+        "payload": {
+         "guest": "g1",
+         "leg": "leg-7",
+         "error": "session g1 ended: mount again with the frames the client holds"
+        }
+       },
+       {
+        "event": "GUEST_LOCAL_OP",
+        "payload": {
+         "kind": "navigate",
+         "guest": "g1",
+         "route": "/tasks",
+         "remount": true
+        }
+       }
+      ]
+     },
+     "trait": "GuestSession"
+    }
+   ]
+  },
+  {
+   "id": "control: a leg failure with another code does not remount",
+   "steps": [
+    {
+     "from": "live",
+     "entity": {
+      "id": "g",
+      "guestHandle": "g1",
+      "guestLeg": "leg-7",
+      "guestLostHandle": "",
+      "guestRoute": "/tasks"
+     },
+     "event": "GUEST_LEG_FAILED",
+     "payload": {
+      "error": "session g1 ended: mount again with the frames the client holds",
+      "errors": [
+       {
+        "code": "OTHER",
+        "message": "x"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "exactEmits": [
+       {
+        "event": "GUEST_LEG_DONE",
+        "payload": {
+         "guest": "g1",
+         "leg": "leg-7",
+         "error": "session g1 ended: mount again with the frames the client holds"
         }
        }
       ]

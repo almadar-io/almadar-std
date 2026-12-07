@@ -8,8 +8,6 @@ orbital StatusLifecycleOrbital {
 
     type ChangeStatusRequested = Event { id : string, from : string, to : string } "Rename via traitOverrides.events to the host's status-change action (e.g. CONTRACT_STATUS_CHANGE). Carries the record id, its current status, and the requested status."
 
-    type StatusChanged = Event { entityId : string, status : string } "Re-emitted per record after a legal transition; rename to wire downstream reactions (notify, audit, archive)."
-
     type StatusPersisted = Event StatusRecord "Internal: the status write landed; carries the persisted row flat."
 
     type StatusChangeFailed = Event { error : string, code : string } "Internal: persist of the new status failed."
@@ -23,7 +21,7 @@ orbital StatusLifecycleOrbital {
     status : string @description "Current lifecycle status of the record." @synonyms "state, stage, phase" = ""
   }
 
-  trait StatusMachine -> @rebindable StatusRecord {
+  trait StatusMachine (s : Type = string) -> @rebindable StatusRecord {
     initial: idle
 
     state idle {
@@ -44,8 +42,9 @@ orbital StatusLifecycleOrbital {
     emits {
       StatusChanged -> external {
         entityId : string
-        status : string
+        status : s
       }
+        @description "Re-emitted per record after a legal transition; rename to wire downstream reactions (notify, audit, archive). `status` carries the composer's status type: bind it at the call site with `:: s <StatusType>`."
       StatusPersisted
       StatusChangeFailed -> external {
         error : string

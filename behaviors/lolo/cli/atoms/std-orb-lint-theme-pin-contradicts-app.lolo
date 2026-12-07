@@ -46,7 +46,7 @@ orbital OrbLintThemePinContradictsAppOrbital {
                     (let ((divergent (array/sort (array/filter @pins (fn p (!= @p @appKey))))))
                       (if (= (array/len @divergent) 0)
                         []
-                        [{ code: @config.codes.themePinContradictsApp.code, path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].theme"), message: (str/concat (object/get @orb "name" "") " pins theme " (str/join (array/map @divergent (fn p (str/concat @dq @p @dq))) ", ") " while the app declares " @dq @appKey @dq " at the app level"), suggestion: (str/concat (quote "remove the config pin so the orbital inherits the app theme via @currentTheme - or, for a deliberate per-orbital override, declare it as the orbital's own `theme ") @dq "<key>" @dq "`"), severity: "error" }])))))))))))
+                        (let ((fnd : [OrbFinding] [{ code: @config.codes.themePinContradictsApp.code, path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].theme"), message: (str/concat (object/get @orb "name" "") " pins theme " (str/join (array/map @divergent (fn p (str/concat @dq @p @dq))) ", ") " while the app declares " @dq @appKey @dq " at the app level"), suggestion: (str/concat (quote "remove the config pin so the orbital inherits the app theme via @currentTheme - or, for a deliberate per-orbital override, declare it as the orbital's own `theme ") @dq "<key>" @dq "`"), severity: "error" }])) @fnd))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "theme-pin-contradicts-app", scope: @entity.scope, findings: @entity.findings })

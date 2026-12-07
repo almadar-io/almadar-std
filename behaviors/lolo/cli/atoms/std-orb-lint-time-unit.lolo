@@ -67,7 +67,7 @@ orbital OrbLintTimeUnitOrbital {
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
         (set @entity.findings (if @entity.shapesUnread
-  [{ code: @config.codes.lintOperatorShapesUnread.code, path: "operators", message: "the installed @almadar/std operator table does not match the operator shape type, so the time operators' unit literals are unknown", suggestion: "Reinstall @almadar/std so its operator table declares the params of every operator", severity: "error" }]
+  [(let ((out : OrbFinding { code: @config.codes.lintOperatorShapesUnread.code, path: "operators", message: "the installed @almadar/std operator table does not match the operator shape type, so the time operators' unit literals are unknown", suggestion: "Reinstall @almadar/std so its operator table declares the params of every operator", severity: "error" })) @out)]
   (let ((units @entity.units) (heads (object/keys @entity.units)) (nohits : [TimeHit] []) (noroots : [TimeRoot] []) (nostr : [string] []) (orbitals : [TimeOrbital] (object/get @payload.program "orbitals" [])))
     (let ((roots : [TimeRoot] (array/flatten
   (array/map (array/range 0 (array/len @orbitals))
@@ -115,7 +115,7 @@ orbital OrbLintTimeUnitOrbital {
               (if (= @res null)
                 @nohits
                 (array/map @res
-                  (fn h { code: @config.codes.opInvalidTimeUnit.code, path: (str/concat (object/get @r "w" "") (object/get @h "rel" "")), message: (str/concat "'" (object/get @h "unit" "") "' is not a time unit. `" (object/get @h "op" "") "` accepts: " (str/join (object/get @h "values" @nostr) ", ") ". An unknown unit throws at evaluation time, and inside a read predicate that silently drops every row."), suggestion: "", severity: "error" })))))))))))
+                  (fn h (let ((out : OrbFinding { code: @config.codes.opInvalidTimeUnit.code, path: (str/concat (object/get @r "w" "") (object/get @h "rel" "")), message: (str/concat "'" (object/get @h "unit" "") "' is not a time unit. `" (object/get @h "op" "") "` accepts: " (str/join (object/get @h "values" @nostr) ", ") ". An unknown unit throws at evaluation time, and inside a read predicate that silently drops every row."), suggestion: "", severity: "error" })) @out))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "time-unit", scope: @entity.scope, findings: @entity.findings })

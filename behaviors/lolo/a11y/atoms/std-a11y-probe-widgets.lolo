@@ -70,7 +70,7 @@ orbital WidgetsOrbital {
         (emit PROBE_FAILED { key: @entity.runKey, probe: "widgets", error: @payload.error, code: "probe_page_failed" })
       WIDGET_START -> focusing
         (set @entity.cur (default (array/nth @entity.widgets @entity.w) @entity.cur))
-        (set @entity.pattern (let ((x (default (array/nth @entity.widgets @entity.w) @entity.cur))) (default (array/find @config.patterns (fn p (= @p.role @x.role))) @entity.pattern)))
+        (set @entity.pattern (let ((x (default (array/nth @entity.widgets @entity.w) @entity.cur)) (ps : [WidgetPattern] @config.patterns)) (default (array/find @ps (fn p (= @p.role @x.role))) @entity.pattern)))
         (let ((x (array/nth @entity.widgets @entity.w)))
           (let ((p (array/find @config.patterns (fn p (= @p.role @x.role)))))
             (emit PAGE_MEASURE { key: (str/concat @entity.runKey ":focus"), expression: (str/concat "(" @config.stateMeasure ")(" (json/stringify @x.selector) "," (json/stringify @p.focus) "," (json/stringify @p.focusTrigger) ",true)") })))

@@ -5,7 +5,7 @@ app std-rasm-pin [
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
-type RasmPinShape = { width : number?, height : number?, margin : number? }
+type RasmPinShape = { width : number?, height : number?, margin : number?, inset : number? }
 
 orbital RasmPinOrbital {
   entity RasmPinRun [runtime] {
@@ -38,8 +38,8 @@ orbital RasmPinOrbital {
         (emit PIN_PLACE { })
       RASM_BREAKPOINT -> ready when (not (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant)))
       PIN_PLACE -> ready when (and @config.enabled (!= @entity.rect null) (or (= @config.edge "top") (> @entity.viewH 0)))
-        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin))) (let ((r @entity.rect)) (let ((w (math/min @cw (- @r.w (+ (* 2 @cm) @config.inset)))))
-          (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if (= (= @entity.dir "rtl") (= @config.side "end")) (+ @r.x (+ @cm @config.inset)) (- (+ @r.x @r.w) (+ @w (+ @cm @config.inset)))), y: (if (= @config.edge "bottom") (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: @w, h: @ch } }] })))))
+        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin)) (ci (default (if (= @sh null) null @sh.inset) @config.inset))) (let ((r @entity.rect)) (let ((w (math/min @cw (- @r.w (+ (* 2 @cm) @ci)))))
+          (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if (= (= @entity.dir "rtl") (= @config.side "end")) (+ @r.x (+ @cm @ci)) (- (+ @r.x @r.w) (+ @w (+ @cm @ci)))), y: (if (= @config.edge "bottom") (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: @w, h: @ch } }] })))))
       PIN_PLACE -> ready when (not (and @config.enabled (!= @entity.rect null) (or (= @config.edge "top") (> @entity.viewH 0))))
     }
 
@@ -61,7 +61,7 @@ orbital RasmPinOrbital {
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the surface height: a bottom-edge child sits that far down from the anchor's top."
       RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
-        @description "With variantBy \"breakpoint\": the size is the first name of chain (the announced breakpoint, then each smaller declared one) that `variants` holds; none keeps the configured width, height and margin."
+        @description "With variantBy \"breakpoint\": the size is the first name of chain (the announced breakpoint, then each smaller declared one) that `variants` holds; none keeps the configured width, height, margin and inset."
     }
 
     config {
@@ -107,7 +107,7 @@ orbital RasmPinOrbital {
         @tier "presentation"
       variants : Map string RasmPinShape = {}
         @label "Variants"
-        @description "Sizes by breakpoint name (phone, tablet, desktop, wide); a field left out keeps the configured width, height or margin."
+        @description "Sizes by breakpoint name (phone, tablet, desktop, wide); a field left out keeps the configured width, height, margin or inset."
         @tier "presentation"
     }
   }

@@ -43,7 +43,7 @@ orbital OrbLintListenTriggerOrbital {
                   (let ((handled (let ((sm (object/get @t "stateMachine"))) (if (= @sm null) [] (array/map (object/get @sm "transitions" []) (fn x (object/get @x "event"))))))
                         (lsn (object/get @t "listens" [])))
                     (array/map (array/filter @lsn (fn l (not (array/includes @handled (object/get @l "triggers" (object/get @l "event"))))))
-                      (fn l { code: @config.codes.xListenTriggerUnmatched.code, path: (str/concat "orbitals." (object/get @o "name") ".traits." (object/get @t "name") ".listens"), message: (str/concat "Listen entry in '" (object/get @o "name") "." (object/get @t "name") "' triggers '" (object/get @l "triggers" (object/get @l "event")) "' but no transition in the same trait reacts to it."), suggestion: "Add a transition whose event matches the listen trigger, or fix the `-> TRIGGER` to name an event the trait's state machine handles.", severity: "error" })))))))))))))
+                      (fn l (let ((fd : OrbFinding { code: @config.codes.xListenTriggerUnmatched.code, path: (str/concat "orbitals." (object/get @o "name") ".traits." (object/get @t "name") ".listens"), message: (str/concat "Listen entry in '" (object/get @o "name") "." (object/get @t "name") "' triggers '" (object/get @l "triggers" (object/get @l "event")) "' but no transition in the same trait reacts to it."), suggestion: "Add a transition whose event matches the listen trigger, or fix the `-> TRIGGER` to name an event the trait's state machine handles.", severity: "error" })) @fd))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "listen-trigger", scope: @entity.scope, findings: @entity.findings })

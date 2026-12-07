@@ -5,6 +5,15 @@ app std-job-runner [
 uses Queue from "std/behaviors/std-queue"
 
 orbital JobRunnerOrbital {
+  entity SchedulerState [runtime] {
+    id : string!
+    jobId : string @description "The job being scheduled, cancelled or the template being stopped." = ""
+    when : "now" | "tonight" @description "The queue choice of the SCHEDULE in flight." = "now"
+    nightly : boolean @description "True when the SCHEDULE in flight also stores a template." = false
+    tid : string @description "The template row id of the SCHEDULE in flight; blank when not nightly." = ""
+    position : number @description "The queue position answered for the job." = 0
+  }
+
   entity RunnerJob [persistent: runner_jobs] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -30,15 +39,6 @@ orbital JobRunnerOrbital {
     finishedAt : instant @description "When the job ended." = "1970-01-01T00:00:00Z"
   }
 
-  entity SchedulerState [runtime] {
-    id : string!
-    jobId : string @description "The job being scheduled, cancelled or the template being stopped." = ""
-    when : string @description "The queue choice of the SCHEDULE in flight." = "now"
-    nightly : boolean @description "True when the SCHEDULE in flight also stores a template." = false
-    tid : string @description "The template row id of the SCHEDULE in flight; blank when not nightly." = ""
-    position : number @description "The queue position answered for the job." = 0
-  }
-
   entity RunnerState [runtime] {
     id : string!
     jobId : string @description "The job being run; blank when idle." = ""
@@ -50,7 +50,7 @@ orbital JobRunnerOrbital {
     resultUrl : string = ""
     error : string = ""
     stage : string = ""
-    status : string @description "The end the job reached: completed or failed." = ""
+    status : "completed" | "failed" | "dead" @description "The end the job reached: completed or failed." = "failed"
     refillTplId : string @description "The template being re-queued." = ""
     refillJobId : string @description "The job copied from that template." = ""
     cutoff : instant @description "A template whose lastRunAt is before this instant is due." = "1970-01-01T00:00:00Z"

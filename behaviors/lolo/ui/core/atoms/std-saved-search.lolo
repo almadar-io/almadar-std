@@ -257,7 +257,56 @@ orbital SavedSearchOrbital {
       RENAME -> editing
         (set @entity.name ?value)
       CHANGE_FREQUENCY -> editing
-        (set @entity.alertFrequency ?value)
+        (set @entity.alertFrequency (if (array/includes ["instant", "daily", "weekly"] @payload.value) @payload.value @entity.alertFrequency))
+        (render-ui main {
+          children: [{
+            children: [{ name: pencil, size: lg, type: icon }, {
+              content: "Edit saved search"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            action: RENAME
+            placeholder: Name
+            label: "Saved search name"
+            type: input
+            value: @entity.name
+          }, {
+            action: CHANGE_FREQUENCY
+            aria-label: "Alert frequency"
+            options: [{ label: Instant, value: instant }, { label: Daily, value: daily }, { label: Weekly, value: weekly }]
+            placeholder: "Alert frequency"
+            type: select
+            value: @entity.alertFrequency
+          }, {
+            checked: @entity.alertEnabled
+            label: "Alerts enabled"
+            type: switch
+          }, {
+            children: [{
+              action: SAVE
+              icon: check
+              label: Save
+              type: button
+              variant: primary
+            }, {
+              action: CANCEL
+              icon: x
+              label: Cancel
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       SAVE -> browsing
         (persist update SavedSearch @entity {
           emit: { failure: SavedSearchLoadFailed, success: SavedSearchUpdated }

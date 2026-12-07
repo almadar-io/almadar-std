@@ -486,6 +486,182 @@
           }
         }
       ]
+    },
+    {
+      "id": "a stat the fs grant refuses answers 403, not 404",
+      "entity": {
+        "id": "static-9",
+        "requestId": 9,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [
+          "dist/client/index.html"
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "STATIC_MISS",
+          "payload": {
+            "error": "os/stat: dist/client/index.html is not granted for Read",
+            "kind": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 9,
+                  "status": 403
+                }
+              },
+              {
+                "event": "REQUEST_ANSWERED",
+                "payload": {
+                  "requestId": 9,
+                  "status": 403
+                }
+              },
+              {
+                "event": "STATIC_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a read the fs grant refuses answers 403, not 404",
+      "entity": {
+        "id": "static-9",
+        "requestId": 9,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [
+          "dist/client/index.html"
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "STATIC_UNREAD",
+          "payload": {
+            "error": "os/read-file: dist/client/index.html is not granted for Read",
+            "kind": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 9,
+                  "status": 403
+                }
+              },
+              {
+                "event": "REQUEST_ANSWERED",
+                "payload": {
+                  "requestId": 9,
+                  "status": 403
+                }
+              },
+              {
+                "event": "STATIC_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a stat that finds no file still advances to the next candidate",
+      "entity": {
+        "id": "static-9",
+        "requestId": 9,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [
+          "dist/client/index.html"
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "STATIC_MISS",
+          "payload": {
+            "error": "not found",
+            "kind": "not-found"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "STATIC_ADVANCE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a read that fails for another reason still answers 404",
+      "entity": {
+        "id": "static-9",
+        "requestId": 9,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [
+          "dist/client/index.html"
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "STATIC_UNREAD",
+          "payload": {
+            "error": "io",
+            "kind": "io"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "STATIC_MISSING",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

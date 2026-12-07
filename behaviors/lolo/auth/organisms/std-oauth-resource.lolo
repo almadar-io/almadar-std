@@ -10,6 +10,7 @@ app std-oauth-resource [
 
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
+uses NotFound from "std/behaviors/std-not-found"
 
 type OAuthCodeReply = { code : string! }
 type OAuthErrorReply = { error : string! }
@@ -239,4 +240,8 @@ orbital OAuthResourceOrbital {
 
   page "/oauth/authorize?client_id&redirect_uri&state&code_challenge&code_challenge_method&response_type&resource&scope" as OAuthAuthorize -> OAuthConsent, OAuthCodeAsk, OAuthHttp, OAuthHttpFrame [access: authenticated]
   page boot as OAuthResourceStart -> OAuthMetadata
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/oauth/authorize" }
 }

@@ -72,6 +72,7 @@ orbital OrbProfileOrbital {
     hot : [ProfileHotFunction] = []
     hotSamples : number = 0
     hotError : string = ""
+    hotFile : string = ""
     tableReady : boolean = false
     steps : [ProfileRanked] = []
     effects : [ProfileRanked] = []
@@ -225,7 +226,9 @@ orbital OrbProfileOrbital {
       INIT -> ready
       PROFILE_CALLED -> ready when (== (json/parse (default @payload.rawBody "") ProfileArgs) null)
         (emit PROFILE_ANSWERED { status: 500, body: "profile: the call's arguments could not be read" })
-      PROFILE_CALLED -> starting when (!= (json/parse (default @payload.rawBody "") ProfileArgs) null)
+      PROFILE_CALLED -> ready when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--sampled", "--samply"] @a))))))
+        (emit PROFILE_ANSWERED { status: 400, body: "usage: orb profile <program.lolo> | catalog | launchpad [--limit N] [--only a,b] [--report json] [--samply] [--pid N] [--settle MS] [--cycles N] [--heap] [--cpu] [--clicks] [--machine [full]] [--base URL]" })
+      PROFILE_CALLED -> starting when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (not (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--sampled", "--samply"] @a)))))))
         (let ((args : ProfileArgs (json/parse (default @payload.rawBody "") ProfileArgs)))
           (let ((argv @args.argv))
             (do
@@ -301,7 +304,10 @@ orbital OrbProfileOrbital {
         (let ((functions : [ProfileHotFunction] ?functions))
           (emit PROFILE_ANSWERED { status: 200, body: (str/join (array/concat
             [?output, (str/concat "Hot functions of the walking process (samply, " ?samples " samples at 100 Hz; self | total samples, self CPU ms)")]
-            (array/map (array/take @functions 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))) "\n") }))
+            (array/map @functions (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+            ["", "Hot frames by inclusive time (samply, self | total samples, self CPU ms)"]
+            (array/map (array/sort @functions "totalSamples" "desc") (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+            ["", (str/concat "Saved samply profile: " ?file)]) "\n") }))
       PROFILE_HOT -> ready when (and (= @entity.report "json") (== (json/parse ?output ProfileReportJson) null))
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile: the sampled run's report is not the profile report: " ?output) })
       PROFILE_HOT -> ready when (and (= @entity.report "json") (!= (json/parse ?output ProfileReportJson) null))
@@ -327,7 +333,7 @@ orbital OrbProfileOrbital {
     state walking {
       INIT -> walking
       PROFILE_FILE_START -> walking
-        (emit PROFILE_WALK_START { file: @entity.file, cwd: @entity.cwd, cost: true, validate: false })
+        (emit PROFILE_WALK_START { file: (if (os/path-is-absolute @entity.file) (os/path-relative @entity.cwd @entity.file) @entity.file), cwd: @entity.cwd, cost: true, validate: false })
       PROFILE_NEXT -> walking when (< @entity.index (array/len @entity.queue))
         (set @entity.current (default (array/nth @entity.queue @entity.index) ""))
         (log (str/concat "profile " (+ @entity.index 1) "/" (array/len @entity.queue) " " (default (array/nth @entity.queue @entity.index) "")))
@@ -521,7 +527,12 @@ orbital OrbProfileOrbital {
               (if @entity.samply
                 (array/concat
                   ["", (if (!= @entity.hotError "") (str/concat "Hot functions in the launchpad: samply failed: " @entity.hotError) (str/concat "Hot functions in the launchpad process (samply, " @entity.hotSamples " samples at 100 Hz; self | total samples, self CPU ms)"))]
-                  (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")"))))
+                  (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                  (if (!= @entity.hotError "") []
+                    (array/concat
+                      ["", "Hot frames by inclusive time in the launchpad process (samply, self | total samples, self CPU ms)"]
+                      (array/map (array/take (array/sort @entity.hot "totalSamples" "desc") 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                      ["", (str/concat "Saved samply profile: " @entity.hotFile)])))
                 ["", "Hot functions in the launchpad: not sampled (run with --samply)."])
               ["", "Not measured by this pass: the launchpad kernel's cost per step (its guests run in its own process; see orb profile catalog for kernel cost per behavior)."]) "\n")) }))))
       INIT -> reporting
@@ -535,6 +546,7 @@ orbital OrbProfileOrbital {
         (emit PROFILE_FINISH {})
       PROFILE_HOT -> reporting
         (set @entity.hot ?functions)
+        (set @entity.hotFile ?file)
         (set @entity.hotSamples ?samples)
         (set @entity.samplyState "done")
         (emit PROFILE_FINISH {})
@@ -548,7 +560,7 @@ orbital OrbProfileOrbital {
           (let ((slowest (array/sort @entity.results "ms" "desc"))
                 (rssValues (array/map @entity.rss (fn r @r.rssBytes)))
                 (totalMs (time/diff @now (default @entity.runStartedAt @now) "ms")))
-            (emit PROFILE_ANSWERED { status: 200, body: (if (= @entity.report "json")
+            (emit PROFILE_ANSWERED { status: (if (and (= @entity.mode "file") (or (= (array/len @entity.results) 0) (array/some @entity.results (fn r (!= @r.status 200))))) 500 200), body: (if (= @entity.report "json")
               (json/stringify { behaviors: @slowest, steps: @steps, effects: @effects, unmeasured: @entity.unmeasured, rss: @entity.rss, held: @entity.held, totalMs: @totalMs,
                 hotFunctions: @entity.hot, hotSamples: @entity.hotSamples, hotError: @entity.hotError,
                 notMeasured: ["browser main thread and heap (std-cdp-profile)", "memory a closed guest leaves behind (program/open per behavior)", "the registered program's own memory (G-ORBITAL-CORE-193)"] })
@@ -566,7 +578,12 @@ orbital OrbProfileOrbital {
                 (if @entity.samply
                   (array/concat
                     ["", (if (!= @entity.hotError "") (str/concat "Hot functions: samply failed: " @entity.hotError) (str/concat "Hot functions of this process (samply, " @entity.hotSamples " samples at 100 Hz; self | total samples, self CPU ms)"))]
-                    (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")"))))
+                    (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                    (if (!= @entity.hotError "") []
+                      (array/concat
+                        ["", "Hot frames by inclusive time (samply, self | total samples, self CPU ms)"]
+                        (array/map (array/take (array/sort @entity.hot "totalSamples" "desc") 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                        ["", (str/concat "Saved samply profile: " @entity.hotFile)])))
                   ["", (if @entity.sampled "Hot functions: sampled by the parent run, below." "Hot functions: not sampled (run with --samply).")])
                 ["", "Not measured by this run yet: the browser's main thread and heap, memory a closed guest leaves behind, the registered program's own memory (G-ORBITAL-CORE-193)."]) "\n")) })))
     }
@@ -651,7 +668,7 @@ orbital OrbProfileOrbital {
       ProfileSamply.SAMPLY_STARTED -> PROFILE_SAMPLY_STARTED
       PROFILE_SAMPLY_STARTED { key : string! }
       ProfileSamply.SAMPLY_HOT -> PROFILE_HOT
-      PROFILE_HOT { key : string!, startTime : number!, samples : number!, cpuUs : number!, functions : [ProfileHotFunction]!, output : string! }
+      PROFILE_HOT { key : string!, startTime : number!, samples : number!, cpuUs : number!, functions : [ProfileHotFunction]!, output : string!, file : string! }
       ProfileSamply.SAMPLY_FAILED -> PROFILE_SAMPLY_FAILED
       PROFILE_SAMPLY_FAILED { key : string!, code : string!, error : string! }
       PROFILE_CHROME_READY { browser : string!, targetId : string! }

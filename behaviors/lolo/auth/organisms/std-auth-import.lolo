@@ -12,6 +12,12 @@ type ExportUser = { localId : string!, email : string, emailVerified : boolean, 
 type AuthExport = { users : [ExportUser]! }
 
 orbital AuthImportOrbital {
+  entity ImportRun [runtime] {
+    id : string!
+    users : [ExportUser] = []
+    cursor : number = 0
+  }
+
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
     @create none "The import writes accounts as the program, server side."
@@ -27,12 +33,6 @@ orbital AuthImportOrbital {
     passwordSalt : string @description "Always empty on import; the issuer draws a fresh salt when the person sets a password." = ""
     passwordResetRequired : boolean @description "True for an account that had a Firebase password." = false
     createdAt : instant @description "When the account was imported."
-  }
-
-  entity ImportRun [runtime] {
-    id : string!
-    users : [ExportUser] = []
-    cursor : number = 0
   }
 
   trait AuthImport -> ImportRun {

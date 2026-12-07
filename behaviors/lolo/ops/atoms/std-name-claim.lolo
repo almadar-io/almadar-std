@@ -4,6 +4,16 @@ app std-name-claim [
 ]
 uses Spec from "almadar-std/name-claim"
 orbital NameClaimOrbital {
+  entity NameClaimRun [runtime] {
+    id : string!
+    name : string @description "The name being claimed." = ""
+    holder : string @description "The holder claiming it." = ""
+    keepHeld : boolean @description "Whether the holder must keep the name it already holds." = false
+    held : string @description "The name the holder held when the claim began; empty for none." = ""
+    heldRow : boolean @description "Whether the holder has a record yet." = false
+    asking : string @description "The name or holder a NAME_OF / HOLDER_OF read is for." = ""
+  }
+
   entity NameLock [persistent: name_locks] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -21,16 +31,6 @@ orbital NameClaimOrbital {
     @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The holder."
     name : string! @description "The name it holds."
-  }
-
-  entity NameClaimRun [runtime] {
-    id : string!
-    name : string @description "The name being claimed." = ""
-    holder : string @description "The holder claiming it." = ""
-    keepHeld : boolean @description "Whether the holder must keep the name it already holds." = false
-    held : string @description "The name the holder held when the claim began; empty for none." = ""
-    heldRow : boolean @description "Whether the holder has a record yet." = false
-    asking : string @description "The name or holder a NAME_OF / HOLDER_OF read is for." = ""
   }
 
   trait NameClaimer -> NameClaimRun [optimistic] {

@@ -638,12 +638,13 @@ orbital OrbBehaviorsOrbital {
         (emit BV_SOURCES { paths: @entity.vpaths })
       BEHAVIORS_STDIN -> working
         (os/read-file "/dev/fd/0" { emit: { success: STDIN_READ, failure: STDIN_FAILED } })
-      STDIN_READ -> working when (not @entity.knobVectors)
+      STDIN_READ -> working when (or (not @entity.knobVectors) (= (default (object/get (default (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) { behavior: "" }) "trait") "") ""))
         (behavior/describe (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) {
           emit: { success: TRAIT_DESCRIBED, failure: BEHAVIORS_FAILED }
         })
-      STDIN_READ -> ready when @entity.knobVectors
-        (emit BEHAVIORS_ANSWERED { status: 501, body: "", stderr: "describe -: --knob-vectors is not carried for a value read from stdin" })
+      STDIN_READ -> working when (and @entity.knobVectors (!= (default (object/get (default (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) { behavior: "" }) "trait") "") ""))
+        (set @entity.spec (let ((v (default (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) { behavior: "" }))) (str/concat (object/get @v "behavior") ".traits." (default (object/get @v "trait") ""))))
+        (emit BEHAVIORS_DESCRIBE { })
       BEHAVIORS_SOURCE -> working
         (behavior/source { behavior: (array/first (str/split @entity.spec ".traits.")) } {
           emit: { success: SOURCED, failure: BEHAVIORS_FAILED }

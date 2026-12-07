@@ -1,6 +1,6 @@
 app std-knowledge-base [
   version: "1.0.0",
-  description: "std-knowledge-base — an embedded knowledge base over chunk rows. A source document of a caller-declared kind is added page by page with KB_ADD: each page is cut with the paragraph chunker, the chunks are stored as KbChunk rows with their source, page, fetch time and sha256, and the meaning index embeds them. Re-adding a document with the same sha256 changes nothing; a changed sha256 replaces that document's chunks. KB_SEARCH answers the nearest chunks with their source, page and score, optionally limited to some kinds. KB_LIST answers every chunk of the asked kinds in document, page and chunk order, or fails when there are more than the store reads; KB_REMOVE deletes a document's chunks. KB_ASK searches, then asks the grounded answer step with those chunks as passages and maps each cited passage back to its document, source and page. Embeddings and answers go through the configured provider (OpenRouter by default). The document kinds a caller indexes are its vocabulary: it retypes `kind` and sets KbIndex `indexedTypes` at its call site.",
+  description: "std-knowledge-base — an embedded knowledge base over chunk rows. A source document of a caller-declared kind is added page by page with KB_ADD: each page is cut with the paragraph chunker, the chunks are stored as KbChunk rows with their source, page, fetch time and sha256, and the meaning index embeds them. Re-adding a document with the same sha256 changes nothing; a changed sha256 replaces that document's chunks. KB_SEARCH answers the nearest chunks with their source, page and score, optionally limited to some kinds. KB_LIST answers every chunk of the asked kinds in document, page and chunk order, or fails when there are more than the store reads; KB_REMOVE deletes a document's chunks; KB_REINDEX re-embeds every chunk of a knowledge base with the current embedding model, leaving the rows in place when the index fails, so a composer whose rows were embedded by an older model makes them searchable again. KB_ASK searches, then asks the grounded answer step with those chunks as passages and maps each cited passage back to its document, source and page. Embeddings and answers go through the configured provider (OpenRouter by default). The document kinds a caller indexes are its vocabulary: it retypes `kind` and sets KbIndex `indexedTypes` at its call site.",
   net: { "openrouter.ai:443": [tcp] },
 ]
 ;; @capabilities "knowledge base, add a document, chunk and index pages, semantic search with sources, grounded answer with citations"
@@ -14,7 +14,7 @@ orbital KnowledgeBaseOrbital {
     page : number!
     text : string!
   }
-  type KbQueued = { op : "add" | "search" | "ask" | "list" | "remove"!, key : string!, docId : string!, source : string!, kind : KbKind!, sha256 : string!, pages : [KbPage]!, query : string!, k : number, kinds : [KbKind] }
+  type KbQueued = { op : "add" | "search" | "ask" | "list" | "remove" | "reindex"!, key : string!, graphId : string, docId : string!, source : string!, kind : KbKind!, sha256 : string!, pages : [KbPage]!, query : string!, k : number, kinds : [KbKind] }
   type KbCut = {
     id : string!
     docId : string!
@@ -119,6 +119,7 @@ orbital KnowledgeBaseOrbital {
     @update (or (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["graphId", "nodeType"], nearest: { field: "embedding", dimension: 1024 } }
+    @index { fields: ["graphId"] }
     @index { fields: ["docId"] }
     @index { fields: ["kind"] }
     id : string!
@@ -142,7 +143,8 @@ orbital KnowledgeBaseOrbital {
     id : string!
     key : string = ""
     askNo : number @description "Counts the store asks of this run, so two asks never carry an identical payload (EXEC-QUEUE-4 collapses identical deliveries in one dispatch)." = 0
-    mode : "add" | "search" | "ask" | "list" | "remove" = add
+    mode : "add" | "search" | "ask" | "list" | "remove" | "reindex" = add
+    graphId : string = ""
     docId : string = ""
     source : string = ""
     kind : KbKind = "page"
@@ -157,7 +159,7 @@ orbital KnowledgeBaseOrbital {
     message : string = ""
     removed : number = 0
     queue : [KbQueued] @description "The requests waiting their turn, oldest first; the head starts when the running one ends." = []
-    status : "idle" | "looking" | "clearing" | "chunking" | "storing" | "indexing" | "rollingBack" | "searching" | "fetching" | "answering" | "listing" | "removeLooking" | "removeClearing" = idle
+    status : "idle" | "looking" | "clearing" | "chunking" | "storing" | "indexing" | "rollingBack" | "searching" | "fetching" | "answering" | "listing" | "removeLooking" | "removeClearing" | "reindexFetching" | "reindexing" = idle
   }
 
   trait KbChunkParagraph = Chunker.traits.ChunkerRun {
@@ -184,7 +186,7 @@ orbital KnowledgeBaseOrbital {
     config {
       embedProvider: openrouter
       embedBasePath: "/api/v1"
-      embedModel: "baai/bge-base-en-v1.5"
+      embedModel: "baai/bge-m3"
     }
     listens {
       KbIndex.KB_LLM_EMBED -> LLM_EMBED
@@ -367,6 +369,13 @@ orbital KnowledgeBaseOrbital {
         (let ((docs : [string] (array/sort (array/unique (array/map ?data (fn r (default @r.docId "")))))))
           (emit KB_LISTED_ROWS { rows: (array/flatten (array/map @docs (fn d (array/map (array/sort (array/map (array/filter ?data (fn r (== (default @r.docId "") @d))) (fn r { id: @r.id, docId: (default @r.docId ""), source: (default @r.source ""), kind: (default @r.kind "page"), page: (default @r.page 0), text: (default @r.text ""), ord: (+ (* (default @r.page 0) 1000000) (default (str/to-number (default (array/last (str/split @r.id "#")) "0")) 0)) })) "ord") (fn o { id: @o.id, docId: @o.docId, source: @o.source, kind: @o.kind, page: @o.page, text: @o.text }))))) }))
 
+      KB_REINDEX_ROWS -> idle
+        (fetch KbChunk { filter: (= (object/get @entity graphId) ?graphId), limit: @config.maxChunks, emit: { success: ReindexFetched, failure: StoreFailed } })
+      ReindexFetched -> idle when (> ?totalCount (array/len ?data))
+        (emit KB_STORE_FAILED { error: (str/concat "too many chunks: the knowledge base has " ?totalCount " chunk rows, over the cap of " @config.maxChunks) })
+      ReindexFetched -> idle when (<= ?totalCount (array/len ?data))
+        (emit KB_REINDEX_FETCHED { rows: (array/map ?data (fn r { id: @r.id, docId: (default @r.docId ""), source: (default @r.source ""), kind: (default @r.kind "page"), page: (default @r.page 0), text: (default @r.text "") })) })
+
       StoreFailed -> idle
         (emit KB_STORE_FAILED { error: ?error })
     }
@@ -393,6 +402,11 @@ orbital KnowledgeBaseOrbital {
       }
         @description "Every chunk row of the asked kinds, ordered by document, page and chunk."
         @tier "secondary"
+      KB_REINDEX_FETCHED -> external {
+        rows : [KbRowView]!
+      }
+        @description "Every chunk row of a knowledge base, with its kind and text, for embedding again."
+        @tier "secondary"
       KB_STORE_FAILED -> external {
         error : string!
       }
@@ -408,6 +422,11 @@ orbital KnowledgeBaseOrbital {
       }
         @tier "internal"
       ListFetched {
+        data : [KbRawRow]!
+        totalCount : number!
+      }
+        @tier "internal"
+      ReindexFetched {
         data : [KbRawRow]!
         totalCount : number!
       }
@@ -429,6 +448,7 @@ orbital KnowledgeBaseOrbital {
       KbCoordinator.KB_WRITE -> KB_WRITE
       KbCoordinator.KB_FETCH -> KB_FETCH
       KbCoordinator.KB_LIST_ROWS -> KB_LIST_ROWS
+      KbCoordinator.KB_REINDEX_ROWS -> KB_REINDEX_ROWS
       KB_LOOKUP {
         req : number!
         docId : string!
@@ -448,6 +468,14 @@ orbital KnowledgeBaseOrbital {
       KB_LIST_ROWS {
         req : number!
         kinds : [KbKind]!
+      }
+      KB_REINDEX_ROWS {
+        req : number!
+        graphId : string!
+      }
+      ReindexFetched {
+        data : [KbRawRow]!
+        totalCount : number!
       }
       ListFetched {
         data : [KbRawRow]!
@@ -528,6 +556,10 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "ask", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: ?question, kinds: ?kinds }))
         (emit KB_DEQUEUE {})
 
+      KB_REINDEX -> idle
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
+        (emit KB_DEQUEUE {})
+
       KB_DEQUEUE -> looking when (and (> (array/len @entity.queue) 0) (= (object/get (default (array/first @entity.queue) { op: "add", key: "", docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }) op) "add"))
         (let ((h : KbQueued (default (array/first @entity.queue) { op: "add", key: "", docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))) (do
           (set @entity.queue (array/drop @entity.queue 1))
@@ -587,6 +619,16 @@ orbital KnowledgeBaseOrbital {
           (set @entity.status searching)
           (emit SEMANTIC_SEARCH { query: @h.query, k: @config.askK, floor: @config.searchFloor, graphIds: [@config.graphId], nodeTypes: (if (or (= @h.kinds null) (= (array/len @h.kinds) 0)) @config.kinds @h.kinds), key: (as (str/concat "kb-search-" @h.key) CallKey) })))
 
+      KB_DEQUEUE -> reindexFetching when (and (> (array/len @entity.queue) 0) (= (object/get (default (array/first @entity.queue) { op: "add", key: "", docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }) op) "reindex"))
+        (let ((h : KbQueued (default (array/first @entity.queue) { op: "add", key: "", docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))) (do
+          (set @entity.queue (array/drop @entity.queue 1))
+          (set @entity.key @h.key)
+          (set @entity.mode "reindex")
+          (set @entity.graphId (default @h.graphId ""))
+          (set @entity.status reindexFetching)
+          (set @entity.askNo (+ @entity.askNo 1))
+          (emit KB_REINDEX_ROWS { req: @entity.askNo, graphId: (default @h.graphId "") })))
+
       KB_DEQUEUE -> idle when (= (array/len @entity.queue) 0)
     }
 
@@ -624,6 +666,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> looking
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> looking
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state clearing for 60s {
@@ -652,6 +696,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> clearing
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> clearing
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state chunking for 300s {
@@ -692,6 +738,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> chunking
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> chunking
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state storing for 120s {
@@ -721,6 +769,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> storing
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> storing
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state indexing for 900s {
@@ -757,6 +807,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> indexing
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> indexing
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state rollingBack for 120s {
@@ -786,6 +838,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> rollingBack
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> rollingBack
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state searching for 120s {
@@ -828,6 +882,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> searching
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> searching
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state fetching for 60s {
@@ -865,6 +921,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> fetching
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> fetching
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state answering for 180s {
@@ -897,6 +955,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> answering
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> answering
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state listing for 60s {
@@ -926,6 +986,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> listing
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> listing
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state removeLooking for 60s {
@@ -960,6 +1022,8 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> removeLooking
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> removeLooking
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     state removeClearing for 60s {
@@ -989,6 +1053,77 @@ orbital KnowledgeBaseOrbital {
         (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
       KB_REMOVE -> removeClearing
         (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> removeClearing
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
+    }
+
+    state reindexFetching for 60s {
+      INIT -> idle
+        (emit KB_DEQUEUE {})
+
+      KB_REINDEX_FETCHED -> idle when (= (array/len ?rows) 0)
+        (set @entity.status idle)
+        (emit KB_REINDEXED { key: @entity.key, graphId: @entity.graphId, chunks: 0 })
+        (emit KB_DEQUEUE {})
+      KB_REINDEX_FETCHED -> reindexing when (> (array/len ?rows) 0)
+        (set @entity.status reindexing)
+        (emit SEMANTIC_INDEX { items: (array/map ?rows (fn r { id: @r.id, graphId: @entity.graphId, nodeType: @r.kind, name: @r.id, texts: { text: @r.text }, numbers: {}, lists: {} })), key: (as (str/concat "kb-reindex-" @entity.key) CallKey) })
+      KB_STORE_FAILED -> idle
+        (set @entity.status idle)
+        (emit KB_FAILED { key: @entity.key, error: ?error  })
+        (emit KB_DEQUEUE {})
+      TIMEOUT -> idle
+        (set @entity.status idle)
+        (emit KB_FAILED { key: @entity.key, error: (str/concat @config.timeoutMessage " reading the chunks to re-index")  })
+        (emit KB_DEQUEUE {})
+
+      KB_ADD -> reindexFetching
+        (set @entity.queue (array/append @entity.queue { op: "add", key: ?key, docId: ?docId, source: ?source, kind: ?kind, sha256: ?sha256, pages: ?pages, query: "" }))
+      KB_SEARCH -> reindexFetching
+        (set @entity.queue (array/append @entity.queue { op: "search", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: ?query, k: ?k, kinds: ?kinds }))
+      KB_ASK -> reindexFetching
+        (set @entity.queue (array/append @entity.queue { op: "ask", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: ?question, kinds: ?kinds }))
+      KB_LIST -> reindexFetching
+        (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
+      KB_REMOVE -> reindexFetching
+        (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> reindexFetching
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
+    }
+
+    state reindexing for 900s {
+      INIT -> idle
+        (emit KB_DEQUEUE {})
+
+      SEMANTIC_INDEXED -> idle
+        (set @entity.status idle)
+        (emit KB_REINDEXED { key: @entity.key, graphId: @entity.graphId, chunks: (array/len ?ids) })
+        (emit KB_DEQUEUE {})
+      SEMANTIC_FAILED -> idle
+        (set @entity.status idle)
+        (emit KB_FAILED { key: @entity.key, error: ?message  })
+        (emit KB_DEQUEUE {})
+      SEMANTIC_REJECTED -> idle
+        (set @entity.status idle)
+        (emit KB_FAILED { key: @entity.key, error: ?reason  })
+        (emit KB_DEQUEUE {})
+      TIMEOUT -> idle
+        (set @entity.status idle)
+        (emit KB_FAILED { key: @entity.key, error: (str/concat @config.timeoutMessage " re-indexing")  })
+        (emit KB_DEQUEUE {})
+
+      KB_ADD -> reindexing
+        (set @entity.queue (array/append @entity.queue { op: "add", key: ?key, docId: ?docId, source: ?source, kind: ?kind, sha256: ?sha256, pages: ?pages, query: "" }))
+      KB_SEARCH -> reindexing
+        (set @entity.queue (array/append @entity.queue { op: "search", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: ?query, k: ?k, kinds: ?kinds }))
+      KB_ASK -> reindexing
+        (set @entity.queue (array/append @entity.queue { op: "ask", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: ?question, kinds: ?kinds }))
+      KB_LIST -> reindexing
+        (set @entity.queue (array/append @entity.queue { op: "list", key: ?key, docId: "", source: "", kind: page, sha256: "", pages: [], query: "", kinds: ?kinds }))
+      KB_REMOVE -> reindexing
+        (set @entity.queue (array/append @entity.queue { op: "remove", key: ?key, docId: ?docId, source: "", kind: page, sha256: "", pages: [], query: "" }))
+      KB_REINDEX -> reindexing
+        (set @entity.queue (array/append @entity.queue { op: "reindex", key: ?key, graphId: ?graphId, docId: "", source: "", kind: page, sha256: "", pages: [], query: "" }))
     }
 
     emits {
@@ -1035,11 +1170,24 @@ orbital KnowledgeBaseOrbital {
       }
         @description "The document's chunks are deleted: how many, 0 when the document had none."
         @tier "primary"
+      KB_REINDEXED -> external {
+        key : string!
+        graphId : string!
+        chunks : number!
+      }
+        @description "Every chunk of the knowledge base is embedded again by the current model: how many, 0 when the knowledge base had none."
+        @tier "primary"
       KB_LIST_ROWS -> external {
         req : number!
         kinds : [KbKind]!
       }
         @description "Read every chunk row of the asked kinds."
+        @tier "secondary"
+      KB_REINDEX_ROWS -> external {
+        req : number!
+        graphId : string!
+      }
+        @description "Read every chunk row of the knowledge base, to embed them again."
         @tier "secondary"
       CHUNK_PAGE -> external {
         docId : string!
@@ -1138,11 +1286,18 @@ orbital KnowledgeBaseOrbital {
       }
         @description "Delete every chunk of a document; the answer says how many, 0 when there were none."
         @synonyms "remove document, delete rule, forget source"
+      KB_REINDEX {
+        key : string!
+        graphId : string!
+      }
+        @description "Embed every chunk of a knowledge base again with the current embedding model, for rows an older model embedded; the rows stay as they are when the index fails."
+        @synonyms "re-index, re-embed, rebuild the index, change the embedding model"
       KbStore.KB_LOOKED_UP -> KB_LOOKED_UP
       KbStore.KB_CLEARED -> KB_CLEARED
       KbStore.KB_WRITTEN -> KB_WRITTEN
       KbStore.KB_FETCHED -> KB_FETCHED
       KbStore.KB_LISTED_ROWS -> KB_LISTED_ROWS
+      KbStore.KB_REINDEX_FETCHED -> KB_REINDEX_FETCHED
       KbStore.KB_STORE_FAILED -> KB_STORE_FAILED
       KbChunkParagraph.PAGE_CHUNKED -> PageChunked
       KbChunkParagraph.PAGE_REFUSED -> PageRefused
@@ -1161,6 +1316,9 @@ orbital KnowledgeBaseOrbital {
         rows : [KbRowView]!
       }
       KB_LISTED_ROWS {
+        rows : [KbRowView]!
+      }
+      KB_REINDEX_FETCHED {
         rows : [KbRowView]!
       }
       KB_STORE_FAILED {

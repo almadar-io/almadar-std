@@ -16,6 +16,14 @@ type AppSessionAnswer = { emittedEvents : [AppSessionEmitted] }
 type AppSessionFrame = { type : string!, event : string, payload : Map string AppSessionJson? }
 
 orbital AppSessionOrbital {
+  entity AppSessionRun [runtime] {
+    id : string!
+    clientId : string @description "The client id of the open session, empty before SESSION_OPEN." = ""
+    sent : number @description "Counts requests, so each has a key of its own." = 0
+    relay : [AppSessionEmitted] @description "The events of a request's answer still to be heard, first one next." = []
+    last : string @description "The body of the last request sent, sent again once a session the host ended is mounted again." = ""
+  }
+
   entity AppSessionVisitor [persistent: app_session_visitors, browser] {
     @read none "The row lives in the visitor's own browser; no other viewer can reach it."
     @create none "The visitor's browser makes its own row; there is no one else to check."
@@ -23,14 +31,6 @@ orbital AppSessionOrbital {
     @delete none "Only the visitor's own browser holds the row."
     id : string!
     clientId : string @description "The client id this browser uses with the hosted app; it keys the visitor's session there." = ""
-  }
-
-  entity AppSessionRun [runtime] {
-    id : string!
-    clientId : string @description "The client id of the open session, empty before SESSION_OPEN." = ""
-    sent : number @description "Counts requests, so each has a key of its own." = 0
-    relay : [AppSessionEmitted] @description "The events of a request's answer still to be heard, first one next." = []
-    last : string @description "The body of the last request sent, sent again once a session the host ended is mounted again." = ""
   }
 
   trait SessionStream = Fetch.traits.HttpFetch {

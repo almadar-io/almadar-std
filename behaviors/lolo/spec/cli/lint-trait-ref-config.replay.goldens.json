@@ -297,7 +297,6 @@
                   "config": {
                     "subtitle": {
                       "type": "string",
-                      "default": "Untitled",
                       "required": true
                     },
                     "icon": {
@@ -12483,7 +12482,6 @@
                   "config": {
                     "label": {
                       "type": "string",
-                      "default": "two",
                       "required": true
                     }
                   },
@@ -84157,6 +84155,146 @@
           }
         }
       ]
+    },
+ {
+  "id": "control-required-knob-bound-by-an-upstream-call-site-is-clean",
+  "steps": [
+   {
+    "event": "LINT_CALL_SITES",
+    "from": "ready",
+    "payload": {
+     "file": "c.orb",
+     "program": {
+      "ledger": {
+       "entries": {
+        "ent_C9RKQTBCFDP7PXA1F2C8XVD9HV": {
+         "bakedName": "ComposerRecord",
+         "curName": "ComposerRecord",
+         "id": "ent_C9RKQTBCFDP7PXA1F2C8XVD9HV",
+         "kind": "entity",
+         "owner": "workspace",
+         "renames": []
+        },
+        "orb_42Z83E12HRH8W47RNMJN7C11RD": {
+         "bakedName": "WidgetComposerOrbital",
+         "curName": "WidgetComposerOrbital",
+         "id": "orb_42Z83E12HRH8W47RNMJN7C11RD",
+         "kind": "orbital",
+         "owner": "workspace",
+         "renames": []
+        },
+        "trt_9B8SFM6NWAAY52DE60KVR78PSD": {
+         "bakedName": "SlotHost",
+         "curName": "SlotHost",
+         "id": "trt_9B8SFM6NWAAY52DE60KVR78PSD",
+         "kind": "trait",
+         "owner": "workspace",
+         "renames": []
+        }
+       },
+       "schemaVersion": 1
+      },
+      "name": "test",
+      "orbitals": [
+       {
+        "entity": {
+         "fields": [
+          {
+           "name": "id",
+           "required": true,
+           "type": "string"
+          }
+         ],
+         "id": "ent_C9RKQTBCFDP7PXA1F2C8XVD9HV",
+         "name": "ComposerRecord",
+         "persistence": "runtime"
+        },
+        "id": "orb_42Z83E12HRH8W47RNMJN7C11RD",
+        "name": "WidgetComposerOrbital",
+        "traits": [
+         {
+          "id": "trt_9B8SFM6NWAAY52DE60KVR78PSD",
+          "linkedEntity": "ComposerRecord",
+          "linkedEntityId": "ent_C9RKQTBCFDP7PXA1F2C8XVD9HV",
+          "ref": "AtomAlias.traits.SlotHost"
+         }
+        ],
+        "uses": [
+         {
+          "as": "AtomAlias",
+          "from": "./atom.orb"
+         }
+        ]
+       }
+      ],
+      "schemaVersion": 1,
+      "version": "1.0.0"
+     },
+     "kept": [],
+     "references": [
+      {
+       "kind": "trait",
+       "alias": "AtomAlias",
+       "name": "SlotHost",
+       "path": "orbitals[name=WidgetComposerOrbital].traits[0]",
+       "callSite": {
+        "ref": "AtomAlias.traits.SlotHost",
+        "id": "trt_9B8SFM6NWAAY52DE60KVR78PSD",
+        "linkedEntity": "ComposerRecord",
+        "linkedEntityId": "ent_C9RKQTBCFDP7PXA1F2C8XVD9HV"
+       },
+       "declaration": {
+        "name": "SlotHost",
+        "id": "trt_REMSCYK7FHKQRHX7VK1EDKQSHP",
+        "config": {
+         "slot": {
+          "type": "trait",
+          "required": true,
+          "default": "@trait.Bound"
+         }
+        },
+        "stateMachine": {
+         "events": [
+          {
+           "key": "LOAD",
+           "name": "Load"
+          }
+         ],
+         "transitions": [
+          {
+           "event": "LOAD",
+           "effects": []
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "fired": true,
+     "state": "ready",
+     "emits": [
+      {
+       "event": "LINT_PENDING",
+       "payload": {}
+      },
+      {
+       "event": "LINT_FINISH",
+       "payload": {}
+      },
+      {
+       "event": "LINT_FOUND",
+       "payload": {
+        "rule": "trait-ref-config",
+        "findings": [],
+        "scope": ""
+       }
+      }
+     ]
     }
+   }
   ]
+ }
+ ]
 }

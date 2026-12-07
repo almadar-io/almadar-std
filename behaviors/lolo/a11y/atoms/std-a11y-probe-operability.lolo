@@ -131,7 +131,7 @@ orbital OperabilityOrbital {
         (emit PROBE_DONE {
           key: @entity.runKey,
           probe: "operability",
-          findings: (array/map @entity.verdicts (fn v (let ((r (array/find @config.rules (fn x (= @x.rule @v.rule))))) {
+          findings: (array/reduce @entity.verdicts [] (fn (acc v) (let ((r (array/find @config.rules (fn x (= @x.rule @v.rule))))) (if (= @r null) @acc (array/append @acc {
             id: (str/concat @entity.pageUrl "#" @v.rule "#" @v.selector),
             pageUrl: @entity.pageUrl,
             rule: @v.rule,
@@ -144,7 +144,7 @@ orbital OperabilityOrbital {
             snippet: @v.snippet,
             evidence: "",
             count: @v.count
-          })))
+          })))))
         })
       PAGE_FAILED -> idle when (str/startsWith @payload.key @entity.runKey)
         (emit PROBE_FAILED { key: @entity.runKey, probe: "operability", error: @payload.error, code: "probe_page_failed" })

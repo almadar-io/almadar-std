@@ -367,6 +367,77 @@
           }
         }
       ]
+    },
+    {
+      "id": "a broken pipe on stdin ends the write and the run goes on to close stdin, then read and wait",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_STDIN_FAILED",
+          "from": "running",
+          "entity": {
+            "id": "r1",
+            "stage": "build",
+            "pid": 4242,
+            "outFd": 5,
+            "errFd": 6,
+            "inFd": 7
+          },
+          "payload": {
+            "error": "os/write: fd: Broken pipe (os error 32)",
+            "kind": "closed",
+            "key": "stdin"
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/close",
+                "key": "close-in",
+                "optionsAt": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: any other stdin write failure still fails the run",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_STDIN_FAILED",
+          "from": "running",
+          "entity": {
+            "id": "r1",
+            "stage": "build",
+            "pid": 4242,
+            "outFd": 5,
+            "errFd": 6,
+            "inFd": 7
+          },
+          "payload": {
+            "error": "os/write: fd: no space",
+            "kind": "io",
+            "key": "stdin"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "CLI_HOST_FAILED",
+                "payload": {
+                  "error": "os/write: fd: no space"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

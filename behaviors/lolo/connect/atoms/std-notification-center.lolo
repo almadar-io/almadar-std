@@ -12,7 +12,7 @@ orbital NotificationCenterOrbital {
     type PUSH_SUBSCRIBED = Event { kind : "webpush" | "fcm" | "apns"!, endpoint : string, p256dh : string, auth : string, token : string } "browser/push-subscribe resolved — the subscription arrives FLAT on the payload: ?kind names the push service (webpush with ?endpoint, ?p256dh, ?auth; fcm or apns with ?token), not wrapped in a `result` field."
 
   entity NotificationPreference [persistent: notificationPreferences] {
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity personId) @user.id) (array/includes (default @user.permissions []) "notifications:manage"))
     @create (or (= @user.roster false) (!= @user.role "anonymous"))
     @update (or (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -27,6 +27,22 @@ orbital NotificationCenterOrbital {
     level : "default" | "all" | "direct" | "nothing" @description "Slack-style level (std-notification-preferences NotificationSettings): everything, only what is addressed to the person, or nothing." @synonyms "notify me about" = all
     pausedUntil : datetime? @description "When paused notifications resume; absent = not paused." @synonyms "do not disturb, pause"
     utcOffsetMinutes : number @description "Minutes the person's local clock is ahead of UTC when they last saved their settings; the gate reads the quiet hours on that clock." @synonyms "time zone offset, utc offset" = 0
+  }
+
+  entity NotificationMute [persistent: notificationMutes] {
+    @read server "The notify gates read other people's delivery choices to decide whether to notify them; NotificationPreference is owner-or-manage, so the gates read this row, written by the preference save in the same batch."
+    @create (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    personId : string! @description "The person whose delivery choice this row mirrors." @synonyms "user, recipient, owner, account"
+    eventKey : string @description "Event key the choice applies to; blank = all events." @synonyms "event, trigger, topic, subscription" = ""
+    channel : "in_app" | "email" | "push" | "slack" | "sms" | "webhook" @description "Delivery channel override for this person." @synonyms "preferred channel, delivery method" = in_app
+    mode : "instant" | "digest" | "off" @description "Delivery mode: instant, digest (deferred to a batch cycle), or off (muted)." @synonyms "delivery mode, frequency, cadence, mute, defer" = instant
+    quietHours : string @description "Quiet-hours window as \"HH:MM-HH:MM\"; blank = disabled." @synonyms "do not disturb, quiet window, night mode" = ""
+    level : "default" | "all" | "direct" | "nothing" @description "Slack-style level: all notifications, only the ones addressed to the person, or none." @synonyms "notify me about, notification level" = all
+    pausedUntil : datetime? @description "When paused notifications resume; absent = not paused." @synonyms "do not disturb, snooze, pause"
+    utcOffsetMinutes : number @description "Minutes the person's local clock is ahead of UTC when they last saved; the gate reads the quiet hours on that clock." @synonyms "time zone offset, utc offset" = 0
   }
 
   entity PushSubscription [persistent: pushSubscriptions] {
@@ -160,7 +176,8 @@ orbital NotificationCenterOrbital {
       OPEN_DIGEST -> idle
         (navigate "/notifications/digest")
       SAVE_PREFERENCE -> idle
-        (persist create NotificationPreference {
+        (let ((wr {
+          id: (str/concat @user.id ":" ?eventKey)
           channel: ?channel
           createdAt: (time/epoch-ms @now)
           eventKey: ?eventKey
@@ -168,18 +185,21 @@ orbital NotificationCenterOrbital {
           personId: @user.id
           quietHours: ?quietHours
           updatedAt: (time/epoch-ms @now)
-        } { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } })
+        }))
+          (persist batch [["create" "NotificationPreference" @wr] ["upsert" "NotificationMute" { id: (str/concat @user.id ":" ?eventKey), personId: @user.id, eventKey: ?eventKey, channel: ?channel, mode: ?mode, quietHours: ?quietHours, level: "all", utcOffsetMinutes: 0 }]] { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } }))
       UPDATE_PREFERENCE -> idle
-        (persist update NotificationPreference {
+        (let ((wr {
           id: ?id
           channel: ?channel
           eventKey: ?eventKey
           mode: ?mode
+          personId: @user.id
           quietHours: ?quietHours
           updatedAt: (time/epoch-ms @now)
-        } { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } })
+        }))
+          (persist batch [["update" "NotificationPreference" ?id @wr] ["upsert" "NotificationMute" { id: ?id, personId: @user.id, eventKey: ?eventKey, channel: ?channel, mode: ?mode, quietHours: ?quietHours, level: "all", utcOffsetMinutes: 0 }]] { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } }))
       DELETE_PREFERENCE -> idle
-        (persist delete NotificationPreference ?id { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_DELETED } })
+        (persist batch [["delete" "NotificationPreference" ?id] ["delete" "NotificationMute" ?id]] { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_DELETED } })
       PREFERENCE_SAVED -> idle
         (notify success "Notification preference saved")
       PREFERENCE_DELETED -> idle
@@ -190,12 +210,14 @@ orbital NotificationCenterOrbital {
 
     emits {
       PREFERENCE_SAVED {
-        id : string!
+        completedCount : number
+        totalCount : number
       }
         @description "Preference row persisted"
         @tier "secondary"
       PREFERENCE_DELETED {
-        id : string!
+        completedCount : number
+        totalCount : number
       }
         @description "Preference row removed"
         @tier "secondary"

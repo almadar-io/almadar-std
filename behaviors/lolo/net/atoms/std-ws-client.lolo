@@ -294,7 +294,7 @@ orbital WsClientOrbital {
         (set @entity.busy true)
         (random-bytes 4 { key: "mask" emit: { success: WC_MASKED, failure: WC_RANDOM_FAILED } })
 
-      WC_MASKED -> open
+      WC_MASKED -> open when (> (array/len @entity.queue) 0)
         (set @entity.wire (let ((mask (default (bytes/from-base64 (str/concat (str/replaceAll (str/replaceAll @payload.value "-" "+") "_" "/") "==")) (bytes/from-string "")))
                                     (item (array/first @entity.queue)))
                                 (let ((d @item.data)

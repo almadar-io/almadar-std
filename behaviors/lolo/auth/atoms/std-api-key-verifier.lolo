@@ -7,8 +7,14 @@ type KeyClaim = { name : string!, value : string! }
 orbital ApiKeyVerifierOrbital {
   type VERIFY_KEY = Event { requestId : number, token : string! } "Verify one presented bearer."
 
+  entity ApiKeyCheck [runtime] {
+    id : string!
+    keyHash : string @description "The hash of the bearer this row is looking up; empty once answered." = ""
+    requestId : number @description "The request whose bearer this row verifies; echoed on the answer, 0 once answered." = 0
+  }
+
   entity ApiKeyRecord [persistent: api_keys] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @create none "The API key store writes its records as the program, server side; no viewer creates them."
     id : string! @description "The key's scrypt hash: what a presented bearer is looked up by."
     lastFour : string @description "The key's last four characters." = ""
@@ -16,12 +22,6 @@ orbital ApiKeyVerifierOrbital {
     owner : string @description "Who the key acts as." = ""
     revoked : boolean @description "Whether the key has been revoked and no longer works." = false
     expiresAt : instant @description "When the key stops working; absent means never."
-  }
-
-  entity ApiKeyCheck [runtime] {
-    id : string!
-    keyHash : string @description "The hash of the bearer this row is looking up; empty once answered." = ""
-    requestId : number @description "The request whose bearer this row verifies; echoed on the answer, 0 once answered." = 0
   }
 
   trait ApiKeyVerifier -> ApiKeyCheck [optimistic] {

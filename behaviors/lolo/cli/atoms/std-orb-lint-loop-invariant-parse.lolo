@@ -93,21 +93,21 @@ orbital OrbLintLoopInvariantParseOrbital {
                                       (if (and (validate/string @n) (str/startsWith @n (quote "@")))
                                         [{ kind: "ref", name: (array/first (str/split (str/slice @n 1 (str/len @n)) ".")), op: "", refs: (array/filter [""] (fn q false)), binds: (array/filter [""] (fn q false)) }]
                                         [])))
-                                  LoopExpr))) (if (= @fres null) (let ((up (object/get @x "w"))) [{ code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a LoopExpr; this rule could not check it"), suggestion: "", severity: "error" }]) (array/concat (array/map
+                                  LoopExpr))) (if (= @fres null) (let ((up (object/get @x "w"))) [(let ((fnd : OrbFinding { code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a LoopExpr; this rule could not check it"), suggestion: "", severity: "error" })) @fnd)]) (array/concat (array/map
                               (array/filter
                                 @fres
                                 (fn f (= (object/get @f "kind") "hit")))
                               (fn c
-                                { code: @config.codes.wLoopInvariantParse.code, path: (object/get @x "w"), message: (str/concat (object/get @c "op") " re-parses the same value for every element; bind it once with let outside the lambda"), suggestion: "Bind the parsed value once with `let` outside the lambda and use the bound name inside it.", severity: "warning" }))
+                                (let ((fnd : OrbFinding { code: @config.codes.wLoopInvariantParse.code, path: (object/get @x "w"), message: (str/concat (object/get @c "op") " re-parses the same value for every element; bind it once with let outside the lambda"), suggestion: "Bind the parsed value once with `let` outside the lambda and use the bound name inside it.", severity: "warning" })) @fnd)))
                               (array/concat (array/map
                                 (array/filter @fres (fn f (= (object/get @f "kind") "stringify-key")))
                                 (fn c
-                                  { code: @config.codes.jsonStringifyKey.code, path: (object/get @x "w"), message: (str/concat "json/stringify is an operand of " (object/get @c "op") ": serialized text used as a key or compared for equality"), suggestion: "Compare or key by value/key, or compare the values themselves; serialized text is order- and format-dependent.", severity: "error" }))
+                                  (let ((fnd : OrbFinding { code: @config.codes.jsonStringifyKey.code, path: (object/get @x "w"), message: (str/concat "json/stringify is an operand of " (object/get @c "op") ": serialized text used as a key or compared for equality"), suggestion: "Compare or key by value/key, or compare the values themselves; serialized text is order- and format-dependent.", severity: "error" })) @fnd)))
                               (array/map
                                 (array/filter @fres (fn f (= (object/get @f "kind") "roundtrip")))
                                 (fn c
-                                  { code: @config.codes.jsonRoundtrip.code, path: (object/get @x "w"), message: "json/parse re-parses a value json/stringify just serialized: this round trip launders the value's type past the checker", suggestion: "Narrow the value with `(as value T)` instead; keep json/parse for text that arrives as text (a body, a file, rawBody).", severity: "error" })))))))))))))))))))))))))
-[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_SITES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_SITES before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+                                  (let ((fnd : OrbFinding { code: @config.codes.jsonRoundtrip.code, path: (object/get @x "w"), message: "json/parse re-parses a value json/stringify just serialized: this round trip launders the value's type past the checker", suggestion: "Narrow the value with `(as value T)` instead; keep json/parse for text that arrives as text (a body, a file, rawBody).", severity: "error" })) @fnd))))))))))))))))))))))))))
+(let ((fa : [OrbFinding] [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_SITES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_SITES before LINT_INPUT; this rule did not hear it", severity: "error" }])) @fa)))
         (set @entity.findings (array/concat @entity.findings (let ((idx (if (and @entity.sitesHeard (= @entity.sitesScope @payload.scope)) @entity.sCalls {})) (ent (quote "@entity.")))
           (let ((writes (array/flatten (array/map (object/get @idx "set" []) (fn c
                   (let ((n (object/get @c "node" null)) (cp (object/get @c "path" "")))
@@ -163,7 +163,7 @@ orbital OrbLintLoopInvariantParseOrbital {
                                     { w: @ww, kind: @kd })))))
                               (stringified (array/filter @kinds (fn q (= (object/get @q "kind") "str")))))
                           (if (and (> (array/len @stringified) 0) (not (array/some @kinds (fn q (= (object/get @q "kind") "other")))))
-                            [{ code: @config.codes.jsonRoundtrip.code, path: @pp, message: (str/concat "json/parse re-parses entity field '" @f (if (= @k "") "" (str/concat "." @k)) "' whose every write is a json/stringify (written in " (default (array/first (str/split (object/get (default (array/first @stringified) {}) "w" "") ".effects[")) "") "): this round trip launders the value's type past the checker"), suggestion: "Store the typed value in the field, or narrow it with `(as value T)`; keep json/parse for text that arrives as text (a body, a file, rawBody).", severity: "error" }]
+                            [(let ((fnd : OrbFinding { code: @config.codes.jsonRoundtrip.code, path: @pp, message: (str/concat "json/parse re-parses entity field '" @f (if (= @k "") "" (str/concat "." @k)) "' whose every write is a json/stringify (written in " (default (array/first (str/split (object/get (default (array/first @stringified) {}) "w" "") ".effects[")) "") "): this round trip launders the value's type past the checker"), suggestion: "Store the typed value in the field, or narrow it with `(as value T)`; keep json/parse for text that arrives as text (a body, a file, rawBody).", severity: "error" })) @fnd)]
                             []))))))))))))))))
         (set @entity.sitesHeard false)
         (emit LINT_FINISH { })

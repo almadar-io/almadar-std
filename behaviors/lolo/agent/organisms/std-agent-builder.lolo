@@ -1,9 +1,10 @@
 app std-agent-builder [
   version: "3.0.0",
+  kernel: { "guest": [spawn] },
   description: "Agent builder — turns a request into a behavior by walking a ladder of caching tiers, cheapest first. START { request, orbitalName, context } embeds the request with std-llm (LLM_EMBED) and walks `ladder`: each step ranks its source by cosine similarity — installed behaviors under its registry folders (`behavior/catalog`), or a pool (POOL_SEARCH, answered by POOL_FOUND from std-agent-pool) — and when the best match reaches the step's threshold runs the step's action, otherwise goes to the next step. Actions: `mount` builds the best match's own orbital, with its traits and pages, as a program of its own (`program/eval`); `adopt` serves the best match as it is, no model call; `fill` describes the best match (`behavior/describe`), asks the model once to set its knobs and the extra `fillFields`, applies them (`behavior/apply`) and evaluates the result (`program/eval`), then checks the written program with the std lints (`orb validate <file> --final --deny-warnings --json` through std-cli; the binary ORB_BIN names when it is set, else the `orb` on PATH), feeding validator and lint issues back for up to `maxRepairs` repair turns. BUILD_PROGRESS streams each step; BUILD_COMPLETE { orbitalName, behavior, value, tier, fields } carries the behavior and the step that served it; BUILD_REJECTED { error, errors } follows an exhausted ladder or a failed build. The default ladder mounts the closest UI molecule, as earlier versions did. A ladder step out of range, a missing fill target, or a fill tool that cannot be built from the knobs ends in BUILD_REJECTED with a named error.",
   net: { "api.openai.com:443": [tcp], "openrouter.ai:443": [tcp] },
   exec: [env ORB_BIN, "orb"],
-  env: ["PATH", "HOME", "ORB_BIN"]
+  env: ["PATH", "HOME"]
 ]
 ;; @capabilities "build a behavior from a request, caching tiers, retrieve before generating, adopt an existing behavior, fill a behavior's knobs, pick a behavior by meaning, program evaluation"
 

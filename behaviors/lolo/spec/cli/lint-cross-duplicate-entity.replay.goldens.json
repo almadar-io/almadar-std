@@ -3557,6 +3557,244 @@
           "trait": "OrbLintCrossDuplicateEntity"
         }
       ]
+    },
+    {
+      "id": "two-lazy-pages-owning-one-entity-name-are-a-duplicate-the-compile-folds (G-CROSS-442)",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Root",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Root",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "stack",
+                                  "children": []
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "lazyEntities": [
+                {
+                  "orbital": "DocA",
+                  "name": "DocView"
+                },
+                {
+                  "orbital": "DocB",
+                  "name": "DocView"
+                },
+                {
+                  "orbital": "DocC",
+                  "name": "Other"
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintCrossDuplicateEntity"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "cross-duplicate-entity",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_DUPLICATE_ENTITY",
+                      "path": "orbitals",
+                      "message": "Entity 'DocView' is defined in multiple orbitals the compile folds into one program (lazy pages included): [\"DocA\", \"DocB\"]",
+                      "suggestion": "Each entity name must be unique across all orbitals, lazy pages included; name each page's entity after its orbital",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintCrossDuplicateEntity"
+        }
+      ]
+    },
+    {
+      "id": "control: lazy pages that own different entity names are no duplicate (G-CROSS-442)",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Root",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Root",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "stack",
+                                  "children": []
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/a",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "lazyEntities": [
+                {
+                  "orbital": "DocA",
+                  "name": "DocAView"
+                },
+                {
+                  "orbital": "DocB",
+                  "name": "DocBView"
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintCrossDuplicateEntity"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "cross-duplicate-entity",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintCrossDuplicateEntity"
+        }
+      ]
     }
   ]
 }

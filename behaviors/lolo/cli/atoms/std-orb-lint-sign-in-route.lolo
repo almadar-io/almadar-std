@@ -34,18 +34,18 @@ orbital OrbLintSignInRouteOrbital {
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((sgi (let ((st (object/get @payload.program "site"))) (if (= @st null) "" (object/get @st "signIn" "")))) (ents (let ((st (object/get @payload.program "site"))) (if (= @st null) [] (object/get @st "entries" [])))) (allp (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn orb (object/get @orb "pages" [])))))
-        (lazyp (object/get @payload.program "lazyPages" [])))
+        (lazyp (object/get @payload.program "lazyPages" [])) (sev : "warning" | "error" "error"))
           (array/flatten [
             (array/flatten (array/map (array/filter (array/concat @allp @lazyp) (fn pg (or (= (object/get @pg "path" "") "/login") (= (object/get @pg "path" "") "/login/")))) (fn pg
-              [{ code: @config.codes.pHostReservedRoute.code, path: (object/get @pg "path" ""), message: (str/concat "'" (object/get @pg "path" "") "' is the host's own sign-in route; no page may be declared on it"), suggestion: "move this page to another route; name `signIn: \"/login\"` to send viewers to the host's sign-in", severity: "error" }])))
+              [{ code: @config.codes.pHostReservedRoute.code, path: (object/get @pg "path" ""), message: (str/concat "'" (object/get @pg "path" "") "' is the host's own sign-in route; no page may be declared on it"), suggestion: "move this page to another route; name `signIn: \"/login\"` to send viewers to the host's sign-in", severity: @sev }])))
             (if (or (= @sgi "") (= @sgi "/login") (= @sgi "/login/"))
               []
               (let ((tgt (str/join (array/map (str/split @sgi "/") (fn seg (if (str/startsWith @seg ":") ":" @seg))) "/")))
                 (let ((hits (array/filter @allp (fn pg (= (str/join (array/map (str/split (object/get @pg "path" "") "/") (fn seg (if (str/startsWith @seg ":") ":" @seg))) "/") @tgt)))))
                   (if (and (= (array/len @hits) 0) (= (array/len (array/filter @lazyp (fn pg (= (str/join (array/map (str/split (object/get @pg "path" "") "/") (fn seg (if (str/startsWith @seg ":") ":" @seg))) "/") @tgt)))) 0))
-                    [{ code: @config.codes.pSignInUnknownRoute.code, path: "site.signIn", message: (str/concat "the `signIn` route '" @sgi "' is no page of this app"), suggestion: "point `signIn:` at a page anonymous viewers can open", severity: "error" }]
+                    [{ code: @config.codes.pSignInUnknownRoute.code, path: "site.signIn", message: (str/concat "the `signIn` route '" @sgi "' is no page of this app"), suggestion: "point `signIn:` at a page anonymous viewers can open", severity: @sev }]
                     (if (and (> (array/len @hits) 0) (= (object/get (array/first @hits) "access" "") "authenticated"))
-                      [{ code: @config.codes.pSignInUnknownRoute.code, path: "site.signIn", message: (str/concat "the `signIn` route '" @sgi "' is itself `access: authenticated`"), suggestion: "point `signIn:` at a page anonymous viewers can open", severity: "error" }]
+                      [{ code: @config.codes.pSignInUnknownRoute.code, path: "site.signIn", message: (str/concat "the `signIn` route '" @sgi "' is itself `access: authenticated`"), suggestion: "point `signIn:` at a page anonymous viewers can open", severity: @sev }]
                       [])))))
             (array/flatten (array/map (array/range 0 (array/len @ents)) (fn ei
               (let ((en (array/nth @ents @ei)))
@@ -53,7 +53,7 @@ orbital OrbLintSignInRouteOrbital {
                   []
                   (let ((tgt (str/join (array/map (str/split @en "/") (fn seg (if (str/startsWith @seg ":") ":" @seg))) "/")))
                     (if (and (= (array/len (array/filter @allp (fn pg (= (str/join (array/map (str/split (object/get @pg "path" "") "/") (fn seg (if (str/startsWith @seg ":") ":" @seg))) "/") @tgt)))) 0) (= (array/len (array/filter @lazyp (fn pg (= (str/join (array/map (str/split (object/get @pg "path" "") "/") (fn seg (if (str/startsWith @seg ":") ":" @seg))) "/") @tgt)))) 0))
-                      [{ code: @config.codes.pEntryUnknownRoute.code, path: (str/concat "site.entries[" @ei "]"), message: (str/concat "the `entries` route '" @en "' is no page of this app"), suggestion: "list in `entries:` only routes of this app's pages, or remove the entry", severity: "error" }]
+                      [{ code: @config.codes.pEntryUnknownRoute.code, path: (str/concat "site.entries[" @ei "]"), message: (str/concat "the `entries` route '" @en "' is no page of this app"), suggestion: "list in `entries:` only routes of this app's pages, or remove the entry", severity: @sev }]
                       [])))))))])))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready

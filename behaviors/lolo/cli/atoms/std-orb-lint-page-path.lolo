@@ -32,27 +32,26 @@ orbital OrbLintPagePathOrbital {
       INIT -> ready
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
-          (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
+        (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" []))) (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((pgList (if (object/get (array/nth @orbitals @oi) "spec" false) [] (object/get (array/nth @orbitals @oi) "pages" []))))
               (array/flatten (array/map (array/range 0 (array/len @pgList)) (fn pj
                 (let ((pg (array/nth @pgList @pj)))
                  (array/concat
                   (let ((nm (object/get @pg "name" "")))
                     (if (= @nm "")
-                      [{ code: @config.codes.pMissingName.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "].name"), message: "Page name is required", suggestion: "Add a PascalCase name for the page (e.g., 'TaskList', 'UserProfile')", severity: "error" }]
+                      (let ((f : OrbFinding { code: @config.codes.pMissingName.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "].name"), message: "Page name is required", suggestion: "Add a PascalCase name for the page (e.g., 'TaskList', 'UserProfile')", severity: "error" })) [@f])
                       (if (and @payload.latin (not (validate/pattern @nm "^[A-Z][a-zA-Z0-9]*$")))
-                        [{ code: @config.codes.pMissingName.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "].name"), message: (str/concat "Page name '" @nm "' should be PascalCase"), suggestion: "Use PascalCase for page names (e.g., 'TaskList', 'Dashboard')", severity: "error" }]
+                        (let ((f : OrbFinding { code: @config.codes.pMissingName.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "].name"), message: (str/concat "Page name '" @nm "' should be PascalCase"), suggestion: "Use PascalCase for page names (e.g., 'TaskList', 'Dashboard')", severity: "error" })) [@f])
                         [])))
                   (if (or (object/has @pg "protocol") (not (object/has @pg "path")))
                     []
                     (let ((route (object/get @pg "path")))
                       (if (= @route null) [] (let ((where (str/concat "orbitals[" @oi "].pages[" @pj "].path")))
                         (array/flatten [
-                          (if (= @route "") [{ code: @config.codes.pMissingPath.code, path: @where, message: "Page path is required", suggestion: "Add a path starting with / (e.g., '/tasks', '/users/:id')", severity: "error" }] [])
-                          (if (and (!= @route "") (not (str/startsWith @route "/"))) [{ code: @config.codes.pInvalidPath.code, path: @where, message: (str/concat "Page path must start with '/': '" @route "'"), suggestion: "Prefix the path with / (e.g., '/tasks' instead of 'tasks')", severity: "error" }] [])
-                          (if (and (!= @route "") @payload.latin (not (validate/pattern @route "^/[a-zA-Z0-9\\-_/:]*(\\?[a-zA-Z_][a-zA-Z0-9_]*(&[a-zA-Z_][a-zA-Z0-9_]*)*)?$"))) [{ code: @config.codes.pInvalidPath.code, path: @where, message: (str/concat "Invalid page path format: '" @route "'"), suggestion: "Use valid path characters: letters, numbers, hyphens, underscores, and colons for params; declare query values after ? as names joined by & (e.g., '/callback?code&state')", severity: "error" }] [])
-                          (if (str/startsWith @route "/api") [{ code: @config.codes.pInvalidPath.code, path: @where, message: (str/concat "Page path '" @route "' starts with '/api' which collides with the API server proxy"), suggestion: "Choose a different path that doesn't start with '/api' (e.g., '/requests' instead of '/apirequests')", severity: "error" }] [])]))))))))))))))))
+                          (if (= @route "") (let ((f : OrbFinding { code: @config.codes.pMissingPath.code, path: @where, message: "Page path is required", suggestion: "Add a path starting with / (e.g., '/tasks', '/users/:id')", severity: "error" })) [@f]) [])
+                          (if (and (!= @route "") (not (str/startsWith @route "/"))) (let ((f : OrbFinding { code: @config.codes.pInvalidPath.code, path: @where, message: (str/concat "Page path must start with '/': '" @route "'"), suggestion: "Prefix the path with / (e.g., '/tasks' instead of 'tasks')", severity: "error" })) [@f]) [])
+                          (if (and (!= @route "") @payload.latin (not (validate/pattern @route "^/[a-zA-Z0-9\\-_/:]*(\\?[a-zA-Z_][a-zA-Z0-9_]*(&[a-zA-Z_][a-zA-Z0-9_]*)*)?$"))) (let ((f : OrbFinding { code: @config.codes.pInvalidPath.code, path: @where, message: (str/concat "Invalid page path format: '" @route "'"), suggestion: "Use valid path characters: letters, numbers, hyphens, underscores, and colons for params; declare query values after ? as names joined by & (e.g., '/callback?code&state')", severity: "error" })) [@f]) [])
+                          (if (str/startsWith @route "/api") (let ((f : OrbFinding { code: @config.codes.pInvalidPath.code, path: @where, message: (str/concat "Page path '" @route "' starts with '/api' which collides with the API server proxy"), suggestion: "Choose a different path that doesn't start with '/api' (e.g., '/requests' instead of '/apirequests')", severity: "error" })) [@f]) [])]))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "page-path", scope: @entity.scope, findings: @entity.findings })

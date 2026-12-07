@@ -177,6 +177,7 @@ orbital AgentContextOrbital {
         (set @entity.pendingPage (default ?page ""))
         (emit LLM_SUMMARIZE {
           text: (str/join (array/map (array/dropLast ?messages @config.keepMessages) (fn item (str/concat @item.role ": " @item.content))) "\n")
+          key: "agent-context"
         })
       COMPACT -> summarizing when (and (> @config.tokenLimit 0) (>= @entity.lastTokens @config.tokenLimit) (> (array/len ?messages) @config.keepMessagesOverLimit))
         (set @entity.lastSize (array/len ?messages))
@@ -191,6 +192,7 @@ orbital AgentContextOrbital {
         (set @entity.pendingPage (default ?page ""))
         (emit LLM_SUMMARIZE {
           text: (str/join (array/map (array/dropLast ?messages @config.keepMessagesOverLimit) (fn item (str/concat @item.role ": " @item.content))) "\n")
+          key: "agent-context"
         })
     }
 
@@ -235,6 +237,7 @@ orbital AgentContextOrbital {
         @tier "domain"
       LLM_SUMMARIZE -> external {
         text : string!
+        key : string!
       }
         @description "Ask std-llm to summarize the older turns."
         @tier "internal"

@@ -9,6 +9,16 @@ type AgentDraftItem = { label : string!, refs : [string] }
 type AgentDraftRow = { id : string!, ownerId : string!, target : string!, kind : string!, title : string!, value : string!, items : [AgentDraftItem]!, createdAt : instant! }
 
 orbital AgentDraftOrbital {
+  entity AgentDraftCall [runtime] {
+    id : string!
+    callId : string @description "The tool call the loop waits on." = ""
+    target : string = ""
+    kind : string = ""
+    title : string = ""
+    value : string = ""
+    items : [AgentDraftItem] = []
+  }
+
   entity AgentDraft [persistent: agentDrafts] {
     @create none "A substrate atom: the composing program decides who reaches the traits that write these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -23,16 +33,6 @@ orbital AgentDraftOrbital {
     value : string @description "The new text the change puts in place." @synonyms "new text, content, body" = ""
     items : [AgentDraftItem] @description "The listed entries of a change made of entries (modules, people), each with a label and the ids it refers to." @synonyms "entries, list" = []
     createdAt : instant! @description "When the assistant staged it." @synonyms "time, staged at"
-  }
-
-  entity AgentDraftCall [runtime] {
-    id : string!
-    callId : string @description "The tool call the loop waits on." = ""
-    target : string = ""
-    kind : string = ""
-    title : string = ""
-    value : string = ""
-    items : [AgentDraftItem] = []
   }
 
   entity AgentDraftView [runtime] {

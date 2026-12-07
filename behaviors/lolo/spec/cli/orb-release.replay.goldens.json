@@ -2402,6 +2402,60 @@
       ]
     },
     {
+      "id": "control: a lockfile refresh that fails with its text on stdout quotes it",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PNPM_DONE",
+          "payload": {
+            "stage": "lock",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "ERR_PNPM_OUTDATED_LOCKFILE\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "pnpm could not update the lockfile: ERR_PNPM_OUTDATED_LOCKFILE"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_GIT_STEP"
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "orbital-rust/crates/orbital-shell-typescript",
+              "package": "@almadar/core",
+              "file": "core/package.json",
+              "tag": "core-v",
+              "registry": "npmjs"
+            },
+            "repo": "orbital-rust/crates/orbital-shell-typescript",
+            "name": "@almadar/core",
+            "file": "core/package.json",
+            "tagPrefix": "core-v",
+            "registry": "npmjs",
+            "version": "10.129.0",
+            "root": "/w",
+            "cursor": 0,
+            "publish": true,
+            "mode": "release",
+            "target": "11.0.0",
+            "next": "11.0.0",
+            "bump": "major"
+          }
+        }
+      ]
+    },
+    {
       "id": "control: a push that git refuses stops the run with git's code",
       "steps": [
         {
@@ -2827,6 +2881,360 @@
             "target": "11.0.0",
             "next": "11.0.0",
             "bump": "major"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the registry poll covers every package an entry publishes: the first listed moves to the next, the last listed succeeds, a missing one is named",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LOOKED",
+          "payload": {
+            "requestId": "wait",
+            "versions": [
+              "1.0.1"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_REG_ASK",
+                "payload": {
+                  "requestId": "wait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_RETRY_SUCCEEDED"
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "packages/almadar-std",
+              "package": "@almadar/std",
+              "file": "package.json",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "publish",
+                  "tool": "pnpm",
+                  "package": "@almadar/std",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "package": "@almadar/std-extra",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "gh",
+                  "args": [],
+                  "env": {}
+                }
+              ]
+            },
+            "repo": "packages/almadar-std",
+            "name": "@almadar/std",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "root": "/w",
+            "cursor": 0,
+            "publish": true,
+            "mode": "release",
+            "target": "1.0.1",
+            "next": "1.0.1",
+            "bump": "patch",
+            "waitAt": 0
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_REG_ASK",
+          "payload": {
+            "requestId": "wait"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_NPM_RUN",
+                "payload": {
+                  "stage": "wait",
+                  "argv": [
+                    "view",
+                    "@almadar/std-extra",
+                    "versions",
+                    "--json",
+                    "--registry",
+                    "https://registry.npmjs.org"
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "packages/almadar-std",
+              "package": "@almadar/std",
+              "file": "package.json",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "publish",
+                  "tool": "pnpm",
+                  "package": "@almadar/std",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "package": "@almadar/std-extra",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "gh",
+                  "args": [],
+                  "env": {}
+                }
+              ]
+            },
+            "repo": "packages/almadar-std",
+            "name": "@almadar/std",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "root": "/w",
+            "cursor": 0,
+            "publish": true,
+            "mode": "release",
+            "target": "1.0.1",
+            "next": "1.0.1",
+            "bump": "patch",
+            "waitAt": 1
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LOOKED",
+          "payload": {
+            "requestId": "wait",
+            "versions": [
+              "1.0.1"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RETRY_SUCCEEDED",
+                "payload": {
+                  "key": "rel-wait:0"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_REG_ASK"
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "packages/almadar-std",
+              "package": "@almadar/std",
+              "file": "package.json",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "publish",
+                  "tool": "pnpm",
+                  "package": "@almadar/std",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "package": "@almadar/std-extra",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "gh",
+                  "args": [],
+                  "env": {}
+                }
+              ]
+            },
+            "repo": "packages/almadar-std",
+            "name": "@almadar/std",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "root": "/w",
+            "cursor": 0,
+            "publish": true,
+            "mode": "release",
+            "target": "1.0.1",
+            "next": "1.0.1",
+            "bump": "patch",
+            "waitAt": 1
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LOOKED",
+          "payload": {
+            "requestId": "wait",
+            "versions": [
+              "1.0.0"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RETRY_FAILED",
+                "payload": {
+                  "key": "rel-wait:0",
+                  "error": "@almadar/std-extra@1.0.1 is not listed yet"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_RETRY_SUCCEEDED"
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "packages/almadar-std",
+              "package": "@almadar/std",
+              "file": "package.json",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "publish",
+                  "tool": "pnpm",
+                  "package": "@almadar/std",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "package": "@almadar/std-extra",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "gh",
+                  "args": [],
+                  "env": {}
+                }
+              ]
+            },
+            "repo": "packages/almadar-std",
+            "name": "@almadar/std",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "root": "/w",
+            "cursor": 0,
+            "publish": true,
+            "mode": "release",
+            "target": "1.0.1",
+            "next": "1.0.1",
+            "bump": "patch",
+            "waitAt": 1
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GAVE_UP",
+          "payload": {
+            "key": "rel-wait:0",
+            "attempts": 80,
+            "error": "x"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "@almadar/std-extra@1.0.1 was not listed on npmjs after 80 polls"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "cur": {
+              "repo": "packages/almadar-std",
+              "package": "@almadar/std",
+              "file": "package.json",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "publish",
+                  "tool": "pnpm",
+                  "package": "@almadar/std",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "package": "@almadar/std-extra",
+                  "args": [],
+                  "env": {}
+                },
+                {
+                  "phase": "publish",
+                  "tool": "gh",
+                  "args": [],
+                  "env": {}
+                }
+              ]
+            },
+            "repo": "packages/almadar-std",
+            "name": "@almadar/std",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "root": "/w",
+            "cursor": 0,
+            "publish": true,
+            "mode": "release",
+            "target": "1.0.1",
+            "next": "1.0.1",
+            "bump": "patch",
+            "waitAt": 1
           }
         }
       ]

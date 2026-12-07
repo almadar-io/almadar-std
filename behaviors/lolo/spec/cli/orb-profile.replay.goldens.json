@@ -323,9 +323,10 @@
           "payload": {
             "key": "profile-42",
             "startTime": 1,
-            "samples": 3,
-            "cpuUs": 30000,
+            "samples": 4,
+            "cpuUs": 40000,
             "output": "the report\n",
+            "file": "/h/.almadar/profile/samply/profile-42.json",
             "functions": [
               {
                 "name": "work",
@@ -334,6 +335,14 @@
                 "totalSamples": 3,
                 "selfCpuUs": 30000,
                 "totalCpuUs": 30000
+              },
+              {
+                "name": "main",
+                "lib": "orb-dev.bin",
+                "selfSamples": 1,
+                "totalSamples": 4,
+                "selfCpuUs": 10000,
+                "totalCpuUs": 40000
               }
             ]
           },
@@ -352,7 +361,7 @@
                 "event": "PROFILE_ANSWERED",
                 "payload": {
                   "status": 200,
-                  "body": "the report\n\nHot functions of the walking process (samply, 3 samples at 100 Hz; self | total samples, self CPU ms)\n  3 | 3 | 30  work  (orb-dev.bin)"
+                  "body": "the report\n\nHot functions of the walking process (samply, 4 samples at 100 Hz; self | total samples, self CPU ms)\n  3 | 3 | 30  work  (orb-dev.bin)\n  1 | 4 | 10  main  (orb-dev.bin)\n\nHot frames by inclusive time (samply, self | total samples, self CPU ms)\n  1 | 4 | 10  main  (orb-dev.bin)\n  3 | 3 | 30  work  (orb-dev.bin)\n\nSaved samply profile: /h/.almadar/profile/samply/profile-42.json"
                 }
               }
             ]
@@ -1333,6 +1342,195 @@
                 "a/three"
               ]
             }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-file-run-lists-the-hot-frames-by-inclusive-time-and-the-saved-profile",
+      "steps": [
+        {
+          "trait": "OrbProfile",
+          "from": "reporting",
+          "event": "PROFILE_FINISH",
+          "payload": {},
+          "entity": {
+            "id": "p",
+            "mode": "file",
+            "report": "text",
+            "samply": true,
+            "samplyState": "done",
+            "tableReady": true,
+            "hotSamples": 4,
+            "hotFile": "/h/.almadar/profile/samply/profile-42.json",
+            "runStartedAt": "2025-10-15T12:30:45.678Z",
+            "hot": [
+              {
+                "name": "work",
+                "lib": "orb-dev.bin",
+                "selfSamples": 3,
+                "totalSamples": 3,
+                "selfCpuUs": 30000,
+                "totalCpuUs": 30000
+              },
+              {
+                "name": "main",
+                "lib": "orb-dev.bin",
+                "selfSamples": 1,
+                "totalSamples": 4,
+                "selfCpuUs": 10000,
+                "totalCpuUs": 40000
+              }
+            ],
+            "results": [
+              {
+                "behavior": "program",
+                "ms": 12,
+                "status": 200,
+                "summary": "walked",
+                "error": ""
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "PROFILE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "orb profile file: 1 walked in 0 s, 0 outcomes without cost\n\nSlowest behaviors (wall ms: resolve + walk)\n  12 ms  program  walked\n\nHottest steps (total ms | count | p50 ms | p95 ms | allocs | bytes)  behavior  trait.event\n\nHottest effects by operator (total ms | count | p95 ms | allocs | bytes)  behavior  trait.event  op\n\nProcess memory (RSS): start 0 MB, end 0 MB, peak 0 MB\nKernel held bytes: not read\n\nHot functions of this process (samply, 4 samples at 100 Hz; self | total samples, self CPU ms)\n  3 | 3 | 30  work  (orb-dev.bin)\n  1 | 4 | 10  main  (orb-dev.bin)\n\nHot frames by inclusive time (samply, self | total samples, self CPU ms)\n  1 | 4 | 10  main  (orb-dev.bin)\n  3 | 3 | 30  work  (orb-dev.bin)\n\nSaved samply profile: /h/.almadar/profile/samply/profile-42.json\n\nNot measured by this run yet: the browser's main thread and heap, memory a closed guest leaves behind, the registered program's own memory (G-ORBITAL-CORE-193)."
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "an-unknown-flag-is-a-usage-error",
+      "steps": [
+        {
+          "trait": "OrbProfile",
+          "event": "PROFILE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--help\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "p"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "PROFILE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb profile <program.lolo> | catalog | launchpad [--limit N] [--only a,b] [--report json] [--samply] [--pid N] [--settle MS] [--cycles N] [--heap] [--cpu] [--clicks] [--machine [full]] [--base URL]"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-known-flag-after-the-file-starts-the-run",
+      "steps": [
+        {
+          "trait": "OrbProfile",
+          "event": "PROFILE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"x.lolo\", \"--report\", \"json\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "p"
+          },
+          "expect": {
+            "fired": true,
+            "state": "starting"
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "an-absolute-file-is-walked-by-its-path-under-the-cwd",
+      "steps": [
+        {
+          "trait": "OrbProfile",
+          "from": "walking",
+          "event": "PROFILE_FILE_START",
+          "payload": {},
+          "entity": {
+            "id": "p",
+            "mode": "file",
+            "cwd": "/w",
+            "file": "/w/sub/x.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "walking",
+            "exactEmits": [
+              {
+                "event": "PROFILE_WALK_START",
+                "payload": {
+                  "file": "sub/x.lolo",
+                  "cwd": "/w",
+                  "cost": true,
+                  "validate": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-file-whose-walk-failed-is-answered-500",
+      "steps": [
+        {
+          "trait": "OrbProfile",
+          "from": "reporting",
+          "event": "PROFILE_FINISH",
+          "payload": {},
+          "entity": {
+            "id": "p",
+            "mode": "file",
+            "report": "json",
+            "tableReady": true,
+            "samplyState": "off",
+            "runStartedAt": "2025-10-15T12:30:45.678Z",
+            "results": [
+              {
+                "behavior": "program",
+                "ms": 1,
+                "status": 500,
+                "summary": "",
+                "error": "verify-walk: unreadable"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "PROFILE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "{\"behaviors\":[{\"behavior\":\"program\",\"ms\":1,\"status\":500,\"summary\":\"\",\"error\":\"verify-walk: unreadable\"}],\"steps\":[],\"effects\":[],\"unmeasured\":0,\"rss\":[],\"held\":null,\"totalMs\":0,\"hotFunctions\":[],\"hotSamples\":0,\"hotError\":\"\",\"notMeasured\":[\"browser main thread and heap (std-cdp-profile)\",\"memory a closed guest leaves behind (program/open per behavior)\",\"the registered program's own memory (G-ORBITAL-CORE-193)\"]}"
+                }
+              }
+            ]
           }
         }
       ],

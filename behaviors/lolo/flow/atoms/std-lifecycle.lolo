@@ -14,8 +14,6 @@ orbital LifecycleOrbital {
 
     type LifecycleStepped = Event { id : string } "Internal: one record transitioned; drives the next loop pass."
 
-    type LifecycleTransitioned = Event { entityId : string, status : string } "Re-emitted per record as it transitions; rename to wire downstream listeners."
-
   entity LifecycleRunLog [persistent: lifecycle_runs] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -31,7 +29,7 @@ orbital LifecycleOrbital {
     headStatus : string @description "Scratch: the status applied to the current record." @synonyms "new status, to status" = ""
   }
 
-  trait LifecycleScheduler -> @rebindable LifecycleRunLog {
+  trait LifecycleScheduler (s : Type = string) -> @rebindable LifecycleRunLog {
     initial: idle
 
     state idle {
@@ -42,8 +40,8 @@ orbital LifecycleOrbital {
         @ensures (= @entity.headStatus @config.toStatus)
         (set @entity.headId (object/get (array/first ?data) id))
         (set @entity.headStatus @config.toStatus)
-        (emit LifecycleTransitioned { entityId: @entity.headId, status: @entity.headStatus })
-        (persist update @config.targetEntity { id: @entity.headId, status: @entity.headStatus } {
+        (emit LifecycleTransitioned { entityId: @entity.headId, status: @config.toStatus })
+        (persist update @config.targetEntity { id: @entity.headId, status: @config.toStatus } {
           emit: { failure: ScanFailed, success: LifecycleStepped }
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
@@ -63,8 +61,8 @@ orbital LifecycleOrbital {
         @ensures (= @entity.headStatus @config.toStatus)
         (set @entity.headId (object/get (array/first ?data) id))
         (set @entity.headStatus @config.toStatus)
-        (emit LifecycleTransitioned { entityId: @entity.headId, status: @entity.headStatus })
-        (persist update @config.targetEntity { id: @entity.headId, status: @entity.headStatus } {
+        (emit LifecycleTransitioned { entityId: @entity.headId, status: @config.toStatus })
+        (persist update @config.targetEntity { id: @entity.headId, status: @config.toStatus } {
           emit: { failure: ScanFailed, success: LifecycleStepped }
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
@@ -75,8 +73,9 @@ orbital LifecycleOrbital {
     emits {
       LifecycleTransitioned -> external {
         entityId : string
-        status : string
+        status : s
       }
+        @description "Re-emitted per record as it transitions; rename to wire downstream listeners. `status` carries the composer's status type: bind it at the call site with `:: s <StatusType>`."
       ScanRecordsLoaded {
         data : [@entity @config.targetEntity]!
         totalCount : number!
@@ -128,7 +127,7 @@ orbital LifecycleOrbital {
         @description "Only records currently in this status are candidates for automatic transition."
         @synonyms "source status, current status, eligible status, starting status"
         @tier "infra"
-      toStatus : string = ""
+      toStatus : s = ""
         @label "What status should old records move to?"
         @description "Status assigned once a record ages past the threshold (e.g. 'archived', 'expired')."
         @synonyms "target status, end status, destination status, archive status"

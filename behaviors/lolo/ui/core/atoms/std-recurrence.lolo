@@ -51,7 +51,7 @@ orbital RecurrenceOrbital {
           children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
         })
       RecurrenceLoaded -> viewing
-        (set @entity.frequency (let ((rec (array/first ?data))) (if (= @rec null) weekly (object/get @rec frequency weekly))))
+        (set @entity.frequency (let ((rec (array/first ?data))) (let ((fv (if (= @rec null) "weekly" (object/get @rec frequency "weekly")))) (if (array/includes ["daily", "weekly", "monthly", "yearly"] @fv) @fv "weekly"))))
         (set @entity.interval (let ((rec (array/first ?data))) (if (= @rec null) 1 (object/get @rec interval 1))))
         (set @entity.startDate (let ((rec (array/first ?data))) (if (= @rec null) "" (object/get @rec startDate ""))))
         (set @entity.endDate (let ((rec (array/first ?data))) (if (= @rec null) "" (object/get @rec endDate ""))))

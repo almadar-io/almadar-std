@@ -467,7 +467,7 @@ export const RSA_PSS_OPERATORS: Record<string, StdOperatorMeta> = {
 const BYTES_LIMIT: NonNullable<StdOperatorMeta['params']>[number] = {
   name: 'maxBytes',
   type: NUMBER,
-  description: 'The largest output accepted, in bytes; a larger output fails with kind invalid (the decompression-bomb guard)',
+  description: 'The largest output accepted, in bytes, a whole number from 0 to 4294967295 (a larger limit is not accepted and the call answers null); a larger output fails with kind invalid (the decompression-bomb guard)',
 };
 
 const CODEC_CODE = union(...['magic', 'method', 'flags', 'header-crc', 'truncated', 'block', 'crc', 'size', 'trailing', 'output-limit'].map(lit));

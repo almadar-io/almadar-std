@@ -16,6 +16,7 @@ type PayloadFieldTrait = { name : string, emits : [PayloadFieldEmit], stateMachi
 type PayloadFieldOrbital = { name : string, traits : [PayloadFieldTrait] }
 type PayloadFieldProgram = { orbitals : [PayloadFieldOrbital] }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type LintSeverity = "warning" | "error"
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintPayloadFieldNameCodes = { lintNodeUnchecked : LintCodeDecl , xPayloadFieldName : LintCodeDecl }
@@ -36,7 +37,7 @@ orbital OrbLintPayloadFieldNameOrbital {
       INIT -> ready
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
+        (set @entity.findings (let ((sev : LintSeverity "error") (orbitals (object/get @payload.program "orbitals" [])))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((orb (array/nth @orbitals @oi)))
               (array/flatten (array/map (array/range 0 (array/len (object/get @orb "traits" []))) (fn ti
@@ -57,9 +58,9 @@ orbital OrbLintPayloadFieldNameOrbital {
                                       (if (or (= @nm "") (!= (str/replace-pattern @nm "^[A-Za-z_][A-Za-z0-9_]*$" "") "")) [{ rel: "", nm: @nm }] [])
                                       (array/map (object/get @k "properties" []) (fn h { rel: (str/concat "." @nm (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))), nm: (let ((n0 (object/get @h "nm" ""))) (if (validate/string @n0) @n0 "")) })))))
                                   [])))
-                            PayloadShape))) (if (= @fres null) (let ((up (object/get @x "w"))) [{ code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a PayloadShape; this rule could not check it"), suggestion: "", severity: "error" }]) (array/map
+                            PayloadShape))) (if (= @fres null) (let ((up (object/get @x "w"))) [{ code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a PayloadShape; this rule could not check it"), suggestion: "", severity: @sev }]) (array/map
                           @fres
-                          (fn h (let ((rel (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))) (hn (let ((n0 (object/get @h "nm" ""))) (if (validate/string @n0) @n0 "")))) { code: @config.codes.xPayloadFieldName.code, path: (str/concat (object/get @x "w") @rel "." @hn), message: (str/concat "Payload field name '" @hn "' is not a valid TypeScript identifier"), suggestion: "Use a single identifier (letters, digits, underscores; no dot, no space, no leading digit). For a nested shape, declare an object field with nested properties instead of a dotted name.", severity: "error" }))))))))))))))))))))
+                          (fn h (let ((rel (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))) (hn (let ((n0 (object/get @h "nm" ""))) (if (validate/string @n0) @n0 "")))) { code: @config.codes.xPayloadFieldName.code, path: (str/concat (object/get @x "w") @rel "." @hn), message: (str/concat "Payload field name '" @hn "' is not a valid TypeScript identifier"), suggestion: "Use a single identifier (letters, digits, underscores; no dot, no space, no leading digit). For a nested shape, declare an object field with nested properties instead of a dotted name.", severity: @sev }))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "payload-field-name", scope: @entity.scope, findings: @entity.findings })

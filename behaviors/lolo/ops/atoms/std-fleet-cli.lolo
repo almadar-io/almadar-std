@@ -20,7 +20,11 @@ type FleetCliPage = { protocol : string }
 type FleetCliOrbital = { pages : [FleetCliPage] }
 type FleetCliProgram = { orbitals : [FleetCliOrbital] }
 type FleetCliRead = { program : FleetCliProgram! }
-type FleetCliTarget = { name : string!, env : Map string string, indexes : boolean!, runtime : FleetCliRuntime?, stackEnv : Map string string, preview : FleetCliPreview?, secrets : Map string string? }
+type FleetCliTarget = { name : string!, env : Map string string, indexes : boolean!, runtime : FleetCliRuntime?, stackEnv : Map string string, preview : FleetCliPreview?, secrets : Map string string?, hostProgram : string? }
+type FleetCliGrants = { env : [string]? }
+type FleetCliHostOrbital = { osGrants : FleetCliGrants? }
+type FleetCliHostProgram = { osGrants : FleetCliGrants?, orbitals : [FleetCliHostOrbital]? }
+type FleetCliHostRead = { program : FleetCliHostProgram! }
 type FleetCliSecret = { name : string!, file : string! }
 type FleetCliDeploy = { target : string!, contextDir : string!, stackDir : string!, tag : string!, env : Map string string! }
 type FleetCliStep = { scope : string!, args : [string]!, stdin : string!, feed : boolean!, tolerate : boolean!, raw : boolean! }
@@ -39,6 +43,7 @@ orbital FleetCliOrbital {
     deploy : FleetCliDeploy? @description "The runtime deploy waiting for its secrets to be read." = null
     secretsLeft : [FleetCliSecret] @description "The target's secrets not read yet, in order." = []
     appSecretsLeft : [FleetCliAppSecret] @description "The apps' own secrets not read yet, in order." = []
+    withRuntime : boolean @description "Whether the call in flight builds the target's runtime first." = false
     cwd : string @description "The working directory of the call in flight; a relative preview file is read from it." = ""
   }
 
@@ -125,9 +130,29 @@ orbital FleetCliOrbital {
                     (set @entity.target @target)
                     (set @entity.only @only)
                     (set @entity.apps (array/map @config.apps (fn a (let ((o : FleetCliAppTarget (default (array/find (default @a.targets []) (fn x (= @x.name @target))) { name: @target, env: {} }))) (object/merge (object/merge (object/merge (object/merge (object/merge @a { env: (object/merge (object/merge (default @a.env {}) (default @t.env {})) (default @o.env {})), firestoreDatabase: (if @t.indexes (default @a.firestoreDatabase "") "") }) (if (= @o.secrets null) {} { secrets: (object/merge (default @a.secrets {}) (default @o.secrets {})) })) (if (= @o.clientOrigin null) {} { clientOrigin: (default @o.clientOrigin "") })) (if (= @o.auth null) {} { auth: @o.auth })) (if (= @o.origins null) {} { origins: (default @o.origins []) }))))))
-                    (if (object/has @payload.flags "runtime")
-                      (emit FLEET_RUNTIME_BUILD { requestId: (str/concat "runtime-" @target), steps: (array/map (default (object/get (default @t.runtime {}) "steps") []) (fn x { scope: "root", args: ["-c", @x], stdin: "", feed: false, tolerate: false, raw: false })), prefix: [], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] })
-                      (emit FLEET_APP_SECRETS_START {}))))))))
+                    (set @entity.withRuntime (object/has @payload.flags "runtime"))
+                    (let ((host (default @t.hostProgram "")))
+                      (if (= @host "")
+                        (emit FLEET_DEPLOY_GO {})
+                        (program/read "" { resolve: true text: false path: (if (str/startsWith @host "/") @host (str/concat @entity.cwd "/" @host)) } { key: "host" emit: { success: FLEET_HOST_READ, failure: FLEET_HOST_UNREAD } })))))))))
+      FLEET_DEPLOY_GO -> ready when @entity.withRuntime
+        (let ((t (array/find @config.targets (fn x (= @x.name @entity.target)))))
+          (emit FLEET_RUNTIME_BUILD { requestId: (str/concat "runtime-" @entity.target), steps: (array/map (default (object/get (default (object/get (default @t {}) "runtime") {}) "steps") []) (fn x { scope: "root", args: ["-c", @x], stdin: "", feed: false, tolerate: false, raw: false })), prefix: [], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] }))
+      FLEET_DEPLOY_GO -> ready when (not @entity.withRuntime)
+        (emit FLEET_APP_SECRETS_START {})
+      FLEET_HOST_READ -> ready
+        (let ((host (default (array/find @config.targets (fn x (= @x.name @entity.target))) { name: "", env: {}, indexes: false, stackEnv: {} })))
+          (let ((granted (array/concat (default (object/get (default @payload.value.program.osGrants { env: [] }) "env" []) []) (array/flatten (array/map (default @payload.value.program.orbitals []) (fn o (default (object/get (default @o.osGrants { env: [] }) "env" []) []))))))
+                (names (array/unique (array/flatten (array/map (array/filter @entity.apps (fn a (or (= (array/len @entity.only) 0) (array/includes @entity.only @a.name)))) (fn a (array/concat (object/keys (default @a.env {})) (object/keys (default @a.secrets {})))))))))
+            (let ((ungranted (array/filter @names (fn n (not (array/includes @granted @n))))))
+              (if (> (array/len @ungranted) 0)
+                (do
+                  (set @entity.busy false)
+                  (emit FLEET_ANSWERED { status: 400, body: (str/concat "deploy refused: env names [" (str/join @ungranted ", ") "] are not granted by " (default @host.hostProgram "") ", the target's host program") }))
+                (emit FLEET_DEPLOY_GO {})))))
+      FLEET_HOST_UNREAD -> ready
+        (set @entity.busy false)
+        (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: cannot read the host program of target " @entity.target ": " (default ?error "")) })
       FLEET_PREVIEW_READ -> ready when (and (!= @entity.preview null) (array/some (default @payload.value.program.orbitals []) (fn o (array/some (default @o.pages []) (fn pg (= (default @pg.protocol "route") "http"))))))
         (let ((pr (default @entity.preview { file: "", app: "", stage: "", orb: "", server: "" })))
           (do
@@ -223,6 +248,9 @@ orbital FleetCliOrbital {
       FLEET_RUNTIME_BUILD -> external { requestId : string!  steps : [FleetCliStep]!  prefix : [string]!  env : Map string string  rootDir : string!  repoDir : string!  dirFlag : string!  rawInputs : [bytes]! }
         @description "Build the target's runtime context: its runtime steps, each run as sh -c, in order (std-step-runner's STEPS_RUN); the first step prints the image tag."
         @tier "primary"
+      FLEET_DEPLOY_GO -> internal { }
+        @description "The deploy's env names are granted (or its target names no host program): build the runtime when --runtime was given, else read the apps' secrets."
+        @tier "internal"
       FLEET_APP_SECRETS_START -> internal { }
         @description "List the secrets the deployed apps name, then read them one by one; a runtime deploy starts it once the runtime is up."
         @tier "internal"
@@ -258,6 +286,12 @@ orbital FleetCliOrbital {
         @tier "internal"
       FLEET_PREVIEW_READ { value : FleetCliRead!, key : string }
         @description "The previewed file, resolved: whether an orbital of it declares an http page decides whether the target's server program is composed with it."
+        @tier "internal"
+      FLEET_HOST_READ { value : FleetCliHostRead!, key : string }
+        @description "The target's host program, resolved: its header env grant is compared with every env and secret name the deploy gives its apps."
+        @tier "internal"
+      FLEET_HOST_UNREAD { error : string, key : string }
+        @description "The target's host program could not be read or resolved."
         @tier "internal"
       FLEET_PREVIEW_UNREAD { error : string, key : string }
         @description "The previewed file could not be read or resolved."

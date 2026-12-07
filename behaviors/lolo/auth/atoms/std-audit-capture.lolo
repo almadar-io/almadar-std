@@ -8,7 +8,7 @@ orbital AuditCaptureOrbital {
     type AuditRecorded = Event { actor : string, actorName : string, action : string, entityType : string, entityId : string, entityLabel : string, recordedAt : instant, sourceEvent : string, sourceTrait : string, sourceOrbital : string, sourceTick : string } "Re-emitted after the audit row persists; rename to wire downstream listeners (e.g. AuditDashboardAppended)."
 
   entity AuditEntry [persistent: audit_entries] {
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (array/includes (default @user.permissions []) "audit:view"))
     @create (or (= @user.roster false) (!= @user.role "anonymous"))
     @update (or (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.roster false) (!= @user.role "anonymous"))

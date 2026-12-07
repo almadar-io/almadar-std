@@ -7,6 +7,8 @@ type AppRouteHttpRequest = { method : string!, path : string!, query : string!, 
 type AppRouteJson = string | number | boolean | [AppRouteJson?] | Map string AppRouteJson?
 type AppRouteBody = { event : string, targetTrait : string, entityId : string, payload : AppRouteJson, clientId : string, locale : string, traits : [AppRouteJson], mount : [AppRouteJson], unmount : [string], route : string, crumb : string, delivery : AppRouteJson, dispatchLog : AppRouteJson, entityByTrait : AppRouteJson, framesSince : number }
 type AppRouteOptions = Map string AppRouteJson?
+type AppRouteRejection = { code : string, trait : string, event : string, error : string }
+type AppRouteRejected = { rejections : [AppRouteRejection] }
 type AppRouteHook = { inbound : string!, body : string!, headers : Map string string }
 type AppRouteAddress = string | AppRouteHook
 type AppRouteHookAnswer = { status : number!, body : string!, headers : Map string string }
@@ -261,7 +263,7 @@ orbital AppRouteOrbital {
         (set @entity.req null)
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (default @entity.req.valid false) (= @entity.req.key @payload.key))
-        (emit RESPOND { requestId: @entity.req.requestId, status: 200, headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.result)) })
+        (emit RESPOND { requestId: @entity.req.requestId, status: (if (array/some (default (object/get (default (as @payload.result AppRouteRejected) { rejections: [] }) "rejections") []) (fn r (or (= @r.code "not-an-external-input") (= @r.code "inbound-only-event") (= @r.code "not-client-sendable")))) 403 200), headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.result)) })
         (set @entity.req null)
 
       APP_FAILED -> serving when (and (!= @entity.req null) (default @entity.req.valid false) (= @entity.req.key @payload.key))

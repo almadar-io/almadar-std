@@ -1862,6 +1862,73 @@
           }
         }
       ]
+    },
+    {
+      "id": "a refused sign-in logs its kind and the store message at the server",
+      "config": {
+        "createIdentity": false,
+        "identityEntity": "Identity"
+      },
+      "entity": {
+        "id": "bind-7",
+        "requestId": 7,
+        "session": "tab-1",
+        "self": false,
+        "authorization": "Bearer a.b.c",
+        "stage": "signing",
+        "reason": "",
+        "subject": "u1",
+        "email": "",
+        "name": "",
+        "created": false,
+        "emailVerified": false
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "payload": {
+            "error": "no row",
+            "kind": "no-identity",
+            "session": "tab-1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-no-identity"
+                }
+              }
+            ],
+            "neverEmits": [
+              "IDENTITY_CREATED"
+            ],
+            "effects": [
+              {
+                "type": "log",
+                "arg0": [
+                  "str/concat",
+                  "identity.sign-in-refused: ",
+                  [
+                    "default",
+                    "@payload.kind",
+                    ""
+                  ],
+                  " ",
+                  [
+                    "default",
+                    "@payload.error",
+                    ""
+                  ]
+                ],
+                "arg1": "warn"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -5,19 +5,19 @@ app std-page-pictures [
 type PagePicture = { id : string!, url : string!, fullPage : boolean, retried : boolean }
 
 orbital PagePicturesOrbital {
+  entity PagePicturesRun [runtime] {
+    id : string!
+    queue : [PagePicture] @description "The pages still to photograph, the current one first." = []
+    taken : number @description "Pictures stored in this run." = 0
+    failed : number @description "Pages given up on in this run." = 0
+  }
+
   entity PagePictureRecord [persistent: page_pictures] {
     @read none "A substrate atom: the composing program decides who reads its pictures through its own entity."
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows."
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows."
     id : string!
     png : string @description "The picture, base64 PNG." = ""
-  }
-
-  entity PagePicturesRun [runtime] {
-    id : string!
-    queue : [PagePicture] @description "The pages still to photograph, the current one first." = []
-    taken : number @description "Pictures stored in this run." = 0
-    failed : number @description "Pages given up on in this run." = 0
   }
 
   trait PagePictures -> PagePicturesRun {

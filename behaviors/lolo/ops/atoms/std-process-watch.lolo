@@ -18,6 +18,23 @@ type WatchInstant = instant
 type ProcessNoticeKind = "info" | "success" | "warning" | "error"
 
 orbital ProcessWatchOrbital {
+  entity ProcessWatchRun [runtime] {
+    id : string!
+    active : boolean = false
+    reading : boolean = false
+    dueAt : instant? = null
+    tracks : [ProcessTrack] = []
+    flagged : [string] = []
+    flags : [ProcessFlag] = []
+    expected : [string] = []
+    count : number = 0
+    pendingSignature : string = ""
+    pendingVerdict : ProcessVerdictKind = expected
+    stopping : string = ""
+    announcing : [ProcessFlag] = []
+    stopPid : number = 0
+  }
+
   entity ProcessVerdict [persistent: processVerdicts] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
@@ -45,23 +62,6 @@ orbital ProcessWatchOrbital {
     growthBytes : number! @description "How much its memory rose over the pattern's readings."
     raisedAt : instant! @description "When it was flagged."
     clearedAt : instant? @description "When it stopped matching (it ended, or went back to normal); absent while it still matches." = null
-  }
-
-  entity ProcessWatchRun [runtime] {
-    id : string!
-    active : boolean = false
-    reading : boolean = false
-    dueAt : instant? = null
-    tracks : [ProcessTrack] = []
-    flagged : [string] = []
-    flags : [ProcessFlag] = []
-    expected : [string] = []
-    count : number = 0
-    pendingSignature : string = ""
-    pendingVerdict : ProcessVerdictKind = expected
-    stopping : string = ""
-    announcing : [ProcessFlag] = []
-    stopPid : number = 0
   }
 
   trait ProcessWatch -> ProcessWatchRun {

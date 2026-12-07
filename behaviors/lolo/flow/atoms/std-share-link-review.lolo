@@ -18,6 +18,39 @@ orbital ShareLinkReviewOrbital {
     id : string!
   }
 
+  entity ReviewLinkDraft [runtime] {
+    id : string!
+    pendingTargetId : string @description "The item the link in hand is for." = ""
+    draftName : string @description "The name the reviewer is typing." = ""
+    draftNote : string @description "The note the reviewer is typing." = ""
+    openHash : string @description "The id of the link the reviewer opened." = ""
+    openToken : string @description "The token the reviewer opened the page with, kept for the item links of a hub." = ""
+    linkKind : string @description "Whether the opened link is an item or a hub link." = "item"
+    scopeId : string @description "The scope of the opened link." = ""
+    wantedItem : string @description "The item the route asks for; blank on the hub." = ""
+    requests : [ReviewRequest] @description "The requests the page shows: a hub's requests, or the versions of the opened item, newest first." = []
+    decisions : [ReviewLinkDecisionRow] @description "The decision history of the opened item." = []
+    curId : string @description "The request (version) being reviewed." = ""
+    prevId : string @description "The version before it; blank when there is none." = ""
+    viewTitle : string = ""
+    viewBody : string = ""
+    viewMediaUrl : string = ""
+    viewMediaType : string = "none"
+    viewSubject : string @description "The subject the shown item's pins are kept under." = ""
+    viewOpen : boolean @description "Whether the shown item can still be decided." = false
+    viewVersion : number = 1
+    pins : [ReviewLinkSubjectPins] @description "The pins of the shown versions, as last read." = []
+    placing : boolean @description "Waiting for one click on the media to drop a pin." = false
+    pinOpen : boolean @description "A dropped pin waits for its comment." = false
+    pinX : number = 0
+    pinY : number = 0
+    pinTime : number = 0
+    pinBody : string @description "The comment being typed." = ""
+    compare : boolean @description "Whether the version compare is shown." = false
+    inviteEmail : string @description "The e-mail typed to invite a colleague." = ""
+    pendingDecision : string @description "The decision being saved." = ""
+  }
+
   entity ReviewLink [persistent: review_links] {
     @read server "A link is found only by the hash of its unguessable token, on the server; no visitor lists links."
     @create server "A colleague's link is minted by ColleagueGate's program-session step, after it resolved the holder's token and kept to its scope."
@@ -79,39 +112,6 @@ orbital ShareLinkReviewOrbital {
     note : string @description "The holder's note." @synonyms "comment, feedback" = ""
     tokenId : string! @description "The id of the token the decision came in on, so a colleague's decision is told from the first holder's." = ""
     decidedAt : instant @description "When it was decided."
-  }
-
-  entity ReviewLinkDraft [runtime] {
-    id : string!
-    pendingTargetId : string @description "The item the link in hand is for." = ""
-    draftName : string @description "The name the reviewer is typing." = ""
-    draftNote : string @description "The note the reviewer is typing." = ""
-    openHash : string @description "The id of the link the reviewer opened." = ""
-    openToken : string @description "The token the reviewer opened the page with, kept for the item links of a hub." = ""
-    linkKind : string @description "Whether the opened link is an item or a hub link." = "item"
-    scopeId : string @description "The scope of the opened link." = ""
-    wantedItem : string @description "The item the route asks for; blank on the hub." = ""
-    requests : [ReviewRequest] @description "The requests the page shows: a hub's requests, or the versions of the opened item, newest first." = []
-    decisions : [ReviewLinkDecisionRow] @description "The decision history of the opened item." = []
-    curId : string @description "The request (version) being reviewed." = ""
-    prevId : string @description "The version before it; blank when there is none." = ""
-    viewTitle : string = ""
-    viewBody : string = ""
-    viewMediaUrl : string = ""
-    viewMediaType : string = "none"
-    viewSubject : string @description "The subject the shown item's pins are kept under." = ""
-    viewOpen : boolean @description "Whether the shown item can still be decided." = false
-    viewVersion : number = 1
-    pins : [ReviewLinkSubjectPins] @description "The pins of the shown versions, as last read." = []
-    placing : boolean @description "Waiting for one click on the media to drop a pin." = false
-    pinOpen : boolean @description "A dropped pin waits for its comment." = false
-    pinX : number = 0
-    pinY : number = 0
-    pinTime : number = 0
-    pinBody : string @description "The comment being typed." = ""
-    compare : boolean @description "Whether the version compare is shown." = false
-    inviteEmail : string @description "The e-mail typed to invite a colleague." = ""
-    pendingDecision : string @description "The decision being saved." = ""
   }
 
   ;; Issues one link per request; the plain token leaves only in LINK_ISSUED.

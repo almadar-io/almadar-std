@@ -7,16 +7,16 @@ orbital RowAccessControlOrbital {
 
     type RowsFiltered = Event { data : [@entity @config.rowEntity], filteredCount : number } "Re-emitted with the access-gated row set; rename to wire the downstream consumer (e.g. ContactGated)."
 
-  entity RowAccessRow [runtime] {
-    id : string!
-    ownerId : string
-  }
-
   entity RowAccessGateView [runtime] {
     id : string!
     inputCount : number @description "The number of records processed by the access control." @synonyms "record count, item count, total records" = 0
     outputCount : number @description "The number of records that passed the access control filter." @synonyms "count, size, length" = 0
     accessDenied : boolean @description "Indicates whether access is denied based on configured rules." @synonyms "denied, restricted, unauthorized, access-denied" = false
+  }
+
+  entity RowAccessRow [runtime] {
+    id : string!
+    ownerId : string
   }
 
   trait RowAccessGate -> @rebindable RowAccessGateView [client] {

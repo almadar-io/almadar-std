@@ -1,0 +1,51 @@
+{
+ "atom": "spec/flow/status-lifecycle-fixture.lolo",
+ "trait": "TicketStatusLifecycle",
+ "note": "Runs std-status-lifecycle through spec/flow/status-lifecycle-fixture.lolo, composed with `:: s TicketStatus` so StatusChanged carries the Ticket status union and the receiver's StatusChanged payload is typed by the same union.",
+ "cases": [
+  {
+   "id": "persisted-write-reemits-typed-status",
+   "steps": [
+    {
+     "trait": "TicketStatusLifecycle",
+     "event": "StatusPersisted",
+     "payload": { "id": "t1", "status": "closed" },
+     "from": "idle",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "StatusChanged", "payload": { "entityId": "t1", "status": "closed" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "persisted-without-id-stays-silent",
+   "steps": [
+    {
+     "trait": "TicketStatusLifecycle",
+     "event": "StatusPersisted",
+     "payload": { "status": "closed" },
+     "from": "idle",
+     "expect": {
+      "state": "idle",
+      "neverEmits": ["StatusChanged"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "receiver-takes-the-typed-status",
+   "steps": [
+    {
+     "trait": "TicketStatusReceiver",
+     "event": "StatusChanged",
+     "payload": { "entityId": "t1", "status": "closed" },
+     "from": "idle",
+     "expect": { "state": "idle" }
+    }
+   ]
+  }
+ ]
+}

@@ -5,15 +5,6 @@ app std-opaque-token [
 type TokenField = { name : string!, value : string! }
 
 orbital OpaqueTokenOrbital {
-  entity OpaqueTokenRecord [persistent: opaque_tokens] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
-    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
-    @read server "A token row is found only by the hash of its token, on the server."
-    id : string! @description "SHA-256 (hex) of the token."
-    expiresAt : instant @description "When the token stops working; absent = never."
-  }
-
   entity OpaqueMintRun [runtime] {
     id : string!
     key : string @description "The caller's key of the mint in flight, echoed on its answer." = ""
@@ -21,6 +12,15 @@ orbital OpaqueTokenOrbital {
     ttlMs : number @description "The lifetime of the mint in flight; 0 = no expiry." = 0
     token : string @description "The token of the mint in flight, held only until it is answered." = ""
     tokenId : string @description "The row id the token hashes to." = ""
+  }
+
+  entity OpaqueTokenRecord [persistent: opaque_tokens] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read server "A token row is found only by the hash of its token, on the server."
+    id : string! @description "SHA-256 (hex) of the token."
+    expiresAt : instant @description "When the token stops working; absent = never."
   }
 
   entity OpaqueResolveRun [runtime] {

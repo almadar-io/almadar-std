@@ -158,6 +158,51 @@
       ]
     },
     {
+      "id": "a-bare-string-in-emits-is-a-named-finding",
+      "entity": {
+        "golden": {
+          "atom": "cli/atoms/std-orb-goldens.lolo",
+          "trait": "G",
+          "orbital": "Gating",
+          "cases": [
+            {
+              "id": "c",
+              "steps": [
+                {
+                  "from": "ready",
+                  "event": "OPEN",
+                  "expect": {
+                    "emits": [
+                      "OPENED"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "GOLDENS_NEXT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GOLDENS_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "fail  c\n  step 0: an emits entry must be { event, payload }, got \"OPENED\"\n0 passed, 1 failed, 0 skipped in 0 file(s)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control-known-expect-keys-reach-the-step",
       "entity": {
         "golden": {
@@ -10416,6 +10461,55 @@
                 "payload": {
                   "status": 500,
                   "body": "fail  c\n  step 0: state expected b got a; answer {\"transitionFired\":false,\"guard\":\"none\"}\n0 passed, 1 failed, 0 skipped in 0 file(s)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the help flag answers the usage and reads no path",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GOLDENS_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--help\"], \"cwd\": \"/w\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEffects": [
+              "os/glob"
+            ],
+            "exactEmits": [
+              {
+                "event": "GOLDENS_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "usage: orb goldens [--parity] <file.goldens.json | directory>"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "GOLDENS_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"-h\"], \"cwd\": \"/w\"}"
+          },
+          "expect": {
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "GOLDENS_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "usage: orb goldens [--parity] <file.goldens.json | directory>"
                 }
               }
             ]

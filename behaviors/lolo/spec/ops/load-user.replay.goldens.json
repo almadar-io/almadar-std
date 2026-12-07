@@ -3,7 +3,7 @@
   "trait": "LoadVu",
   "cases": [
     {
-      "id": "a user with a stream mints its ticket first, with its headers",
+      "id": "a user with a stream sends its first request, not a ticket",
       "steps": [
         {
           "trait": "LoadVu",
@@ -31,14 +31,38 @@
             "thinkMs": 0
           },
           "expect": {
-            "state": "ticketing",
+            "state": "sending",
+            "emits": [
+              {
+                "event": "VU_NEXT",
+                "payload": {
+                  "vu": "vu0"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a streaming user's first request is its journey request, not a ticket",
+      "steps": [
+        {
+          "trait": "LoadVu",
+          "from": "sending",
+          "event": "VU_NEXT",
+          "payload": {
+            "vu": "vu0"
+          },
+          "expect": {
+            "state": "waiting",
             "emits": [
               {
                 "event": "LOAD_HTTP_SEND",
                 "payload": {
                   "key": "vu0",
                   "method": "POST",
-                  "target": "/apps/a/api/events/ticket?clientId=c0",
+                  "target": "/apps/a/x/c0",
                   "headers": [
                     {
                       "name": "content-type",
@@ -49,6 +73,73 @@
                       "value": "Bearer t0"
                     }
                   ],
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "entity": {
+        "clientId": "c0",
+        "stream": true,
+        "streamPending": true,
+        "prefix": "/apps/a",
+        "headers": [
+          {
+            "name": "authorization",
+            "value": "Bearer t0"
+          }
+        ],
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a streaming user that has sent its first request mints its ticket on the next turn",
+      "entity": {
+        "clientId": "c0",
+        "stream": true,
+        "streamPending": false,
+        "prefix": "/apps/a",
+        "headers": [
+          {
+            "name": "authorization",
+            "value": "Bearer t0"
+          }
+        ],
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "streamLost": true
+      },
+      "steps": [
+        {
+          "trait": "LoadVu",
+          "from": "sending",
+          "event": "VU_NEXT",
+          "payload": {
+            "vu": "vu0"
+          },
+          "expect": {
+            "state": "ticketing",
+            "emits": [
+              {
+                "event": "LOAD_HTTP_SEND",
+                "payload": {
+                  "key": "vu0",
+                  "target": "/apps/a/api/events/ticket?clientId=c0",
                   "stream": "none"
                 }
               }

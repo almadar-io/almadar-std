@@ -97,7 +97,7 @@ orbital CdpOrbital {
       CDP_DRAIN -> disconnected when (= (array/len @entity.pending) 0)
         (emit CDP_DISCONNECTED { reason: @entity.reason })
       CDP_TIMEOUT -> disconnected
-        (emit CDP_STRAY { reason: "timer-without-command", frame: @payload.key })
+        (emit CDP_STRAY { reason: "timer-without-command", frame: (default @payload.key "") })
       CDP_WS_OPENED -> disconnected
         (emit CDP_WS_CLOSE {})
       CDP_WS_MESSAGE -> disconnected
@@ -140,7 +140,7 @@ orbital CdpOrbital {
       CDP_WS_MESSAGE -> connecting
         (emit CDP_STRAY { reason: "before-open", frame: (default @payload.text "") })
       CDP_TIMEOUT -> connecting
-        (emit CDP_STRAY { reason: "timer-without-command", frame: @payload.key })
+        (emit CDP_STRAY { reason: "timer-without-command", frame: (default @payload.key "") })
     }
 
     state connected {
@@ -187,7 +187,7 @@ orbital CdpOrbital {
             (set @entity.pending (array/filter @entity.pending (fn e (!= @e.id @p.id))))
             (emit CDP_ERROR { key: @p.key, method: @p.method, code: "timeout", message: (str/concat "no reply within " @config.timeoutMs "ms") })))
       CDP_TIMEOUT -> connected when (not (array/some @entity.pending (fn e (= (str/concat @e.id) @payload.key))))
-        (emit CDP_STRAY { reason: "timer-without-command", frame: @payload.key })
+        (emit CDP_STRAY { reason: "timer-without-command", frame: (default @payload.key "") })
       CDP_WS_CLOSED -> disconnected
         (set @entity.reason (str/concat "closed " @payload.code ": " @payload.reason))
         (emit CDP_DRAIN { left: (array/len @entity.pending) })

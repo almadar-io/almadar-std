@@ -26,7 +26,7 @@ orbital ConsistencyOrbital {
         (set @entity.runKey @payload.key)
         (let ((ref (default (array/first @payload.pages) { url: "", nav: [], helpLinks: [] })))
           (let ((refNav (array/unique @ref.nav)))
-            (let ((navFindings (array/map
+            (let ((navFindings : [A11yFinding] (array/map
                 (array/filter (array/drop @payload.pages 1) (fn p (!= (array/filter @refNav (fn t (array/includes (array/unique @p.nav) @t))) (array/filter (array/unique @p.nav) (fn t (array/includes @refNav @t))))))
                 (fn p {
                   id: (str/concat "nav-inconsistent:" @p.url),
@@ -43,7 +43,7 @@ orbital ConsistencyOrbital {
                   count: 1
                 }))))
               (let ((rows (array/map @payload.pages (fn p { url: @p.url, helps: (array/reduce (array/range 0 (array/len @p.helpLinks)) [] (fn acc i (let ((h (default (array/nth @p.helpLinks @i) ""))) (if (and (array/some @config.helpPatterns (fn pat (validate/pattern (str/lower @h) @pat))) (not (array/some @acc (fn e (== @e.href @h))))) (array/append @acc { href: @h, pos: @i }) @acc)))) }))))
-                (let ((helpFindings (array/flatten (array/map (array/unique (array/flatten (array/map @rows (fn r (array/map @r.helps (fn e @e.href)))))) (fn h
+                (let ((helpFindings : [A11yFinding] (array/flatten (array/map (array/unique (array/flatten (array/map @rows (fn r (array/map @r.helps (fn e @e.href)))))) (fn h
                     (let ((first (default (array/find @rows (fn r (array/some @r.helps (fn e (== @e.href @h))))) { url: "", helps: [] })))
                       (let ((at (default (array/find @first.helps (fn e (== @e.href @h))) { href: "", pos: 0 })))
                         (array/flatten (array/map (array/filter @rows (fn r (!= @r.url @first.url))) (fn r

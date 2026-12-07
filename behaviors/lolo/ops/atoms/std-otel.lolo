@@ -6,6 +6,7 @@ app std-otel [
 type OtelAttrValue = string | number | boolean
 type HttpHeader = { name : string!, value : string! }
 type OtelSpanDraw = { name : string!, traceId : string, parentSpanId : string, kind : number, attributes : Map string OtelAttrValue }
+type OtelMetricKind = "counter" | "gauge" | "histogram"
 type OtelMetricDraw = { name : string!, metricType : string, value : number, unit : string, labels : Map string OtelAttrValue }
 type OtelSpanRow = { id : string!, traceId : string, parentSpanId : string, name : string, kind : number, startTime : instant, endTime : instant?, status : string, statusMessage : string, attributes : Map string OtelAttrValue }
 type OtelEventView = { name : string!, timestamp : instant!, attributes : Map string OtelAttrValue }
@@ -23,6 +24,12 @@ orbital OtelOrbital {
       @description "Metric samples, exported spans and span events older than this many days are deleted. 0 turns the clean-up off and keeps them all."
       @synonyms "retention, retention days, ttl, expire telemetry, delete old telemetry, keep telemetry for"
       @tier "policy"
+  }
+
+  entity OtelMetricRetentionLog [runtime] {
+    id : string!
+    headId : string = ""
+    headStatus : string = ""
   }
 
   entity OtelSpan [persistent: otel_spans] {
@@ -70,12 +77,6 @@ orbital OtelOrbital {
     labels : Map string OtelAttrValue = {}
     timestamp : instant!
     exported : boolean = false
-  }
-
-  entity OtelMetricRetentionLog [runtime] {
-    id : string!
-    headId : string = ""
-    headStatus : string = ""
   }
 
   entity OtelSpanRetentionLog [runtime] {
@@ -238,10 +239,10 @@ orbital OtelOrbital {
           (if (== @idHash null)
             (emit OTEL_EXPORT_FAILED { signal: "metrics", kind: "random", error: "the drawn random bytes could not be hashed" })
             (let ((d (default (json/parse @payload.key OtelMetricDraw) {})) (id (str/slice @idHash 0 32)) (stampedAt (time/now)))
-          (do (persist create OtelMetric {
+          (if (= (as (object/get @d metricType "counter") OtelMetricKind) null) (emit OTEL_EXPORT_FAILED { signal: "metrics", kind: "invalid", error: (str/concat "the metric type " (object/get @d metricType "") " is not counter, gauge or histogram") }) (do (persist create OtelMetric {
             id: @id,
             name: (object/get @d name ""),
-            metricType: (object/get @d metricType "counter"),
+            metricType: (default (as (object/get @d metricType "counter") OtelMetricKind) "counter"),
             value: (object/get @d value 0),
             unit: (object/get @d unit ""),
             labels: (object/get @d labels {}),
@@ -265,7 +266,7 @@ orbital OtelOrbital {
                       { sum: { aggregationTemporality: 1, isMonotonic: true, dataPoints: [{ attributes: (let ((m (object/mapValues (object/get @d labels {}) (fn v (if (validate/string @v) { stringValue: @v } (if (validate/boolean @v) { boolValue: @v } (if (not (str/includes (json/stringify @v) ".")) { intValue: (json/stringify @v) } { doubleValue: @v }))))))) (array/map (array/range (array/len (object/keys @m))) (fn i { key: (array/nth (object/keys @m) @i), value: (array/nth (object/values @m) @i) }))), startTimeUnixNano: (str/concat (time/diff @now @config.epoch "ms") "000000"), timeUnixNano: (str/concat (time/diff @now @config.epoch "ms") "000000"), asDouble: (object/get @d value 0) }] } })))]
               }]
             }] })
-          })))))
+          }))))))
       OTEL_METRIC_STORED -> idle
         (emit RECORD_METRIC_RESULT { recorded: true })
       OTEL_METRIC_NOT_STORED -> idle
@@ -393,7 +394,7 @@ orbital OtelOrbital {
         status : number
         error : string!
       }
-        @description "An export or store step failed: the signal (traces, metrics or store), the kind (timeout, failed, refused, unconfigured, unavailable, rejected for a non-2xx collector reply, random, store), the HTTP status when the collector replied, and the error text or reply body. Unexported spans stay in the ending state and ride the next END_SPAN."
+        @description "An export or store step failed: the signal (traces, metrics or store), the kind (timeout, failed, refused, unconfigured, unavailable, rejected for a non-2xx collector reply, random, store, invalid for a drawn metric whose type is not counter, gauge or histogram), the HTTP status when the collector replied, and the error text or reply body. Unexported spans stay in the ending state and ride the next END_SPAN."
         @synonyms "export error, collector unreachable, telemetry failed"
         @tier "primary"
       OTEL_SPAN_DRAWN {

@@ -9,6 +9,7 @@ app std-orb-lint-keyed-call [
 uses Spec from "almadar-std/lint-keyed-call"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type LintSeverity = "warning" | "error"
 type KcVal = string | number | boolean | [KcVal?] | Map string KcVal?
 type KcTransition = { effects : [KcVal]? }
 type KcTick = { effects : [KcVal]? }
@@ -41,7 +42,7 @@ orbital OrbLintKeyedCallOrbital {
       INIT -> ready
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
+        (set @entity.findings (let ((sev : LintSeverity "error") (orbitals (object/get @payload.program "orbitals" [])))
           (let ((sites (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
                   (let ((o (array/nth @orbitals @oi)))
                     (let ((trs (object/get @o "traits" [])))
@@ -63,7 +64,7 @@ orbital OrbLintKeyedCallOrbital {
               (array/concat
                 (array/flatten (array/map @places (fn pl
                   (array/map (let ((ix : KcIdx (default (as (tree/index (object/get @pl "effect") ["persist"]) KcIdx) {}))) (array/map (array/filter (array/sort (array/flatten (object/values @ix)) "at") (fn c (array/some (array/slice (default (as (object/get @c "node" null) KcForm) []) 1 (array/len (default (as (object/get @c "node" null) KcForm) []))) (fn a (and (validate/object @a) (object/has @a "emit") (object/has @a "key")))))) (fn c (default (as (array/first (default (as (object/get @c "node" null) KcForm) [])) KcStr) "")))) (fn head
-                    { code: @config.codes.effectOptionDropped.code, path: (object/get @pl "path"), message: (str/concat "`" @head "` carries no `key`, so its completion would never echo the `key` its options declare"), suggestion: (str/concat "Remove `key` from the `" @head "` options, or tell the arm apart by its event"), severity: "error" })))))
+                    { code: @config.codes.effectOptionDropped.code, path: (object/get @pl "path"), message: (str/concat "`" @head "` carries no `key`, so its completion would never echo the `key` its options declare"), suggestion: (str/concat "Remove `key` from the `" @head "` options, or tell the arm apart by its event"), severity: @sev })))))
                 (array/flatten (array/map @sites (fn s
                   (let ((sm (object/get (object/get @s "trait") "stateMachine")) (trans (if (= @sm null) [] (default (object/get @sm "transitions" []) []))))
                     (array/flatten (array/map (array/range 0 (array/len @trans)) (fn i
@@ -80,7 +81,7 @@ orbital OrbLintKeyedCallOrbital {
                             (let ((k (array/nth @keys @j)))
                               (if (or (= @k null) (not (array/includes (array/slice @keys 0 @j) @k)))
                                 []
-                                [{ code: @config.codes.callServiceKeyDuplicate.code, path: (str/concat (object/get @s "site") ".stateMachine.transitions[" @i "].effects[" @j "]"), message: (str/concat "call-service key '" @k "' is already used by another call in this transition"), suggestion: "Give each call-service of a transition its own key", severity: "error" }])))))))))))))))))))
+                                [{ code: @config.codes.callServiceKeyDuplicate.code, path: (str/concat (object/get @s "site") ".stateMachine.transitions[" @i "].effects[" @j "]"), message: (str/concat "call-service key '" @k "' is already used by another call in this transition"), suggestion: "Give each call-service of a transition its own key", severity: @sev }])))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "keyed-call", scope: @entity.scope, findings: @entity.findings })

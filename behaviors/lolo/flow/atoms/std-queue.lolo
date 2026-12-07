@@ -105,6 +105,14 @@ orbital QueueOrbital {
 
     type InspectFailed = Event { error : string, code : string } "Internal: an inspect step failed."
 
+  entity QueueProducerCursor [runtime] {
+    id : string!
+    wantQueue : string = ""
+    wantId : string = ""
+    wantPriority : number = 0
+    wantEnqueuedAt : instant = "1970-01-01T00:00:00Z"
+  }
+
   entity QueueJob [persistent: queue_jobs] {
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @create none "The queue's own traits write job rows as the program, server side; an app that binds its own job entity states its policy there."
@@ -133,14 +141,6 @@ orbital QueueOrbital {
     claimedAt : instant = "1970-01-01T00:00:00Z"
     leaseExpiresAt : instant @description "For a worker claim, when its lease ends." = "1970-01-01T00:00:00Z"
     text : string @description "For a settle claim, the result or error text, so a half-written settle can be finished." = ""
-  }
-
-  entity QueueProducerCursor [runtime] {
-    id : string!
-    wantQueue : string = ""
-    wantId : string = ""
-    wantPriority : number = 0
-    wantEnqueuedAt : instant = "1970-01-01T00:00:00Z"
   }
 
   entity QueueConsumerCursor [runtime] {

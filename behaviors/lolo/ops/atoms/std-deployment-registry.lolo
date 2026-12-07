@@ -5,6 +5,18 @@ app std-deployment-registry [
 uses Spec from "almadar-std/deployment-registry"
 type DeploymentDetails = Map string (string | number)
 orbital DeploymentRegistryOrbital {
+  entity DeploymentRun [runtime] {
+    id : string!
+    artifact : string @description "The artifact the request in flight concerns." = ""
+    activates : boolean = false
+    details : DeploymentDetails = {}
+    last : number @description "The artifact's last version when the deploy read it." = 0
+    counterRow : boolean = false
+    activeRow : boolean = false
+    version : number @description "The version being written or re-activated." = 0
+    retries : number @description "Retries of the deploy in flight after a lost race." = 0
+  }
+
   entity Deployment [persistent: deployments] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -34,18 +46,6 @@ orbital DeploymentRegistryOrbital {
     version : number! @description "The version it serves."
     recordedAt : instant @description "When it became active (ISO-8601 instant)."
     details : DeploymentDetails @description "That deployment's details."
-  }
-
-  entity DeploymentRun [runtime] {
-    id : string!
-    artifact : string @description "The artifact the request in flight concerns." = ""
-    activates : boolean = false
-    details : DeploymentDetails = {}
-    last : number @description "The artifact's last version when the deploy read it." = 0
-    counterRow : boolean = false
-    activeRow : boolean = false
-    version : number @description "The version being written or re-activated." = 0
-    retries : number @description "Retries of the deploy in flight after a lost race." = 0
   }
 
   trait DeploymentRegistrar -> DeploymentRun [optimistic] {

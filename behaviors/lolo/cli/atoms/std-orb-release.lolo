@@ -92,6 +92,7 @@ orbital OrbReleaseOrbital {
     entries : [ReleaseEntry] = []
     cur : ReleaseEntry = { repo: "", package: "", file: "", tag: "", registry: "" }
     cursor : number = 0
+    waitAt : number = 0
     repo : string = ""
     name : string = ""
     file : string = ""
@@ -472,7 +473,7 @@ orbital OrbReleaseOrbital {
         (emit REL_REG_ASK { requestId: "check" })
 
       REL_REG_ASK -> running
-        (emit REL_NPM_RUN { stage: @payload.requestId, argv: ["view" @entity.name "versions" "--json" "--registry" (if (= @entity.registry "github") @config.github @config.npmjs)] })
+        (emit REL_NPM_RUN { stage: @payload.requestId, argv: ["view" (if (= @payload.requestId "wait") (default (array/nth (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))) @entity.waitAt) @entity.name) @entity.name) "versions" "--json" "--registry" (if (= @entity.registry "github") @config.github @config.npmjs)] })
       REL_NPM_DONE -> running when (and (= @payload.exitCode 0) (str/startsWith (str/trim @payload.stdout) "["))
         (emit REL_LOOKED { requestId: @payload.stage, versions: (default (json/parse (str/trim @payload.stdout) VersionList) []) })
       REL_NPM_DONE -> running when (and (= @payload.exitCode 0) (not (str/startsWith (str/trim @payload.stdout) "[")))
@@ -487,10 +488,13 @@ orbital OrbReleaseOrbital {
       REL_LOOKED -> running when (= @payload.requestId "check")
         (set @entity.onReg (array/includes @payload.versions @entity.version))
         (emit REL_DECIDE { })
-      REL_LOOKED -> running when (and (= @payload.requestId "wait") (array/includes @payload.versions @entity.target))
+      REL_LOOKED -> running when (and (= @payload.requestId "wait") (array/includes @payload.versions @entity.target) (< (+ @entity.waitAt 1) (array/len (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))))))
+        (set @entity.waitAt (+ @entity.waitAt 1))
+        (emit REL_REG_ASK { requestId: "wait" })
+      REL_LOOKED -> running when (and (= @payload.requestId "wait") (array/includes @payload.versions @entity.target) (>= (+ @entity.waitAt 1) (array/len (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))))))
         (emit REL_RETRY_SUCCEEDED { key: (as (str/concat "rel-wait:" @entity.cursor) CallKey) })
       REL_LOOKED -> running when (and (= @payload.requestId "wait") (not (array/includes @payload.versions @entity.target)))
-        (emit REL_RETRY_FAILED { key: (as (str/concat "rel-wait:" @entity.cursor) CallKey), error: (str/concat @entity.name (quote "@") @entity.target " is not listed yet") })
+        (emit REL_RETRY_FAILED { key: (as (str/concat "rel-wait:" @entity.cursor) CallKey), error: (str/concat (default (array/nth (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))) @entity.waitAt) @entity.name) (quote "@") @entity.target " is not listed yet") })
       REL_LOOKED -> running when (and (= @payload.requestId "step") (array/includes @payload.versions @entity.target))
         (set @entity.lines (array/append @entity.lines (str/concat "     publish step " (+ @entity.stepAt 1) " skipped: " (default (object/get @entity.step "package") "") (quote "@") @entity.target " is already listed")))
         (set @entity.stepAt (+ @entity.stepAt 1))
@@ -671,7 +675,7 @@ orbital OrbReleaseOrbital {
       REL_PNPM_DONE -> running when (and (!= @payload.stage "pinlock") (= @payload.exitCode 0))
         (emit REL_GIT_STEP { requestId: "add", cwd: (os/path-join @entity.root @entity.repo), op: "add", args: (array/concat [@entity.file (os/path-join (os/path-dir @entity.file) "pnpm-lock.yaml")] (array/concat @entity.pinWrites (if @entity.pinLocked [(os/path-join (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml")] []))) })
       REL_PNPM_DONE -> running when (!= @payload.exitCode 0)
-        (emit REL_FAIL { why: (str/concat "pnpm could not update the lockfile: " (str/trim @payload.stderr)) })
+        (emit REL_FAIL { why: (str/concat "pnpm could not update the lockfile: " (str/trim (str/concat @payload.stdout @payload.stderr))) })
       REL_PNPM_FAILED -> running
         (emit REL_FAIL { why: (str/concat "pnpm did not run (" @payload.code "): " @payload.error) })
 
@@ -761,13 +765,14 @@ orbital OrbReleaseOrbital {
         (emit REL_FAIL { why: (str/concat "git " @payload.op " failed (" @payload.code "): " (str/trim @payload.stderr)) })
 
       REL_ATTEMPT -> running
+        (set @entity.waitAt 0)
         (emit REL_REG_ASK { requestId: "wait" })
       REL_WAIT_DONE -> running
         (set @entity.lines (array/append @entity.lines (str/concat "     published " @entity.name (quote "@") @entity.target)))
         (set @entity.shipAt (+ @entity.shipAt 1))
         (emit REL_SHIP_NEXT { })
       REL_GAVE_UP -> running
-        (emit REL_FAIL { why: (str/concat @entity.name (quote "@") @entity.target " was not listed on " @entity.registry " after " @payload.attempts " polls") })
+        (emit REL_FAIL { why: (str/concat (default (array/nth (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))) @entity.waitAt) @entity.name) (quote "@") @entity.target " was not listed on " @entity.registry " after " @payload.attempts " polls") })
 
       REL_FAIL -> ready when (= (array/len @entity.restores) 0)
         (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @payload.why ". Fix it and re-run to resume.") })

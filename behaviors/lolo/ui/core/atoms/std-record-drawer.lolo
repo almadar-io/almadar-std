@@ -296,7 +296,7 @@ orbital RecordDrawerOrbital {
           children: (if (= (array/len @config.kinds) 0) [@config.actionsContent, { type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, @config.contentTrait] [@config.actionsContent, { type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
         })
       ACTION -> open
-        (emit DRAWER_ACTION { event: (default ?event ?itemId), id: @entity.recordId, kind: @entity.recordKind })
+        (emit DRAWER_ACTION { event: (default (default ?event ?itemId) ""), id: @entity.recordId, kind: @entity.recordKind })
       OPEN_PAGE -> closed when @config.openPage
         (set @entity.stack [])
         (navigate "?" {} { replace: true })

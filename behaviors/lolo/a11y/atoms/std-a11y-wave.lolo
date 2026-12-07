@@ -99,11 +99,12 @@ orbital WaveOrbital {
             (emit WAVE_FAILED { key: @entity.key, error: "the reply is not a WAVE report", code: "wave_bad_reply" })
             (if (!= @doc.status.success true)
               (emit WAVE_FAILED { key: @entity.key, error: (default @doc.status.error "WAVE refused the scan"), code: "wave_error" })
-              (emit WAVE_SCANNED {
+              (let ((none : [A11yFinding] []))
+                (emit WAVE_SCANNED {
                 key: @entity.key,
                 url: @entity.url,
                 credits: (default @doc.statistics.creditsremaining 0),
-                findings: (array/flatten (array/map [{ cat: @doc.categories.error, impact: @config.errorImpact }, { cat: @doc.categories.contrast, impact: @config.contrastImpact }, { cat: @doc.categories.alert, impact: @config.alertImpact }] (fn row (array/flatten (array/map (array/map (object/values (default @row.cat.items {})) (fn raw (as @raw WaveItem))) (fn w (array/map (default @w.selectors []) (fn sel {
+                findings: (array/reduce [{ cat: @doc.categories.error, impact: @config.errorImpact }, { cat: @doc.categories.contrast, impact: @config.contrastImpact }, { cat: @doc.categories.alert, impact: @config.alertImpact }] @none (fn (acc row) (array/reduce (array/map (object/values (default @row.cat.items {})) (fn raw (as @raw WaveItem))) @acc (fn (acc2 w) (array/reduce (default @w.selectors []) @acc2 (fn (acc3 sel) (array/append @acc3 {
                   id: (str/concat "wave:" @w.id ":" @sel),
                   pageUrl: @entity.url,
                   rule: @w.id,
@@ -116,8 +117,8 @@ orbital WaveOrbital {
                   snippet: "",
                   evidence: "",
                   count: 1
-                }))))))))
-              }))))
+                })))))))
+              })))))
       WAVE_UNREACHABLE -> idle when (= @payload.kind "denied")
         (emit WAVE_DISABLED { key: @entity.key })
       WAVE_UNREACHABLE -> idle when (!= @payload.kind "denied")

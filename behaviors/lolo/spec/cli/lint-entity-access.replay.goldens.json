@@ -841,7 +841,16 @@
         "event": "LINT_FOUND",
         "payload": {
          "rule": "entity-access",
-         "findings": [],
+         "findings": [
+          {
+           "code": "ORB_S_OPEN_READ_IN_ROSTER_PROGRAM",
+           "path": "TicketReply.@read",
+           "message": "`TicketReply` declares `@read none` in a program with an [identity] entity, so every visitor, signed in or not, reads every row of it",
+           "suggestion": "State who reads TicketReply: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers), or, when every visitor is meant to read it, add `@read public \"<reason>\"` beside a predicate",
+           "severity": "error",
+           "entity": "TicketReply"
+          }
+         ],
          "scope": ""
         }
        }
@@ -3522,9 +3531,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -5661,9 +5674,12 @@
             }
            }
           ],
-          "access_waivers": {
-           "read": "visibility follows the Ticket"
-          }
+          "access_waivers": {},
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -5765,9 +5781,13 @@
            }
           ],
           "access_waivers": {
-           "read": "visibility follows the Ticket",
            "create": "rows are written only by the server seeding job"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -8130,7 +8150,16 @@
         "event": "LINT_FOUND",
         "payload": {
          "rule": "entity-access",
-         "findings": [],
+         "findings": [
+          {
+           "code": "ORB_S_OPEN_READ_IN_ROSTER_PROGRAM",
+           "path": "Doc.@read",
+           "message": "`Doc` declares `@read none` in a program with an [identity] entity, so every visitor, signed in or not, reads every row of it",
+           "suggestion": "State who reads Doc: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers), or, when every visitor is meant to read it, add `@read public \"<reason>\"` beside a predicate",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
          "scope": ""
         }
        }
@@ -8771,9 +8800,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -8900,9 +8933,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -9038,9 +9075,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -9176,9 +9217,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -9307,9 +9352,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -9452,9 +9501,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -9513,6 +9566,357 @@
            "entity": "ChatMessage"
           }
          ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "a-read-none-entity-in-a-program-with-an-identity-entity-is-an-error",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: every visitor",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_OPEN_READ_IN_ROSTER_PROGRAM",
+           "path": "Doc.@read",
+           "message": "`Doc` declares `@read none` in a program with an [identity] entity, so every visitor, signed in or not, reads every row of it",
+           "suggestion": "State who reads Doc: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers), or, when every visitor is meant to read it, add `@read public \"<reason>\"` beside a predicate",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ],
+   "note": "G-STD-559 (owner B+C): in a program with an [identity] entity `@read none` opens the rows to every visitor, so it is reported"
+  },
+  {
+   "id": "a-predicate-read-in-a-program-with-an-identity-entity-passes",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ],
+   "note": "control: a program with an [identity] entity whose other entity states a predicate @read is not reported"
+  },
+  {
+   "id": "a-read-none-entity-in-a-program-without-an-identity-entity-passes",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: every visitor",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ],
+   "note": "control: with no [identity] entity there is no signed-in viewer, so `@read none` is every visitor on purpose"
+  },
+  {
+   "id": "silent-once-read-public-with-a-reason-is-declared",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "TicketOrbital",
+         "entity": {
+          "name": "Ticket",
+          "persistence": "persistent",
+          "collection": "tickets",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "assignee",
+            "type": "relation",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks",
+           "read_public": "fixture: tickets are public by design"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
          "scope": ""
         }
        }

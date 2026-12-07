@@ -364,7 +364,7 @@ orbital ConversationOrbital {
         (emit OUTBOX_CHANGED { entries: @entity.entries })
       MESSAGE_SAVED -> idle when (and (not (and (!= @entity.sending "") (= (default ?id "") @entity.sending))) (not (and (!= (default ?id "") @entity.sending) (array/some @entity.entries (fn e (and (= @e.id (default ?id "")) (= @e.status "failed")))))))
       MESSAGE_SAVE_FAILED -> idle when (!= @entity.sending "")
-        (set @entity.entries (array/map @entity.entries (fn e (if (= @e.id @entity.sending) (object/merge @e (if (= ?code "duplicate-id") { status: "sent", error: "" } { status: "failed", error: ?error })) @e))))
+        (set @entity.entries (array/map @entity.entries (fn e (if (= @e.id @entity.sending) (if (= ?code "duplicate-id") (object/merge @e { status: "sent", error: "" }) (object/merge @e { status: "failed", error: ?error })) @e))))
         (set @entity.sending "")
         (emit OUTBOX_CHANGED { entries: @entity.entries })
         (emit OUTBOX_NEXT {})

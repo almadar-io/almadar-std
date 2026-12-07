@@ -316,7 +316,7 @@
       "steps": [
         {
           "trait": "AppRelease",
-          "from": "uploading",
+          "from": "fitDeclared",
           "entity": {
             "id": "shop",
             "app": "shop",
@@ -324,14 +324,15 @@
             "version": 3,
             "host": "deploy@box",
             "root": "/srv/orb",
-            "keep": 3
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
           },
-          "event": "AR_RSYNC_DONE",
+          "event": "AR_REMOTE_DONE",
           "payload": {
-            "stage": "shop|rsync",
+            "stage": "shop|declared",
             "exitCode": 0,
             "signal": 0,
-            "stdout": "",
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}",
             "stdoutBytes": "",
             "stderr": ""
           },
@@ -382,7 +383,7 @@
       "steps": [
         {
           "trait": "AppRelease",
-          "from": "uploading",
+          "from": "fitDeclared",
           "entity": {
             "id": "shop",
             "app": "shop",
@@ -390,14 +391,15 @@
             "version": 3,
             "host": "local",
             "root": "/srv/orb",
-            "keep": 3
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
           },
-          "event": "AR_RSYNC_DONE",
+          "event": "AR_REMOTE_DONE",
           "payload": {
-            "stage": "shop|rsync",
+            "stage": "shop|declared",
             "exitCode": 0,
             "signal": 0,
-            "stdout": "",
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}",
             "stdoutBytes": "",
             "stderr": ""
           },
@@ -660,7 +662,21 @@
       "id": "a runtime deploy rsyncs the context, then the stack without its env",
       "config": {
         "host": "deploy@box",
-        "healthUrl": "https://api.example/api/health"
+        "healthUrl": "https://api.example/api/health",
+        "stackMounts": [
+          {
+            "file": "Cdnfile",
+            "service": "cdn"
+          },
+          {
+            "file": "Cdnfile",
+            "service": "cdn"
+          },
+          {
+            "file": "unchanged.conf",
+            "service": "other"
+          }
+        ]
       },
       "steps": [
         {
@@ -707,11 +723,37 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|stack",
                   "argv": [
                     "-a",
+                    "--out-format=%n",
                     "--exclude",
                     ".env",
                     "--",
@@ -731,7 +773,7 @@
             "stage": "#runtime|stack",
             "exitCode": 0,
             "signal": 0,
-            "stdout": "",
+            "stdout": "Cdnfile\nconf/Caddyfile\n",
             "stdoutBytes": "",
             "stderr": ""
           },
@@ -744,7 +786,13 @@
                   "stage": "#runtime|build"
                 }
               }
-            ]
+            ],
+            "entity": {
+              "stackChanged": [
+                "Cdnfile",
+                "conf/Caddyfile"
+              ]
+            }
           }
         },
         {
@@ -765,7 +813,8 @@
               {
                 "event": "DH_REMOTE",
                 "payload": {
-                  "stage": "#runtime|start"
+                  "stage": "#runtime|start",
+                  "cmd": "cd '/srv/orb/stack' && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261118' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d && docker compose up -d --force-recreate --no-deps 'cdn'"
                 }
               }
             ],
@@ -924,11 +973,37 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|stack",
                   "argv": [
                     "-a",
+                    "--out-format=%n",
                     "--exclude",
                     ".env",
                     "--",
@@ -1052,11 +1127,37 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|stack",
                   "argv": [
                     "-a",
+                    "--out-format=%n",
                     "--exclude",
                     ".env",
                     "--",
@@ -2233,10 +2334,11 @@
                   "stage": "shop|f-static",
                   "argv": [
                     "-c",
-                    "[ -z \"$2\" ] || cp -R \"$2\"/. \"$1/client/web-client/\"",
+                    "{ [ -z \"$2\" ] || cp -R \"$2\"/. \"$1/client/web-client/\"; } && { [ -z \"$3\" ] || [ ! -e \"$1/client/web-client/__/firebase/init.json\" ] || { echo \"__/firebase/init.json would replace the sign-in config Firebase Hosting serves for site $3: remove it from the app's static folder\" >&2; exit 1; }; }",
                     "sh",
                     "/w/fleet/shop",
-                    "/s/static"
+                    "/s/static",
+                    "shop-site"
                   ]
                 }
               }
@@ -3036,7 +3138,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ],
@@ -3066,6 +3168,92 @@
                   "error": "502"
                 }
               }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an undo that fails too answers the start error and the undo error",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:20261118",
+            "prevImage": "almadar-central-orb:20261117",
+            "runtimeEnv": {
+              "CORS_ORIGIN": "https://a.web.app,https://b.app",
+              "TZ_X": "UTC"
+            }
+          },
+          "event": "DH_CURL_DONE",
+          "payload": {
+            "exitCode": 22,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "502",
+            "stage": "#runtime|health"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RUNTIME_DEPLOYED"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "no space left",
+            "stage": "#runtime|undo"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "undo",
+                  "error": "start: 502 | undo: no space left"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RUNTIME_ROLLED_BACK"
             ]
           }
         }
@@ -3117,7 +3305,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ]
@@ -3168,7 +3356,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ]
@@ -3309,11 +3497,37 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|stack",
                   "argv": [
                     "-a",
+                    "--out-format=%n",
                     "--exclude",
                     ".env",
                     "--",
@@ -3488,11 +3702,37 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|stack",
                   "argv": [
                     "-a",
+                    "--out-format=%n",
                     "--exclude",
                     ".env",
                     "--",
@@ -3634,7 +3874,7 @@
       "steps": [
         {
           "trait": "AppRelease",
-          "from": "uploading",
+          "from": "fitDeclared",
           "entity": {
             "id": "docs",
             "app": "docs",
@@ -3644,14 +3884,15 @@
             "root": "/srv/orb",
             "keep": 3,
             "dataDir": "packages/x/data",
-            "owner": "10001:10001"
+            "owner": "10001:10001",
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
           },
-          "event": "AR_RSYNC_DONE",
+          "event": "AR_REMOTE_DONE",
           "payload": {
-            "stage": "docs|rsync",
+            "stage": "docs|declared",
             "exitCode": 0,
             "signal": 0,
-            "stdout": "",
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}",
             "stdoutBytes": "",
             "stderr": ""
           },
@@ -3689,7 +3930,7 @@
       "steps": [
         {
           "trait": "AppRelease",
-          "from": "uploading",
+          "from": "fitDeclared",
           "entity": {
             "id": "docs",
             "app": "docs",
@@ -3698,14 +3939,15 @@
             "host": "deploy@box",
             "root": "/srv/orb",
             "keep": 3,
-            "dataDir": ""
+            "dataDir": "",
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
           },
-          "event": "AR_RSYNC_DONE",
+          "event": "AR_REMOTE_DONE",
           "payload": {
-            "stage": "docs|rsync",
+            "stage": "docs|declared",
             "exitCode": 0,
             "signal": 0,
-            "stdout": "",
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}",
             "stdoutBytes": "",
             "stderr": ""
           },
@@ -7157,6 +7399,511 @@
             ]
           }
         }
+      ]
+    },
+    {
+      "id": "a rsynced release reads the release current held before anything goes live",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3
+          },
+          "event": "AR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitStored",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|stored",
+                  "cmd": "cat '/srv/orb/apps/shop/current/app.orb' 2>/dev/null; true"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: a first deploy holds no stored program and proceeds to the link",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitStored",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|stored",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a stored program makes the release read its own program next",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitStored",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|stored",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitDeclared",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|declared",
+                  "cmd": "cat '/srv/orb/apps/shop/releases/3/app.orb' 2>/dev/null; true"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ],
+            "entity": {
+              "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a program that fits the stored rows proceeds to the link",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true},{\"name\":\"note\",\"type\":\"string\"}]},\"traits\":[]}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a retyped field is refused with the misfit list and nothing goes live",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"date\",\"required\":true}]},\"traits\":[]}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the new program does not fit the stored rows: Leave.startDate retyped"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a removed required field is refused with the misfit list",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true}]},\"traits\":[]}]}"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true}]},\"traits\":[]}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the new program does not fit the stored rows: Leave.startDate removed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "an empty new release program is refused as broken state and nothing goes live",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true}]},\"traits\":[]}]}"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the new release's app.orb reads empty, so it cannot be checked against the stored rows"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: a safe widening is not refused",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"count\",\"type\":\"int\",\"required\":true}]},\"traits\":[]}]}"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"count\",\"type\":\"number\",\"required\":true}]},\"traits\":[]}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a failed read of the stored program answers at the fit step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitStored",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|stored",
+            "exitCode": 255,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "ssh: connection refused"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "ssh: connection refused"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
       ]
     }
   ]

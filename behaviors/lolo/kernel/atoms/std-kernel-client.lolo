@@ -296,12 +296,12 @@ orbital ClientPlanOrbital {
             (if (and (= @entity.topology "holds") (not @hybrid) (not @entity.mixed))
               ;; EXEC-DIST-2: a server-backed dispatch that delegated nothing posts its stateful leg to a host that holds the circuit state
               (emit CLIENT_PLANNED {
-                legs: [{ kind: "stateful", orbital: (object/get @entity.orbitals @entity.seed ""),
+                legs: (let ((sl : [CLeg] [{ kind: "stateful", orbital: (object/get @entity.orbitals @entity.seed ""),
                          request: { event: @entity.event,
                                     payload: (if (= @entity.payload.value null) (object/set {} "_awaitingInit" @entity.awaitingInit) (if (= (as @entity.payload.value CPayload) null) @entity.payload.value (object/set (default (as @entity.payload.value CPayload) {}) "_awaitingInit" @entity.awaitingInit))),
                                     targetTrait: @entity.seed, sourceTrait: @entity.seed,
-                                    entityByTrait: (if (and (array/includes @entity.shared @entity.seed) (!= (default @seedStep.entryBefore null) null)) (object/set {} @entity.seed @seedStep.entryBefore) null),
-                                    framesProtocol: @entity.framesProtocol } }],
+                                    entityByTrait: (if (and (array/includes @entity.shared @entity.seed) (!= (default @seedStep.entryBefore null) null)) (as (object/set {} @entity.seed @seedStep.entryBefore) CRows) null),
+                                    framesProtocol: @entity.framesProtocol } }])) @sl),
                 awaiting: @awaiting, refused: "" })
               (emit CLIENT_PLANNED { legs: [], awaiting: [],
                 refused: (if @entity.mixed (str/concat "residence: one dispatch of " @entity.seed " on " @entity.event " reaches browser-stored data and server data; split it with an emit and a listen") "") })))))

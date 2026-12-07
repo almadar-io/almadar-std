@@ -73,7 +73,7 @@ type GuestEnvStatus = { name : string!, set : boolean!, tail : string! }
 type GuestEnvValue = { name : string!, value : string? }
 type GuestCredentialStatus = { name : string!, set : boolean!, tail : string! }
 type GuestDenial = { message : string!, count : number! }
-type GuestIssue = { kind : string?, message : string? }
+type GuestIssue = { kind : string?, message : string?, code : string? }
 type GuestRevealSource = "environment" | "credentials"
 type GuestReach = "mock" | "live"
 type GuestGrantRow = { kind : string!, declared : [string]!, effective : [string]!, missing : [string]! }
@@ -229,6 +229,14 @@ orbital GuestSessionOrbital {
       GuestSession.GUEST_KERNEL_MOUNT_SEEDS -> KERNEL_MOUNT_SEEDS
       GuestKernelMachine.MACHINE_ANSWERED -> KERNEL_ROWS
       GuestKernelMachine.MACHINE_FACTS -> KERNEL_FACTS
+      GuestKernelSettler.KERNEL_SETTLER_DONE -> KERNEL_SETTLED
+      GuestKernelSettler.KERNEL_SETTLER_FAILED -> KERNEL_SETTLE_FAILED
+    }
+  }
+
+  trait GuestKernelSettler = Kernel.traits.KernelSettler {
+    listens {
+      GuestKernel.KERNEL_SETTLE_ASK -> KERNEL_SETTLE_ASK
     }
   }
 
@@ -303,7 +311,7 @@ orbital GuestSessionOrbital {
     state idle {
       INIT -> idle
       GUEST_OPEN -> opening
-        (set @entity.guestKernel (default ?kernel @entity.guestKernel))
+        (set @entity.guestKernel (if (= ?kernel null) @entity.guestKernel ?kernel))
         (set @entity.guestKernelRefusal (if (= (default ?kernel @entity.guestKernel) "native") ""
           (if (not @config.split) "The .lolo kernel runs split guests only: open this program on native."
           (if (= @config.runs "client") "The .lolo kernel does not run a guest inside the viewer's browser yet: open this program on native." ""))))
@@ -403,7 +411,7 @@ orbital GuestSessionOrbital {
     state opening {
       INIT -> idle
       GUEST_OPEN -> opening
-        (set @entity.guestKernel (default ?kernel @entity.guestKernel))
+        (set @entity.guestKernel (if (= ?kernel null) @entity.guestKernel ?kernel))
         (set @entity.guestKernelRefusal (if (= (default ?kernel @entity.guestKernel) "native") ""
           (if (not @config.split) "The .lolo kernel runs split guests only: open this program on native."
           (if (= @config.runs "client") "The .lolo kernel does not run a guest inside the viewer's browser yet: open this program on native." ""))))
@@ -592,7 +600,7 @@ orbital GuestSessionOrbital {
     state live {
       INIT -> idle
       GUEST_OPEN -> opening
-        (set @entity.guestKernel (default ?kernel @entity.guestKernel))
+        (set @entity.guestKernel (if (= ?kernel null) @entity.guestKernel ?kernel))
         (set @entity.guestKernelRefusal (if (= (default ?kernel @entity.guestKernel) "native") ""
           (if (not @config.split) "The .lolo kernel runs split guests only: open this program on native."
           (if (= @config.runs "client") "The .lolo kernel does not run a guest inside the viewer's browser yet: open this program on native." ""))))
@@ -928,7 +936,11 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelThen "")
         (set @entity.guestKernelLeg "")
         (emit GUEST_KERNEL_NEXT {})
-      GUEST_LEG_FAILED -> live when (not (array/some (default ?errors []) (fn i (= (default @i.kind "") "closed"))))
+      GUEST_LEG_FAILED -> live when (array/some (default ?errors []) (fn i (= (default @i.code "") "SESSION_ENDED")))
+        (emit GUEST_LEG_DONE { guest: @entity.guestHandle, leg: @entity.guestLeg, error: ?error })
+        (when (= @entity.guestKernel "lolo") (do (set @entity.guestKernelThen "") (set @entity.guestKernelLeg "") (emit GUEST_KERNEL_NEXT {})))
+        (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "navigate", guest: @entity.guestHandle, route: @entity.guestRoute, remount: true }) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestRoute, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } }))
+      GUEST_LEG_FAILED -> live when (not (array/some (default ?errors []) (fn i (or (= (default @i.kind "") "closed") (= (default @i.code "") "SESSION_ENDED")))))
         (emit GUEST_LEG_DONE { guest: @entity.guestHandle, leg: @entity.guestLeg, error: ?error })
         (when (= @entity.guestKernel "lolo") (do (set @entity.guestKernelThen "") (set @entity.guestKernelLeg "") (emit GUEST_KERNEL_NEXT {})))
       GUEST_LEG_FAILED -> live when (array/some (default ?errors []) (fn i (= (default @i.kind "") "closed")))
@@ -1881,10 +1893,10 @@ orbital GuestSessionOrbital {
       GUEST_LAZY_TAKEN -> idle
         (set @entity.guestLazy (array/filter @entity.guestLazy (fn l (!= @l.file ?file))))
       GUEST_DISPATCHED -> idle when (= ?guest @entity.guestHandle)
-        (let ((none : [GuestStagedDispatch] []) (staged : [GuestStagedDispatch] (array/reduce ?dispatches @none (fn acc d (array/append @acc { kind: @d.kind, clientId: @d.clientId, target: @d.target, orbitalName: @d.orbitalName, request: @d.request, response: @d.response, emitted: @d.emitted, seq: (+ @entity.guestDispatchSeq (array/len @acc) 1) })))))
+        (let ((none : [GuestStagedDispatch] [])) (let ((staged : [GuestStagedDispatch] (array/reduce ?dispatches @none (fn acc d (array/append @acc (object/merge @d { seq: (+ @entity.guestDispatchSeq (array/len @acc) 1) }))))))
           (do
             (set @entity.guestDispatches (array/concat @entity.guestDispatches @staged))
-            (set @entity.guestDispatchSeq (+ @entity.guestDispatchSeq (array/len @staged)))))
+            (set @entity.guestDispatchSeq (+ @entity.guestDispatchSeq (array/len @staged))))))
         (emit GUEST_SHOWN {})
       GUEST_DISPATCHED -> idle when (!= ?guest @entity.guestHandle)
       GUEST_VIEW_RESET -> idle when (= ?guest @entity.guestHandle)
@@ -2333,5 +2345,5 @@ orbital GuestSessionOrbital {
     }
   }
 
-  page "/" as GuestSessionPage -> GuestSession, GuestOpener, GuestMarks, GuestKernelMachine, GuestKernel, GuestStage, GuestLocal
+  page "/" as GuestSessionPage -> GuestSession, GuestOpener, GuestMarks, GuestKernelMachine, GuestKernel, GuestKernelSettler, GuestStage, GuestLocal
 }

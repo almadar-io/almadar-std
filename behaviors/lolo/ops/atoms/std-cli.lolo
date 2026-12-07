@@ -121,7 +121,7 @@ orbital CliOrbital {
         (set @entity.outFd @payload.value.stdout)
         (set @entity.errFd @payload.value.stderr)
         (set @entity.inFd (default @payload.value.stdin 0))
-        (os/write @payload.value.stdin @entity.stdin { key: "stdin" emit: { success: CLI_STDIN_WRITTEN failure: CLI_HOST_FAILED } })
+        (os/write @payload.value.stdin @entity.stdin { key: "stdin" emit: { success: CLI_STDIN_WRITTEN failure: CLI_STDIN_FAILED } })
       CLI_SPAWNED -> running when (and (= @config.stdio "pipe") @entity.cancelRequested (not @entity.hasStdin) (!= @payload.value.stdout null) (!= @payload.value.stderr null))
         (set @entity.pid @payload.value.pid)
         (set @entity.outFd @payload.value.stdout)
@@ -145,6 +145,10 @@ orbital CliOrbital {
         (os/wait @payload.value.pid { key: "wait" emit: { success: CLI_EXITED failure: CLI_HOST_FAILED } })
       CLI_STDIN_WRITTEN -> running
         (os/close @entity.inFd { key: "close-in" emit: { success: CLI_STDIN_CLOSED failure: CLI_HOST_FAILED } })
+      CLI_STDIN_FAILED -> running when (= @payload.kind "closed")
+        (os/close @entity.inFd { key: "close-in" emit: { success: CLI_STDIN_CLOSED failure: CLI_HOST_FAILED } })
+      CLI_STDIN_FAILED -> running when (!= @payload.kind "closed")
+        (emit CLI_HOST_FAILED { error: (default @payload.error "") })
       CLI_STDIN_CLOSED -> running
         (os/read @entity.outFd 65536 { key: "out" emit: { success: CLI_OUT_CHUNK failure: CLI_HOST_FAILED } })
         (os/read @entity.errFd 65536 { key: "err" emit: { success: CLI_ERR_CHUNK failure: CLI_HOST_FAILED } })
@@ -342,6 +346,12 @@ orbital CliOrbital {
       }
         @description "Internal: the os/write of the run's stdin bytes."
         @tier "internal"
+      CLI_STDIN_FAILED -> internal {
+        error : string
+        kind : string
+      }
+        @description "Internal: the os/write of the run's stdin failed; a closed pipe (the child exited before reading it all) ends the write and the run goes on to read and wait."
+        @tier "internal"
       CLI_STDIN_CLOSED -> internal {
       }
         @description "Internal: the child's stdin was closed after the run's bytes were written."
@@ -439,6 +449,12 @@ orbital CliOrbital {
         key : string!
       }
         @description "The os/write success on stdin."
+      CLI_STDIN_FAILED {
+        error : string
+        kind : string
+        key : string!
+      }
+        @description "The os/write failure on stdin."
       CLI_STDIN_CLOSED {
         key : string!
       }

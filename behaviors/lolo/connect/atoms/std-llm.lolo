@@ -16,7 +16,7 @@ type LlmChatMessage = { role : string!, content : LlmChatContent! }
 type WireKey ={ kind : string!, id : string! }
 type LlmFirstByte = { key : string!, kind : string!, id : string!, body : string!, retried : boolean! }
 type LlmInFlight = { key : string!, httpKey : string!, wireKey : string! }
-type LlmStreamed = { key : string!, text : string!, inputTokens : number, outputTokens : number }
+type LlmStreamed = { key : string!, text : string!, inputTokens : number?, outputTokens : number? }
 type StreamDelta = { content : string?, text : string?, reasoning : string?, reasoning_content : string?, thinking : string? }
 type StreamChoice = { delta : StreamDelta? }
 type StreamUsage = { prompt_tokens : number?, completion_tokens : number?, input_tokens : number?, output_tokens : number?, cache_creation_input_tokens : number?, cache_read_input_tokens : number? }
@@ -1187,7 +1187,7 @@ orbital LlmOrbital {
 
     state configuring {
       LLM_ENV_PROVIDER -> configuring when (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value "")))
-        (set @entity.envProvider (if (= (str/trim (default @payload.value.value "")) "") @config.provider (as (str/trim (default @payload.value.value "")) LlmProvider)))
+        (set @entity.envProvider (let ((v (str/trim (default @payload.value.value "")))) (if (array/includes ["openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] @v) @v @config.provider)))
         (os/getenv "LLM_BASE_PATH" { emit: { success: LLM_ENV_BASE_PATH, failure: LLM_ENV_FAILED } })
       LLM_ENV_PROVIDER -> idle when (not (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value ""))))
         (set @entity.envError (str/concat "LLM_PROVIDER \"" (str/trim (default @payload.value.value "")) "\" is not one of openai, anthropic, deepseek, kimi, openrouter, orbgen, masar, lmstudio"))
@@ -1199,7 +1199,7 @@ orbital LlmOrbital {
         (set @entity.envModel (if (= (str/trim (default @payload.value.value "")) "") @config.model (str/trim (default @payload.value.value ""))))
         (os/getenv "EMBED_PROVIDER" { emit: { success: LLM_ENV_EMBED_PROVIDER, failure: LLM_ENV_FAILED } })
       LLM_ENV_EMBED_PROVIDER -> configuring when (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value "")))
-        (set @entity.envEmbedProvider (if (= (str/trim (default @payload.value.value "")) "") @config.embedProvider (as (str/trim (default @payload.value.value "")) LlmEmbedProvider)))
+        (set @entity.envEmbedProvider (let ((v (str/trim (default @payload.value.value "")))) (if (array/includes ["openrouter", "openai", "lmstudio"] @v) @v @config.embedProvider)))
         (os/getenv "EMBED_BASE_PATH" { emit: { success: LLM_ENV_EMBED_BASE_PATH, failure: LLM_ENV_FAILED } })
       LLM_ENV_EMBED_PROVIDER -> idle when (not (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value ""))))
         (set @entity.envError (str/concat "EMBED_PROVIDER \"" (str/trim (default @payload.value.value "")) "\" is not one of openrouter, openai, lmstudio"))
