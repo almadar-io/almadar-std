@@ -1,0 +1,185 @@
+{
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentChatKeeper",
+ "note": "The conversation runs in the browser; the chat keeper ([server]) takes the person's confirm or decline, marks the conversation used now (lastActiveAt) and relays it to the tool loop. Until EXEC-DIST-17 lands on main, the read and write are also what make the browser post the step (owner 2026-12-07).",
+ "cases": [
+  {
+   "id": "a confirmation reads the current conversation and is relayed",
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "CONFIRM_RELAY",
+     "from": "ready",
+     "payload": {
+      "callId": "c1"
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1",
+      "pendingCall": "",
+      "pendingAnswer": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "maker"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ],
+      "emits": [
+       {
+        "event": "TOOL_CONFIRM_RELAYED",
+        "payload": {
+         "callId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOOL_DECLINE_RELAYED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with the conversation read, a confirmation marks it used and is relayed",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForAnswer",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "chat1",
+        "ownerId": "u1",
+        "title": "t",
+        "lastActiveAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1",
+      "pendingCall": "c1",
+      "pendingAnswer": "yes"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "maker"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "batch"
+       }
+      ],
+      "emits": [
+       {
+        "event": "TOOL_CONFIRM_RELAYED",
+        "payload": {
+         "callId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOOL_DECLINE_RELAYED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a decline is relayed as a decline",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForAnswer",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "chat1",
+        "ownerId": "u1",
+        "title": "t",
+        "lastActiveAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1",
+      "pendingCall": "c1",
+      "pendingAnswer": "no"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "maker"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TOOL_DECLINE_RELAYED",
+        "payload": {
+         "callId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOOL_CONFIRM_RELAYED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with no answer pending nothing is relayed",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForAnswer",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "chat1",
+        "ownerId": "u1",
+        "title": "t",
+        "lastActiveAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1",
+      "pendingCall": "",
+      "pendingAnswer": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "maker"
+     },
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "TOOL_CONFIRM_RELAYED",
+       "TOOL_DECLINE_RELAYED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

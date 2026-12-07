@@ -3,7 +3,7 @@ app std-fleet-board [
   exec: [exe, env ORB_BIN, "orb"],
   env: ["ORB_BIN", "PATH", "HOME"],
   net: { "127.0.0.1:8088": [tcp] },
-  description: "std-fleet-board — the fleet of central orbs at a glance: for the local box and, when its host is set, the remote box, each box's memory, cpu, load and disk as figures, its hosted apps (release, current or retired, memory held, live instances and cached entities, release disk, last use; a preview app links to its page), its processes by resident memory and its log files by level and day, read from each box's std-host-report hook (POST /api/hooks/fleet-report) by one std-http-client per box, the boxes read one after another (local, then remote) because std-http-client carries one call per frame and every client of a composing program shares the HttpFlight frame, and whose credential knob puts the box's fleet key in the x-fleet-key header, so the program never holds it. Opening a log row reads that whole file through the same hook, asking again at once while the box answers 202 (reading), up to 30 times; a load while a read is in flight (younger than 30 seconds) is ignored, and a log asked for during a read is asked again when the read ends; the trait runs on the server only, so the browser never starts a call of its own on the clients' frame; FB_PREVIEW_ASKED { behavior, value } finds the behavior's file (behavior/resolve path) and runs `<orb> fleet preview <file> --name <name> --target local`, answering FB_PREVIEW_ANSWERED with the page from previewOrigin or the error, one deploy at a time; opening a local preview app row offers Stop preview, which runs `<orb> fleet stop <name>` (the orb ORB_BIN names, else orb on PATH) and reads the board again. A box that cannot be reached or refuses the key is named in the board's note and its figures are left out. Drawn by its own client view as a dashboard: per box a status line, figure cards (memory, cpu, running apps, each disk), an apps table (release, state Running/Idle/Loading/Draining, memory, instances, disk, last use), an Orb kernel card (the host program's own instances and held bytes), a processes table (each process the box measured, largest first: name, pid, resident memory, command, with the count and total) and a log files table, with a side panel for the picked app (its instances by trait with their sessions; Open and Stop preview for a local preview) or log file; the composer sends VIEW_OPEN when it brings the board into view."
+  description: "std-fleet-board — the fleet of central orbs at a glance: for the local box and, when its host is set, the remote box, each box's memory, cpu, load and disk as figures, its hosted apps (release, current or retired, memory held, live instances and cached entities, release disk, last use; a preview app links to its page), its processes by resident memory and its log files by level and day, read from each box's std-host-report hook (POST /api/hooks/fleet-report) by one std-http-client per box, together with the report's containers (state, health, restarts), the box's Postgres health (std-db-explore hook db-explore {op: health}: database sizes, connections used of max, long-running queries, top statements), its backup status (std-db-backup hook db-backup {op: status}: last day, phase, failures), its log shipping (std-log-ship hook log-ship {op: status}: last shipped time, last error) and the report round trip in ms, each part asked one call at a time (report, health, backup, ship) and a part that fails is named beside the box while the rest are still read; the remoteTls knob says whether the remote box is reached over TLS, shown as TLS verified; the boxes read one after another (local, then remote) because std-http-client carries one call per frame and every client of a composing program shares the HttpFlight frame, and whose credential knob puts the box's fleet key in the x-fleet-key header, so the program never holds it. Opening a log row reads that whole file through the same hook, asking again at once while the box answers 202 (reading), up to 30 times; a load while a read is in flight (younger than 30 seconds) is ignored, and a log asked for during a read is asked again when the read ends; the trait runs on the server only, so the browser never starts a call of its own on the clients' frame; FB_PREVIEW_ASKED { behavior, value } finds the behavior's file (behavior/resolve path) and runs `<orb> fleet preview <file> --name <name> --target local`, answering FB_PREVIEW_ANSWERED with the page from previewOrigin or the error, one deploy at a time; opening a local preview app row offers Stop preview, which runs `<orb> fleet stop <name>` (the orb ORB_BIN names, else orb on PATH) and reads the board again. A box that cannot be reached or refuses the key is named in the board's note and its figures are left out. Drawn by its own client view as a dashboard: per box a status line, figure cards (memory, cpu, running apps, each disk), an apps table (release, state Running/Idle/Loading/Draining, memory, instances, disk, last use), an Orb kernel card (the host program's own instances and held bytes), a processes table (each process the box measured, largest first: name, pid, resident memory, command, with the count and total) and a log files table, preceded by a status line (latency, TLS, last backup, log shipping), a containers table and a Postgres card (databases size, connections, long-running queries, top statements with the whole query), with a side panel for the picked app (its instances by trait with their sessions; Open and Stop preview for a local preview) or log file; the composer sends VIEW_OPEN when it brings the board into view. A compact summary view (FleetSummaryView, its own page /fleet-summary, linked from the board) draws one card per box (status dot, latency, TLS, memory, cpu, worst disk, containers running of total, Postgres connections, last backup day, last log shipped time, and any errors in one line), reads the boxes when it renders and has a Refresh button; the launchpad Home embeds it."
 ]
 ;; @capabilities "see the load, disk, hosted apps and log files of the local and remote central orb boxes, read a log file, stop a preview"
 uses Http from "std/behaviors/std-http-client"
@@ -22,8 +22,18 @@ type FbProcessRow = { id : string!, name : string!, pid : string!, memory : stri
 type FbAppRow = { id : string!, box : string!, name : string!, release : string!, state : "Running" | "Idle" | "Loading" | "Draining"!, memory : string!, instances : string!, cached : string!, traits : [FbTraitCount]!, disk : string!, lastUsed : string!, preview : boolean!, url : string! }
 type FbLogRow = { id : string!, box : string!, level : string!, day : string!, size : string! }
 type FbLog = { level : string!, day : string!, bytes : number! }
-type FbReport = { sampledAt : instant?, machine : FbMachine!, disks : [FbDisk]!, processes : [FbProcess], host : FbHost?, apps : [FbApp]!, logs : [FbLog]!, problems : [string]! }
-type FbBox = { box : string!, label : string!, report : FbReport?, error : string! }
+type FbContainer = { name : string!, image : string!, state : string!, status : string!, health : string!, restarts : number!, startedAt : string! }
+type FbReport = { sampledAt : instant?, machine : FbMachine!, disks : [FbDisk]!, processes : [FbProcess], containers : [FbContainer], host : FbHost?, apps : [FbApp]!, logs : [FbLog]!, problems : [string]! }
+type FbDbSize = { name : string!, bytes : number! }
+type FbDbConnection = { database : string!, state : string!, count : number! }
+type FbDbLong = { pid : number!, database : string!, state : string!, seconds : number!, query : string! }
+type FbDbTop = { database : string!, calls : number!, totalMs : number!, meanMs : number!, rows : number!, query : string! }
+type FbDbHealth = { sampledAt : instant?, databases : [FbDbSize]!, connections : [FbDbConnection]!, maxConnections : number!, longRunning : [FbDbLong]!, top : [FbDbTop]!, topError : string!, error : string! }
+type FbBackupOutcome = { event : string!, database : string!, key : string!, bytes : number!, error : string! }
+type FbBackupStatus = { box : string!, phase : string!, lastDay : string!, database : string!, key : string!, outcomes : [FbBackupOutcome]! }
+type FbShipped = Map string number
+type FbShipStatus = { box : string!, ready : boolean!, shipping : boolean!, lastPassAt : instant?, lastShippedAt : instant?, lastError : string!, cleanedDay : string!, shipped : FbShipped! }
+type FbBox = { box : string!, label : string!, report : FbReport?, error : string!, latencyMs : number!, tls : boolean!, health : FbDbHealth?, healthError : string!, backup : FbBackupStatus?, backupError : string!, shipping : FbShipStatus?, shippingError : string! }
 type FbLogText = { level : string!, day : string!, bytes : number!, text : string! }
 type FbBehaviorPlace = { path : string!, owner : string }
 type FbLogAsk = { box : string!, rowId : string!, level : string!, day : string!, tries : number! }
@@ -36,6 +46,7 @@ orbital FleetBoardOrbital {
     fetchedAt : instant? = null
     logAsk : FbLogAsk? = null
     deploying : string @description "The preview name a deploy in flight answers for; empty when none is." = ""
+    boxStartedAt : instant @description "When the report of the box in flight was asked, for its round trip." = "1970-01-01T00:00:00Z"
     readAt : instant @description "When the read in flight began; a read waiting longer than 30 seconds no longer holds the next one back." = "1970-01-01T00:00:00Z"
   }
 
@@ -135,7 +146,7 @@ orbital FleetBoardOrbital {
         children: [
           { type: page-header, title: @config.title, icon: "server",
             subtitle: (if (= @entity.fetchedAt null) "Load, disk, apps and log files of every central orb box" (str/concat "Read at " (time/format (default @entity.fetchedAt @now) "HH:mm:ss") " · " (array/len @entity.boxes) (if (= (array/len @entity.boxes) 1) " box" " boxes"))),
-            actions: [{ label: "Refresh", event: REFRESH_CLICKED, icon: "refresh-cw", variant: primary, loading: @entity.loading }] },
+            actions: [{ label: "Summary", href: "/fleet-summary", icon: "layout-grid", variant: secondary }, { label: "Refresh", event: REFRESH_CLICKED, icon: "refresh-cw", variant: primary, loading: @entity.loading }] },
           (if (and @entity.loading (= (array/len @entity.boxes) 0))
             { type: stack, direction: vertical, gap: md, children: [{ type: simple-grid, minChildWidth: 200, gap: md, children: [{ type: skeleton, variant: card }, { type: skeleton, variant: card }, { type: skeleton, variant: card }, { type: skeleton, variant: card }] }, { type: skeleton, variant: table, rows: 6, columns: 6 }] }
             (if (= (array/len @entity.boxes) 0)
@@ -149,7 +160,7 @@ orbital FleetBoardOrbital {
                       { type: typography, variant: caption, color: muted, content: (if (!= @b.error "") "Unreachable" (str/concat "Up " (math/floor (/ (default (object/get (default (object/get (default @b.report {}) "machine") {}) "uptimeSeconds") 0) 86400)) " d " (math/floor (/ (% (default (object/get (default (object/get (default @b.report {}) "machine") {}) "uptimeSeconds") 0) 86400) 3600)) " h")) }] },
                     (if (!= @b.error "")
                       { type: alert, variant: error, title: (str/concat @b.label " could not be read"), message: @b.error }
-                      (let ((r (default @b.report (let ((e : FbReport { sampledAt: null, machine: { memoryTotal: 0, memoryUsed: 0, memoryPercent: 0, cpuPercent: 0, load1: 0, load5: 0, load15: 0, uptimeSeconds: 0 }, disks: [], processes: [], host: null, apps: [], logs: [], problems: [] })) @e))))
+                      (let ((r (default @b.report (let ((e : FbReport { sampledAt: null, machine: { memoryTotal: 0, memoryUsed: 0, memoryPercent: 0, cpuPercent: 0, load1: 0, load5: 0, load15: 0, uptimeSeconds: 0 }, disks: [], processes: [], containers: [], host: null, apps: [], logs: [], problems: [] })) @e))))
                         { type: stack, direction: vertical, gap: md, children: [
                           (if (= (array/len @r.problems) 0) null { type: alert, variant: warning, title: "The report has problems", message: (str/join @r.problems " · ") }),
                           { type: simple-grid, minChildWidth: 200, gap: md, children: (array/concat
@@ -158,6 +169,28 @@ orbital FleetBoardOrbital {
                              { type: stat-card, label: "Apps running", icon: "boxes", value: (str/concat (array/len (array/filter @r.apps (fn a (default @a.loaded true))))), subtitle: (str/concat "of " (array/len @r.apps) " deployed") },
                              { type: stat-card, label: "Orb kernel", icon: "activity", value: (if (= @r.host null) "—" (str/concat (default (object/get (default @r.host {}) "instances") 0) " instances")), subtitle: (if (= @r.host null) "Not reported by this box" (str/concat (if (< (default (object/get (default @r.host {}) "heldBytes") 0) 1048576) (str/concat (math/ceil (/ (default (object/get (default @r.host {}) "heldBytes") 0) 1024)) " KB") (if (< (default (object/get (default @r.host {}) "heldBytes") 0) 1073741824) (str/concat (math/round (/ (default (object/get (default @r.host {}) "heldBytes") 0) 1048576)) " MB") (str/concat (/ (math/round (/ (default (object/get (default @r.host {}) "heldBytes") 0) 107374182.4)) 10) " GB"))) " held by the host program")) }]
                             (array/map @r.disks (fn d { type: stat-card, label: (str/concat "Disk " @d.path), icon: "hard-drive", value: (str/concat (math/round @d.usedPercent) "%"), subtitle: (str/concat (if (< @d.available 1048576) (str/concat (math/ceil (/ @d.available 1024)) " KB") (if (< @d.available 1073741824) (str/concat (math/round (/ @d.available 1048576)) " MB") (str/concat (/ (math/round (/ @d.available 107374182.4)) 10) " GB"))) " free of " (if (< @d.total 1048576) (str/concat (math/ceil (/ @d.total 1024)) " KB") (if (< @d.total 1073741824) (str/concat (math/round (/ @d.total 1048576)) " MB") (str/concat (/ (math/round (/ @d.total 107374182.4)) 10) " GB")))) }))) },
+                          { type: typography, variant: caption, color: muted, className: "tabular-nums", content: (str/join (array/filter [(str/concat @b.latencyMs " ms"), (if @b.tls "TLS verified" ""), (if (= @b.backup null) "" (let ((bk (default @b.backup (let ((e : FbBackupStatus { box: "", phase: "", lastDay: "", database: "", key: "", outcomes: [] })) @e)))) (str/concat "Last backup " (if (= @bk.lastDay "") "never" @bk.lastDay) " (" @bk.phase ")" (let ((failed (array/filter @bk.outcomes (fn o (or (= @o.event "BACKUP_FAILED") (= @o.event "RESTORE_FAILED")))))) (if (= (array/len @failed) 0) "" (str/concat ", " (array/len @failed) " failed: " (str/join (array/map @failed (fn o (str/concat @o.database " " @o.error))) "; "))))))), (if (= @b.shipping null) "" (let ((sh (default @b.shipping (let ((e : FbShipStatus { box: "", ready: false, shipping: false, lastPassAt: null, lastShippedAt: null, lastError: "", cleanedDay: "", shipped: {} })) @e)))) (str/concat "Log shipping: last shipped " (if (= @sh.lastShippedAt null) "never" (time/format (default @sh.lastShippedAt @now) "MM-DD HH:mm")) (if (= @sh.lastError "") "" (str/concat ", error " @sh.lastError)))))] (fn t (!= @t ""))) " · ") },
+                          (if (= @b.healthError "") null { type: alert, variant: warning, title: "Postgres could not be read", message: @b.healthError }),
+                          (if (= @b.backupError "") null { type: alert, variant: warning, title: "Backup status could not be read", message: @b.backupError }),
+                          (if (= @b.shippingError "") null { type: alert, variant: warning, title: "Log shipping status could not be read", message: @b.shippingError }),
+                          { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
+                            { type: typography, variant: h4, content: "Containers" },
+                            { type: table-view, look: dense, emptyTitle: "No containers", emptyDescription: "This box reports no containers.", emptyIcon: "container",
+                              entity: (array/map (default @r.containers []) (fn c (let ((row { id: (str/concat @b.box "|" @c.name), name: @c.name, state: @c.state, health: (if (= @c.health "") "—" @c.health), restarts: (str/concat @c.restarts), status: @c.status })) @row))),
+                              columns: [{ key: "name", field: "name", label: "Container", className: "font-mono" }, { key: "state", field: "state", label: "State", format: badge, colorMap: { running: success, exited: danger, dead: danger, restarting: warning, paused: warning, created: neutral } }, { key: "health", field: "health", label: "Health", format: badge, colorMap: { healthy: success, unhealthy: danger, starting: warning } }, { key: "restarts", field: "restarts", label: "Restarts", align: right, className: "tabular-nums" }, { key: "status", field: "status", label: "Status" }] }] }] },
+                          (if (= @b.health null) null
+                            (let ((h (default @b.health (let ((e : FbDbHealth { sampledAt: null, databases: [], connections: [], maxConnections: 0, longRunning: [], top: [], topError: "", error: "" })) @e))))
+                            { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
+                              { type: typography, variant: h4, content: "Postgres" },
+                              (if (= @h.error "") null { type: alert, variant: error, title: "Postgres reported an error", message: @h.error }),
+                              { type: simple-grid, minChildWidth: 200, gap: md, children: [
+                                { type: stat-card, label: "Databases", icon: "database", value: (if (< (array/sum @h.databases "bytes") 1048576) (str/concat (math/ceil (/ (array/sum @h.databases "bytes") 1024)) " KB") (if (< (array/sum @h.databases "bytes") 1073741824) (str/concat (math/round (/ (array/sum @h.databases "bytes") 1048576)) " MB") (str/concat (/ (math/round (/ (array/sum @h.databases "bytes") 107374182.4)) 10) " GB"))), subtitle: (str/concat (array/len @h.databases) (if (= (array/len @h.databases) 1) " database" " databases")) },
+                                { type: stat-card, label: "Connections", icon: "plug", value: (str/concat (array/sum @h.connections "count") " / " @h.maxConnections), subtitle: "used / max" },
+                                { type: stat-card, label: "Long running", icon: "timer", value: (str/concat (array/len @h.longRunning)), subtitle: (if (= (array/len @h.longRunning) 0) "No long query" (str/concat "Longest " (default (array/max @h.longRunning "seconds") 0) " s")) }] },
+                              (if (= @h.topError "") null { type: alert, variant: warning, title: "Top statements unavailable", message: @h.topError }),
+                              { type: table-view, look: dense, emptyTitle: "No statements", emptyDescription: "The box reports no statement statistics.", emptyIcon: "database",
+                                entity: (array/map @h.top (fn t (let ((row { id: (str/concat @b.box "|" @t.database "|" @t.query), database: @t.database, calls: (str/concat @t.calls), total: (str/concat (math/round @t.totalMs)), mean: (str/concat (/ (math/round (* @t.meanMs 100)) 100)), query: @t.query })) @row))),
+                                columns: [{ key: "database", field: "database", label: "Database" }, { key: "calls", field: "calls", label: "Calls", align: right, className: "tabular-nums" }, { key: "total", field: "total", label: "Total ms", align: right, className: "tabular-nums" }, { key: "mean", field: "mean", label: "Mean ms", align: right, className: "tabular-nums" }, { key: "query", field: "query", label: "Query", className: "font-mono break-all" }] }] }] })),
                           { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
                             { type: typography, variant: h4, content: "Apps" },
                             { type: table-view, look: dense, itemClickEvent: APP_PICKED, emptyTitle: "No apps deployed", emptyDescription: "Deploy an app or start a preview to see it here.", emptyIcon: "box",
@@ -286,6 +319,80 @@ orbital FleetBoardOrbital {
     }
   }
 
+  trait FleetSummaryView -> FleetBoardScreen [client] {
+    config {
+      title : string = "Fleet"
+        @label "Title"
+        @tier "domain"
+      bodyContent : node = {
+        type: stack
+        direction: vertical
+        gap: md
+        children: [
+          { type: stack, direction: horizontal, justify: between, align: center, children: [
+            { type: typography, variant: h4, content: @config.title },
+            { type: button, label: "Refresh", icon: "refresh-cw", variant: secondary, size: sm, isLoading: @entity.loading, action: REFRESH_CLICKED }] },
+          (if (and @entity.loading (= (array/len @entity.boxes) 0))
+            { type: simple-grid, minChildWidth: 280, gap: md, children: [{ type: skeleton, variant: card }] }
+            { type: simple-grid, minChildWidth: 280, gap: md, children: (array/map @entity.boxes (fn b
+                { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
+                  { type: stack, direction: horizontal, gap: sm, align: center, children: [
+                    { type: status-dot, status: (if (!= @b.error "") critical (if (or (> (array/len (default (object/get (default @b.report {}) "problems") [])) 0) (!= @b.healthError "") (!= @b.backupError "") (!= @b.shippingError "") (array/some (default (object/get (default @b.report {}) "containers") []) (fn c (or (!= @c.state "running") (= @c.health "unhealthy"))))) warning online)), label: @b.label },
+                    { type: typography, variant: h4, content: @b.label },
+                    { type: typography, variant: caption, color: muted, className: "tabular-nums", content: (if (!= @b.error "") "Unreachable" (str/concat @b.latencyMs " ms")) },
+                    (if (and @b.tls (= @b.error "")) { type: badge, label: "TLS", variant: success } null)] },
+                  (if (!= @b.error "") null
+                    (let ((r (default @b.report (let ((e : FbReport { sampledAt: null, machine: { memoryTotal: 0, memoryUsed: 0, memoryPercent: 0, cpuPercent: 0, load1: 0, load5: 0, load15: 0, uptimeSeconds: 0 }, disks: [], processes: [], containers: [], host: null, apps: [], logs: [], problems: [] })) @e))))
+                      { type: stack, direction: horizontal, gap: lg, className: "flex-wrap", children: (array/map [
+                        ["Memory", (str/concat (math/round @r.machine.memoryPercent) "%")],
+                        ["CPU", (str/concat (math/round @r.machine.cpuPercent) "%")],
+                        ["Worst disk", (if (= (array/len @r.disks) 0) "—" (str/concat (math/round (default (array/max @r.disks "usedPercent") 0)) "%"))],
+                        ["Containers", (str/concat (array/len (array/filter (default @r.containers []) (fn c (= @c.state "running")))) " / " (array/len (default @r.containers [])))],
+                        ["Postgres", (if (= @b.health null) "—" (let ((h (default @b.health (let ((e : FbDbHealth { sampledAt: null, databases: [], connections: [], maxConnections: 0, longRunning: [], top: [], topError: "", error: "" })) @e)))) (str/concat (array/sum @h.connections "count") " / " @h.maxConnections)))],
+                        ["Last backup", (if (= @b.backup null) "—" (let ((bk (default @b.backup (let ((e : FbBackupStatus { box: "", phase: "", lastDay: "", database: "", key: "", outcomes: [] })) @e)))) (if (= @bk.lastDay "") "never" @bk.lastDay)))],
+                        ["Logs shipped", (if (= @b.shipping null) "—" (let ((sh (default @b.shipping (let ((e : FbShipStatus { box: "", ready: false, shipping: false, lastPassAt: null, lastShippedAt: null, lastError: "", cleanedDay: "", shipped: {} })) @e)))) (if (= @sh.lastShippedAt null) "never" (time/format (default @sh.lastShippedAt @now) "MM-DD HH:mm"))))]] (fn kv
+                        { type: stack, direction: vertical, gap: xs, children: [{ type: typography, variant: caption, color: muted, content: (default (array/nth @kv 0) "") }, { type: typography, variant: body2, className: "tabular-nums", content: (default (array/nth @kv 1) "") }] })) }))
+                  (let ((notes (array/filter (array/concat [@b.error, @b.healthError, @b.backupError, @b.shippingError] (default (object/get (default @b.report {}) "problems") [])) (fn t (!= @t "")))))
+                    (if (= (array/len @notes) 0) null { type: typography, variant: caption, color: muted, content: (str/join @notes " · ") }))] }] })) })
+        ]
+      }
+        @label "Body content tree"
+        @tier "internal"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main @config.bodyContent)
+        (emit FB_LOAD {})
+      REFRESH_CLICKED -> idle
+        (emit FB_LOAD {})
+      VIEW_LOADING -> idle
+        (set @entity.loading true)
+        (render-ui main @config.bodyContent)
+      VIEW_SHOW -> idle
+        (set @entity.loading false)
+        (set @entity.boxes ?boxes)
+        (set @entity.fetchedAt ?fetchedAt)
+        (render-ui main @config.bodyContent)
+    }
+
+    emits {
+      FB_LOAD -> external { }
+        @description "Read every box."
+      REFRESH_CLICKED -> internal { }
+    }
+
+    listens {
+      FleetBoard.FB_VIEW_LOADING -> VIEW_LOADING
+      FleetBoard.FB_VIEW_SHOW -> VIEW_SHOW
+      VIEW_LOADING { }
+        @tier "internal"
+      VIEW_SHOW { boxes : [FbBox]!  fetchedAt : instant!  previewPrefix : string!  previewOrigin : string! }
+        @tier "internal"
+    }
+  }
+
   trait FleetBoard -> FleetBoardRun [server] {
     config {
       localLabel : string = "Local box"
@@ -297,6 +404,10 @@ orbital FleetBoardOrbital {
       remote : boolean = false
         @label "Read the remote box"
         @description "Whether the FbRemoteHttp client (its host set by the composer) is read too."
+        @tier "domain"
+      remoteTls : boolean = true
+        @label "Remote box over TLS"
+        @description "Whether the remote box is reached over TLS (match the FbRemoteHttp client's tls); the board then says TLS verified for a remote box that answered. The local box is never TLS."
         @tier "domain"
       previewPrefix : string = "preview-"
         @label "Preview app prefix"
@@ -317,22 +428,58 @@ orbital FleetBoardOrbital {
       FB_READ -> idle when (or (<= @entity.waiting 0) (>= (time/diff @now @entity.readAt "ms") 30000))
         (set @entity.readAt @now)
         (emit FB_VIEW_LOADING {})
-        (set @entity.boxes (array/concat [{ box: "local", label: @config.localLabel, report: null, error: "" }] (if @config.remote [{ box: "remote", label: @config.remoteLabel, report: null, error: "" }] [])))
+        (set @entity.boxes (array/concat [{ box: "local", label: @config.localLabel, report: null, error: "", latencyMs: 0, tls: false, health: null, healthError: "", backup: null, backupError: "", shipping: null, shippingError: "" }] (if @config.remote [{ box: "remote", label: @config.remoteLabel, report: null, error: "", latencyMs: 0, tls: @config.remoteTls, health: null, healthError: "", backup: null, backupError: "", shipping: null, shippingError: "" }] [])))
         (set @entity.waiting (if @config.remote 2 1))
+        (set @entity.boxStartedAt @now)
         (emit FB_LOCAL_SEND { key: "local-report", method: "POST", target: "/api/hooks/fleet-report", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{}"), stream: "none" })
 
       FB_REPORTED -> idle
         (let ((report (if (= ?status 200) (json/parse ?body FbReport) null)))
-          (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box)
-            (let ((nb : FbBox { box: @b.box, label: @b.label, report: @report, error: (if (!= @report null) "" (if (= ?status 401) "the fleet key was refused" (str/concat "answered " ?status ": " ?body))) })) @nb)
-            @b)))))
-        (set @entity.waiting (- @entity.waiting 1))
-        (emit FB_NEXT_BOX { box: ?box })
+          (do
+            (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box)
+              (let ((nb : FbBox { box: @b.box, label: @b.label, report: @report, error: (if (!= @report null) "" (if (= ?status 401) "the fleet key was refused" (str/concat "answered " ?status ": " ?body))), latencyMs: (time/diff @now @entity.boxStartedAt "ms"), tls: @b.tls, health: @b.health, healthError: @b.healthError, backup: @b.backup, backupError: @b.backupError, shipping: @b.shipping, shippingError: @b.shippingError })) @nb)
+              @b))))
+            (if (!= @report null)
+              (emit FB_NEXT_PART { box: ?box, after: "report" })
+              (do
+                (set @entity.waiting (- @entity.waiting 1))
+                (emit FB_NEXT_BOX { box: ?box })))))
       FB_UNREACHED -> idle
-        (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: null, error: (str/concat "unreachable: " ?error) })) @nb) @b))))
+        (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: null, error: (str/concat "unreachable: " ?error), latencyMs: (time/diff @now @entity.boxStartedAt "ms"), tls: @b.tls, health: @b.health, healthError: @b.healthError, backup: @b.backup, backupError: @b.backupError, shipping: @b.shipping, shippingError: @b.shippingError })) @nb) @b))))
         (set @entity.waiting (- @entity.waiting 1))
         (emit FB_NEXT_BOX { box: ?box })
+      FB_NEXT_PART -> idle when (= ?after "report")
+        (if (= ?box "local") (emit FB_LOCAL_SEND { key: "local-health", method: "POST", target: "/api/hooks/db-explore", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{\"op\":\"health\"}"), stream: "none" }) (emit FB_REMOTE_SEND { key: "remote-health", method: "POST", target: "/api/hooks/db-explore", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{\"op\":\"health\"}"), stream: "none" }))
+      FB_NEXT_PART -> idle when (= ?after "health")
+        (if (= ?box "local") (emit FB_LOCAL_SEND { key: "local-backup", method: "POST", target: "/api/hooks/db-backup", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{\"op\":\"status\"}"), stream: "none" }) (emit FB_REMOTE_SEND { key: "remote-backup", method: "POST", target: "/api/hooks/db-backup", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{\"op\":\"status\"}"), stream: "none" }))
+      FB_NEXT_PART -> idle when (= ?after "backup")
+        (if (= ?box "local") (emit FB_LOCAL_SEND { key: "local-ship", method: "POST", target: "/api/hooks/log-ship", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{\"op\":\"status\"}"), stream: "none" }) (emit FB_REMOTE_SEND { key: "remote-ship", method: "POST", target: "/api/hooks/log-ship", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{\"op\":\"status\"}"), stream: "none" }))
+      FB_NEXT_PART -> idle when (= ?after "ship")
+        (set @entity.waiting (- @entity.waiting 1))
+        (emit FB_NEXT_BOX { box: ?box })
+      FB_PART -> idle when (= ?key (str/concat ?box "-health"))
+        (let ((parsed (if (= ?status 200) (json/parse ?body FbDbHealth) null)))
+          (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: @b.report, error: @b.error, latencyMs: @b.latencyMs, tls: @b.tls, health: @parsed, healthError: (if (!= @parsed null) "" (if (= ?status 200) "the box answered a shape this board cannot read" (if (= ?status 401) "the fleet key was refused" (str/concat "answered " ?status ": " ?body)))), backup: @b.backup, backupError: @b.backupError, shipping: @b.shipping, shippingError: @b.shippingError })) @nb) @b)))))
+        (emit FB_NEXT_PART { box: ?box, after: "health" })
+      FB_PART_UNREACHED -> idle when (= ?key (str/concat ?box "-health"))
+        (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: @b.report, error: @b.error, latencyMs: @b.latencyMs, tls: @b.tls, health: @b.health, healthError: (str/concat "unreachable: " ?error), backup: @b.backup, backupError: @b.backupError, shipping: @b.shipping, shippingError: @b.shippingError })) @nb) @b))))
+        (emit FB_NEXT_PART { box: ?box, after: "health" })
+      FB_PART -> idle when (= ?key (str/concat ?box "-backup"))
+        (let ((parsed (if (= ?status 200) (json/parse ?body FbBackupStatus) null)))
+          (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: @b.report, error: @b.error, latencyMs: @b.latencyMs, tls: @b.tls, health: @b.health, healthError: @b.healthError, backup: @parsed, backupError: (if (!= @parsed null) "" (if (= ?status 200) "the box answered a shape this board cannot read" (if (= ?status 401) "the fleet key was refused" (str/concat "answered " ?status ": " ?body)))), shipping: @b.shipping, shippingError: @b.shippingError })) @nb) @b)))))
+        (emit FB_NEXT_PART { box: ?box, after: "backup" })
+      FB_PART_UNREACHED -> idle when (= ?key (str/concat ?box "-backup"))
+        (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: @b.report, error: @b.error, latencyMs: @b.latencyMs, tls: @b.tls, health: @b.health, healthError: @b.healthError, backup: @b.backup, backupError: (str/concat "unreachable: " ?error), shipping: @b.shipping, shippingError: @b.shippingError })) @nb) @b))))
+        (emit FB_NEXT_PART { box: ?box, after: "backup" })
+      FB_PART -> idle when (= ?key (str/concat ?box "-ship"))
+        (let ((parsed (if (= ?status 200) (json/parse ?body FbShipStatus) null)))
+          (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: @b.report, error: @b.error, latencyMs: @b.latencyMs, tls: @b.tls, health: @b.health, healthError: @b.healthError, backup: @b.backup, backupError: @b.backupError, shipping: @parsed, shippingError: (if (!= @parsed null) "" (if (= ?status 200) "the box answered a shape this board cannot read" (if (= ?status 401) "the fleet key was refused" (str/concat "answered " ?status ": " ?body)))) })) @nb) @b)))))
+        (emit FB_NEXT_PART { box: ?box, after: "ship" })
+      FB_PART_UNREACHED -> idle when (= ?key (str/concat ?box "-ship"))
+        (set @entity.boxes (array/map @entity.boxes (fn b (if (= @b.box ?box) (let ((nb : FbBox { box: @b.box, label: @b.label, report: @b.report, error: @b.error, latencyMs: @b.latencyMs, tls: @b.tls, health: @b.health, healthError: @b.healthError, backup: @b.backup, backupError: @b.backupError, shipping: @b.shipping, shippingError: (str/concat "unreachable: " ?error) })) @nb) @b))))
+        (emit FB_NEXT_PART { box: ?box, after: "ship" })
       FB_NEXT_BOX -> idle when (and (= ?box "local") @config.remote)
+        (set @entity.boxStartedAt @now)
         (emit FB_REMOTE_SEND { key: "remote-report", method: "POST", target: "/api/hooks/fleet-report", headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string "{}"), stream: "none" })
       FB_NEXT_BOX -> idle when (not (and (= ?box "local") @config.remote))
         (emit FB_SHOW {})
@@ -422,6 +569,8 @@ orbital FleetBoardOrbital {
         @description "Internal: read every box."
       FB_NEXT_BOX -> internal { box : string! }
         @description "Internal: a box answered; read the next one or draw."
+      FB_NEXT_PART -> internal { box : string!  after : string! }
+        @description "Internal: a part of a box's read ended (report, health, backup or ship); ask the next part."
       FB_SHOW -> internal { }
         @description "Internal: draw the boxes read."
       FB_LOG_ASK -> internal { }
@@ -435,6 +584,7 @@ orbital FleetBoardOrbital {
         @description "Read every box afresh."
         @synonyms "fleet status, box load, refresh fleet"
       FleetBoardView.FB_LOAD -> FB_LOAD
+      FleetSummaryView.FB_LOAD -> FB_LOAD
       FleetBoardView.FB_LOG_OPEN -> FB_LOG_OPENED
       FleetBoardView.FB_STOP -> FB_STOP_ASKED
       FB_LOG_OPENED { box : string!, level : string!, day : string! }
@@ -458,6 +608,12 @@ orbital FleetBoardOrbital {
       FB_UNREACHED { box : string!, error : string! }
         @description "A box could not be reached."
         @tier "internal"
+      FB_PART { box : string!, key : string!, status : number!, body : string! }
+        @description "A box answered one of its health, backup or ship asks."
+        @tier "internal"
+      FB_PART_UNREACHED { box : string!, key : string!, error : string! }
+        @description "A box could not be reached for one of its health, backup or ship asks."
+        @tier "internal"
       FB_LOG_REPLIED { status : number!, body : string! }
         @description "A box answered the log ask."
         @tier "internal"
@@ -478,10 +634,15 @@ orbital FleetBoardOrbital {
       FbLocalHttp.FB_LOCAL_HTTP_FAILED -> FB_LOG_UNREACHED with { error: ?error } when (= ?key "local-log")
       FbRemoteHttp.FB_REMOTE_HTTP_REPLIED -> FB_LOG_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") } when (= ?key "remote-log")
       FbRemoteHttp.FB_REMOTE_HTTP_FAILED -> FB_LOG_UNREACHED with { error: ?error } when (= ?key "remote-log")
+      FbLocalHttp.FB_LOCAL_HTTP_REPLIED -> FB_PART with { box: "local", key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") } when (array/includes ["local-health", "local-backup", "local-ship"] ?key)
+      FbLocalHttp.FB_LOCAL_HTTP_FAILED -> FB_PART_UNREACHED with { box: "local", key: ?key, error: ?error } when (array/includes ["local-health", "local-backup", "local-ship"] ?key)
+      FbRemoteHttp.FB_REMOTE_HTTP_REPLIED -> FB_PART with { box: "remote", key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") } when (array/includes ["remote-health", "remote-backup", "remote-ship"] ?key)
+      FbRemoteHttp.FB_REMOTE_HTTP_FAILED -> FB_PART_UNREACHED with { box: "remote", key: ?key, error: ?error } when (array/includes ["remote-health", "remote-backup", "remote-ship"] ?key)
       FbCli.CLI_DONE -> FB_STOPPED
       FbCli.CLI_FAILED -> FB_STOP_FAILED
     }
   }
 
   page "/fleet-board" as FleetBoardPage -> FleetBoard, FleetBoardView, FbLocalHttp, FbLocalHttpFrame, FbRemoteHttp, FbRemoteHttpFrame, FbCli
+  page "/fleet-summary" as FleetSummaryPage -> FleetBoard, FleetSummaryView, FbLocalHttp, FbLocalHttpFrame, FbRemoteHttp, FbRemoteHttpFrame, FbCli
 }

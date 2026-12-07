@@ -1600,6 +1600,8 @@ orbital AgentChatsOrbital {
     pendingMessage : string @intrinsic = ""
     pendingPage : string @intrinsic = ""
     pendingReply : string @intrinsic = ""
+    pendingCall : string @intrinsic @description "The tool call the person just confirmed or declined, while the conversation is read." = ""
+    pendingAnswer : string @intrinsic @description "yes or no for pendingCall; empty when nothing is pending." = ""
     page : number @intrinsic @description "The page the list shows." = 1
   }
   entity AgentChatRetentionLog [runtime] {
@@ -1630,6 +1632,19 @@ orbital AgentChatsOrbital {
     initial: ready
 
     state ready {
+      CONFIRM_RELAY -> ready
+        (set @entity.pendingCall ?callId)
+        (set @entity.pendingAnswer "yes")
+        (fetch AgentChat { filter: (= (object/get @entity ownerId) @user.id) emit: { failure: AgentChatsLoadFailed, success: ChatsForAnswer } limit: 1 orderBy: "lastActiveAt:desc" })
+      DECLINE_RELAY -> ready
+        (set @entity.pendingCall ?callId)
+        (set @entity.pendingAnswer "no")
+        (fetch AgentChat { filter: (= (object/get @entity ownerId) @user.id) emit: { failure: AgentChatsLoadFailed, success: ChatsForAnswer } limit: 1 orderBy: "lastActiveAt:desc" })
+      ChatsForAnswer -> ready when (!= @entity.pendingAnswer "")
+        (persist batch (array/map (default ?data []) (fn c ["update", "AgentChat", @c.id, { lastActiveAt: @now }])) { emit: { failure: AgentChatsLoadFailed } })
+        (if (= @entity.pendingAnswer "yes") (emit TOOL_CONFIRM_RELAYED { callId: @entity.pendingCall }) (emit TOOL_DECLINE_RELAYED { callId: @entity.pendingCall }))
+        (set @entity.pendingCall "")
+        (set @entity.pendingAnswer "")
       INIT -> ready
       LOAD_HISTORY -> ready
         (fetch AgentChat {
@@ -1743,6 +1758,14 @@ orbital AgentChatsOrbital {
     }
 
     emits {
+      TOOL_CONFIRM_RELAYED -> internal {
+        callId : string!
+      }
+        @description "The person confirmed a tool call; for the tool loop's TOOL_CONFIRMED (the conversation runs in the browser and reaches the server through this trait)."
+      TOOL_DECLINE_RELAYED -> internal {
+        callId : string!
+      }
+        @description "The person declined a tool call; for the tool loop's TOOL_DECLINED."
       ASSISTANT_CHAT_OPENED -> external {
         chatId : string
       }
@@ -1816,6 +1839,19 @@ orbital AgentChatsOrbital {
     }
 
     listens {
+      ChatsForAnswer {
+        data : [AgentChat]
+      }
+      CONFIRM_RELAY {
+        callId : string!
+      }
+        @description "The conversation's ASSISTANT_CONFIRMED, relayed to the server."
+      *.ASSISTANT_CONFIRMED -> CONFIRM_RELAY
+      DECLINE_RELAY {
+        callId : string!
+      }
+        @description "The conversation's ASSISTANT_DECLINED, relayed to the server."
+      *.ASSISTANT_DECLINED -> DECLINE_RELAY
       *.ASSISTANT_SEND -> SEND
       *.ASSISTANT_HISTORY_REQUESTED -> LOAD_HISTORY
       *.ASSISTANT_NEW_CHAT -> NEW_CHAT

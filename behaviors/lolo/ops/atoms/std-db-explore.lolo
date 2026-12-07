@@ -2,15 +2,21 @@ app std-db-explore [
   version: "1.0.0",
   inbound: ["db-explore"],
   egress: [],
-  description: "std-db-explore — read-only exploration of the databases on one Postgres server, as jobs an operator starts and polls over the inbound hook db-explore (POST /api/hooks/db-explore), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (unset answers 401 and runs nothing). `{ op: \"start\", kind, database, table, schema, sql, limit, offset }` queues a job and answers 202 { job }: kind databases lists the server's databases (name, bytes) from the database in the database knob; schema answers one row per table (kind table, its estimated row count), per column (kind column, its type, nullability and position) and per primary or foreign key (kind key: name, columns, the referenced table and columns, validated, and the delete rule as Postgres codes it: a no action, r restrict, c cascade, n set null, d set default) of the named database; rows answers a page of a table (limit rows from offset, ordered by its first column); query runs the operator's own statement. `{ op: \"poll\", job }` answers 200 with the job: status queued, running, done or failed, the error and SQLSTATE of a failed one, and the rows, columns and row count of a done one; an unknown job answers 404. One job runs at a time through std-postgres, the rest wait in order; every statement is checked by std-sql-select-guard (one SELECT or WITH, no writing keyword) and runs in a read-only session with the session's statement timeout, so nothing a job runs can write. A finished job is kept for jobTtlMs after it ends. A database is named into the connection URL percent-encoded; the login is the user in urlBase with the password credential of the Postgres session."
+  description: "std-db-explore — read-only exploration of the databases on one Postgres server, as jobs an operator starts and polls over the inbound hook db-explore (POST /api/hooks/db-explore), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (unset answers 401 and runs nothing). `{ op: \"start\", kind, database, table, schema, sql, limit, offset }` queues a job and answers 202 { job }: kind databases lists the server's databases (name, bytes) from the database in the database knob; schema answers one row per table (kind table, its estimated row count), per column (kind column, its type, nullability and position) and per primary or foreign key (kind key: name, columns, the referenced table and columns, validated, and the delete rule as Postgres codes it: a no action, r restrict, c cascade, n set null, d set default) of the named database; rows answers a page of a table (limit rows from offset, ordered by its first column); query runs the operator's own statement. `{ op: \"poll\", job }` answers 200 with the job: status queued, running, done or failed, the error and SQLSTATE of a failed one, and the rows, columns and row count of a done one; an unknown job answers 404. One job runs at a time through std-postgres, the rest wait in order; every statement is checked by std-sql-select-guard (one SELECT or WITH, no writing keyword) and runs in a read-only session with the session's statement timeout, so nothing a job runs can write. Postgres health is sampled, not polled: every healthMs (0 never samples) the atom queues five internal statements of its own on the same runner, behind any operator job and never reachable from the hook (they are not in the job list, so a poll for them answers 404), on the catalog database: the sizes of the databases, the client connections by database and state, the server's max_connections, the statements running longer than five seconds, and the top fifteen statements by total execution time from pg_stat_statements (that last one needs the extension: without it topError carries the message and the rest of the sample stands). When the last statement ends the sample is committed whole; a failed statement sets error and the previous sample's values for it stay. `{ op: \"health\" }` answers 200 at once with the last sample { sampledAt, databases: [{ name, bytes }], connections: [{ database, state, count }], maxConnections, longRunning: [{ pid, database, state, seconds, query }], top: [{ database, calls, totalMs, meanMs, rows, query }], topError, error } (sampledAt null before the first). A finished job is kept for jobTtlMs after it ends. A database is named into the connection URL percent-encoded; the login is the user in urlBase with the password credential of the Postgres session."
 ]
-;; @capabilities "explore Postgres databases, database schema with foreign keys, browse table rows, run read-only SQL, operator database explorer"
+;; @capabilities "explore Postgres databases, database schema with foreign keys, browse table rows, run read-only SQL, operator database explorer, Postgres health sampled on an interval: database sizes, connections against max_connections, long running statements, top statements"
 
 type RowCell = string | number | boolean | [RowCell?] | Map string RowCell?
 type Row = Map string RowCell?
 type SqlColumn = { name : string!, typeOid : number! }
 type SqlGuardVerdict = { ok : boolean!, reason : string! }
 type DbJob = { id : string!, kind : string!, database : string!, sql : string!, params : [RowCell?]!, status : "queued" | "running" | "done" | "failed"!, error : string!, code : string!, rows : [Row]!, columns : [SqlColumn]!, rowCount : number!, endedAt : instant? }
+type HealthDatabase = { name : string!, bytes : number! }
+type HealthConnection = { database : string!, state : string!, count : number! }
+type HealthLong = { pid : number!, database : string!, state : string!, seconds : number!, query : string! }
+type HealthTop = { database : string!, calls : number!, totalMs : number!, meanMs : number!, rows : number!, query : string! }
+type DbHealth = { sampledAt : instant?, databases : [HealthDatabase]!, connections : [HealthConnection]!, maxConnections : number!, longRunning : [HealthLong]!, top : [HealthTop]!, topError : string!, error : string! }
+type HealthJob = { part : string!, sql : string! }
 type DbAsk = { op : string!, kind : string, database : string, table : string, schema : string, sql : string, limit : number, offset : number, job : string }
 
 orbital DbExploreOrbital {
@@ -20,7 +26,13 @@ orbital DbExploreOrbital {
     id : string!
     jobs : [DbJob] = []
     seq : number = 0
-    running : string @description "The job whose statement is in flight; empty when none runs." = ""
+    running : string @description "The job whose statement is in flight (a health part name while runningHealth); empty when none runs." = ""
+    runningHealth : boolean = false
+    health : DbHealth = { sampledAt: null, databases: [], connections: [], maxConnections: 0, longRunning: [], top: [], topError: "", error: "" }
+    next : DbHealth = { sampledAt: null, databases: [], connections: [], maxConnections: 0, longRunning: [], top: [], topError: "", error: "" }
+    healthQueue : [HealthJob] = []
+    healthBusy : boolean = false
+    healthDueAt : instant? = null
   }
 
   trait DbExplore -> DbExploreRun {
@@ -41,11 +53,16 @@ orbital DbExploreOrbital {
         @label "Job lifetime"
         @description "How long a finished job stays to be polled."
         @tier "policy"
+      healthMs : number = 60000
+        @label "Health interval"
+        @description "How often the Postgres health is sampled; 0 never samples."
+        @tier "policy"
     }
     initial: ready
 
     state ready {
       INIT -> ready
+        (set @entity.healthDueAt @now)
 
       DB_ASKED -> ready when (not (default ?verified false))
         (emit DB_ANSWERED { status: 401, body: (json/stringify { error: "the x-fleet-key header does not match" }) })
@@ -94,8 +111,30 @@ orbital DbExploreOrbital {
           (if (= @job null)
             (emit DB_ANSWERED { status: 404, body: (json/stringify { error: (str/concat "no job " (default ?body.job "")) }) })
             (emit DB_ANSWERED { status: 200, body: (json/stringify @job) })))
-      DB_ASKED -> ready when (and (default ?verified false) (not (array/includes ["start", "poll"] (default ?body.op ""))))
-        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "op is start or poll" }) })
+      DB_ASKED -> ready when (and (default ?verified false) (= (default ?body.op "") "health"))
+        (emit DB_ANSWERED { status: 200, body: (json/stringify @entity.health) })
+      DB_ASKED -> ready when (and (default ?verified false) (not (array/includes ["start", "poll", "health"] (default ?body.op ""))))
+        (emit DB_ANSWERED { status: 400, body: (json/stringify { error: "op is start, poll or health" }) })
+
+      HEALTH_SAMPLE -> ready when (not @entity.healthBusy)
+        (do
+          (set @entity.healthBusy true)
+          (set @entity.next (object/merge @entity.health { topError: "", error: "" }))
+          (set @entity.healthQueue [
+            { part: "sizes", sql: "SELECT datname AS name, pg_database_size(datname) AS bytes FROM pg_database WHERE NOT datistemplate ORDER BY bytes DESC" },
+            { part: "connections", sql: "SELECT datname AS database, state, count(*)::int AS count FROM pg_stat_activity WHERE backend_type = 'client backend' GROUP BY datname, state ORDER BY count DESC" },
+            { part: "max", sql: "SELECT setting::int AS max FROM pg_settings WHERE name = 'max_connections'" },
+            { part: "long", sql: "SELECT pid, datname AS database, state, EXTRACT(EPOCH FROM now() - query_start)::float AS seconds, query FROM pg_stat_activity WHERE state <> 'idle' AND backend_type = 'client backend' AND query_start < now() - interval '5 seconds' ORDER BY query_start LIMIT 20" },
+            { part: "top", sql: "SELECT d.datname AS database, s.calls::float AS calls, s.total_exec_time::float AS total_ms, s.mean_exec_time::float AS mean_ms, s.rows::float AS rows, s.query FROM pg_stat_statements s JOIN pg_database d ON d.oid = s.dbid ORDER BY s.total_exec_time DESC LIMIT 15" }])
+          (emit DB_NEXT { after: "health" }))
+      HEALTH_SAMPLE -> ready when @entity.healthBusy
+
+      HEALTH_STEP -> ready when (and @entity.healthBusy (not @entity.runningHealth) (= (array/len @entity.healthQueue) 0))
+        (do
+          (set @entity.health (object/merge @entity.next { sampledAt: @now }))
+          (set @entity.healthBusy false)
+          (set @entity.healthDueAt (time/add @now @config.healthMs "ms")))
+      HEALTH_STEP -> ready when (not (and @entity.healthBusy (not @entity.runningHealth) (= (array/len @entity.healthQueue) 0)))
 
       DB_NEXT -> ready when (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued"))))
         (let ((job (array/find @entity.jobs (fn j (= @j.status "queued")))))
@@ -103,19 +142,63 @@ orbital DbExploreOrbital {
             (set @entity.running @job.id)
             (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { status: "running" }) @j))))
             (emit PG_QUERY { sql: @job.sql, params: @job.params, url: (str/concat @config.urlBase (str/encode-uri-component @job.database)) })))
-      DB_NEXT -> ready when (not (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued")))))
+      DB_NEXT -> ready when (and (= @entity.running "") (not (array/some @entity.jobs (fn j (= @j.status "queued")))) (> (array/len @entity.healthQueue) 0))
+        (let ((job (array/nth @entity.healthQueue 0)))
+          (do
+            (set @entity.running @job.part)
+            (set @entity.runningHealth true)
+            (set @entity.healthQueue (array/filter @entity.healthQueue (fn h (!= @h.part @job.part))))
+            (emit PG_QUERY { sql: @job.sql, params: [], url: (str/concat @config.urlBase (str/encode-uri-component @config.database)) })))
+      DB_NEXT -> ready when (not (and (= @entity.running "") (or (array/some @entity.jobs (fn j (= @j.status "queued"))) (> (array/len @entity.healthQueue) 0))))
 
-      DB_RESULT -> ready
+      DB_RESULT -> ready when @entity.runningHealth
+        (let ((part @entity.running))
+          (let ((n (if (= @part "sizes")
+                     (object/merge @entity.next { databases: (array/map ?rows (fn r { name: (default (as @r.name string) ""), bytes: (default (as @r.bytes number) 0) })) })
+                     (if (= @part "connections")
+                       (object/merge @entity.next { connections: (array/map ?rows (fn r { database: (default (as @r.database string) ""), state: (default (as @r.state string) ""), count: (default (as @r.count number) 0) })) })
+                       (if (= @part "max")
+                         (object/merge @entity.next { maxConnections: (let ((r (array/nth ?rows 0))) (if (== @r null) 0 (default (as @r.max number) 0))) })
+                         (if (= @part "long")
+                           (object/merge @entity.next { longRunning: (array/map ?rows (fn r { pid: (default (as @r.pid number) 0), database: (default (as @r.database string) ""), state: (default (as @r.state string) ""), seconds: (default (as @r.seconds number) 0), query: (default (as @r.query string) "") })) })
+                           (object/merge @entity.next { top: (array/map ?rows (fn r { database: (default (as @r.database string) ""), calls: (default (as @r.calls number) 0), totalMs: (default (as @r.total_ms number) 0), meanMs: (default (as @r.mean_ms number) 0), rows: (default (as @r.rows number) 0), query: (default (as @r.query string) "") })) })))))))
+            (do
+              (set @entity.next @n)
+              (set @entity.runningHealth false)
+              (set @entity.running "")
+              (emit HEALTH_STEP {})
+              (emit DB_NEXT { after: @part }))))
+      DB_FAILED -> ready when @entity.runningHealth
+        (let ((part @entity.running))
+          (do
+            (set @entity.next (if (= @part "top")
+              (object/merge @entity.next { topError: ?message })
+              (object/merge @entity.next { error: (if (= @entity.next.error "") (str/concat @part ": " ?message) (str/concat @entity.next.error "; " @part ": " ?message)) })))
+            (set @entity.runningHealth false)
+            (set @entity.running "")
+            (emit HEALTH_STEP {})
+            (emit DB_NEXT { after: @part })))
+
+      DB_RESULT -> ready when (not @entity.runningHealth)
         (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { status: "done", rows: ?rows, columns: ?columns, rowCount: ?rowCount, endedAt: @now }) @j))))
         (emit DB_NEXT { after: @entity.running })
         (set @entity.running "")
-      DB_FAILED -> ready
+      DB_FAILED -> ready when (not @entity.runningHealth)
         (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { status: "failed", error: ?message, code: (default ?code ""), endedAt: @now }) @j))))
         (emit DB_NEXT { after: @entity.running })
         (set @entity.running "")
     }
 
+    ticks {
+      healthDue at (if (or @entity.healthBusy (<= @config.healthMs 0)) null @entity.healthDueAt) in ready [background]
+        (emit HEALTH_SAMPLE {})
+    }
+
     emits {
+      HEALTH_SAMPLE -> internal { }
+        @description "Queue the Postgres health statements when no sample is in flight."
+      HEALTH_STEP -> internal { }
+        @description "Commit the health sample once its last statement has ended."
       DB_ANSWERED -> internal { status : number!  body : string! }
         @description "The db-explore hook's answer."
       DB_NEXT -> internal { after : string! }
@@ -131,7 +214,7 @@ orbital DbExploreOrbital {
         rawBody : string
         verified : boolean
       }
-        @description "An operator starts a database job (databases, schema, rows, query) or polls one at /api/hooks/db-explore."
+        @description "An operator starts a database job (databases, schema, rows, query), polls one, or reads the sampled Postgres health at /api/hooks/db-explore."
         @synonyms "database explorer, browse database, postgres schema, table rows, sql console"
       PostgresClient.PG_RESULT -> DB_RESULT
       DB_RESULT { rows : [Row]!, rowCount : number!, columns : [SqlColumn]! }
