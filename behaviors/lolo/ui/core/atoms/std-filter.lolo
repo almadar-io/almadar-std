@@ -28,7 +28,8 @@ orbital FilterTargetOrbital {
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded2 } }))
         (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded3 } }))
-        (when (> (array/len @config.countFields) 0) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded } }))
+        (when (and (> (array/len @config.countFields) 0) (= @config.countMatchField "") (= @config.countExcludeOwnField "")) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded } }))
+        (when (and (> (array/len @config.countFields) 0) (or (!= @config.countMatchField "") (!= @config.countExcludeOwnField ""))) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded }, filter: (and (or (= @config.countMatchField "") (= (object/get @entity @config.countMatchField) @config.countMatchValue)) (or (= @config.countExcludeOwnField "") (!= (object/get @entity @config.countExcludeOwnField) @user.id))) }))
         (render-ui main {
           children: (if (> (array/len @config.filters) 0) [{
             entity: @config.filteredEntity
@@ -291,6 +292,20 @@ orbital FilterTargetOrbital {
         @description "Fields of `filters` entries whose options show a row count of `countEntity`. Empty = no counts, the options are drawn as written."
         @synonyms "count chips, badge counts, facet counts, show counts"
         @tier "presentation"
+      countMatchField : string = ""
+        @label "Field the counted rows must match"
+        @description "Name the field of `countEntity` a fixed equality applies to, paired with countMatchValue, so the counts take only rows the list beside the bar shows (the same field the list's matchField names). Blank = every row is counted."
+        @synonyms "count only rows where, counts follow list filter, count match"
+        @tier "policy"
+      countMatchValue : string = ""
+        @label "Value the count match field must equal"
+        @description "The value countMatchField must equal. Ignored while countMatchField is blank."
+        @tier "policy"
+      countExcludeOwnField : string = ""
+        @label "Field naming the owner whose rows are not counted"
+        @description "Name the field of `countEntity` that holds the viewer's id; rows whose field equals the signed-in user are not counted, matching a list that leaves them out (excludeOwnField). Blank = none left out."
+        @synonyms "count excludes mine, counts skip own rows"
+        @tier "policy"
       maxRows : number = 500
         @label "Most rows per load"
         @description "Most rows one load reads."

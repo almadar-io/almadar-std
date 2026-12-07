@@ -4,6 +4,193 @@
   "note": "countFields makes each option of a facet read `label · n`, n the rows of countEntity whose field equals the option; a facet left out keeps its written labels.",
   "cases": [
     {
+      "id": "counts-read-only-the-rows-the-declared-match-and-own-exclusion-keep",
+      "config": {
+        "filters": [
+          {
+            "field": "targetType",
+            "label": "Type",
+            "filterType": "select",
+            "options": [
+              "timesheet",
+              "other"
+            ]
+          }
+        ],
+        "countFields": [
+          "targetType"
+        ],
+        "countMatchField": "status",
+        "countMatchValue": "submitted",
+        "countExcludeOwnField": "requestedBy"
+      },
+      "entity": {
+        "id": "f"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "when",
+                "arg0": [
+                  "and",
+                  [
+                    ">",
+                    [
+                      "array/len",
+                      [
+                        "list",
+                        "targetType"
+                      ]
+                    ],
+                    0
+                  ],
+                  [
+                    "or",
+                    [
+                      "!=",
+                      "status",
+                      ""
+                    ],
+                    [
+                      "!=",
+                      "requestedBy",
+                      ""
+                    ]
+                  ]
+                ],
+                "arg1": [
+                  "fetch",
+                  "FilterTarget",
+                  {
+                    "limit": 500,
+                    "emit": {
+                      "failure": "FilterTargetLoadFailed",
+                      "success": "FilterCountsLoaded"
+                    },
+                    "filter": [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "status",
+                          ""
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "status"
+                          ],
+                          "submitted"
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "=",
+                          "requestedBy",
+                          ""
+                        ],
+                        [
+                          "!=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "requestedBy"
+                          ],
+                          "@user.id"
+                        ]
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-blank-knobs-send-the-count-fetch-unchanged-with-no-filter",
+      "config": {
+        "filters": [
+          {
+            "field": "targetType",
+            "label": "Type",
+            "filterType": "select",
+            "options": [
+              "timesheet",
+              "other"
+            ]
+          }
+        ],
+        "countFields": [
+          "targetType"
+        ]
+      },
+      "entity": {
+        "id": "f"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "when",
+                "arg0": [
+                  "and",
+                  [
+                    ">",
+                    [
+                      "array/len",
+                      [
+                        "list",
+                        "targetType"
+                      ]
+                    ],
+                    0
+                  ],
+                  [
+                    "=",
+                    "",
+                    ""
+                  ],
+                  [
+                    "=",
+                    "",
+                    ""
+                  ]
+                ],
+                "arg1": [
+                  "fetch",
+                  "FilterTarget",
+                  {
+                    "limit": 500,
+                    "emit": {
+                      "failure": "FilterTargetLoadFailed",
+                      "success": "FilterCountsLoaded"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "each-option-shows-the-rows-of-its-kind",
       "config": {
         "filters": [

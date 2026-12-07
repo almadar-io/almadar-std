@@ -39,7 +39,7 @@ type LogFieldCount = { field : string!, value : string!, count : number! }
 type LdSaved = { id : string!, name : string!, query : string!, preset : string!, levels : [string]! }
 type LdBox = { box : string!, label : string!, job : string!, status : string!, error : string!, scanned : number!, total : number!, hits : [LogLine]!, histogram : [number]!, fields : [LogFieldCount]! }
 type LaunchpadSection = { topic : string!, title : string!, run : string! }
-type LaunchpadBoard = { id : string!, label : string!, icon : string!, topic : string!, description : string!, synonyms : [string]! }
+type LaunchpadBoard = { id : string!, path : string!, label : string!, icon : string!, topic : string!, description : string!, synonyms : [string]! }
 type LaunchpadTab = { id : string!, label : string!, icon : string!, topic : string! }
 type LaunchpadProcess = { pid : number!, rssBytes : number! }
 type LaunchpadHeldBytes = { rows : number!, frames : number!, guests : number!, arenas : number! }
@@ -77,9 +77,9 @@ orbital Launchpad {
   }
 
   config {
-    boards : [LaunchpadBoard] = [{ id: "almadar-std/std-fleet-board", label: "Fleet", icon: "server", topic: "ops", description: "The central orb boxes, local and remote: their memory, cpu, load and disk, the hosted apps and previews with their memory and disk, and their log files; stop a preview.", synonyms: ["fleet", "boxes", "servers", "central orb", "load", "disk", "previews", "manage the fleet"] }, { id: "almadar-std/std-disk-board", label: "Disk", icon: "hard-drive", topic: "ops", description: "What fills this machine's disk: the largest folders across the whole disk as a tree, open any folder, look inside one, and delete a folder inside the home folder or /tmp.", synonyms: ["disk", "disk space", "disk usage", "storage", "large folders", "free space", "clean up", "du"] }, { id: "almadar-std/std-log-discover", label: "Logs", icon: "scroll-text", topic: "ops", description: "Search the logs of every box with a lolo predicate over @line: histogram, field values, the matching lines, live tail and saved searches.", synonyms: ["logs", "log search", "kibana", "discover", "errors", "warnings", "search logs"] }, { id: "almadar-std/std-db-board", label: "Databases", icon: "database", topic: "ops", description: "The Postgres databases of every box: each database's tables and foreign keys as a graph, a table's columns and rows, and read-only SQL.", synonyms: ["database", "databases", "postgres", "schema", "tables", "foreign keys", "sql", "query", "rows"] }, { id: "almadar-std/std-analytics-board", label: "Analytics", icon: "bar-chart-3", topic: "ops", description: "The Almadar sites' traffic over the last 30 days: pageviews, unique visitors, top pages and referrers, read from the production collector.", synonyms: ["analytics", "traffic", "visitors", "pageviews", "page views", "referrers", "site stats"] }, { id: "almadar-std/std-behavior-playground", label: "Behavior playground", icon: "flask-conical", topic: "dev", description: "Browse every installed behavior by package and topic, run one live, explore its state machines and read its source.", synonyms: ["playground", "behaviors", "catalog", "behavior catalog", "try a behavior"] }]
+    boards : [LaunchpadBoard] = [{ id: "almadar-std/std-fleet-board", path: "fleet", label: "Fleet", icon: "server", topic: "ops", description: "The central orb boxes, local and remote: their memory, cpu, load and disk, the hosted apps and previews with their memory and disk, and their log files; stop a preview.", synonyms: ["fleet", "boxes", "servers", "central orb", "load", "disk", "previews", "manage the fleet"] }, { id: "almadar-std/std-disk-board", path: "disk", label: "Disk", icon: "hard-drive", topic: "ops", description: "What fills this machine's disk: the largest folders across the whole disk as a tree, open any folder, look inside one, and delete a folder inside the home folder or /tmp.", synonyms: ["disk", "disk space", "disk usage", "storage", "large folders", "free space", "clean up", "du"] }, { id: "almadar-std/std-log-discover", path: "logs", label: "Logs", icon: "scroll-text", topic: "ops", description: "Search the logs of every box with a lolo predicate over @line: histogram, field values, the matching lines, live tail and saved searches.", synonyms: ["logs", "log search", "kibana", "discover", "errors", "warnings", "search logs"] }, { id: "almadar-std/std-db-board", path: "databases", label: "Databases", icon: "database", topic: "ops", description: "The Postgres databases of every box: each database's tables and foreign keys as a graph, a table's columns and rows, and read-only SQL.", synonyms: ["database", "databases", "postgres", "schema", "tables", "foreign keys", "sql", "query", "rows"] }, { id: "almadar-std/std-analytics-board", path: "analytics", label: "Analytics", icon: "bar-chart-3", topic: "ops", description: "The Almadar sites' traffic over the last 30 days: pageviews, unique visitors, top pages and referrers, read from the production collector.", synonyms: ["analytics", "traffic", "visitors", "pageviews", "page views", "referrers", "site stats"] }, { id: "almadar-std/std-behavior-playground", path: "playground", label: "Behavior playground", icon: "flask-conical", topic: "dev", description: "Browse every installed behavior by package and topic, run one live, explore its state machines and read its source.", synonyms: ["playground", "behaviors", "catalog", "behavior catalog", "try a behavior"] }]
       @label "Boards"
-      @description "The composed apps the launchpad offers, in order: id (the behavior name), label, icon name, topic, a one-line description. Each id must be one of the apps the launchpad composes; an id not composed has no view to show."
+      @description "The composed apps the launchpad offers, in order: id (the behavior name), path (its address, /<path>), label, icon name, topic, a one-line description. Each id must be one of the apps the launchpad composes; an id not composed has no view to show."
     sections : [LaunchpadSection] = [{ topic: "ops", title: "Ops", run: "Open" }, { topic: "dev", title: "Tools", run: "Open" }]
       @label "Sections"
       @description "The topics the menu groups its programs under, in order, with each group's heading."
@@ -638,12 +638,13 @@ orbital Launchpad {
       TAB_OPEN -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?behavior))) (= ?behavior "almadar-std/std-behavior-playground"))
         (set @entity.active ?behavior)
         (emit PLAYGROUND_OPENED {})
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
       TAB_OPEN -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?behavior))) (!= ?behavior "almadar-std/std-behavior-playground"))
         (set @entity.active ?behavior)
-        (navigate "/")
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
@@ -651,44 +652,47 @@ orbital Launchpad {
         (set @entity.tabs (array/append @entity.tabs { id: ?behavior, label: ?label, icon: ?icon, topic: ?topic }))
         (set @entity.active ?behavior)
         (emit PLAYGROUND_OPENED {})
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
       TAB_OPEN -> ready when (and (not (array/some @entity.tabs (fn t (= @t.id ?behavior)))) (!= ?behavior "almadar-std/std-behavior-playground"))
         (set @entity.tabs (array/append @entity.tabs { id: ?behavior, label: ?label, icon: ?icon, topic: ?topic }))
         (set @entity.active ?behavior)
-        (navigate "/")
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
       TAB_HOME -> ready
         (set @entity.active "")
-        (navigate "/")
+        (navigate "/" {} { replace: true })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
       TAB_SELECT -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?id))) (= ?id "almadar-std/std-behavior-playground"))
         (set @entity.active ?id)
         (emit PLAYGROUND_OPENED {})
+        (let ((b (array/find @config.boardList (fn x (= @x.id ?id))))) (emit ADDRESS_SET { route: (str/concat "/" @b.path) }))
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?id })
       TAB_SELECT -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?id))) (!= ?id "almadar-std/std-behavior-playground"))
         (set @entity.active ?id)
-        (navigate "/")
+        (let ((b (array/find @config.boardList (fn x (= @x.id ?id))))) (emit ADDRESS_SET { route: (str/concat "/" @b.path) }))
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?id })
-      TAB_CLOSE -> ready when (= ?id "almadar-std/std-behavior-playground")
+      TAB_CLOSE -> ready when (= ?id @entity.active)
         (set @entity.tabs (array/filter @entity.tabs (fn t (!= @t.id ?id))))
-        (set @entity.active (if (= @entity.active ?id) "" @entity.active))
-        (navigate "/")
+        (set @entity.active "")
+        (navigate "/" {} { replace: true })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
-      TAB_CLOSE -> ready when (!= ?id "almadar-std/std-behavior-playground")
+      TAB_CLOSE -> ready when (!= ?id @entity.active)
         (set @entity.tabs (array/filter @entity.tabs (fn t (!= @t.id ?id))))
-        (set @entity.active (if (= @entity.active ?id) "" @entity.active))
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
+      ADDRESS_SET -> ready when (!= ?route "")
+        (navigate ?route {} { replace: true })
       TABS_PUSH -> ready
         (emit TABS_CHANGED { tabs: @entity.tabs, active: @entity.active })
     }
@@ -697,6 +701,11 @@ orbital Launchpad {
       TABS_SHOWN
       TABS_PUSH { }
         @description "Internal: hand Home the tabs as they stand."
+        @tier "internal"
+      ADDRESS_SET {
+        route : string!
+      }
+        @description "Internal: show the app in front in the address bar, in place (empty keeps the address)."
         @tier "internal"
       PLAYGROUND_OPENED -> external {
       }
@@ -725,6 +734,7 @@ orbital Launchpad {
         label : string!
         icon : string!
         topic : string!
+        route : string!
       }
       TAB_HOME { }
       TAB_SELECT {
@@ -922,10 +932,13 @@ orbital Launchpad {
       ORB_PUSH -> ready
         (emit ORB_STATE { machine: { label: (if @entity.statsReady (str/concat "CPU " (math/round @entity.cpuPercent 0) "% · RAM " (math/round @entity.memoryPercent 0) "%") "This machine"), detail: (let ((used (format/bytes @entity.memoryUsed)) (total (format/bytes @entity.memoryTotal))) (if (and @entity.statsReady (!= @used null) (!= @total null)) (str/concat @used " of " @total " in use · load " (math/round @entity.load1 2)) "Reading the machine")) }, stars: (array/concat (array/map @entity.openTabs (fn t { id: @t.id, label: @t.label, kind: @t.topic, state: "running", weight: 0, detail: (str/concat @t.topic " · open") })) (array/map (array/filter @entity.recents (fn c (not (array/some @entity.openTabs (fn t (= @t.id @c.behavior)))))) (fn c { id: @c.behavior, label: @c.label, kind: "recent", state: "stopped", weight: 0, detail: (str/concat "not open · last opened " (time/relative @c.at)) }))) })
       APP_OPEN -> ready when (array/some @config.boardList (fn a (= @a.id ?behavior)))
-        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit TAB_OPEN { behavior: ?behavior, label: @a.label, icon: @a.icon, topic: @a.topic }))
-        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit RECENT_ADD { behavior: ?behavior, label: @a.label, kind: "route", command: "", route: "" }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit TAB_OPEN { behavior: ?behavior, label: @a.label, icon: @a.icon, topic: @a.topic, route: (str/concat "/" @a.path) }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit RECENT_ADD { behavior: ?behavior, label: @a.label, kind: "route", command: "", route: (str/concat "/" @a.path) }))
+      LINK_OPEN -> ready when (array/some @config.boardList (fn a (= @a.id ?behavior)))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit TAB_OPEN { behavior: ?behavior, label: @a.label, icon: @a.icon, topic: @a.topic, route: "" }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit RECENT_ADD { behavior: ?behavior, label: @a.label, kind: "route", command: "", route: (str/concat "/" @a.path) }))
       ORB_OPENED -> ready when (array/some @config.boardList (fn a (= @a.id ?id)))
-        (let ((a (array/find @config.boardList (fn x (= @x.id ?id))))) (emit TAB_OPEN { behavior: ?id, label: @a.label, icon: @a.icon, topic: @a.topic }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?id))))) (emit TAB_OPEN { behavior: ?id, label: @a.label, icon: @a.icon, topic: @a.topic, route: (str/concat "/" @a.path) }))
       ORB_OPENED -> ready when (not (array/some @config.boardList (fn a (= @a.id ?id))))
       ORB_STOPPED -> ready
         (emit HOME_CLOSE { id: ?id })
@@ -941,7 +954,7 @@ orbital Launchpad {
       APP_OPEN {
         behavior : string!
       }
-        @description "Internal: open a listed app as a tab, or bring its tab to the front."
+        @description "Internal: open a listed app as a tab, or bring its tab to the front; the address bar shows its path."
         @tier "internal"
       RECENTS_LOAD -> external {
       }
@@ -959,8 +972,9 @@ orbital Launchpad {
         label : string!
         icon : string!
         topic : string!
+        route : string!
       }
-        @description "Open an app and put it in the rail."
+        @description "Open an app and put it in the rail; route is the address the bar shows, empty to keep the one it has."
       HOME_CLOSE -> external {
         id : string!
       }
@@ -993,11 +1007,12 @@ orbital Launchpad {
       SystemOrb.ORB_STOP -> ORB_STOPPED
       SystemOrb.ORB_RELAUNCH -> ORB_RELAUNCHED
       LaunchpadRail.RAIL_OPEN -> APP_OPEN
+      LaunchpadFind.PATH_FOUND -> APP_OPEN with { behavior: ?id }
       FindMatch.MATCH_FOUND -> APP_OPEN when (!= ?id "home")
         with { behavior: ?id }
-      LaunchpadBehaviorRoute.BEHAVIOR_LINKED -> APP_OPEN
+      LaunchpadBehaviorRoute.BEHAVIOR_LINKED -> LINK_OPEN
         with { behavior: "almadar-std/std-behavior-playground" }
-      LaunchpadLogsRoute.LOGS_LINKED -> APP_OPEN with { behavior: "almadar-std/std-log-discover" }
+      LaunchpadLogsRoute.LOGS_LINKED -> LINK_OPEN with { behavior: "almadar-std/std-log-discover" }
       HOME_SHOWN { }
       ORB_PUSH { }
       TABS_CHANGED {
@@ -1064,6 +1079,9 @@ orbital Launchpad {
       APP_OPEN {
         behavior : string!
       }
+      LINK_OPEN {
+        behavior : string!
+      }
     }
   }
 
@@ -1102,13 +1120,19 @@ orbital Launchpad {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when (array/some @config.boardList (fn a (= @a.path (default ?query ""))))
+        (let ((b (array/find @config.boardList (fn x (= @x.path (default ?query "")))))) (emit PATH_FOUND { id: @b.id }))
+      INIT -> ready when (not (array/some @config.boardList (fn a (= @a.path (default ?query "")))))
         (emit MATCH { query: (str/replaceAll (default (str/decode-uri-component (default ?query "")) "") "-" " "), candidates: (array/append (array/map @config.boardList (fn a { id: @a.id, texts: (array/concat [@a.label, @a.description] @a.synonyms) })) { id: "home", texts: @config.home }) })
       FIND_FAILED -> ready
         (notify error (str/concat "Could not match \"" ?query "\" to an app (" ?code "): " ?detail))
     }
 
     emits {
+      PATH_FOUND -> external {
+        id : string!
+      }
+        @description "The path is an app's own address: that app opens."
       MATCH -> external {
         query : string!
         candidates : [{ id : string!, texts : [string]! }]!

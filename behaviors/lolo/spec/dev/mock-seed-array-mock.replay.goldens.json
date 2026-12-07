@@ -1,0 +1,52 @@
+{
+  "atom": "dev/atoms/std-mock-seed.lolo",
+  "trait": "MockSeed",
+  "note": "A list field's declared mock gives each row a one-item list of its item (a number item parsed as a number), never the bare text: a JSON column refuses text that is not JSON.",
+  "cases": [
+    {
+      "id": "a list of strings field's mock item is a one-item list per row",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {"orbitals": [{"entity": {"name": "Meeting", "persistence": "persistent", "browser": false, "fields": [{"name": "id", "type": "string", "required": true}, {"name": "attendees", "type": "array", "items": {"nullable": false, "type": "string"}, "mock": "Person Id 2, Person Id 1"}], "collection": "meetings"}}]},
+            "count": 2, "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {"fired": true, "emits": [{"event": "DATASET_PLANNED", "payload": {"rows": [{"entity": "Meeting", "rows": [
+            {"attendees": ["Person Id 2"], "id": "Meeting Id 1"}, {"attendees": ["Person Id 1"], "id": "Meeting Id 2"}]}]}}], "neverEmits": ["DATASET_FAILED"]}
+        }
+      ],
+      "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}
+    },
+    {
+      "id": "a list of numbers field's mock item is a one-item list of the number",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {"orbitals": [{"entity": {"name": "Score", "persistence": "persistent", "browser": false, "fields": [{"name": "id", "type": "string", "required": true}, {"name": "marks", "type": "array", "items": {"nullable": false, "type": "number"}, "mock": "3, 5"}], "collection": "scores"}}]},
+            "count": 2, "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {"fired": true, "emits": [{"event": "DATASET_PLANNED", "payload": {"rows": [{"entity": "Score", "rows": [
+            {"marks": [3], "id": "Score Id 1"}, {"marks": [5], "id": "Score Id 2"}]}]}}], "neverEmits": ["DATASET_FAILED"]}
+        }
+      ],
+      "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}
+    },
+    {
+      "id": "control a scalar string field's mock item stays the text",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {"orbitals": [{"entity": {"name": "Meeting", "persistence": "persistent", "browser": false, "fields": [{"name": "id", "type": "string", "required": true}, {"name": "organizerId", "type": "string", "mock": "Person Id 2, Person Id 1"}], "collection": "meetings"}}]},
+            "count": 2, "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {"fired": true, "emits": [{"event": "DATASET_PLANNED", "payload": {"rows": [{"entity": "Meeting", "rows": [
+            {"organizerId": "Person Id 2", "id": "Meeting Id 1"}, {"organizerId": "Person Id 1", "id": "Meeting Id 2"}]}]}}], "neverEmits": ["DATASET_FAILED"]}
+        }
+      ],
+      "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}
+    }
+  ]
+}

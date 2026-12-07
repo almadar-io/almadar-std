@@ -1,9 +1,10 @@
 app std-llm [
   version: "1.0.0",
-  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0 is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it.",
+  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; point asks a pointing model (vision_config point) and answers its marked points as labelled 0-1000 coordinates; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0 is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it.",
 ]
 uses Spec from "almadar-std/llm-provider"
 type LlmImage = { mediaType : string!, data : string! }
+type LlmPoint = { label : string!, x : number!, y : number! }
 type LlmJob = { stream : boolean, action : string!, attempt : number!, system : string!, user : string!, base : string!, model : string!, temperature : number!, maxTokens : number!, categories : [string], itemIds : [string], callKey : string, images : [LlmImage], ck : string }
 type WireKey = { kind : string!, id : string! }
 type LlmFirstByte = { key : string!, kind : string!, id : string!, body : string!, retried : boolean! }
@@ -234,6 +235,13 @@ orbital LlmOrbital {
                     (let ((po (object/merge (object/merge (if (!= @config.providerSort "") { sort: @config.providerSort } {}) (if (> (array/len @config.providerOrder) 0) { order: @config.providerOrder } {})) (if (> (array/len @config.providerQuantizations) 0) { quantizations: @config.providerQuantizations } {}))))
                       (if (and (= @config.provider "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {})))))
                 (let ((sysc (if (and @config.cacheControl (= @config.provider "openrouter")) [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] @j.system)))
+                  (if (= (object/get @j action "") "point")
+                    (json/stringify (object/merge @pre {
+                      messages: [{ role: "user", content: (array/concat
+                        (array/map (object/get @j images []) (fn im { type: "image_url", image_url: { url: (str/concat "data:" @im.mediaType ";base64," @im.data) } }))
+                        [{ type: "text", text: @j.user }]) }],
+                      vision_config: { annotation_format: "point" }
+                    }))
                   (if (> (array/len (object/get @j images [])) 0)
                     (json/stringify (object/merge @pre {
                       messages: [
@@ -248,7 +256,7 @@ orbital LlmOrbital {
                         { role: (if @lr "developer" "system"), content: @sysc },
                         { role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }
                       ]
-                    })))))))))
+                    }))))))))))
         })
 
       LLM_CACHE_LOOKUP -> idle when (= (array/len @entity.cacheQueue) 0)
@@ -492,7 +500,7 @@ orbital LlmOrbital {
       LLM_CHAT_ERROR -> idle when (= (json/parse @payload.job LlmJob) null)
         (emit LLM_FAILED { code: "INVALID_JOB", message: @payload.message, key: "" })
       LLM_CHAT_ERROR -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "classifyMany")
-          (or (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
+          (or (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate") (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
               (>= (object/get (default (json/parse @payload.job LlmJob) {}) attempt 0) 2)
               (str/includes (str/lower @payload.message) "rate limit") (str/includes (str/lower @payload.message) "429") (str/includes (str/lower @payload.message) "quota exceeded")))
         (emit LLM_FAILED { code: "", message: @payload.message, key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "") })
@@ -500,7 +508,7 @@ orbital LlmOrbital {
           (or (>= (object/get (default (json/parse @payload.job LlmJob) {}) attempt 0) 2)
               (str/includes (str/lower @payload.message) "rate limit") (str/includes (str/lower @payload.message) "429") (str/includes (str/lower @payload.message) "quota exceeded")))
         (emit LLM_FAILED { code: "SERVICE_ERROR", message: (str/concat "The model's reply could not be read as verdicts: " @payload.message), key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "") })
-      LLM_CHAT_ERROR -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
+      LLM_CHAT_ERROR -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate") (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
           (< (object/get (default (json/parse @payload.job LlmJob) {}) attempt 0) 2)
           (not (str/includes (str/lower @payload.message) "rate limit")) (not (str/includes (str/lower @payload.message) "429")) (not (str/includes (str/lower @payload.message) "quota exceeded")))
         (emit LLM_CHAT_SEND {
@@ -534,7 +542,33 @@ orbital LlmOrbital {
         (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.job LlmJob) {}) model "") " action=generate inputTokens=" (default @payload.inputTokens 0) " outputTokens=" (default @payload.outputTokens 0)) "info")
         (when (!= (object/get (default (json/parse @payload.job LlmJob) {}) ck "") "")
           (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.job LlmJob) {}) ck ""), result: @payload.content }))
-      LLM_CHAT_CONTENT -> idle when (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
+      LLM_CHAT_CONTENT -> idle when (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
+        (emit LLM_POINT_RESULT {
+          points: (array/map
+            (default (str/find-pattern @payload.content "(mention=\"[^\"]*\"[^>]*>|[^\\n<>:]+:\\s*<point[^>]*>)\\s*\\(\\s*[0-9]+\\s*,\\s*[0-9]+\\s*\\)") [])
+            (fn m (let ((t @m.text) (ns (default (str/find-pattern @m.text "[0-9]+") [])))
+              {
+                label: (if (str/includes @t "mention=\"")
+                  (default (array/first (str/split (default (array/nth (str/split @t "mention=\"") 1) "") "\"")) "")
+                  (str/trim (default (array/first (str/split @t ":")) ""))),
+                x: (default (str/to-number (object/get (default (array/nth @ns (- (array/len @ns) 2)) {}) text "0")) 0),
+                y: (default (str/to-number (object/get (default (array/last @ns) {}) text "0")) 0)
+              }))),
+          usage: {
+            promptTokens: (if (= @payload.inputTokens null) 0 @payload.inputTokens),
+            completionTokens: (if (= @payload.outputTokens null) 0 @payload.outputTokens),
+            totalTokens: (+ (if (= @payload.inputTokens null) 0 @payload.inputTokens) (if (= @payload.outputTokens null) 0 @payload.outputTokens))
+          },
+          key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "")
+        })
+        (emit LLM_USAGE_REPORTED {
+          provider: @config.provider,
+          model: (object/get (default (json/parse @payload.job LlmJob) {}) model ""),
+          action: "point",
+          inputTokens: (default @payload.inputTokens 0),
+          outputTokens: (default @payload.outputTokens 0)
+        })
+      LLM_CHAT_CONTENT -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate") (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point"))
         (emit LLM_CHAT_STRIPPED {
           job: @payload.job,
           text: (let ((parts (str/split @payload.content "</think>")))
@@ -736,6 +770,22 @@ orbital LlmOrbital {
             callKey: (if (object/has @payload "key") @payload.key ""),
             images: (if (object/has @payload "images") @payload.images []),
             stream: (= @payload.stream true)
+          })
+        })
+
+      LLM_POINT -> idle when (= @config.provider "anthropic")
+        (emit LLM_FAILED { code: "UNSUPPORTED", message: "Point annotations need an OpenAI-compatible provider whose model reads vision_config; the anthropic Messages wire has none.", key: (default @payload.key "") })
+      LLM_POINT -> idle when (!= @config.provider "anthropic")
+        (emit LLM_CHAT_SEND {
+          job: (json/stringify {
+            action: "point", attempt: 0, system: "",
+            user: @payload.prompt, base: @payload.prompt,
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            temperature: 0, maxTokens: (if (object/has @payload "maxTokens") @payload.maxTokens 3000),
+            categories: [], itemIds: [],
+            callKey: (if (object/has @payload "key") @payload.key ""),
+            images: @payload.images,
+            stream: false
           })
         })
 
@@ -1222,6 +1272,14 @@ orbital LlmOrbital {
       }
         @description "The JSON text the model extracted, for the caller to read with json/parse under its own shape."
         @synonyms "extracted data, structured data, parsed fields"
+        @tier "primary"
+      LLM_POINT_RESULT -> external {
+        points : [LlmPoint]!
+        usage : { promptTokens : number!, completionTokens : number!, totalTokens : number! }!
+        key : string
+      }
+        @description "The points a pointing model (Perceptron) marked in the image, in its reply order: each the label the model gave it and its x and y on a 0-1000 grid from the top-left corner (x across the width, y down the height). A reply with no point tags answers an empty list."
+        @synonyms "keypoints, landmarks, image points, pointing"
         @tier "primary"
       LLM_CALL_TOOLS_RESULT -> external {
         reply : string!
@@ -1714,6 +1772,15 @@ orbital LlmOrbital {
       }
         @description "Extract structured data from a text. With the cache knob on and temperature 0 a stored reply answers LLM_EXTRACT_RESULT without a request. An optional key names the call for LLM_CANCEL. With stream true the reply is read as it arrives: each chunk is announced as LLM_GENERATE_DELTA and each reasoning chunk as LLM_REASONING_DELTA before LLM_EXTRACT_RESULT. `schema` is the JSON Schema text the reply must follow, sent to the model as written inside the built-in extractor prompt; an optional systemPrompt replaces that whole prompt (the schema is then not sent) and an optional temperature replaces the default 0.2. The answer is the JSON text, read by the caller with json/parse under its own shape."
         @synonyms "parse, structure, pull fields"
+      LLM_POINT -> input {
+        prompt : string!
+        images : [{ mediaType : string!, data : string! }]!
+        model : string?
+        maxTokens : number?
+        key : string?
+      }
+        @description "Ask a pointing model (Perceptron Mk1.5 on an OpenAI-compatible wire) to mark named things in the images: the body carries vision_config { annotation_format: point } and no system message, at temperature 0. The reply's <point> tags, labelled either by mention=\"...\" or by a \"name: \" prefix, answer LLM_POINT_RESULT. The anthropic provider answers LLM_FAILED UNSUPPORTED. An optional key names the call for LLM_CANCEL."
+        @synonyms "point, keypoints, landmarks, locate"
       LLM_CALL_TOOLS -> input {
         messages : [{ role : "user" | "assistant", content : string! }]!
         tools : [LlmToolDef]!

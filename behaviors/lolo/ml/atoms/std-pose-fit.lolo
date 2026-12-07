@@ -1,0 +1,148 @@
+app std-pose-fit [
+  version: "1.0.0",
+  description: "std-pose-fit — fits a 3D model's landmarks to points seen in an image as a scaled orthographic pose (a rotation, one scale and an offset), the generic step under any construction drawing of a posed object. POSE_FIT { landmarks, minPoints, facing } takes landmarks, each a name, its model points (one, or two for a mirrored pair such as two eyes) and the points seen for it in image units (x right, y down; a landmark seen nowhere is skipped). A pair seen twice is tried in both orders and a pair seen once on either side, and the fit with the least error wins among those using at least minPoints correspondences whose model direction `facing`, when given, points at the viewer. Each fit is a least-squares affine map followed by the nearest scaled rotation. POSE_FITTED answers the pose so an image point is (scale * rx·P + offset.x, scale * ry·P + offset.y) for a model point P, with `toward` the model direction pointing at the viewer and rms the error in image units; POSE_FIT_FAILED answers when no fit qualifies. It holds no vocabulary: every name and model point comes from the call."
+]
+;; @capabilities "fit a 3D model to image landmarks, head pose from face points, orthographic pose estimation, project a posed model into an image"
+
+type PoseVec3 = { x : number!, y : number!, z : number! }
+type PoseVec2 = { x : number!, y : number! }
+type PoseLandmark = { name : string!, model : [PoseVec3]!, seen : [PoseVec2]! }
+
+orbital PoseFitOrbital {
+  entity PoseFitRun [runtime] {
+    id : string!
+  }
+
+  trait PoseFit -> PoseFitRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      POSE_FIT -> idle
+        (let (
+            (minN (default ?minPoints @config.minPoints))
+            (lms (array/filter ?landmarks (fn l (and (> (array/len @l.seen) 0) (> (array/len @l.model) 0)))))
+            (base (array/map (array/filter @lms (fn l (= (array/len @l.model) 1))) (fn l (let ((m (default (array/nth @l.model 0) { x: 0, y: 0, z: 0 })) (s (default (array/nth @l.seen 0) { x: 0, y: 0 }))) { m: @m, s: { x: @s.x, y: (- 0 @s.y) } }))))
+            (pairs (array/filter @lms (fn l (>= (array/len @l.model) 2))))
+            (combos (array/map (array/range (math/pow 2 (array/len @pairs))) (fn c
+              (array/concat @base (array/flatten (array/map (array/range (array/len @pairs)) (fn j
+                (let (
+                    (l (default (array/nth @pairs @j) { name: "", model: [], seen: [] }))
+                    (bit (math/mod (math/floor (default (/ @c (math/pow 2 @j)) 0)) 2))
+                    (m0 (default (array/nth @l.model 0) { x: 0, y: 0, z: 0 }))
+                    (m1 (default (array/nth @l.model 1) { x: 0, y: 0, z: 0 }))
+                    (p0 (default (array/nth @l.seen 0) { x: 0, y: 0 }))
+                    (p1 (default (array/nth @l.seen 1) { x: 0, y: 0 }))
+                    (s0 { x: @p0.x, y: (- 0 @p0.y) })
+                    (s1 { x: @p1.x, y: (- 0 @p1.y) }))
+                  (if (>= (array/len @l.seen) 2)
+                    (if (= @bit 0) [{ m: @m0, s: @s0 }, { m: @m1, s: @s1 }] [{ m: @m0, s: @s1 }, { m: @m1, s: @s0 }])
+                    (if (= @bit 0) [{ m: @m0, s: @s0 }] [{ m: @m1, s: @s0 }]))))))))))
+            (fits (array/map (array/filter @combos (fn cs (>= (array/len @cs) (math/max 3 @minN)))) (fn cs
+              (let (
+                  (n (array/len @cs))
+                  (mx (default (/ (array/sum (array/map @cs (fn c @c.m.x))) @n) 0))
+                  (my (default (/ (array/sum (array/map @cs (fn c @c.m.y))) @n) 0))
+                  (mz (default (/ (array/sum (array/map @cs (fn c @c.m.z))) @n) 0))
+                  (sx (default (/ (array/sum (array/map @cs (fn c @c.s.x))) @n) 0))
+                  (sy (default (/ (array/sum (array/map @cs (fn c @c.s.y))) @n) 0))
+                  (d (array/map @cs (fn c { x: (- @c.m.x @mx), y: (- @c.m.y @my), z: (- @c.m.z @mz), u: (- @c.s.x @sx), v: (- @c.s.y @sy) })))
+                  (bxx (+ @config.ridge (array/sum (array/map @d (fn e (* @e.x @e.x))))))
+                  (bxy (array/sum (array/map @d (fn e (* @e.x @e.y)))))
+                  (bxz (array/sum (array/map @d (fn e (* @e.x @e.z)))))
+                  (byy (+ @config.ridge (array/sum (array/map @d (fn e (* @e.y @e.y))))))
+                  (byz (array/sum (array/map @d (fn e (* @e.y @e.z)))))
+                  (bzz (+ @config.ridge (array/sum (array/map @d (fn e (* @e.z @e.z))))))
+                  (a0x (array/sum (array/map @d (fn e (* @e.u @e.x)))))
+                  (a0y (array/sum (array/map @d (fn e (* @e.u @e.y)))))
+                  (a0z (array/sum (array/map @d (fn e (* @e.u @e.z)))))
+                  (a1x (array/sum (array/map @d (fn e (* @e.v @e.x)))))
+                  (a1y (array/sum (array/map @d (fn e (* @e.v @e.y)))))
+                  (a1z (array/sum (array/map @d (fn e (* @e.v @e.z)))))
+                  (c00 (- (* @byy @bzz) (* @byz @byz)))
+                  (c01 (- (* @bxz @byz) (* @bxy @bzz)))
+                  (c02 (- (* @bxy @byz) (* @byy @bxz)))
+                  (c11 (- (* @bxx @bzz) (* @bxz @bxz)))
+                  (c12 (- (* @bxy @bxz) (* @bxx @byz)))
+                  (c22 (- (* @bxx @byy) (* @bxy @bxy)))
+                  (det (+ (* @bxx @c00) (* @bxy @c01) (* @bxz @c02)))
+                  (m0 { x: (default (/ (+ (* @c00 @a0x) (* @c01 @a0y) (* @c02 @a0z)) @det) 0), y: (default (/ (+ (* @c01 @a0x) (* @c11 @a0y) (* @c12 @a0z)) @det) 0), z: (default (/ (+ (* @c02 @a0x) (* @c12 @a0y) (* @c22 @a0z)) @det) 0) })
+                  (m1 { x: (default (/ (+ (* @c00 @a1x) (* @c01 @a1y) (* @c02 @a1z)) @det) 0), y: (default (/ (+ (* @c01 @a1x) (* @c11 @a1y) (* @c12 @a1z)) @det) 0), z: (default (/ (+ (* @c02 @a1x) (* @c12 @a1y) (* @c22 @a1z)) @det) 0) })
+                  (p (+ (* @m0.x @m0.x) (* @m0.y @m0.y) (* @m0.z @m0.z)))
+                  (q (+ (* @m0.x @m1.x) (* @m0.y @m1.y) (* @m0.z @m1.z)))
+                  (r (+ (* @m1.x @m1.x) (* @m1.y @m1.y) (* @m1.z @m1.z)))
+                  (half (default (/ (+ @p @r) 2) 0))
+                  (disc (default (math/sqrt (math/max 0 (- (* @half @half) (- (* @p @r) (* @q @q))))) 0))
+                  (l1 (+ @half @disc))
+                  (l2 (math/max 0.000000001 (- @half @disc)))
+                  (wx (if (> (math/abs @q) 0.000000001) (- @l1 @r) (if (>= @p @r) 1 0)))
+                  (wy (if (> (math/abs @q) 0.000000001) @q (if (>= @p @r) 0 1)))
+                  (wl (math/max 0.000000001 (math/hypot @wx @wy)))
+                  (ux (default (/ @wx @wl) 0))
+                  (uy (default (/ @wy @wl) 0))
+                  (k1 (default (math/sqrt @l1) 0))
+                  (k2 (default (math/sqrt @l2) 0))
+                  (v0 { x: (default (/ (+ (* @ux @m0.x) (* @uy @m1.x)) @k1) 0), y: (default (/ (+ (* @ux @m0.y) (* @uy @m1.y)) @k1) 0), z: (default (/ (+ (* @ux @m0.z) (* @uy @m1.z)) @k1) 0) })
+                  (v1 { x: (default (/ (- (* @ux @m1.x) (* @uy @m0.x)) @k2) 0), y: (default (/ (- (* @ux @m1.y) (* @uy @m0.y)) @k2) 0), z: (default (/ (- (* @ux @m1.z) (* @uy @m0.z)) @k2) 0) })
+                  (rx { x: (- (* @ux @v0.x) (* @uy @v1.x)), y: (- (* @ux @v0.y) (* @uy @v1.y)), z: (- (* @ux @v0.z) (* @uy @v1.z)) })
+                  (ru { x: (+ (* @uy @v0.x) (* @ux @v1.x)), y: (+ (* @uy @v0.y) (* @ux @v1.y)), z: (+ (* @uy @v0.z) (* @ux @v1.z)) })
+                  (scale (default (/ (+ @k1 @k2) 2) 0))
+                  (toward { x: (- (* @rx.y @ru.z) (* @rx.z @ru.y)), y: (- (* @rx.z @ru.x) (* @rx.x @ru.z)), z: (- (* @rx.x @ru.y) (* @rx.y @ru.x)) })
+                  (tx (- @sx (* @scale (+ (* @rx.x @mx) (* @rx.y @my) (* @rx.z @mz)))))
+                  (tu (- @sy (* @scale (+ (* @ru.x @mx) (* @ru.y @my) (* @ru.z @mz)))))
+                  (rms (default (math/sqrt (default (/ (array/sum (array/map @cs (fn c (let (
+                      (ex (- (+ (* @scale (+ (* @rx.x @c.m.x) (* @rx.y @c.m.y) (* @rx.z @c.m.z))) @tx) @c.s.x))
+                      (ey (- (+ (* @scale (+ (* @ru.x @c.m.x) (* @ru.y @c.m.y) (* @ru.z @c.m.z))) @tu) @c.s.y)))
+                    (+ (* @ex @ex) (* @ey @ey)))))) @n) 0)) 0)))
+                { scale: @scale, rx: @rx, ry: { x: (- 0 @ru.x), y: (- 0 @ru.y), z: (- 0 @ru.z) }, toward: @toward, offset: { x: @tx, y: (- 0 @tu) }, rms: @rms, count: @n }))))
+            (facing (default ?facing { x: 0, y: 0, z: 0 }))
+            (ok (array/filter @fits (fn f (or (= ?facing null) (> (+ (* @f.toward.x @facing.x) (* @f.toward.y @facing.y) (* @f.toward.z @facing.z)) 0)))))
+            (best (array/first (array/sort @ok "rms" "asc"))))
+          (if (= @best null)
+            (emit POSE_FIT_FAILED { key: (default ?key ""), reason: (if (= (array/len @fits) 0) "too-few-points" "none-facing") })
+            (let ((b (default @best { scale: 0, rx: { x: 0, y: 0, z: 0 }, ry: { x: 0, y: 0, z: 0 }, toward: { x: 0, y: 0, z: 0 }, offset: { x: 0, y: 0 }, rms: 0, count: 0 }))) (emit POSE_FITTED { key: (default ?key ""), scale: @b.scale, rx: @b.rx, ry: @b.ry, toward: @b.toward, offset: @b.offset, rms: @b.rms, count: @b.count }))))
+    }
+
+    emits {
+      POSE_FITTED -> external {
+        key : string!
+        scale : number!
+        rx : PoseVec3!
+        ry : PoseVec3!
+        toward : PoseVec3!
+        offset : PoseVec2!
+        rms : number!
+        count : number!
+      }
+        @description "The best pose: an image point is (scale * rx·P + offset.x, scale * ry·P + offset.y) for a model point P (image y down); toward is the model direction pointing at the viewer (a model normal n faces the viewer when toward·n > 0); rms is the fit error in image units and count the correspondences used. key echoes the call."
+        @synonyms "pose fitted, head pose, model pose"
+        @tier "primary"
+      POSE_FIT_FAILED -> external {
+        key : string!
+        reason : "too-few-points" | "none-facing"!
+      }
+        @description "No pose qualified: fewer than minPoints correspondences were seen (too-few-points), or every fit turned the facing direction away from the viewer (none-facing)."
+        @synonyms "pose fit failed, not enough landmarks"
+        @tier "primary"
+    }
+
+    listens {
+      POSE_FIT -> input { landmarks : [PoseLandmark]!  minPoints : number?  facing : PoseVec3?  key : string? }
+        @description "Fit the model to the seen landmarks: each landmark names its model points (one, or two for a mirrored pair) and the points seen for it in image units, x right and y down."
+        @synonyms "fit pose, estimate pose, align model to landmarks"
+    }
+
+    config {
+      minPoints : number = 5
+        @label "Minimum points"
+        @description "The fewest correspondences a fit may use when the call names none (at least 3)."
+        @tier "infra"
+      ridge : number = 0.001
+        @label "Ridge"
+        @description "Added to the model's spread on each axis so a flat set of model points still fits."
+        @tier "infra"
+    }
+  }
+
+  page boot as PoseFitStart -> PoseFit
+}

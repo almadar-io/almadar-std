@@ -1,0 +1,246 @@
+{
+  "atom": "connect/atoms/std-openverse.lolo",
+  "trait": "OpenverseClient",
+  "note": "std-openverse: the search request, the reply mapped to reference images with attribution, and the failure paths.",
+  "cases": [
+    {
+      "id": "search-sends-one-openverse-request-with-the-knob-page-size-and-the-user-agent",
+      "steps": [
+        {
+          "event": "OPENVERSE_SEARCH_IMAGES",
+          "payload": {
+            "query": " portrait head ",
+            "key": "o1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "OPENVERSE_HTTP_SEND",
+                "payload": {
+                  "key": "o1",
+                  "method": "GET",
+                  "stream": "none",
+                  "target": "/v1/images/?q=portrait%20head&page_size=10",
+                  "headers": [
+                    {
+                      "name": "Accept",
+                      "value": "application/json"
+                    },
+                    {
+                      "name": "User-Agent",
+                      "value": "Almadar/1.0 (https://almadar.dev)"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-from-one-source-with-a-payload-limit-and-no-key-uses-the-images-key",
+      "steps": [
+        {
+          "event": "OPENVERSE_SEARCH_IMAGES",
+          "payload": {
+            "query": "head",
+            "limit": 5,
+            "source": "met"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "OPENVERSE_HTTP_SEND",
+                "payload": {
+                  "key": "images",
+                  "target": "/v1/images/?q=head&page_size=5&source=met"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-source-adds-no-source-filter",
+      "steps": [
+        {
+          "event": "OPENVERSE_SEARCH_IMAGES",
+          "payload": {
+            "query": "head",
+            "source": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "OPENVERSE_HTTP_SEND",
+                "payload": {
+                  "target": "/v1/images/?q=head&page_size=10"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-blank-query-sends-nothing-and-answers-no-images",
+      "steps": [
+        {
+          "event": "OPENVERSE_SEARCH_IMAGES",
+          "payload": {
+            "query": "   ",
+            "key": "o2"
+          },
+          "expect": {
+            "neverEmits": [
+              "OPENVERSE_HTTP_SEND"
+            ],
+            "emits": [
+              {
+                "event": "OPENVERSE_IMAGES_RESULT",
+                "payload": {
+                  "images": [],
+                  "key": "o2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reply-answers-images-in-order-with-attribution-and-a-sparse-image-gets-declared-empties",
+      "steps": [
+        {
+          "event": "OPENVERSE_REPLIED",
+          "payload": {
+            "key": "o1",
+            "status": 200,
+            "headers": {},
+            "body": "eyJyZXN1bHRfY291bnQiOjIsInBhZ2VfY291bnQiOjEsInBhZ2Vfc2l6ZSI6MTAsInBhZ2UiOjEsInJlc3VsdHMiOlt7ImlkIjoiYTFiMiIsInRpdGxlIjoiSGVhZCBvZiBhIFlvdW5nIFdvbWFuIiwiZm9yZWlnbl9sYW5kaW5nX3VybCI6Imh0dHBzOi8vd3d3Lm1ldG11c2V1bS5vcmcvYXJ0L2NvbGxlY3Rpb24vc2VhcmNoLzEiLCJ1cmwiOiJodHRwczovL2ltYWdlcy5tZXRtdXNldW0ub3JnL2ExLmpwZyIsImNyZWF0b3IiOiJKZWFuLUJhcHRpc3RlIEdyZXV6ZSIsImxpY2Vuc2UiOiJjYzAiLCJsaWNlbnNlX3ZlcnNpb24iOiIxLjAiLCJsaWNlbnNlX3VybCI6Imh0dHBzOi8vY3JlYXRpdmVjb21tb25zLm9yZy9wdWJsaWNkb21haW4vemVyby8xLjAvIiwicHJvdmlkZXIiOiJtZXQiLCJzb3VyY2UiOiJtZXQiLCJ3aWR0aCI6MTYwMCwiaGVpZ2h0IjoyMDAwLCJ0aHVtYm5haWwiOiJodHRwczovL2FwaS5vcGVudmVyc2Uub3JnL3YxL2ltYWdlcy9hMWIyL3RodW1iLyIsImF0dHJpYnV0aW9uIjoieCJ9LHsiaWQiOiJjM2Q0IiwidXJsIjoiaHR0cHM6Ly9saXZlLnN0YXRpY2ZsaWNrci5jb20vYzMuanBnIiwibGljZW5zZSI6ImJ5LXNhIiwibGljZW5zZV92ZXJzaW9uIjoiMi4wIiwic291cmNlIjoiZmxpY2tyIn1dfQ=="
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "OPENVERSE_IMAGES_RESULT",
+                "payload": {
+                  "key": "o1",
+                  "images": [
+                    {
+                      "id": "openverse:a1b2",
+                      "title": "Head of a Young Woman",
+                      "imageUrl": "https://images.metmuseum.org/a1.jpg",
+                      "previewUrl": "https://api.openverse.org/v1/images/a1b2/thumb/",
+                      "width": 1600,
+                      "height": 2000,
+                      "creator": "Jean-Baptiste Greuze",
+                      "license": "CC0 1.0",
+                      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+                      "landingUrl": "https://www.metmuseum.org/art/collection/search/1",
+                      "source": "met"
+                    },
+                    {
+                      "id": "openverse:c3d4",
+                      "title": "",
+                      "imageUrl": "https://live.staticflickr.com/c3.jpg",
+                      "previewUrl": "https://live.staticflickr.com/c3.jpg",
+                      "width": 0,
+                      "height": 0,
+                      "creator": "",
+                      "license": "BY-SA 2.0",
+                      "licenseUrl": "",
+                      "landingUrl": "",
+                      "source": "flickr"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-reply-with-no-results-answers-no-images",
+      "steps": [
+        {
+          "event": "OPENVERSE_REPLIED",
+          "payload": {
+            "key": "o1",
+            "status": 200,
+            "headers": {},
+            "body": "eyJyZXN1bHRfY291bnQiOjAsInJlc3VsdHMiOltdfQ=="
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "OPENVERSE_IMAGES_RESULT",
+                "payload": {
+                  "images": [],
+                  "key": "o1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-504-is-a-failure-not-an-empty-result",
+      "steps": [
+        {
+          "event": "OPENVERSE_REPLIED",
+          "payload": {
+            "key": "o1",
+            "status": 504,
+            "headers": {},
+            "body": ""
+          },
+          "expect": {
+            "neverEmits": [
+              "OPENVERSE_IMAGES_RESULT"
+            ],
+            "emits": [
+              {
+                "event": "OPENVERSE_IMAGES_FAILURE",
+                "payload": {
+                  "kind": "status",
+                  "key": "o1",
+                  "error": "Openverse answered 504"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-reply-is-a-failure-with-its-kind",
+      "steps": [
+        {
+          "event": "OPENVERSE_FAILED",
+          "payload": {
+            "key": "o1",
+            "error": "timed out",
+            "kind": "timeout"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "OPENVERSE_IMAGES_FAILURE",
+                "payload": {
+                  "kind": "timeout",
+                  "key": "o1",
+                  "error": "timed out"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

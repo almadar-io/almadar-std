@@ -272,7 +272,8 @@
                 {
                   "event": "DS_CHUNK_REFUSED",
                   "payload": {
-                    "error": "denied"
+                    "error": "denied",
+                    "code": "denied"
                   }
                 }
               ]
@@ -345,7 +346,8 @@
                 {
                   "event": "DS_CHUNK_REFUSED",
                   "payload": {
-                    "error": "denied"
+                    "error": "denied",
+                    "code": "denied"
                   }
                 }
               ]
@@ -372,6 +374,116 @@
               "DS_FAIL_MARKED",
               "DATASET_FAILED"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-chunk-whose-id-already-exists-is-settled-and-the-seed-goes-on",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWriteAll": [
+              {"store": "people", "i": 0, "label": "Person", "entity": "Person", "owner": "", "checked": true, "runtime": false}
+            ],
+            "dsWrites": [
+              {"owner": "", "ops": [["create", "Person", {"id": "p1"}]]}
+            ]
+          },
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {"event": "DS_CHUNK_REFUSED", "payload": {"error": "already exists", "code": "duplicate-id"}}
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {"event": "DS_WRITE_NEXT", "payload": {"at": 0}}
+            ],
+            "entity": {
+              "dsRefusals": {"Person": "already exists", "store:people": "already exists"}
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-chunk-with-a-transient-code-fails-the-dataset-and-settles-nothing",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWriteAll": [
+              {"store": "people", "i": 0, "label": "Person", "entity": "Person", "owner": "", "checked": true, "runtime": false}
+            ],
+            "dsWrites": [
+              {"owner": "", "ops": [["create", "Person", {"id": "p1"}]]}
+            ]
+          },
+          "payload": {
+            "result": {
+              "ok": true,
+              "emitted": [
+                {"event": "DS_CHUNK_REFUSED", "payload": {"error": "store timed out", "code": "unavailable"}}
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {"event": "DATASET_FAILED", "payload": {"error": "chunk written as '' (Person): store timed out"}}
+            ],
+            "neverEmits": [
+              "DS_WRITE_NEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-seed-marks-the-entities-it-settled-by-refusal",
+      "steps": [
+        {
+          "event": "DATASET_FAILED",
+          "from": "ready",
+          "entity": {
+            "dsToMark": [
+              "Person",
+              "store:people",
+              "ServiceType",
+              "store:service_types"
+            ],
+            "dsRefusals": {"Person": "already exists", "store:people": "already exists"},
+            "dsPending": [],
+            "dsMode": "failed",
+            "dsActive": true
+          },
+          "payload": {
+            "error": "chunk written as '' (ServiceType): store timed out"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {"event": "DS_FAIL_MARKED", "payload": {"completedCount": 2}}
+            ],
+            "entity": {
+              "dsToMark": []
+            }
           }
         }
       ]

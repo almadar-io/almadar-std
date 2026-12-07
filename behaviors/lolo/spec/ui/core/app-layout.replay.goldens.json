@@ -392,20 +392,37 @@
     },
     {
       "id": "bell-with-notifications-path-emits-and-navigates",
-      "config": { "notificationsPath": "/notifications" },
+      "config": {
+        "notificationsPath": "/notifications"
+      },
       "steps": [
         {
           "trait": "AppLayout",
           "from": "composing",
           "event": "NOTIFY_PICKED",
-          "entity": { "id": "e" },
+          "entity": {
+            "id": "e"
+          },
           "payload": {},
           "expect": {
             "fired": true,
             "state": "composing",
-            "emitCounts": { "NOTIFY_CLICK": 1 },
+            "emitCounts": {
+              "NOTIFY_CLICK": 1
+            },
             "effects": [
-              { "type": "navigate", "arg0": ["str/concat", "/", ["str/slice", "/notifications", 1]] }
+              {
+                "type": "navigate",
+                "arg0": [
+                  "str/concat",
+                  "/",
+                  [
+                    "str/slice",
+                    "/notifications",
+                    1
+                  ]
+                ]
+              }
             ]
           }
         }
@@ -413,25 +430,33 @@
     },
     {
       "id": "control-bell-without-notifications-path-emits-only",
-      "config": { "notificationsPath": "" },
+      "config": {
+        "notificationsPath": ""
+      },
       "steps": [
         {
           "trait": "AppLayout",
           "from": "composing",
           "event": "NOTIFY_PICKED",
-          "entity": { "id": "e" },
+          "entity": {
+            "id": "e"
+          },
           "payload": {},
           "expect": {
             "fired": true,
             "state": "composing",
-            "emitCounts": { "NOTIFY_CLICK": 1 }
+            "emitCounts": {
+              "NOTIFY_CLICK": 1
+            }
           }
         }
       ]
     },
     {
       "id": "bell-popover-off-reaches-the-render-props",
-      "config": { "bellPopover": false },
+      "config": {
+        "bellPopover": false
+      },
       "steps": [
         {
           "trait": "AppLayout",
@@ -440,10 +465,18 @@
           "expect": {
             "fired": true,
             "rendered": [
-              { "slot": "main", "props": { "children.0.notificationPopover": false } }
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.notificationPopover": false
+                }
+              }
             ]
           },
-          "options": { "render": true, "renderProps": true }
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
       ]
     },
@@ -457,10 +490,18 @@
           "expect": {
             "fired": true,
             "rendered": [
-              { "slot": "main", "props": { "children.0.notificationPopover": true } }
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.notificationPopover": true
+                }
+              }
             ]
           },
-          "options": { "render": true, "renderProps": true }
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
       ]
     },
@@ -1325,6 +1366,89 @@
             "fired": true,
             "neverEmits": [
               "ASSISTANT_PAGE_CONTEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a mount of another page is not this layout's: nothing runs",
+      "config": {
+        "viewerLanguage": "sl"
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LAYOUT_MOUNTED",
+          "payload": {
+            "route": "/other",
+            "traits": [
+              "OtherLayout",
+              "OtherBody"
+            ],
+            "listener": "AppLayout"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a mount of its own page runs",
+      "config": {
+        "viewerLanguage": "sl"
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LAYOUT_MOUNTED",
+          "payload": {
+            "route": "/time",
+            "traits": [
+              "AppLayout",
+              "TimeBody"
+            ],
+            "listener": "AppLayout"
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "when"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a mount that names no listener still runs",
+      "config": {
+        "viewerLanguage": "sl"
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "LAYOUT_MOUNTED",
+          "payload": {
+            "route": "/time",
+            "traits": [
+              "Other"
+            ]
+          },
+          "expect": {
+            "state": "composing",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "when"
+              }
             ]
           }
         }

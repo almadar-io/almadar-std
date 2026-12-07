@@ -66,7 +66,8 @@
                   "behavior": "almadar-std/std-disk-board",
                   "label": "Disk",
                   "icon": "hard-drive",
-                  "topic": "ops"
+                  "topic": "ops",
+                  "route": "/disk"
                 }
               },
               {
@@ -76,7 +77,7 @@
                   "label": "Disk",
                   "kind": "route",
                   "command": "",
-                  "route": ""
+                  "route": "/disk"
                 }
               }
             ],
@@ -113,7 +114,8 @@
                   "behavior": "almadar-std/std-analytics-board",
                   "label": "Analytics",
                   "icon": "bar-chart-3",
-                  "topic": "ops"
+                  "topic": "ops",
+                  "route": "/analytics"
                 }
               },
               {
@@ -123,7 +125,7 @@
                   "label": "Analytics",
                   "kind": "route",
                   "command": "",
-                  "route": ""
+                  "route": "/analytics"
                 }
               }
             ]
@@ -157,7 +159,8 @@
                   "behavior": "almadar-std/std-behavior-playground",
                   "label": "Behavior playground",
                   "icon": "flask-conical",
-                  "topic": "dev"
+                  "topic": "dev",
+                  "route": "/playground"
                 }
               }
             ]
@@ -198,7 +201,8 @@
                   "behavior": "almadar-std/std-disk-board",
                   "label": "Disk",
                   "icon": "hard-drive",
-                  "topic": "ops"
+                  "topic": "ops",
+                  "route": "/disk"
                 }
               },
               {
@@ -208,7 +212,7 @@
                   "label": "Disk",
                   "kind": "route",
                   "command": "",
-                  "route": ""
+                  "route": "/disk"
                 }
               }
             ],
@@ -994,7 +998,7 @@
       "steps": [
         {
           "trait": "LaunchpadHome",
-          "event": "APP_OPEN",
+          "event": "LINK_OPEN",
           "payload": {
             "behavior": "almadar-std/std-behavior-playground"
           },
@@ -1021,7 +1025,8 @@
                   "behavior": "almadar-std/std-behavior-playground",
                   "label": "Behavior playground",
                   "icon": "flask-conical",
-                  "topic": "dev"
+                  "topic": "dev",
+                  "route": ""
                 }
               },
               {
@@ -1031,7 +1036,7 @@
                   "label": "Behavior playground",
                   "kind": "route",
                   "command": "",
-                  "route": ""
+                  "route": "/playground"
                 }
               }
             ],
@@ -1087,7 +1092,7 @@
       "now": 1760531445678
     },
     {
-      "id": "selecting-a-board-navigates-to-the-root",
+      "id": "selecting-a-board-shows-its-address",
       "steps": [
         {
           "trait": "LaunchpadStage",
@@ -1117,10 +1122,12 @@
           },
           "expect": {
             "fired": true,
-            "effects": [
+            "emits": [
               {
-                "type": "navigate",
-                "arg0": "/"
+                "event": "ADDRESS_SET",
+                "payload": {
+                  "route": "/disk"
+                }
               }
             ]
           }
@@ -1188,6 +1195,221 @@
           },
           "expect": {
             "fired": true
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "an-app-path-opens-that-app",
+      "steps": [
+        {
+          "trait": "LaunchpadFind",
+          "event": "INIT",
+          "payload": {
+            "query": "databases"
+          },
+          "entity": {
+            "id": "l",
+            "openTabs": [],
+            "recents": [],
+            "tabs": [],
+            "active": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "id": "almadar-std/std-db-board"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MATCH"
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-path-that-is-no-apps-address-is-matched-by-meaning",
+      "steps": [
+        {
+          "trait": "LaunchpadFind",
+          "event": "INIT",
+          "payload": {
+            "query": "servers"
+          },
+          "entity": {
+            "id": "l",
+            "openTabs": [],
+            "recents": [],
+            "tabs": [],
+            "active": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "MATCH",
+                "payload": {
+                  "query": "servers"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PATH_FOUND"
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-found-path-opens-the-app-at-its-address",
+      "steps": [
+        {
+          "trait": "LaunchpadHome",
+          "event": "APP_OPEN",
+          "payload": {
+            "behavior": "almadar-std/std-db-board"
+          },
+          "entity": {
+            "id": "l",
+            "openTabs": [],
+            "recents": [],
+            "tabs": [],
+            "active": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TAB_OPEN",
+                "payload": {
+                  "behavior": "almadar-std/std-db-board",
+                  "route": "/databases"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678,
+      "defaults": [
+        "RecentsStore"
+      ]
+    },
+    {
+      "id": "an-opened-tab-shows-its-address-in-place",
+      "steps": [
+        {
+          "trait": "LaunchpadStage",
+          "event": "ADDRESS_SET",
+          "payload": {
+            "route": "/databases"
+          },
+          "entity": {
+            "id": "l",
+            "openTabs": [],
+            "recents": [],
+            "tabs": [],
+            "active": ""
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "navigate",
+                "arg0": "@payload.route"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-an-empty-address-keeps-the-link-in-the-bar",
+      "steps": [
+        {
+          "trait": "LaunchpadStage",
+          "event": "TAB_OPEN",
+          "payload": {
+            "behavior": "almadar-std/std-log-discover",
+            "label": "Logs",
+            "icon": "scroll-text",
+            "topic": "ops",
+            "route": ""
+          },
+          "entity": {
+            "id": "l",
+            "openTabs": [],
+            "recents": [],
+            "tabs": [],
+            "active": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ADDRESS_SET",
+                "payload": {
+                  "route": ""
+                }
+              }
+            ],
+            "neverEffects": [
+              "navigate"
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-closing-a-tab-behind-the-front-one-keeps-the-address",
+      "steps": [
+        {
+          "trait": "LaunchpadStage",
+          "event": "TAB_CLOSE",
+          "payload": {
+            "id": "almadar-std/std-disk-board"
+          },
+          "entity": {
+            "id": "l",
+            "openTabs": [],
+            "recents": [],
+            "tabs": [
+              {
+                "id": "almadar-std/std-behavior-playground",
+                "label": "Behavior playground",
+                "icon": "",
+                "topic": "dev"
+              },
+              {
+                "id": "almadar-std/std-disk-board",
+                "label": "Disk",
+                "icon": "",
+                "topic": "ops"
+              }
+            ],
+            "active": "almadar-std/std-behavior-playground"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TABS_PUSH",
+                "payload": {}
+              }
+            ],
+            "neverEffects": [
+              "navigate"
+            ]
           }
         }
       ],
