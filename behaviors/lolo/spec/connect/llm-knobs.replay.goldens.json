@@ -3033,6 +3033,79 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-bare-point-reply-with-no-label-answers-the-point-with-an-empty-label",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "<point> (357,438) </point>"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [
+                    {
+                      "label": "",
+                      "x": 357,
+                      "y": 438
+                    }
+                  ],
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-labelled-collection-still-answers-each-point-once",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "<collection mention=\"eye\">\n <point mention=\"eye\"> (360,442) </point>\n <point mention=\"eye\"> (565,446) </point>\n</collection>"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [
+                    {
+                      "label": "eye",
+                      "x": 360,
+                      "y": 442
+                    },
+                    {
+                      "label": "eye",
+                      "x": 565,
+                      "y": 446
+                    }
+                  ],
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

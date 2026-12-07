@@ -545,12 +545,12 @@ orbital LlmOrbital {
       LLM_CHAT_CONTENT -> idle when (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
         (emit LLM_POINT_RESULT {
           points: (array/map
-            (default (str/find-pattern @payload.content "(mention=\"[^\"]*\"[^>]*>|[^\\n<>:]+:\\s*<point[^>]*>)\\s*\\(\\s*[0-9]+\\s*,\\s*[0-9]+\\s*\\)") [])
+            (default (str/find-pattern @payload.content "(mention=\"[^\"]*\"[^>]*>|[^\\n<>:]+:\\s*<point[^>]*>|<point>)\\s*\\(\\s*[0-9]+\\s*,\\s*[0-9]+\\s*\\)") [])
             (fn m (let ((t @m.text) (ns (default (str/find-pattern @m.text "[0-9]+") [])))
               {
-                label: (if (str/includes @t "mention=\"")
+                label: (if (str/startsWith @t "<point>") "" (if (str/includes @t "mention=\"")
                   (default (array/first (str/split (default (array/nth (str/split @t "mention=\"") 1) "") "\"")) "")
-                  (str/trim (default (array/first (str/split @t ":")) ""))),
+                  (str/trim (default (array/first (str/split @t ":")) "")))),
                 x: (default (str/to-number (object/get (default (array/nth @ns (- (array/len @ns) 2)) {}) text "0")) 0),
                 y: (default (str/to-number (object/get (default (array/last @ns) {}) text "0")) 0)
               }))),

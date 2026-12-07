@@ -1,0 +1,58 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "orbital": "ShareLinkReviewOrbital",
+  "trait": "ReviewLinkGuest",
+  "note": "The review page's wording knobs: the heading over the holder's comments (with their count) and the label of the way back to the hub; each with its default-config control.",
+  "cases": [
+    {
+      "id": "the pin list is headed with the comment count when a heading is declared",
+      "config": { "commentsHeading": "Your comments · {count}" },
+      "entity": { "id": "x", "scopeId": "c1", "linkKind": "hub", "openHash": "h1", "openToken": "tok", "wantedItem": "banner", "curId": "r1", "viewTitle": "Banner set", "viewMediaUrl": "/b.png", "viewMediaType": "image", "viewSubject": "r1", "viewOpen": true, "viewVersion": 1,
+        "pins": [{ "subject": "r1", "pins": [{ "id": "p1", "x": 10, "y": 20, "time": 0, "label": "1 On the headline", "resolved": false }, { "id": "p2", "x": 30, "y": 20, "time": 0, "label": "2 On the logo", "resolved": false }] }] },
+      "steps": [
+        { "from": "open", "event": "PAINT", "payload": {},
+          "expect": { "fired": true, "state": "open", "rendered": [{ "slot": "main", "props": { "children.5.content": "Your comments · 2", "children.6.children.0.content": "1 On the headline" } }] },
+          "options": { "render": true, "renderProps": true } }
+      ]
+    },
+    {
+      "id": "control a heading is not painted when the item has no pins",
+      "config": { "commentsHeading": "Your comments · {count}" },
+      "entity": { "id": "x", "scopeId": "c1", "linkKind": "hub", "openHash": "h1", "openToken": "tok", "wantedItem": "banner", "curId": "r1", "viewTitle": "Banner set", "viewMediaUrl": "/b.png", "viewMediaType": "image", "viewSubject": "r1", "viewOpen": true, "viewVersion": 1, "pins": [] },
+      "steps": [
+        { "from": "open", "event": "PAINT", "payload": {},
+          "expect": { "fired": true, "state": "open", "rendered": [{ "slot": "main", "props": { "children.5.type": "textarea" } }] },
+          "options": { "render": true, "renderProps": true } }
+      ]
+    },
+    {
+      "id": "control the default config paints the pins with no heading",
+      "entity": { "id": "x", "scopeId": "c1", "linkKind": "hub", "openHash": "h1", "openToken": "tok", "wantedItem": "banner", "curId": "r1", "viewTitle": "Banner set", "viewMediaUrl": "/b.png", "viewMediaType": "image", "viewSubject": "r1", "viewOpen": true, "viewVersion": 1,
+        "pins": [{ "subject": "r1", "pins": [{ "id": "p1", "x": 10, "y": 20, "time": 0, "label": "1 On the headline", "resolved": false }] }] },
+      "steps": [
+        { "from": "open", "event": "PAINT", "payload": {},
+          "expect": { "fired": true, "state": "open", "rendered": [{ "slot": "main", "props": { "children.5.children.0.content": "1 On the headline" } }] },
+          "options": { "render": true, "renderProps": true } }
+      ]
+    },
+    {
+      "id": "the way back on the review page reads the declared label",
+      "config": { "backLabel": "Back to your page" },
+      "entity": { "id": "x", "scopeId": "c1", "linkKind": "hub", "openHash": "h1", "openToken": "tok", "wantedItem": "banner", "curId": "r1", "viewTitle": "Banner set", "viewMediaType": "none", "viewOpen": true, "viewVersion": 1, "pins": [] },
+      "steps": [
+        { "from": "open", "event": "PAINT", "payload": {},
+          "expect": { "fired": true, "state": "open", "rendered": [{ "slot": "main", "props": { "children.0.label": "Back to your page", "children.0.action": "BACK_TO_HUB" } }] },
+          "options": { "render": true, "renderProps": true } }
+      ]
+    },
+    {
+      "id": "control the default config keeps the generic way back label",
+      "entity": { "id": "x", "scopeId": "c1", "linkKind": "hub", "openHash": "h1", "openToken": "tok", "wantedItem": "banner", "curId": "r1", "viewTitle": "Banner set", "viewMediaType": "none", "viewOpen": true, "viewVersion": 1, "pins": [] },
+      "steps": [
+        { "from": "open", "event": "PAINT", "payload": {},
+          "expect": { "fired": true, "state": "open", "rendered": [{ "slot": "main", "props": { "children.0.label": "Back to your list" } }] },
+          "options": { "render": true, "renderProps": true } }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ app std-notification-preferences [
 type RulesLink = { label : string!, href : string! }
 type PauseOption = { label : string!, minutes : number! }
 type NotifyModule = { key : string!, label : string!, eventKeys : [string]! }
-type DeliveryRequest = { recipients : [string]!, message : string!, severity : string, link : string, eventKey : string }
+type DeliveryRequest = { recipients : [string]!, message : string!, severity : string, link : string, eventKey : string, subjectKind : string, subjectId : string, subjectLabel : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital NotificationPreferencesOrbital {
     uses Modal from "std/behaviors/std-modal"
@@ -960,7 +960,7 @@ orbital NotificationPreferencesOrbital {
     state idle {
       INIT -> idle
       DELIVER_REQUESTED -> reading when (> (array/len (default ?recipients [])) 0)
-        (set @entity.gateQueue [{ recipients: ?recipients, message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey "") }])
+        (set @entity.gateQueue [{ recipients: ?recipients, message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey ""), subjectKind: (default ?subjectKind ""), subjectId: (default ?subjectId ""), subjectLabel: (default ?subjectLabel "") }])
         (fetch NotificationPreference {
           limit: @config.maxRows
           filter: (array/includes ?recipients (object/get @entity personId))
@@ -972,13 +972,13 @@ orbital NotificationPreferencesOrbital {
     state reading {
       INIT -> reading
       DELIVER_REQUESTED -> reading
-        (set @entity.gateQueue (array/concat @entity.gateQueue [{ recipients: (default ?recipients []), message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey "") }]))
+        (set @entity.gateQueue (array/concat @entity.gateQueue [{ recipients: (default ?recipients []), message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey ""), subjectKind: (default ?subjectKind ""), subjectId: (default ?subjectId ""), subjectLabel: (default ?subjectLabel "") }]))
       GateRowsLoaded -> reading when (> (array/len @entity.gateQueue) 1)
-        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "" })))
+        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "", subjectKind: "", subjectId: "", subjectLabel: "" })))
           (let ((rec (array/map @req.recipients (fn p (let ((rows (array/filter ?data (fn r (= @r.personId @p))))) (let ((gRows (array/filter @rows (fn r (= @r.eventKey "")))) (mk (default (array/first (array/map (array/filter @config.modules (fn m (array/includes @m.eventKeys (default @req.eventKey "")))) (fn m @m.key))) ""))) (let ((mlevel (default (array/first (array/map (array/filter @rows (fn r (and (!= @mk "") (= @r.eventKey (str/concat "module:" @mk))))) (fn r (default @r.level "default")))) "default"))) (let ((lvl (if (!= @mlevel "default") @mlevel (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"))) (g (array/first @gRows))) (let ((ok (and (not (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (or (= @lvl "all") (and (= @lvl "direct") (array/includes @config.directEventKeys (default @req.eventKey "")))))) (q (if (= @g null) "" (default @g.quietHours ""))) (ch (if (= @g null) "" (default @g.channel ""))) (off (if (= @g null) 0 (default @g.utcOffsetMinutes 0)))) (let ((qs (default (array/first (str/split @q "-")) "")) (qe (default (array/nth (str/split @q "-") 1) "")) (hm (time/format (time/add @now @off "m") "HH:mm"))) (let ((quiet (and (= (str/len @qs) 5) (= (str/len @qe) 5) (!= @qs @qe) (if (< @qs @qe) (and (>= @hm @qs) (< @hm @qe)) (or (>= @hm @qs) (< @hm @qe)))))) { person: @p, ok: @ok, via: (if (and @ok (not @quiet) (or (= @ch "email") (= @ch "push"))) @ch "") })))))))))))
             (let ((ems (array/map (array/filter @rec (fn x (= @x.via "email"))) (fn x @x.person))) (pus (array/map (array/filter @rec (fn x (= @x.via "push"))) (fn x @x.person))))
             (do
-              (emit DELIVER_ALLOWED { recipients: (array/map (array/filter @rec (fn x @x.ok)) (fn x @x.person)), message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") })
+              (emit DELIVER_ALLOWED { recipients: (array/map (array/filter @rec (fn x @x.ok)) (fn x @x.person)), message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey ""), subjectKind: (default @req.subjectKind ""), subjectId: (default @req.subjectId ""), subjectLabel: (default @req.subjectLabel "") })
               (when (> (array/len @ems) 0) (emit DELIVER_EXTERNAL { channel: "email", recipients: @ems, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") }))
               (when (> (array/len @pus) 0) (emit DELIVER_EXTERNAL { channel: "push", recipients: @pus, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") }))
               (set @entity.gateQueue (array/slice @entity.gateQueue 1))
@@ -988,18 +988,18 @@ orbital NotificationPreferencesOrbital {
                 emit: { failure: GateLoadFailed, success: GateRowsLoaded }
               })))))
       GateRowsLoaded -> idle when (<= (array/len @entity.gateQueue) 1)
-        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "" })))
+        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "", subjectKind: "", subjectId: "", subjectLabel: "" })))
           (let ((rec (array/map @req.recipients (fn p (let ((rows (array/filter ?data (fn r (= @r.personId @p))))) (let ((gRows (array/filter @rows (fn r (= @r.eventKey "")))) (mk (default (array/first (array/map (array/filter @config.modules (fn m (array/includes @m.eventKeys (default @req.eventKey "")))) (fn m @m.key))) ""))) (let ((mlevel (default (array/first (array/map (array/filter @rows (fn r (and (!= @mk "") (= @r.eventKey (str/concat "module:" @mk))))) (fn r (default @r.level "default")))) "default"))) (let ((lvl (if (!= @mlevel "default") @mlevel (default (array/first (array/map @gRows (fn r (default @r.level "all")))) "all"))) (g (array/first @gRows))) (let ((ok (and (not (array/some @gRows (fn r (and (!= @r.pausedUntil null) (time/isBefore @now (default @r.pausedUntil @now)))))) (or (= @lvl "all") (and (= @lvl "direct") (array/includes @config.directEventKeys (default @req.eventKey "")))))) (q (if (= @g null) "" (default @g.quietHours ""))) (ch (if (= @g null) "" (default @g.channel ""))) (off (if (= @g null) 0 (default @g.utcOffsetMinutes 0)))) (let ((qs (default (array/first (str/split @q "-")) "")) (qe (default (array/nth (str/split @q "-") 1) "")) (hm (time/format (time/add @now @off "m") "HH:mm"))) (let ((quiet (and (= (str/len @qs) 5) (= (str/len @qe) 5) (!= @qs @qe) (if (< @qs @qe) (and (>= @hm @qs) (< @hm @qe)) (or (>= @hm @qs) (< @hm @qe)))))) { person: @p, ok: @ok, via: (if (and @ok (not @quiet) (or (= @ch "email") (= @ch "push"))) @ch "") })))))))))))
             (let ((ems (array/map (array/filter @rec (fn x (= @x.via "email"))) (fn x @x.person))) (pus (array/map (array/filter @rec (fn x (= @x.via "push"))) (fn x @x.person))))
             (do
-              (emit DELIVER_ALLOWED { recipients: (array/map (array/filter @rec (fn x @x.ok)) (fn x @x.person)), message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") })
+              (emit DELIVER_ALLOWED { recipients: (array/map (array/filter @rec (fn x @x.ok)) (fn x @x.person)), message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey ""), subjectKind: (default @req.subjectKind ""), subjectId: (default @req.subjectId ""), subjectLabel: (default @req.subjectLabel "") })
               (when (> (array/len @ems) 0) (emit DELIVER_EXTERNAL { channel: "email", recipients: @ems, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") }))
               (when (> (array/len @pus) 0) (emit DELIVER_EXTERNAL { channel: "push", recipients: @pus, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") }))
               (set @entity.gateQueue [])))))
       GateLoadFailed -> idle
-        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "" })))
+        (let ((req (default (array/first @entity.gateQueue) { recipients: [], message: "", severity: "info", link: "", eventKey: "", subjectKind: "", subjectId: "", subjectLabel: "" })))
           (do
-            (emit DELIVER_ALLOWED { recipients: @req.recipients, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey "") })
+            (emit DELIVER_ALLOWED { recipients: @req.recipients, message: @req.message, severity: (default @req.severity "info"), link: (default @req.link ""), eventKey: (default @req.eventKey ""), subjectKind: (default @req.subjectKind ""), subjectId: (default @req.subjectId ""), subjectLabel: (default @req.subjectLabel "") })
             (set @entity.gateQueue [])))
     }
 
@@ -1010,6 +1010,9 @@ orbital NotificationPreferencesOrbital {
         severity : string
         link : string
         eventKey : string
+        subjectKind : string
+        subjectId : string
+        subjectLabel : string
       }
         @description "The recipients whose settings let this notification through; route it to the inbox writer."
         @synonyms "deliver, notify allowed"
@@ -1043,8 +1046,11 @@ orbital NotificationPreferencesOrbital {
         severity : string
         link : string
         eventKey : string
+        subjectKind : string?
+        subjectId : string?
+        subjectLabel : string?
       }
-        @description "A notification for these people; the gate passes on the ones their settings allow. A failed read lets everyone through: missing settings never silence a notification."
+        @description "A notification for these people (optionally naming the record it is about); the gate passes on the ones their settings allow. A failed read lets everyone through: missing settings never silence a notification."
         @synonyms "notify, deliver, alert"
         @tier "domain"
     }

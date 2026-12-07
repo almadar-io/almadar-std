@@ -1,0 +1,40 @@
+{"atom": "dev/atoms/std-mock-seed.lolo", "trait": "MockSeed", "cases": [
+{"id": "G-STD-565 an entity whose create policy is none is not seeded unless the request names it", "steps": [{"event": "DATASET_PLAN", "payload": {"program": {"orbitals": [
+ {"entity": {"name": "Meeting", "persistence": "persistent", "browser": false, "collection": "meetings", "fields": [{"name": "id", "type": "string", "required": true}, {"name": "label", "type": "string"}], "instances": [{"id": "M-1", "label": "One"}]}},
+ {"entity": {"name": "MeetingSyncState", "persistence": "persistent", "browser": false, "collection": "meetingsyncstates", "create_policy": false, "fields": [{"name": "id", "type": "string", "required": true}, {"name": "lastError", "type": "string"}], "instances": [{"id": "S-1", "lastError": "Summit Isle"}]}}
+ ]}, "count": 3, "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z"}, "expect": {"fired": true, "emits": [{"event": "DATASET_PLANNED", "payload": {"rows": [{"entity": "Meeting", "rows": [{"id": "M-1", "label": "One"}]}]}}]}}],
+ "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}},
+{"id": "G-STD-565 control a create-none entity the request names explicitly is seeded", "steps": [{"event": "DATASET_PLAN", "payload": {"entities": ["MeetingSyncState"], "program": {"orbitals": [
+ {"entity": {"name": "MeetingSyncState", "persistence": "persistent", "browser": false, "collection": "meetingsyncstates", "create_policy": false, "fields": [{"name": "id", "type": "string", "required": true}, {"name": "lastError", "type": "string"}], "instances": [{"id": "S-1", "lastError": "Summit Isle"}]}}
+ ]}, "count": 3, "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z"}, "expect": {"fired": true, "emits": [{"event": "DATASET_PLANNED", "payload": {"rows": [{"entity": "MeetingSyncState", "rows": [{"id": "S-1", "lastError": "Summit Isle"}]}]}}]}}],
+ "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}},
+{"id": "G-STD-564 a reply whose root the owner scope dropped leaves its thread link unset", "steps": [{"event": "DS_WRITE_BEGIN", "from": "ready",
+ "entity": {"dsMode": "seed", "dsScoped": true, "dsMarked": [], "dsViewer": "luka", "dsIdStore": "people",
+  "dsRegsAll": [{"label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false, "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [], "createOwnerCols": ["sender", "authorId"]}],
+  "dsLinks": [{"store": "chat_messages", "field": "threadRootId", "target": "chat_messages", "scalar": true, "isOwner": false, "required": false, "blank": false}],
+  "dsStores": {"chat_messages": [{"id": "m1", "sender": "luka"}, {"id": "m2", "sender": "rick"}, {"id": "m3", "sender": "luka", "threadRootId": "m1"}, {"id": "m4", "sender": "luka", "threadRootId": "m2"}]}},
+ "payload": {},
+ "expect": {"fired": true, "entity": {"dsStores": {"chat_messages": [{"id": "m1", "sender": "luka"}, {"id": "m3", "sender": "luka", "threadRootId": "m1"}, {"id": "m4", "sender": "luka"}]}}}}]},
+{"id": "G-STD-564 control with no viewer the rows and their thread links stay as they were", "steps": [{"event": "DS_WRITE_BEGIN", "from": "ready",
+ "entity": {"dsMode": "seed", "dsScoped": true, "dsMarked": [], "dsViewer": "", "dsIdStore": "people",
+  "dsRegsAll": [{"label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false, "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [], "createOwnerCols": ["sender"]}],
+  "dsLinks": [{"store": "chat_messages", "field": "threadRootId", "target": "chat_messages", "scalar": true, "isOwner": false, "required": false, "blank": false}],
+  "dsStores": {"chat_messages": [{"id": "m1", "sender": "luka"}, {"id": "m2", "sender": "rick", "threadRootId": "m1"}]}},
+ "payload": {},
+ "expect": {"fired": true, "entity": {"dsStores": {"chat_messages": [{"id": "m1", "sender": "luka"}, {"id": "m2", "sender": "rick", "threadRootId": "m1"}]}}}}]},
+{"id": "G-STD-564 control a reply whose root the viewer also wrote keeps its thread link", "steps": [{"event": "DS_WRITE_BEGIN", "from": "ready",
+ "entity": {"dsMode": "seed", "dsScoped": true, "dsMarked": [], "dsViewer": "luka", "dsIdStore": "people",
+  "dsRegsAll": [{"label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false, "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [], "createOwnerCols": ["sender"]}],
+  "dsLinks": [{"store": "chat_messages", "field": "threadRootId", "target": "chat_messages", "scalar": true, "isOwner": false, "required": false, "blank": false}],
+  "dsStores": {"chat_messages": [{"id": "m1", "sender": "luka"}, {"id": "m2", "sender": "luka", "threadRootId": "m1"}]}},
+ "payload": {},
+ "expect": {"fired": true, "entity": {"dsStores": {"chat_messages": [{"id": "m1", "sender": "luka"}, {"id": "m2", "sender": "luka", "threadRootId": "m1"}]}}}}]},
+{"id": "G-STD-564 control a link to an entity without an owner scope is never touched", "steps": [{"event": "DS_WRITE_BEGIN", "from": "ready",
+ "entity": {"dsMode": "seed", "dsScoped": true, "dsMarked": [], "dsViewer": "luka", "dsIdStore": "people",
+  "dsRegsAll": [{"label": "ChatMessage", "store": "chat_messages", "fields": [], "identity": false, "runtime": false, "ownerCols": [], "policyEntity": "ChatMessage", "hasRead": false, "hasCreate": true, "policyRefs": [], "instances": [], "createOwnerCols": ["sender"]},
+                {"label": "Channel", "store": "channels", "fields": [], "identity": false, "runtime": false, "ownerCols": [], "policyEntity": "Channel", "hasRead": false, "hasCreate": false, "policyRefs": [], "instances": [], "createOwnerCols": []}],
+  "dsLinks": [{"store": "chat_messages", "field": "channel", "target": "channels", "scalar": true, "isOwner": false, "required": false, "blank": false}],
+  "dsStores": {"channels": [{"id": "c1"}], "chat_messages": [{"id": "m1", "sender": "luka", "channel": "c1"}]}},
+ "payload": {},
+ "expect": {"fired": true, "entity": {"dsStores": {"channels": [{"id": "c1"}], "chat_messages": [{"id": "m1", "sender": "luka", "channel": "c1"}]}}}}]}
+]}

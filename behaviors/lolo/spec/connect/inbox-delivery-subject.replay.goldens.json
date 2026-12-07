@@ -1,0 +1,39 @@
+{
+  "atom": "connect/atoms/std-notify-on-event.lolo",
+  "trait": "InboxDelivery",
+  "note": "A delivery may name the record the notification is about; the inbox row keeps it so a click opens that record.",
+  "cases": [
+    {
+      "id": "content3 a many request writes the subject fields on every row",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INBOX_DELIVER_MANY",
+          "payload": { "recipients": ["person-1"], "message": "Jure mentioned you", "link": "/chat/c1/m1", "eventKey": "chat.mention", "subjectKind": "message", "subjectId": "m1", "subjectLabel": "Jure mentioned you" },
+          "expect": { "fired": true, "state": "idle", "effects": [{ "type": "persist", "arg0": "batch", "arg1": ["array/map", ["array/filter", "@payload.recipients", ["fn", "r", ["validate/required", "@r"]]], ["fn", "r", ["create", "NotificationRecord", { "recipient": "@r", "channel": "in-app", "message": "@payload.message", "severity": ["default", "@payload.severity", "info"], "link": ["default", "@payload.link", ""], "eventKey": ["default", "@payload.eventKey", ""], "subjectKind": ["default", "@payload.subjectKind", ""], "subjectId": ["default", "@payload.subjectId", ""], "subjectLabel": ["default", "@payload.subjectLabel", ""], "dispatched": true, "read": false, "recordedAt": "@now" }]]] }] }
+        }
+      ]
+    },
+    {
+      "id": "content3 a single delivery writes the subject fields",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INBOX_DELIVER",
+          "payload": { "recipient": "person-1", "message": "x", "subjectKind": "task", "subjectId": "t1" },
+          "expect": { "fired": true, "state": "idle", "effects": [{ "type": "persist", "arg0": "create", "arg1": "NotificationRecord", "arg2": { "recipient": "@payload.recipient", "channel": "in-app", "message": "@payload.message", "severity": ["default", "@payload.severity", "info"], "link": ["default", "@payload.link", ""], "eventKey": ["default", "@payload.eventKey", ""], "dispatched": true, "read": false, "recordedAt": "@now", "subjectKind": ["default", "@payload.subjectKind", ""], "subjectId": ["default", "@payload.subjectId", ""], "subjectLabel": ["default", "@payload.subjectLabel", ""] } }] }
+        }
+      ]
+    },
+    {
+      "id": "content3 control a many request naming nobody writes no row",
+      "steps": [
+        {
+          "event": "INBOX_DELIVER_MANY",
+          "payload": { "recipients": [""], "message": "x", "subjectKind": "task", "subjectId": "t1" },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "INBOX_DELIVERY_FAILED", "payload": { "code": "NO_RECIPIENT" } }] }
+        }
+      ]
+    }
+  ]
+}
