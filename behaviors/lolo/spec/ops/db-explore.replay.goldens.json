@@ -1,0 +1,1213 @@
+{
+  "atom": "ops/atoms/std-db-explore.lolo",
+  "trait": "DbExplore",
+  "note": "The one-second [background] health tick is not played: HEALTH_SAMPLE stands for it. Health statements run on the operator runner but live in healthQueue, never in jobs, so a poll cannot reach them.",
+  "cases": [
+    {
+      "id": "an unverified health ask is answered 401 and nothing else",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_ASKED",
+          "payload": {
+            "headers": {},
+            "body": {
+              "op": "health"
+            },
+            "rawBody": "{}",
+            "verified": false
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": "1970-01-01T00:00:01.000Z",
+              "databases": [
+                {
+                  "name": "app",
+                  "bytes": 5
+                }
+              ],
+              "connections": [],
+              "maxConnections": 100,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_ANSWERED",
+                "payload": {
+                  "status": 401
+                }
+              }
+            ],
+            "emitCounts": {
+              "DB_ANSWERED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a verified health ask answers 200 at once with the last sample",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_ASKED",
+          "payload": {
+            "headers": {},
+            "body": {
+              "op": "health"
+            },
+            "rawBody": "{}",
+            "verified": true
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": "1970-01-01T00:00:01.000Z",
+              "databases": [
+                {
+                  "name": "app",
+                  "bytes": 5
+                }
+              ],
+              "connections": [],
+              "maxConnections": 100,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_ANSWERED",
+                "payload": {
+                  "status": 200
+                }
+              }
+            ],
+            "emitCounts": {
+              "DB_ANSWERED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an op that is not start, poll or health still answers 400",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_ASKED",
+          "payload": {
+            "headers": {},
+            "body": {
+              "op": "nope"
+            },
+            "rawBody": "{}",
+            "verified": true
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_ANSWERED",
+                "payload": {
+                  "status": 400
+                }
+              }
+            ],
+            "emitCounts": {
+              "DB_ANSWERED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the health sample queues its statements and starts the runner when none is in flight",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HEALTH_SAMPLE",
+          "payload": {},
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": "1970-01-01T00:00:01.000Z",
+              "databases": [
+                {
+                  "name": "app",
+                  "bytes": 5
+                }
+              ],
+              "connections": [],
+              "maxConnections": 100,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_NEXT",
+                "payload": {
+                  "after": "health"
+                }
+              }
+            ],
+            "emitCounts": {
+              "DB_NEXT": 1
+            },
+            "entity": {
+              "healthBusy": true,
+              "jobs": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a health sample while one is in flight queues nothing",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HEALTH_SAMPLE",
+          "payload": {},
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "sizes",
+            "runningHealth": true,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "sizes",
+                "sql": "SELECT sizes"
+              },
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emitCounts": {
+              "DB_NEXT": 0
+            },
+            "entity": {
+              "running": "sizes"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an idle runner with only health statements queued runs the first on the catalog database",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_NEXT",
+          "payload": {
+            "after": "health"
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "sizes",
+                "sql": "SELECT sizes"
+              },
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PG_QUERY",
+                "payload": {
+                  "sql": "SELECT sizes"
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_QUERY": 1
+            },
+            "entity": {
+              "running": "sizes",
+              "runningHealth": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an operator job queued is run before any health statement",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_NEXT",
+          "payload": {
+            "after": "x"
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [
+              {
+                "id": "db-2-0",
+                "kind": "databases",
+                "database": "postgres",
+                "sql": "SELECT 1",
+                "params": [],
+                "status": "queued",
+                "error": "",
+                "code": "",
+                "rows": [],
+                "columns": [],
+                "rowCount": 0,
+                "endedAt": null
+              }
+            ],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "sizes",
+                "sql": "SELECT sizes"
+              },
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PG_QUERY",
+                "payload": {
+                  "sql": "SELECT 1"
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_QUERY": 1
+            },
+            "entity": {
+              "running": "db-2-0",
+              "runningHealth": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the sizes result fills the draft databases",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_RESULT",
+          "payload": {
+            "rows": [
+              {
+                "name": "app",
+                "bytes": 12345
+              }
+            ],
+            "rowCount": 1,
+            "columns": []
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "sizes",
+            "runningHealth": true,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HEALTH_STEP",
+                "payload": {}
+              }
+            ],
+            "emitCounts": {
+              "HEALTH_STEP": 1,
+              "DB_NEXT": 1
+            },
+            "entity": {
+              "running": "top",
+              "runningHealth": true,
+              "next": {
+                "sampledAt": null,
+                "databases": [
+                  {
+                    "name": "app",
+                    "bytes": 12345
+                  }
+                ],
+                "connections": [],
+                "maxConnections": 0,
+                "longRunning": [],
+                "top": [],
+                "topError": "",
+                "error": ""
+              }
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PostgresClient",
+        "PostgresGuard",
+        "PostgresSession"
+      ]
+    },
+    {
+      "id": "control: the max_connections result fills maxConnections",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_RESULT",
+          "payload": {
+            "rows": [
+              {
+                "max": 100
+              }
+            ],
+            "rowCount": 1,
+            "columns": []
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "max",
+            "runningHealth": true,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "running": "top",
+              "next": {
+                "sampledAt": null,
+                "databases": [],
+                "connections": [],
+                "maxConnections": 100,
+                "longRunning": [],
+                "top": [],
+                "topError": "",
+                "error": ""
+              }
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PostgresClient",
+        "PostgresGuard",
+        "PostgresSession"
+      ]
+    },
+    {
+      "id": "a failed pg_stat_statements statement sets topError and leaves error empty",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_FAILED",
+          "payload": {
+            "kind": "sql",
+            "code": "42P01",
+            "message": "relation pg_stat_statements does not exist"
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "top",
+            "runningHealth": true,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 100,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HEALTH_STEP",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "running": "",
+              "runningHealth": false,
+              "next": {
+                "sampledAt": null,
+                "databases": [],
+                "connections": [],
+                "maxConnections": 100,
+                "longRunning": [],
+                "top": [],
+                "topError": "relation pg_stat_statements does not exist",
+                "error": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a failed sizes statement sets error, not topError, and the sample goes on",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_FAILED",
+          "payload": {
+            "kind": "sql",
+            "code": "57014",
+            "message": "timeout"
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "sizes",
+            "runningHealth": true,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HEALTH_STEP",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "running": "top",
+              "next": {
+                "sampledAt": null,
+                "databases": [],
+                "connections": [],
+                "maxConnections": 0,
+                "longRunning": [],
+                "top": [],
+                "topError": "",
+                "error": "sizes: timeout"
+              }
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PostgresClient",
+        "PostgresGuard",
+        "PostgresSession"
+      ]
+    },
+    {
+      "id": "the last statement ending commits the draft as the health sample",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HEALTH_STEP",
+          "payload": {},
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 100,
+              "longRunning": [],
+              "top": [],
+              "topError": "no extension",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "healthBusy": false,
+              "health": {
+                "sampledAt": "1970-01-01T00:00:02.000Z",
+                "databases": [],
+                "connections": [],
+                "maxConnections": 100,
+                "longRunning": [],
+                "top": [],
+                "topError": "no extension",
+                "error": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a step with statements still queued commits nothing",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HEALTH_STEP",
+          "payload": {},
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 100,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "sizes",
+                "sql": "SELECT sizes"
+              },
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "healthBusy": true,
+              "health": {
+                "sampledAt": null,
+                "databases": [],
+                "connections": [],
+                "maxConnections": 0,
+                "longRunning": [],
+                "top": [],
+                "topError": "",
+                "error": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a poll for a health statement answers 404 because health statements are not jobs",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_ASKED",
+          "payload": {
+            "headers": {},
+            "body": {
+              "op": "poll",
+              "job": "sizes"
+            },
+            "rawBody": "{}",
+            "verified": true
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "sizes",
+            "runningHealth": true,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [
+              {
+                "part": "top",
+                "sql": "SELECT top"
+              }
+            ],
+            "healthBusy": true,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_ANSWERED",
+                "payload": {
+                  "status": 404
+                }
+              }
+            ],
+            "emitCounts": {
+              "DB_ANSWERED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a poll for an operator job still answers 200",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_ASKED",
+          "payload": {
+            "headers": {},
+            "body": {
+              "op": "poll",
+              "job": "db-1-0"
+            },
+            "rawBody": "{}",
+            "verified": true
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [
+              {
+                "id": "db-1-0",
+                "kind": "databases",
+                "database": "postgres",
+                "sql": "SELECT 1",
+                "params": [],
+                "status": "done",
+                "error": "",
+                "code": "",
+                "rows": [],
+                "columns": [],
+                "rowCount": 0,
+                "endedAt": "1970-01-01T00:00:01.000Z"
+              }
+            ],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_ANSWERED",
+                "payload": {
+                  "status": 200
+                }
+              }
+            ],
+            "emitCounts": {
+              "DB_ANSWERED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a start for the databases list still queues a job and answers 202",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_ASKED",
+          "payload": {
+            "headers": {},
+            "body": {
+              "op": "start",
+              "kind": "databases"
+            },
+            "rawBody": "{}",
+            "verified": true
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [],
+            "seq": 0,
+            "running": "",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DB_ANSWERED",
+                "payload": {
+                  "status": 202
+                }
+              },
+              {
+                "event": "DB_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "seq": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an operator result still finishes the operator job",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DB_RESULT",
+          "payload": {
+            "rows": [],
+            "rowCount": 0,
+            "columns": []
+          },
+          "entity": {
+            "id": "d",
+            "jobs": [
+              {
+                "id": "db-2-0",
+                "kind": "databases",
+                "database": "postgres",
+                "sql": "SELECT 1",
+                "params": [],
+                "status": "running",
+                "error": "",
+                "code": "",
+                "rows": [],
+                "columns": [],
+                "rowCount": 0,
+                "endedAt": null
+              }
+            ],
+            "seq": 0,
+            "running": "db-2-0",
+            "runningHealth": false,
+            "health": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "next": {
+              "sampledAt": null,
+              "databases": [],
+              "connections": [],
+              "maxConnections": 0,
+              "longRunning": [],
+              "top": [],
+              "topError": "",
+              "error": ""
+            },
+            "healthQueue": [],
+            "healthBusy": false,
+            "healthDueAt": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "running": "",
+              "runningHealth": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

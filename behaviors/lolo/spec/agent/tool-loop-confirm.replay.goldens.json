@@ -1,0 +1,541 @@
+{
+ "atom": "agent/atoms/std-agent-tool-loop.lolo",
+ "trait": "AgentToolLoop",
+ "note": "A tool declared `confirm: true` runs only after the person confirms it in the conversation (owner 2026-12-07).",
+ "cases": [
+  {
+   "id": "a tool declared confirm asks the person and dispatches nothing",
+   "config": {
+    "tools": [
+     {
+      "event": "Board.CLOSE",
+      "roles": [
+       "admin"
+      ],
+      "confirm": true
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatHttp",
+    "LoopIdentity"
+   ],
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "CALL_BEGIN",
+     "from": "running",
+     "payload": {},
+     "entity": {
+      "table": [
+       {
+        "name": "Board__CLOSE",
+        "description": "Close the board",
+        "parameters": {
+         "type": "object",
+         "properties": {}
+        },
+        "label": "Board.CLOSE",
+        "kind": "input",
+        "address": "App.Board.CLOSE",
+        "readAny": false,
+        "contracted": false,
+        "fireAndForget": false,
+        "confirm": true
+       }
+      ],
+      "calls": [
+       {
+        "id": "c1",
+        "name": "Board__CLOSE",
+        "arguments": {
+         "why": "done"
+        }
+       }
+      ],
+      "current": {
+       "id": "c1",
+       "name": "Board__CLOSE",
+       "arguments": {
+        "why": "done"
+       }
+      },
+      "binding": {
+       "name": "Board__CLOSE",
+       "description": "Close the board",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       },
+       "label": "Board.CLOSE",
+       "kind": "input",
+       "address": "App.Board.CLOSE",
+       "readAny": false,
+       "contracted": false,
+       "fireAndForget": false,
+       "confirm": true
+      },
+      "cursor": 0,
+      "results": [],
+      "session": "s1",
+      "callStartedAt": "2023-11-14T22:13:20Z",
+      "confirmedId": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "admin"
+     },
+     "expect": {
+      "fired": true,
+      "state": "confirming",
+      "emits": [
+       {
+        "event": "ASSISTANT_CONFIRM_REQUESTED",
+        "payload": {
+         "callId": "c1",
+         "tool": "Board.CLOSE",
+         "says": "Close the board",
+         "arguments": "{\"why\":\"done\"}"
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOOL_PENDING",
+       "AWAIT_DISPATCHED",
+       "DISPATCHED",
+       "AGENT_ACT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the same tool without confirm is dispatched at once",
+   "config": {
+    "tools": [
+     {
+      "event": "Board.CLOSE",
+      "roles": [
+       "admin"
+      ]
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatHttp",
+    "LoopIdentity"
+   ],
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "CALL_BEGIN",
+     "from": "running",
+     "payload": {},
+     "entity": {
+      "table": [
+       {
+        "name": "Board__CLOSE",
+        "description": "Close the board",
+        "parameters": {
+         "type": "object",
+         "properties": {}
+        },
+        "label": "Board.CLOSE",
+        "kind": "input",
+        "address": "App.Board.CLOSE",
+        "readAny": false,
+        "contracted": false,
+        "fireAndForget": false,
+        "confirm": false
+       }
+      ],
+      "calls": [
+       {
+        "id": "c1",
+        "name": "Board__CLOSE",
+        "arguments": {
+         "why": "done"
+        }
+       }
+      ],
+      "current": {
+       "id": "c1",
+       "name": "Board__CLOSE",
+       "arguments": {
+        "why": "done"
+       }
+      },
+      "binding": {
+       "name": "Board__CLOSE",
+       "description": "Close the board",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       },
+       "label": "Board.CLOSE",
+       "kind": "input",
+       "address": "App.Board.CLOSE",
+       "readAny": false,
+       "contracted": false,
+       "fireAndForget": false,
+       "confirm": false
+      },
+      "cursor": 0,
+      "results": [],
+      "session": "s1",
+      "callStartedAt": "2023-11-14T22:13:20Z",
+      "confirmedId": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "admin"
+     },
+     "expect": {
+      "fired": true,
+      "state": "awaitingResult",
+      "emits": [
+       {
+        "event": "TOOL_PENDING",
+        "payload": {
+         "callId": "c1",
+         "tool": "Board.CLOSE"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_CONFIRM_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the person confirms: the call is dispatched",
+   "config": {
+    "tools": [
+     {
+      "event": "Board.CLOSE",
+      "roles": [
+       "admin"
+      ],
+      "confirm": true
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatHttp",
+    "LoopIdentity"
+   ],
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "TOOL_CONFIRMED",
+     "from": "confirming",
+     "payload": {
+      "callId": "c1"
+     },
+     "entity": {
+      "table": [
+       {
+        "name": "Board__CLOSE",
+        "description": "Close the board",
+        "parameters": {
+         "type": "object",
+         "properties": {}
+        },
+        "label": "Board.CLOSE",
+        "kind": "input",
+        "address": "App.Board.CLOSE",
+        "readAny": false,
+        "contracted": false,
+        "fireAndForget": false,
+        "confirm": true
+       }
+      ],
+      "calls": [
+       {
+        "id": "c1",
+        "name": "Board__CLOSE",
+        "arguments": {
+         "why": "done"
+        }
+       }
+      ],
+      "current": {
+       "id": "c1",
+       "name": "Board__CLOSE",
+       "arguments": {
+        "why": "done"
+       }
+      },
+      "binding": {
+       "name": "Board__CLOSE",
+       "description": "Close the board",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       },
+       "label": "Board.CLOSE",
+       "kind": "input",
+       "address": "App.Board.CLOSE",
+       "readAny": false,
+       "contracted": false,
+       "fireAndForget": false,
+       "confirm": true
+      },
+      "cursor": 0,
+      "results": [],
+      "session": "s1",
+      "callStartedAt": "2023-11-14T22:13:20Z",
+      "confirmedId": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "admin"
+     },
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "confirmedId": "c1"
+      },
+      "emits": [
+       {
+        "event": "TOOL_PENDING",
+        "payload": {
+         "callId": "c1",
+         "tool": "Board.CLOSE"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_CONFIRM_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack: a confirmation for another call is ignored",
+   "config": {
+    "tools": [
+     {
+      "event": "Board.CLOSE",
+      "roles": [
+       "admin"
+      ],
+      "confirm": true
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatHttp",
+    "LoopIdentity"
+   ],
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "TOOL_CONFIRMED",
+     "from": "confirming",
+     "payload": {
+      "callId": "c9"
+     },
+     "entity": {
+      "table": [
+       {
+        "name": "Board__CLOSE",
+        "description": "Close the board",
+        "parameters": {
+         "type": "object",
+         "properties": {}
+        },
+        "label": "Board.CLOSE",
+        "kind": "input",
+        "address": "App.Board.CLOSE",
+        "readAny": false,
+        "contracted": false,
+        "fireAndForget": false,
+        "confirm": true
+       }
+      ],
+      "calls": [
+       {
+        "id": "c1",
+        "name": "Board__CLOSE",
+        "arguments": {
+         "why": "done"
+        }
+       }
+      ],
+      "current": {
+       "id": "c1",
+       "name": "Board__CLOSE",
+       "arguments": {
+        "why": "done"
+       }
+      },
+      "binding": {
+       "name": "Board__CLOSE",
+       "description": "Close the board",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       },
+       "label": "Board.CLOSE",
+       "kind": "input",
+       "address": "App.Board.CLOSE",
+       "readAny": false,
+       "contracted": false,
+       "fireAndForget": false,
+       "confirm": true
+      },
+      "cursor": 0,
+      "results": [],
+      "session": "s1",
+      "callStartedAt": "2023-11-14T22:13:20Z",
+      "confirmedId": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "admin"
+     },
+     "expect": {
+      "fired": false,
+      "state": "confirming",
+      "neverEmits": [
+       "TOOL_PENDING",
+       "AWAIT_DISPATCHED",
+       "DISPATCHED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the person declines: the model is told no and nothing is dispatched",
+   "config": {
+    "tools": [
+     {
+      "event": "Board.CLOSE",
+      "roles": [
+       "admin"
+      ],
+      "confirm": true
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatHttp",
+    "LoopIdentity"
+   ],
+   "now": 1700000000000,
+   "steps": [
+    {
+     "event": "TOOL_DECLINED",
+     "from": "confirming",
+     "payload": {
+      "callId": "c1"
+     },
+     "entity": {
+      "table": [
+       {
+        "name": "Board__CLOSE",
+        "description": "Close the board",
+        "parameters": {
+         "type": "object",
+         "properties": {}
+        },
+        "label": "Board.CLOSE",
+        "kind": "input",
+        "address": "App.Board.CLOSE",
+        "readAny": false,
+        "contracted": false,
+        "fireAndForget": false,
+        "confirm": true
+       }
+      ],
+      "calls": [
+       {
+        "id": "c1",
+        "name": "Board__CLOSE",
+        "arguments": {
+         "why": "done"
+        }
+       }
+      ],
+      "current": {
+       "id": "c1",
+       "name": "Board__CLOSE",
+       "arguments": {
+        "why": "done"
+       }
+      },
+      "binding": {
+       "name": "Board__CLOSE",
+       "description": "Close the board",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       },
+       "label": "Board.CLOSE",
+       "kind": "input",
+       "address": "App.Board.CLOSE",
+       "readAny": false,
+       "contracted": false,
+       "fireAndForget": false,
+       "confirm": true
+      },
+      "cursor": 0,
+      "results": [],
+      "session": "s1",
+      "callStartedAt": "2023-11-14T22:13:20Z",
+      "confirmedId": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "admin"
+     },
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "emits": [
+       {
+        "event": "LLM_TOOLS_ANSWERED",
+        "payload": {
+         "session": "s1",
+         "results": [
+          {
+           "id": "c1",
+           "tool": "Board.CLOSE",
+           "kind": "input",
+           "success": false,
+           "detail": "declined",
+           "content": "{\"ok\":false,\"declined\":true,\"error\":\"The person chose not to do this.\"}",
+           "startedAt": "2023-11-14T22:13:20Z",
+           "endedAt": "2023-11-14T22:13:20.000Z"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "TOOL_PENDING",
+       "AWAIT_DISPATCHED",
+       "DISPATCHED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

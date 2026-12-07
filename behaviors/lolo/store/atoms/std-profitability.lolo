@@ -72,7 +72,7 @@ orbital ProfitabilityOrbital {
         (set @entity.periodEndBound (str/concat (default ?periodEnd "") "T23:59:59.999Z"))
         (set @entity.rows [])
         (fetch @config.revenueEntity {
-          filter: (and (or (= @config.revenueStatusField "") (= (object/get @entity @config.revenueStatusField) @config.revenuePaidValue)) (or (= @entity.scope "") (= (object/get @entity @config.revenueScopeField) @entity.scope)) (or (= @entity.periodStart "") (and (validate/required (object/get @entity @config.revenueDateField)) (>= (object/get @entity @config.revenueDateField) @entity.periodStart))) (or (= @entity.periodEnd "") (and (validate/required (object/get @entity @config.revenueDateField)) (<= (object/get @entity @config.revenueDateField) @entity.periodEndBound))))
+          filter: (and (or (= @config.revenueStatusField "") (> (array/len @config.revenueStatusValues) 0) (= (object/get @entity @config.revenueStatusField) @config.revenuePaidValue)) (or (= @entity.scope "") (= (object/get @entity @config.revenueScopeField) @entity.scope)) (or (= @entity.periodStart "") (and (validate/required (object/get @entity @config.revenueDateField)) (>= (object/get @entity @config.revenueDateField) @entity.periodStart))) (or (= @entity.periodEnd "") (and (validate/required (object/get @entity @config.revenueDateField)) (<= (object/get @entity @config.revenueDateField) @entity.periodEndBound))))
           limit: @config.maxRows
           emit: { failure: ProfitReadFailed, success: ProfitRevenueRead }
         })
@@ -86,10 +86,10 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The revenue read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
       ProfitRevenueRead -> labor
         (set @entity.rows (array/map
-          (array/sort (array/unique (array/map ?data (fn r (if (= @config.revenueGroupField "") "" (str/concat "" (object/get @r @config.revenueGroupField)))))))
+          (array/sort (array/unique (array/map (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (if (= @config.revenueGroupField "") "" (str/concat "" (default (object/get @r @config.revenueGroupField) "")))))))
           (fn g {
             group: @g
-            revenue: (array/reduce (array/filter ?data (fn r (= (if (= @config.revenueGroupField "") "" (str/concat "" (object/get @r @config.revenueGroupField))) @g))) 0 (fn (acc r) (+ @acc (default (object/get @r @config.revenueAmountField) 0))))
+            revenue: (array/reduce (array/filter (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (=(if (= @config.revenueGroupField "") "" (str/concat "" (default (object/get @r @config.revenueGroupField) ""))) @g))) 0 (fn (acc r) (+ @acc (default (object/get @r @config.revenueAmountField) 0))))
             laborCost: 0
             otherCost: 0
             profit: 0
@@ -117,8 +117,8 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The labour read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
       ProfitLaborRead -> closing
         (set @entity.rows (array/map
-            (array/sort (array/unique (array/concat (array/map @entity.rows (fn x @x.group)) (array/map ?data (fn r (if (= @config.laborGroupField "") "" (str/concat "" (object/get @r @config.laborGroupField))))))))
-            (fn g (let ((mine (array/filter ?data (fn r (= (if (= @config.laborGroupField "") "" (str/concat "" (object/get @r @config.laborGroupField))) @g))))
+            (array/sort (array/unique (array/concat (array/map @entity.rows (fn x @x.group)) (array/map ?data (fn r (if (= @config.laborGroupField "") "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))))))))
+            (fn g (let ((mine (array/filter ?data (fn r (= (if (= @config.laborGroupField "") "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))) @g))))
                         (prior (array/find @entity.rows (fn x (= @x.group @g)))))
               {
                 group: @g
@@ -309,6 +309,11 @@ orbital ProfitabilityOrbital {
         @description "The status value a revenue row needs to count, e.g. paid."
         @synonyms "paid, collected, settled"
         @tier "policy"
+      revenueStatusValues : [string] = []
+        @label "Counted statuses"
+        @description "The status values a revenue row may hold to count, e.g. sent, paid, overdue; empty = only the counted status above."
+        @synonyms "issued, billed, invoiced statuses"
+        @tier "policy"
       revenueGroupField : string = ""
         @label "Revenue group field"
         @description "Field revenue is grouped by; blank = one total group."
@@ -384,7 +389,7 @@ orbital ProfitabilityOrbital {
       ProfitCostRead -> idle when (> ?totalCount (array/len ?data))
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The other-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
       ProfitCostRead -> idle
-        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (object/get @r @config.costGroupField))), amount: (default (object/get @r @config.costAmountField) 0) })) })
+        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })) })
       ProfitCostReadFailed -> idle
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
     }

@@ -1089,6 +1089,9 @@ orbital NotifyOnEventOrbital {
           severity: (default ?severity "info")
           link: (default ?link "")
           eventKey: (default ?eventKey "")
+          subjectKind: (default ?subjectKind "")
+          subjectId: (default ?subjectId "")
+          subjectLabel: (default ?subjectLabel "")
           dispatched: true
           read: false
           recordedAt: @now
@@ -1098,7 +1101,7 @@ orbital NotifyOnEventOrbital {
       INBOX_DELIVER -> idle when (not (validate/required ?recipient))
         (emit INBOX_DELIVERY_FAILED { error: "the notification names no recipient", code: "NO_RECIPIENT" })
       INBOX_DELIVER_MANY -> idle when (> (array/len (array/filter ?recipients (fn r (validate/required @r)))) 0)
-        (persist batch (array/map (array/filter ?recipients (fn r (validate/required @r))) (fn r ["create" "NotificationRecord" { recipient: @r, channel: "in-app", message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey ""), dispatched: true, read: false, recordedAt: @now }])) {
+        (persist batch (array/map (array/filter ?recipients (fn r (validate/required @r))) (fn r ["create" "NotificationRecord" { recipient: @r, channel: "in-app", message: ?message, severity: (default ?severity "info"), link: (default ?link ""), eventKey: (default ?eventKey ""), subjectKind: (default ?subjectKind ""), subjectId: (default ?subjectId ""), subjectLabel: (default ?subjectLabel ""), dispatched: true, read: false, recordedAt: @now }])) {
           emit: { failure: INBOX_DELIVERY_FAILED, success: INBOX_BATCH_DELIVERED }
         })
       INBOX_DELIVER_MANY -> idle
@@ -1133,6 +1136,9 @@ orbital NotifyOnEventOrbital {
         severity : string
         link : string
         eventKey : string
+        subjectKind : string
+        subjectId : string
+        subjectLabel : string
       }
         @description "Deliver an in-app notification to one person's inbox."
         @synonyms "notify, inbox, alert someone"
@@ -1143,6 +1149,9 @@ orbital NotifyOnEventOrbital {
         severity : string
         link : string
         eventKey : string
+        subjectKind : string
+        subjectId : string
+        subjectLabel : string
       }
         @description "Deliver the same in-app notification to several people's inboxes."
         @synonyms "notify everyone mentioned, fan out"
@@ -1217,13 +1226,17 @@ orbital NotifyOnEventOrbital {
       MARK_READ -> idle
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (emit NOTIFICATION_READ { notificationId: ?id })
-      OPEN_NOTIFICATION -> idle when (validate/required (default ?row.link ""))
+      OPEN_NOTIFICATION -> idle when (and (validate/required (default ?row.link "")) (not (and @config.subjectClick (validate/required (default ?row.subjectKind "")))))
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (emit NOTIFICATION_READ { notificationId: ?id })
         (navigate ?row.link)
-      OPEN_NOTIFICATION -> idle when (not (validate/required (default ?row.link "")))
+      OPEN_NOTIFICATION -> idle when (and (not (validate/required (default ?row.link ""))) (not (and @config.subjectClick (validate/required (default ?row.subjectKind "")))))
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (emit NOTIFICATION_READ { notificationId: ?id })
+      OPEN_NOTIFICATION -> idle when (and @config.subjectClick (validate/required (default ?row.subjectKind "")))
+        (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
+        (emit NOTIFICATION_READ { notificationId: ?id })
+        (emit @config.subjectClickEvent { kind: (default ?row.subjectKind ""), id: (default ?row.subjectId "") })
       OPEN_SUBJECT -> idle
         (persist update NotificationRecord { id: ?id, read: true } { emit: { failure: INBOX_WRITE_FAILED } })
         (emit NOTIFICATION_READ { notificationId: ?id })
@@ -1281,7 +1294,7 @@ orbital NotifyOnEventOrbital {
     config {
       subjectClick : boolean = false
         @label "Row click opens the subject"
-        @description "Off: a row click opens the notification's link as before. On: a row click marks the notification read and emits subjectClickEvent with { kind: subjectKind, id: subjectId }, so the app can open the record the notification is about."
+        @description "Off: a row click opens the notification's link as before. On: a row click, and the row's Open action when the row names a subject, mark the notification read and emit subjectClickEvent with { kind: subjectKind, id: subjectId } instead of navigating, so the app can open the record the notification is about in a drawer on the same page. A row with no subject still navigates to its link."
         @synonyms "subject click, open subject"
         @tier "domain"
       subjectClickEvent : event = SUBJECT_OPENED

@@ -2563,6 +2563,165 @@
      }
     }
    ]
+  },
+  {
+   "id": "a saved text upload is read from the upload directory it was saved to, not through the working-folder anchor",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_UPLOAD_RESOLVED",
+     "from": "saving",
+     "payload": {
+      "path": "/home/orb/.almadar/ocr/upload-0f4a.txt"
+     },
+     "entity": {
+      "id": "d",
+      "key": "u2",
+      "path": "~/.almadar/ocr/upload-0f4a.txt",
+      "uploadName": "upload-0f4a.txt"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading",
+      "entity": {
+       "key": "u2",
+       "path": "/home/orb/.almadar/ocr/upload-0f4a.txt"
+      },
+      "effects": [
+       {
+        "type": "os/read-file",
+        "arg0": [
+         "str/concat",
+         "~/.almadar/ocr/",
+         "@entity.uploadName"
+        ]
+       }
+      ],
+      "neverEmits": [
+       "DOC_TEXT_READ",
+       "DOC_TEXT_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a saved Word or spreadsheet upload still goes through DOC_TEXT_READ",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_UPLOAD_RESOLVED",
+     "from": "saving",
+     "payload": {
+      "path": "/home/orb/.almadar/ocr/upload-0f4b.docx"
+     },
+     "entity": {
+      "id": "d",
+      "key": "u3",
+      "path": "~/.almadar/ocr/upload-0f4b.docx"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DOC_TEXT_READ",
+        "payload": {
+         "key": "u3",
+         "path": "/home/orb/.almadar/ocr/upload-0f4b.docx"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "DocxCli"
+   ]
+  },
+  {
+   "id": "vision: a saved image upload is read from the upload directory it was saved to",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_UPLOAD_RESOLVED",
+     "from": "saving",
+     "payload": {
+      "path": "/home/orb/.almadar/ocr/upload-0f4c.png"
+     },
+     "entity": {
+      "id": "d",
+      "key": "u4",
+      "path": "~/.almadar/ocr/upload-0f4c.png",
+      "mediaType": "",
+      "pagePaths": [],
+      "rendered": false,
+      "cursor": 0,
+      "pages": [],
+      "failed": false,
+      "error": "",
+      "code": "",
+      "uploadName": "upload-0f4c.png"
+     },
+     "expect": {
+      "fired": true,
+      "state": "visionOpen",
+      "entity": {
+       "key": "u4",
+       "path": "/home/orb/.almadar/ocr/upload-0f4c.png",
+       "mediaType": "image/png",
+       "rendered": false
+      },
+      "effects": [
+       {
+        "type": "os/read-file",
+        "arg0": [
+         "str/concat",
+         "~/.almadar/ocr/",
+         "@entity.uploadName"
+        ]
+       }
+      ],
+      "neverEmits": [
+       "DOC_TEXT_READ",
+       "DOC_OCR_REQUEST",
+       "DOC_TEXT_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "reader": "vision"
+   }
+  },
+  {
+   "id": "control: with the OCR reader a saved image upload still goes through DOC_TEXT_READ to OCR",
+   "steps": [
+    {
+     "trait": "DocumentText",
+     "event": "DOC_UPLOAD_RESOLVED",
+     "from": "saving",
+     "payload": {
+      "path": "/home/orb/.almadar/ocr/upload-0f4d.png"
+     },
+     "entity": {
+      "id": "d",
+      "key": "u5",
+      "path": "~/.almadar/ocr/upload-0f4d.png"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DOC_TEXT_READ",
+        "payload": {
+         "key": "u5",
+         "path": "/home/orb/.almadar/ocr/upload-0f4d.png"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

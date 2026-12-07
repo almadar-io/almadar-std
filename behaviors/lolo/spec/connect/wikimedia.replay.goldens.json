@@ -522,6 +522,249 @@
           }
         }
       ]
+    },
+    {
+      "id": "search-images-sends-one-commons-bitmap-search-with-the-user-agent-and-preview-width",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_SEARCH_IMAGES",
+          "payload": {
+            "query": " portrait head ",
+            "key": "s1"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "WIKIMEDIA_HTTP_SEND"
+            ],
+            "emits": [
+              {
+                "event": "WIKIMEDIA_COMMONS_SEND",
+                "payload": {
+                  "key": "s1",
+                  "method": "GET",
+                  "stream": "none",
+                  "target": "/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=10&gsrsearch=portrait%20head%20filetype%3Abitmap&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=LicenseShortName|LicenseUrl|Artist&iiurlwidth=1024",
+                  "headers": [
+                    {
+                      "name": "Accept",
+                      "value": "application/json"
+                    },
+                    {
+                      "name": "User-Agent",
+                      "value": "Almadar/1.0 (https://almadar.dev)"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-images-limit-from-the-payload-wins-over-the-knob",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_SEARCH_IMAGES",
+          "payload": {
+            "query": "horse",
+            "limit": 3
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "WIKIMEDIA_COMMONS_SEND",
+                "payload": {
+                  "key": "images",
+                  "target": "/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=3&gsrsearch=horse%20filetype%3Abitmap&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=LicenseShortName|LicenseUrl|Artist&iiurlwidth=1024"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-search-images-blank-query-sends-nothing-and-answers-no-images",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_SEARCH_IMAGES",
+          "payload": {
+            "query": "  ",
+            "key": "s2"
+          },
+          "expect": {
+            "neverEmits": [
+              "WIKIMEDIA_COMMONS_SEND"
+            ],
+            "emits": [
+              {
+                "event": "WIKIMEDIA_IMAGES_RESULT",
+                "payload": {
+                  "images": [],
+                  "key": "s2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-images-reply-answers-files-in-search-order-with-plain-creator-and-license-skipping-a-file-with-no-image",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_IMAGES_REPLIED",
+          "payload": {
+            "key": "s1",
+            "status": 200,
+            "headers": {},
+            "body": "eyJiYXRjaGNvbXBsZXRlIjoiIiwicXVlcnkiOnsicGFnZXMiOnsiMTIxMTQ4NDMyIjp7InBhZ2VpZCI6MTIxMTQ4NDMyLCJucyI6NiwidGl0bGUiOiJGaWxlOkFkcmlhZW4gQnJvdXdlciAtIEhlYWQgb2YgYSBtYW4gKFNlbGYtUG9ydHJhaXReKSAtIE5NSCAyMTAzLTE4NjMgLSBOYXRpb25hbG11c2V1bS5qcGciLCJpbmRleCI6MSwiaW1hZ2VpbmZvIjpbeyJ3aWR0aCI6NzU1LCJoZWlnaHQiOjEwMDAsInRodW1idXJsIjoiaHR0cHM6Ly91cGxvYWQud2lraW1lZGlhLm9yZy9iL0Jyb3V3ZXIuanBnP3Vuc2NhbGVkIiwidXJsIjoiaHR0cHM6Ly91cGxvYWQud2lraW1lZGlhLm9yZy9iL0Jyb3V3ZXIuanBnIiwiZGVzY3JpcHRpb251cmwiOiJodHRwczovL2NvbW1vbnMud2lraW1lZGlhLm9yZy93aWtpL0ZpbGU6QnJvdXdlci5qcGciLCJleHRtZXRhZGF0YSI6eyJBcnRpc3QiOnsidmFsdWUiOiI8YmRpPjxhIGhyZWY9XCJodHRwczovL2VuLndpa2lwZWRpYS5vcmcvd2lraS9lbjpBZHJpYWVuX0Jyb3V3ZXJcIiBjbGFzcz1cImV4dGl3XCI+PHNwYW4gdGl0bGU9XCJGbGVtaXNoIHBhaW50ZXIgKDE2MDXigJMxNjM4KVwiPkFkcmlhZW4gQnJvdXdlcjwvc3Bhbj48L2E+PC9iZGk+In0sIkxpY2Vuc2VTaG9ydE5hbWUiOnsidmFsdWUiOiJQdWJsaWMgZG9tYWluIn19fV19LCIxNTI3OTI2NTMiOnsicGFnZWlkIjoxNTI3OTI2NTMsIm5zIjo2LCJ0aXRsZSI6IkZpbGU6RnJhbmNvaXMgU2FibGV0IC0gUG9ydHJhaXQgb2YgYW4gQXJ0aXN0IGRyYXdpbmcgYWZ0ZXIgdGhlIEFudGlxdWUsIDE4MDQuanBnIiwiaW5kZXgiOjIsImltYWdlaW5mbyI6W3sid2lkdGgiOjI4ODAsImhlaWdodCI6MzU1MSwidGh1bWJ1cmwiOiJodHRwczovL3RodW1iLndpa2ltZWRpYS5vcmcvYS8xMjgwcHgtU2FibGV0LmpwZyIsInVybCI6Imh0dHBzOi8vdXBsb2FkLndpa2ltZWRpYS5vcmcvYS9TYWJsZXQuanBnIiwiZGVzY3JpcHRpb251cmwiOiJodHRwczovL2NvbW1vbnMud2lraW1lZGlhLm9yZy93aWtpL0ZpbGU6U2FibGV0LmpwZyIsImV4dG1ldGFkYXRhIjp7IkFydGlzdCI6eyJ2YWx1ZSI6IjxhIGhyZWY9XCJodHRwczovL3d3dy53aWtpZGF0YS5vcmcvd2lraS9RMzA4MjI4OFwiIHRpdGxlPVwiZDpRMzA4MjI4OFwiPkZyYW7Dp29pcyBTYWJsZXQ8L2E+In0sIkxpY2Vuc2VTaG9ydE5hbWUiOnsidmFsdWUiOiJDQyBCWS1TQSA0LjAifSwiTGljZW5zZVVybCI6eyJ2YWx1ZSI6Imh0dHBzOi8vY3JlYXRpdmVjb21tb25zLm9yZy9saWNlbnNlcy9ieS1zYS80LjAifX19XX0sIi0xIjp7Im5zIjo2LCJwYWdlaWQiOjcsInRpdGxlIjoiRmlsZTpHb25lLnBuZyIsImluZGV4IjozfX19fQ=="
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "WIKIMEDIA_IMAGES_RESULT",
+                "payload": {
+                  "key": "s1",
+                  "images": [
+                    {
+                      "id": "commons:121148432",
+                      "title": "Adriaen Brouwer - Head of a man (Self-Portrait^) - NMH 2103-1863 - Nationalmuseum",
+                      "imageUrl": "https://upload.wikimedia.org/b/Brouwer.jpg",
+                      "previewUrl": "https://upload.wikimedia.org/b/Brouwer.jpg?unscaled",
+                      "width": 755,
+                      "height": 1000,
+                      "creator": "Adriaen Brouwer",
+                      "license": "Public domain",
+                      "licenseUrl": "",
+                      "landingUrl": "https://commons.wikimedia.org/wiki/File:Brouwer.jpg",
+                      "source": "commons"
+                    },
+                    {
+                      "id": "commons:152792653",
+                      "title": "Francois Sablet - Portrait of an Artist drawing after the Antique, 1804",
+                      "imageUrl": "https://upload.wikimedia.org/a/Sablet.jpg",
+                      "previewUrl": "https://thumb.wikimedia.org/a/1280px-Sablet.jpg",
+                      "width": 2880,
+                      "height": 3551,
+                      "creator": "François Sablet",
+                      "license": "CC BY-SA 4.0",
+                      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+                      "landingUrl": "https://commons.wikimedia.org/wiki/File:Sablet.jpg",
+                      "source": "commons"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-search-images-no-match-reply-has-no-query-and-answers-no-images",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_IMAGES_REPLIED",
+          "payload": {
+            "key": "s1",
+            "status": 200,
+            "headers": {},
+            "body": "eyJiYXRjaGNvbXBsZXRlIjoiIn0="
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "WIKIMEDIA_IMAGES_RESULT",
+                "payload": {
+                  "images": [],
+                  "key": "s1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-images-non-2xx-is-a-failure-not-an-empty-result",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_IMAGES_REPLIED",
+          "payload": {
+            "key": "s1",
+            "status": 503,
+            "headers": {},
+            "body": "e30="
+          },
+          "expect": {
+            "neverEmits": [
+              "WIKIMEDIA_IMAGES_RESULT"
+            ],
+            "emits": [
+              {
+                "event": "WIKIMEDIA_IMAGES_FAILURE",
+                "payload": {
+                  "kind": "status",
+                  "key": "s1",
+                  "error": "Commons answered 503"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-images-no-reply-is-a-failure-with-its-kind",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_IMAGES_FAILED",
+          "payload": {
+            "key": "s1",
+            "error": "timed out",
+            "kind": "timeout"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "WIKIMEDIA_IMAGES_FAILURE",
+                "payload": {
+                  "kind": "timeout",
+                  "key": "s1",
+                  "error": "timed out"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-page-lookup-still-goes-to-wikipedia-not-commons",
+      "steps": [
+        {
+          "event": "WIKIMEDIA_GET_PAGE",
+          "payload": {
+            "title": "Ada Lovelace"
+          },
+          "expect": {
+            "neverEmits": [
+              "WIKIMEDIA_COMMONS_SEND"
+            ],
+            "emits": [
+              {
+                "event": "WIKIMEDIA_HTTP_SEND",
+                "payload": {
+                  "key": "page"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

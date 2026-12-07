@@ -1,0 +1,67 @@
+{
+ "atom": "connect/atoms/std-notification-preferences.lolo",
+ "trait": "DeliveryGate",
+ "note": "A request may name the record the notification is about (subjectKind, subjectId, subjectLabel); the gate passes it on with DELIVER_ALLOWED so the inbox row can open that record. A request without a subject passes none.",
+ "cases": [
+  {
+   "id": "content3 a queued request with a subject passes it on",
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       { "recipients": ["p1"], "message": "Jure mentioned you", "severity": "info", "link": "/chat/c1/m1", "eventKey": "chat.mention", "subjectKind": "message", "subjectId": "m1", "subjectLabel": "Jure mentioned you" }
+      ]
+     },
+     "payload": { "data": [] },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "DELIVER_ALLOWED", "payload": { "recipients": ["p1"], "subjectKind": "message", "subjectId": "m1", "subjectLabel": "Jure mentioned you" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "content3 control a queued request without a subject passes an empty one",
+   "steps": [
+    {
+     "from": "reading",
+     "event": "GateRowsLoaded",
+     "entity": {
+      "id": "g",
+      "personId": "p1",
+      "gateQueue": [
+       { "recipients": ["p1"], "message": "Budget alert", "severity": "warning", "link": "/budgets", "eventKey": "budget.alert" }
+      ]
+     },
+     "payload": { "data": [] },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "DELIVER_ALLOWED", "payload": { "recipients": ["p1"], "subjectKind": "", "subjectId": "" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "content3 a request with a subject is queued with it",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DELIVER_REQUESTED",
+     "entity": { "id": "g", "personId": "p1", "gateQueue": [] },
+     "payload": { "recipients": ["p1"], "message": "Jure mentioned you", "severity": "info", "link": "/chat/c1/m1", "eventKey": "chat.mention", "subjectKind": "message", "subjectId": "m1", "subjectLabel": "Jure mentioned you" },
+     "expect": { "fired": true, "state": "reading" }
+    }
+   ]
+  }
+ ]
+}

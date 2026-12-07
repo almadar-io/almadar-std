@@ -1,0 +1,112 @@
+app std-openverse [
+  version: "1.0.0",
+  description: "std-openverse — openly licensed image search through the keyless Openverse API (api.openverse.org). OPENVERSE_SEARCH_IMAGES answers OPENVERSE_IMAGES_RESULT with the matching images in relevance order, each with its creator and license for attribution, optionally from one source collection (for example met); a blank query answers no images, a non-2xx reply or no reply answers OPENVERSE_IMAGES_FAILURE.",
+  egress: ["https://api.openverse.org"]
+]
+uses Fetch from "std/behaviors/std-http-fetch"
+type HttpHeader = { name : string!, value : string! }
+type OpenverseImage = { id : string!, title : string?, foreign_landing_url : string?, url : string!, creator : string?, license : string!, license_version : string?, license_url : string?, source : string?, width : number?, height : number?, thumbnail : string? }
+type OpenverseReply = { result_count : number, results : [OpenverseImage]? }
+type ReferenceImage = { id : string!, title : string!, imageUrl : string!, previewUrl : string!, width : number!, height : number!, creator : string!, license : string!, licenseUrl : string!, landingUrl : string!, source : string! }
+orbital OpenverseOrbital {
+  entity OpenverseSearch [runtime] {
+    id : string!
+  }
+
+  trait OpenverseFetch = Fetch.traits.HttpFetch {
+    config {
+      origin: "https://api.openverse.org"
+      timeoutMs: 15000
+    }
+    listens {
+      OpenverseClient.OPENVERSE_HTTP_SEND -> HTTP_SEND
+    }
+  }
+
+  trait OpenverseClient -> OpenverseSearch [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      OPENVERSE_SEARCH_IMAGES -> idle when (!= (str/trim @payload.query) "")
+        (emit OPENVERSE_HTTP_SEND { key: (if (= (default @payload.key "") "") "images" (default @payload.key "images")), method: "GET", target: (str/concat "/v1/images/?q=" (str/encode-uri-component (str/trim @payload.query)) "&page_size=" (default @payload.limit @config.imageLimit) (if (= (default @payload.source "") "") "" (str/concat "&source=" (str/encode-uri-component (default @payload.source ""))))), headers: [{ name: "Accept", value: "application/json" }, { name: "User-Agent", value: @config.userAgent }], body: (bytes/from-string ""), stream: "none" })
+      OPENVERSE_SEARCH_IMAGES -> idle when (= (str/trim @payload.query) "")
+        (emit OPENVERSE_IMAGES_RESULT { images: [], key: (default @payload.key "") })
+      OPENVERSE_REPLIED -> idle when (or (< @payload.status 200) (>= @payload.status 300))
+        (emit OPENVERSE_IMAGES_FAILURE { error: (str/concat "Openverse answered " @payload.status), kind: "status", key: (default @payload.key "") })
+      OPENVERSE_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300))
+        (let ((images (array/map (object/get (default (json/parse (default (bytes/to-string @payload.body) "") OpenverseReply) {}) results [])
+            (fn im { id: (str/concat "openverse:" @im.id), title: (object/get @im title ""), imageUrl: @im.url, previewUrl: (object/get @im thumbnail @im.url), width: (object/get @im width 0), height: (object/get @im height 0), creator: (object/get @im creator ""), license: (str/trim (str/concat (str/upper @im.license) " " (object/get @im license_version ""))), licenseUrl: (object/get @im license_url ""), landingUrl: (object/get @im foreign_landing_url ""), source: (object/get @im source "openverse") }))))
+          (emit OPENVERSE_IMAGES_RESULT { images: @images, key: (default @payload.key "") }))
+      OPENVERSE_FAILED -> idle
+        (emit OPENVERSE_IMAGES_FAILURE { error: @payload.error, kind: @payload.kind, key: (default @payload.key "") })
+    }
+
+    emits {
+      OPENVERSE_IMAGES_RESULT -> external {
+        images : [ReferenceImage]!
+        key : string!
+      }
+        @description "The openly licensed images matching the search, in relevance order: id, title, original and preview URLs, size, creator, license (code and version, for example CC0 1.0) and URL, the source's landing page for attribution, and the source collection; empty for a blank query or no match. key echoes the search's key."
+        @synonyms "openverse images, reference images, image search results, free images, creative commons images"
+        @tier "primary"
+      OPENVERSE_IMAGES_FAILURE -> external {
+        error : string!
+        kind : string!
+        key : string!
+      }
+        @description "The Openverse search failed: a non-2xx reply (kind status) or no reply (timeout, failed or refused)."
+        @synonyms "openverse search failed, image search failed"
+        @tier "primary"
+      OPENVERSE_HTTP_SEND {
+        key : string!
+        method : string!
+        target : string!
+        headers : [HttpHeader]!
+        body : bytes!
+        stream : string!
+      }
+        @description "Internal: one request, for the HTTP fetch."
+        @tier "internal"
+    }
+
+    listens {
+      OPENVERSE_SEARCH_IMAGES -> input {
+        query : string!
+        limit : number?
+        source : string?
+        key : string?
+      }
+        @description "Search Openverse for openly licensed images matching the query, optionally from one source collection (for example met or smithsonian_american_art_museum); key is echoed on the result (\"images\" when absent)."
+        @synonyms "search openverse, find free images, creative commons image search, reference image search"
+      OPENVERSE_REPLIED {
+        key : string!
+        status : number!
+        headers : Map string string
+        body : bytes!
+      }
+      OPENVERSE_FAILED {
+        key : string
+        error : string!
+        kind : string!
+      }
+      OpenverseFetch.HTTP_REPLIED -> OPENVERSE_REPLIED
+      OpenverseFetch.HTTP_FAILED -> OPENVERSE_FAILED
+    }
+
+    config {
+      userAgent : string = "Almadar/1.0 (https://almadar.dev)"
+        @label "User-Agent"
+        @description "Descriptive User-Agent header sent with every Openverse request."
+        @synonyms "user agent, client id, request identity"
+        @tier "infra"
+      imageLimit : number = 10
+        @label "Images per search"
+        @description "How many images a search answers when the search names no limit (anonymous clients get at most 20)."
+        @synonyms "result count, page size"
+    }
+  }
+
+  page boot as OpenversePage -> OpenverseClient, OpenverseFetch
+}

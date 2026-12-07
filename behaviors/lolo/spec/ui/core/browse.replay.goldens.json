@@ -3,6 +3,287 @@
  "trait": "BrowseItemBrowse",
  "cases": [
   {
+   "id": "match-filter-applies-on-the-first-load",
+   "config": {
+    "parentField": "clientId",
+    "matchField": "kind",
+    "matchValue": "meeting-minutes"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0},
+     "event": "INIT",
+     "payload": {"id": "c1"},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": 1},
+       {"type": "set", "arg0": "@entity.browseParentId"},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "clientId", null], ["=", ["object/get", "@entity", "clientId"], ["default", "@payload.id", ""]]],
+           [
+            "and",
+            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]],
+            ["or", ["=", "@config.initialFilterField", null], ["=", ["object/get", "@entity", "@config.initialFilterField"], ""]]
+           ]
+          ],
+          ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "offset": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "match-filter-survives-a-search-refetch",
+   "config": {
+    "parentField": "clientId",
+    "matchField": "kind",
+    "matchValue": "meeting-minutes"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0, "browseParentId": "c1"},
+     "event": "REFETCH_QUERY",
+     "payload": {"searchTerm": "Month"},
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": 1},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "clientId", null], ["=", ["object/get", "@entity", "clientId"], "@entity.browseParentId"]],
+           [
+            "and",
+            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]],
+            [
+             "or",
+             ["=", "@payload.searchTerm", ""],
+             ["if", ["=", "name", null], false, ["str/includes", ["str/lower", ["default", ["object/get", "@entity", "name"], ""]], ["str/lower", "@payload.searchTerm"]]]
+            ]
+           ]
+          ],
+          ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "offset": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "match-filter-survives-a-page-change",
+   "config": {
+    "parentField": "clientId",
+    "matchField": "kind",
+    "matchValue": "meeting-minutes"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0, "browseParentId": "c1"},
+     "event": "REFETCH_PAGE",
+     "payload": {"page": 2},
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": "@payload.page"},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "clientId", null], ["=", ["object/get", "@entity", "clientId"], "@entity.browseParentId"]],
+           ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
+          ],
+          ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "offset": ["*", ["-", "@payload.page", 1], 10]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "exclude-own-leaves-out-the-viewers-own-rows-on_every-fetch",
+   "config": {
+    "parentField": "clientId",
+    "excludeOwnField": "requestedBy",
+    "matchField": "status",
+    "matchValue": "submitted"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0, "browseParentId": "c1"},
+     "event": "REFETCH_PAGE",
+     "payload": {"page": 2},
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": "@payload.page"},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "clientId", null], ["=", ["object/get", "@entity", "clientId"], "@entity.browseParentId"]],
+           ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
+          ],
+          ["or", ["=", "status", null], ["=", ["object/get", "@entity", "status"], "submitted"]],
+          ["or", ["=", "requestedBy", null], ["!=", ["object/get", "@entity", "requestedBy"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "offset": ["*", ["-", "@payload.page", 1], 10]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-unset-match-adds-no-extra-filter",
+   "config": {
+    "parentField": "clientId"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0, "browseParentId": "c1"},
+     "event": "REFETCH_PAGE",
+     "payload": {"page": 2},
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": "@payload.page"},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "clientId", null], ["=", ["object/get", "@entity", "clientId"], "@entity.browseParentId"]],
+           ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
+          ],
+          ["or", ["=", "@config.matchField", null], ["=", ["object/get", "@entity", "@config.matchField"], ""]],
+          ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "offset": ["*", ["-", "@payload.page", 1], 10]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-match-alone-leaves-the-parent-scope-unset",
+   "config": {
+    "matchField": "kind",
+    "matchValue": "meeting-minutes"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0},
+     "event": "REFETCH_PAGE",
+     "payload": {"page": 2},
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": "@payload.page"},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "@config.parentField", null], ["=", ["object/get", "@entity", "@config.parentField"], "@entity.browseParentId"]],
+           ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
+          ],
+          ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "offset": ["*", ["-", "@payload.page", 1], 10]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "loaded-records-the-filter-total-for-the-pager",
    "steps": [
     {

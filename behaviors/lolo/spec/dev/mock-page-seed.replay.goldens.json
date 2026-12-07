@@ -1700,6 +1700,51 @@
         "MockDataMockStream"
       ],
       "now": 1760531445678
+    },
+    {
+      "id": "a-page-whose-entities-are-all-marked-reads-no-program-and-seeds-nothing",
+      "steps": [
+        {"event": "INIT", "payload": {}},
+        {
+          "event": "SEED_PAGE",
+          "payload": {"page": "/", "route": "/", "traits": ["T"], "entities": ["Alpha14", "Beta14"]}
+        },
+        {
+          "event": "PAGE_MARKS_READ",
+          "payload": {"data": [{"id": "Alpha14", "refusal": "already exists"}, {"id": "Beta14", "refusal": ""}]},
+          "expect": {
+            "emits": [
+              {"event": "DATASET_DONE", "payload": {"stores": {}, "journal": {"viewerId": "", "stamped": [], "deferred": []}, "defaultPersona": ""}}
+            ],
+            "neverEmits": ["DS_PROGRAM_READ", "DATASET_FAILED"]
+          }
+        }
+      ],
+      "defaults": [
+        "MockDataMockStream"
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-page-with-one-entity-unmarked-still-reads-the-program",
+      "steps": [
+        {"event": "INIT", "payload": {}},
+        {
+          "event": "SEED_PAGE",
+          "payload": {"page": "/", "route": "/", "traits": ["T"], "entities": ["Alpha14", "Beta14"]}
+        },
+        {
+          "event": "PAGE_MARKS_READ",
+          "payload": {"data": [{"id": "Alpha14", "refusal": "already exists"}]},
+          "expect": {
+            "neverEmits": ["DATASET_FAILED"]
+          }
+        }
+      ],
+      "defaults": [
+        "MockDataMockStream"
+      ],
+      "now": 1760531445678
     }
   ]
 }

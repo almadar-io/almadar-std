@@ -65,6 +65,7 @@ type AgentToolInput = {
   roles : [string]!
   payload : [AgentToolField]
   fireAndForget : boolean
+  confirm : boolean
   reports : [string]
 }
 type AgentToolRead = {
@@ -78,6 +79,7 @@ type AgentToolInputData = {
   roles : [string]!
   payload : [AgentToolField]
   fireAndForget : boolean
+  confirm : boolean
   reports : [string]
 }
 type AgentToolData = AgentToolScope | AgentToolInputData | AgentToolRead
@@ -133,6 +135,7 @@ type AgentLlmResponseActivity = {
 }
 type AgentToolLabel = { tool : string!, label : string! }
 type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type AgentConfirmAsk = { callId : string!, tool : string!, says : string!, arguments : string! }
 type AgentFeedEntry = AgentMessageEntry | AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity | AgentErrorEntry
 
 orbital AgentConversationOrbital {
@@ -152,6 +155,7 @@ orbital AgentConversationOrbital {
     draft : string @description "Text the app put in the chat bar for the person to edit and send; cleared when a message is sent." = ""
     draftNo : number @description "Counts the drafts put in the chat bar, so each new one fills it again." = 0
     focus : AgentFocus? @description "What the next question is about, as the app gave it (ASSISTANT_FOCUS): shown in the chat bar with its ✕, cleared when sent or dismissed." = null
+    confirmAsk : AgentConfirmAsk? @description "A tool call the assistant waits on the person to confirm (ASSISTANT_CONFIRM_REQUESTED): shown above the chat bar with Confirm and Cancel." = null
     focusText : string @description "The focus's full text, sent with the next question as context." = ""
   }
 
@@ -186,6 +190,18 @@ orbital AgentConversationOrbital {
       moreLabel : string = (i18n/t "more")
         @label "More menu button"
         @description "Opens the menu that holds past conversations, memory and the related links."
+        @tier "presentation"
+      confirmTitle : string = (i18n/t "confirmTitle")
+        @label "Confirm card heading"
+        @description "Heads the card that asks the person to confirm a tool call the assistant wants to make."
+        @tier "presentation"
+      confirmYesLabel : string = (i18n/t "confirmYes")
+        @label "Confirm button"
+        @description "Runs the tool call the assistant asked about."
+        @tier "presentation"
+      confirmNoLabel : string = (i18n/t "confirmNo")
+        @label "Decline button"
+        @description "Declines the tool call; the assistant is told the person chose not to."
         @tier "presentation"
       memoryLabel : string = (i18n/t "memory")
         @label "Memory button"
@@ -254,7 +270,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -298,7 +314,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -343,7 +359,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -408,7 +424,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -462,7 +478,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -517,7 +533,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -571,7 +587,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -616,7 +632,144 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      CONFIRM_ASKED -> idle
+        (set @entity.confirmAsk { callId: ?callId, tool: ?tool, says: ?says, arguments: ?arguments })
+        (render-ui main {
+          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.working
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      CONFIRM_YES -> idle when (!= @entity.confirmAsk null)
+        (emit ASSISTANT_CONFIRMED { callId: (default (object/get @entity.confirmAsk callId) "") })
+        (set @entity.confirmAsk null)
+        (render-ui main {
+          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.working
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      CONFIRM_NO -> idle when (!= @entity.confirmAsk null)
+        (emit ASSISTANT_DECLINED { callId: (default (object/get @entity.confirmAsk callId) "") })
+        (set @entity.confirmAsk null)
+        (render-ui main {
+          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.working
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -662,7 +815,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -708,7 +861,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -754,7 +907,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -855,7 +1008,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -952,7 +1105,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -998,7 +1151,7 @@ orbital AgentConversationOrbital {
             rawLlmPreferenceKey: agent-conversation-raw-llm
             type: agent-chat-feed
             working: @entity.working
-          }] @config.aboveInput) [{
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
             focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
             placeholder: @config.placeholder
             sendEvent: ASK
@@ -1049,6 +1202,14 @@ orbital AgentConversationOrbital {
       }
         @description "The person pressed one of the app's actions in the conversation's header (the actions knob); the composing app acts on it."
         @tier "domain"
+      ASSISTANT_CONFIRMED -> external {
+        callId : string!
+      }
+        @description "The person confirmed the tool call the assistant asked about."
+      ASSISTANT_DECLINED -> external {
+        callId : string!
+      }
+        @description "The person declined the tool call the assistant asked about."
       ASSISTANT_SEND -> external {
         message : string!
         page : string
@@ -1116,6 +1277,20 @@ orbital AgentConversationOrbital {
       *.AgentMessagesLoaded -> THREAD_LOADED
       *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
       *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      CONFIRM_ASKED {
+        callId : string!
+        tool : string!
+        says : string!
+        arguments : string!
+      }
+        @description "The assistant asks the person to confirm a tool call before it runs."
+      CONFIRM_YES {
+      }
+        @description "Confirm was clicked on the confirm card."
+      CONFIRM_NO {
+      }
+        @description "Cancel was clicked on the confirm card."
       *.ASSISTANT_REPLIED -> REPLIED
       *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
       *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
@@ -1429,6 +1604,8 @@ orbital AgentChatsOrbital {
     pendingMessage : string @intrinsic = ""
     pendingPage : string @intrinsic = ""
     pendingReply : string @intrinsic = ""
+    pendingCall : string @intrinsic @description "The tool call the person just confirmed or declined, while the conversation is read." = ""
+    pendingAnswer : string @intrinsic @description "yes or no for pendingCall; empty when nothing is pending." = ""
     page : number @intrinsic @description "The page the list shows." = 1
   }
   entity AgentChatRetentionLog [runtime] {
@@ -1459,6 +1636,19 @@ orbital AgentChatsOrbital {
     initial: ready
 
     state ready {
+      CONFIRM_RELAY -> ready
+        (set @entity.pendingCall ?callId)
+        (set @entity.pendingAnswer "yes")
+        (fetch AgentChat { filter: (= (object/get @entity ownerId) @user.id) emit: { failure: AgentChatsLoadFailed, success: ChatsForAnswer } limit: 1 orderBy: "lastActiveAt:desc" })
+      DECLINE_RELAY -> ready
+        (set @entity.pendingCall ?callId)
+        (set @entity.pendingAnswer "no")
+        (fetch AgentChat { filter: (= (object/get @entity ownerId) @user.id) emit: { failure: AgentChatsLoadFailed, success: ChatsForAnswer } limit: 1 orderBy: "lastActiveAt:desc" })
+      ChatsForAnswer -> ready when (!= @entity.pendingAnswer "")
+        (persist batch (array/map (default ?data []) (fn c ["update", "AgentChat", @c.id, { lastActiveAt: @now }])) { emit: { failure: AgentChatsLoadFailed } })
+        (if (= @entity.pendingAnswer "yes") (emit TOOL_CONFIRM_RELAYED { callId: @entity.pendingCall }) (emit TOOL_DECLINE_RELAYED { callId: @entity.pendingCall }))
+        (set @entity.pendingCall "")
+        (set @entity.pendingAnswer "")
       INIT -> ready
       LOAD_HISTORY -> ready
         (fetch AgentChat {
@@ -1572,6 +1762,14 @@ orbital AgentChatsOrbital {
     }
 
     emits {
+      TOOL_CONFIRM_RELAYED -> internal {
+        callId : string!
+      }
+        @description "The person confirmed a tool call; for the tool loop's TOOL_CONFIRMED (the conversation runs in the browser and reaches the server through this trait)."
+      TOOL_DECLINE_RELAYED -> internal {
+        callId : string!
+      }
+        @description "The person declined a tool call; for the tool loop's TOOL_DECLINED."
       ASSISTANT_CHAT_OPENED -> external {
         chatId : string
       }
@@ -1645,6 +1843,19 @@ orbital AgentChatsOrbital {
     }
 
     listens {
+      ChatsForAnswer {
+        data : [AgentChat]
+      }
+      CONFIRM_RELAY {
+        callId : string!
+      }
+        @description "The conversation's ASSISTANT_CONFIRMED, relayed to the server."
+      *.ASSISTANT_CONFIRMED -> CONFIRM_RELAY
+      DECLINE_RELAY {
+        callId : string!
+      }
+        @description "The conversation's ASSISTANT_DECLINED, relayed to the server."
+      *.ASSISTANT_DECLINED -> DECLINE_RELAY
       *.ASSISTANT_SEND -> SEND
       *.ASSISTANT_HISTORY_REQUESTED -> LOAD_HISTORY
       *.ASSISTANT_NEW_CHAT -> NEW_CHAT

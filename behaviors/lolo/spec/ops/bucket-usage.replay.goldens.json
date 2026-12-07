@@ -1,0 +1,846 @@
+{
+  "atom": "ops/atoms/std-bucket-usage.lolo",
+  "trait": "BucketUsage",
+  "note": "Every bucket is listed page by page in turn; keys are summed per prefix at the depth knob; a failed bucket keeps its error and the next one still runs; a read asked while one runs is ignored.",
+  "cases": [
+    {
+      "id": "a read asked while idle starts and reads the first bucket",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_START",
+          "payload": {},
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": false,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUCKET_USAGE_READING",
+                "payload": {}
+              },
+              {
+                "event": "BU_BUCKET",
+                "payload": {}
+              },
+              {
+                "event": "BU_PAGE",
+                "payload": {
+                  "token": ""
+                }
+              },
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "bucket": "alpha",
+                  "prefix": "",
+                  "maxKeys": 1000
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: a read asked while one runs emits nothing",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_START",
+          "payload": {},
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 1,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [],
+            "entity": {
+              "reading": true,
+              "index": 1
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: a read with no buckets emits nothing",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_START",
+          "payload": {},
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": false,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [],
+            "entity": {
+              "reading": false
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "the first bucket is listed from its first page",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_PAGE",
+          "payload": {
+            "token": ""
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "bucket": "alpha",
+                  "prefix": "",
+                  "maxKeys": 1000,
+                  "continuationToken": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: the next bucket is listed after the first",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_PAGE",
+          "payload": {
+            "token": ""
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 1,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "bucket": "beta",
+                  "prefix": "",
+                  "maxKeys": 1000,
+                  "continuationToken": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "a listed last page sums objects and bytes per prefix at depth 2",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "logs/remote/2026/a.gz",
+                "size": 10,
+                "lastModified": 1
+              },
+              {
+                "key": "logs/remote/2026/b.gz",
+                "size": 20,
+                "lastModified": 2
+              },
+              {
+                "key": "logs/app/c.gz",
+                "size": 5,
+                "lastModified": 3
+              },
+              {
+                "key": "root.txt",
+                "size": 1,
+                "lastModified": 4
+              }
+            ],
+            "truncated": false
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_BUCKET",
+                "payload": {}
+              },
+              {
+                "event": "BUCKET_USAGE_SHOWN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "index": 1,
+              "buckets": [
+                {
+                  "bucket": "alpha",
+                  "objects": 4,
+                  "bytes": 36,
+                  "prefixes": [
+                    {
+                      "prefix": "logs/remote/",
+                      "objects": 2,
+                      "bytes": 30
+                    },
+                    {
+                      "prefix": "logs/app/",
+                      "objects": 1,
+                      "bytes": 5
+                    },
+                    {
+                      "prefix": "",
+                      "objects": 1,
+                      "bytes": 1
+                    }
+                  ],
+                  "error": ""
+                }
+              ],
+              "reading": false
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: at depth 1 the same keys group by the first segment",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha"
+        ],
+        "depth": 1
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "logs/remote/2026/a.gz",
+                "size": 10,
+                "lastModified": 1
+              },
+              {
+                "key": "logs/remote/2026/b.gz",
+                "size": 20,
+                "lastModified": 2
+              },
+              {
+                "key": "logs/app/c.gz",
+                "size": 5,
+                "lastModified": 3
+              },
+              {
+                "key": "root.txt",
+                "size": 1,
+                "lastModified": 4
+              }
+            ],
+            "truncated": false
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_BUCKET",
+                "payload": {}
+              },
+              {
+                "event": "BUCKET_USAGE_SHOWN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "index": 1,
+              "buckets": [
+                {
+                  "bucket": "alpha",
+                  "objects": 4,
+                  "bytes": 36,
+                  "prefixes": [
+                    {
+                      "prefix": "logs/",
+                      "objects": 3,
+                      "bytes": 35
+                    },
+                    {
+                      "prefix": "",
+                      "objects": 1,
+                      "bytes": 1
+                    }
+                  ],
+                  "error": ""
+                }
+              ],
+              "reading": false
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "a truncated page keeps its sums and asks the next page with the token",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "logs/remote/2026/a.gz",
+                "size": 10,
+                "lastModified": 1
+              },
+              {
+                "key": "logs/remote/2026/b.gz",
+                "size": 20,
+                "lastModified": 2
+              },
+              {
+                "key": "logs/app/c.gz",
+                "size": 5,
+                "lastModified": 3
+              },
+              {
+                "key": "root.txt",
+                "size": 1,
+                "lastModified": 4
+              }
+            ],
+            "truncated": true,
+            "nextToken": "tok2"
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_PAGE",
+                "payload": {
+                  "token": "tok2"
+                }
+              },
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "bucket": "alpha",
+                  "continuationToken": "tok2"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: a truncated page without a token is the last page",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "logs/remote/2026/a.gz",
+                "size": 10,
+                "lastModified": 1
+              },
+              {
+                "key": "logs/remote/2026/b.gz",
+                "size": 20,
+                "lastModified": 2
+              },
+              {
+                "key": "logs/app/c.gz",
+                "size": 5,
+                "lastModified": 3
+              },
+              {
+                "key": "root.txt",
+                "size": 1,
+                "lastModified": 4
+              }
+            ],
+            "truncated": true
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_BUCKET",
+                "payload": {}
+              },
+              {
+                "event": "BUCKET_USAGE_SHOWN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "index": 1,
+              "reading": false
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "a failed list sets that bucket's error and moves to the next",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_STORE_FAILED",
+          "payload": {
+            "code": "E",
+            "message": "denied"
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_BUCKET",
+                "payload": {}
+              },
+              {
+                "event": "BU_PAGE",
+                "payload": {
+                  "token": ""
+                }
+              },
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "bucket": "beta"
+                }
+              },
+              {
+                "event": "BUCKET_USAGE_SHOWN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "index": 2,
+              "reading": false,
+              "buckets": [
+                {
+                  "bucket": "alpha",
+                  "objects": 0,
+                  "bytes": 0,
+                  "prefixes": [],
+                  "error": "denied"
+                },
+                {
+                  "bucket": "beta",
+                  "objects": 0,
+                  "bytes": 0,
+                  "prefixes": [],
+                  "error": "Storage access key id not configured"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: a failure while no read runs changes nothing",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_STORE_FAILED",
+          "payload": {
+            "code": "E",
+            "message": "denied"
+          },
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": false,
+            "buckets": [],
+            "index": 0,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [],
+            "entity": {
+              "index": 0,
+              "buckets": []
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "after the last bucket the result is shown and kept",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_BUCKET",
+          "payload": {},
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [
+              {
+                "bucket": "alpha",
+                "objects": 0,
+                "bytes": 0,
+                "prefixes": [],
+                "error": "denied"
+              },
+              {
+                "bucket": "beta",
+                "objects": 0,
+                "bytes": 0,
+                "prefixes": [],
+                "error": ""
+              }
+            ],
+            "index": 2,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUCKET_USAGE_SHOWN",
+                "payload": {
+                  "readAt": "2026-11-26T00:00:00.000Z"
+                }
+              }
+            ],
+            "entity": {
+              "reading": false
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    },
+    {
+      "id": "control: a bucket before the last is listed, not shown",
+      "now": 1795651200000,
+      "config": {
+        "buckets": [
+          "alpha",
+          "beta"
+        ],
+        "depth": 2
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BU_BUCKET",
+          "payload": {},
+          "entity": {
+            "id": "u",
+            "readAt": null,
+            "reading": true,
+            "buckets": [],
+            "index": 1,
+            "current": [],
+            "currentObjects": 0,
+            "currentBytes": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_PAGE",
+                "payload": {
+                  "token": ""
+                }
+              },
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "bucket": "beta"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "StorageGate",
+        "StorageCall",
+        "StorageRetry"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,974 @@
+{
+  "atom": "ml/atoms/std-pose-fit.lolo",
+  "trait": "PoseFit",
+  "note": "std-pose-fit: which correspondences a fit uses and when it fails. The numbers are checked against the prototype fit on six museum heads (equal to two decimals); the goldens runner has no numeric tolerance (G-CROSS-1042), so no case pins a float.",
+  "cases": [
+    {
+      "id": "six-seen-landmarks-fit-with-six-correspondences-and-echo-the-key",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "e",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": -1,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 600
+                  }
+                ]
+              },
+              {
+                "name": "f",
+                "model": [
+                  {
+                    "x": 0.5,
+                    "y": -0.5,
+                    "z": 0.9
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 550,
+                    "y": 550
+                  }
+                ]
+              }
+            ],
+            "key": "k1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FITTED",
+                "payload": {
+                  "key": "k1",
+                  "count": 6
+                }
+              }
+            ],
+            "neverEmits": [
+              "POSE_FIT_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-landmark-seen-nowhere-is-skipped",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "e",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": -1,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 600
+                  }
+                ]
+              },
+              {
+                "name": "f",
+                "model": [
+                  {
+                    "x": 0.5,
+                    "y": -0.5,
+                    "z": 0.9
+                  }
+                ],
+                "seen": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FITTED",
+                "payload": {
+                  "key": "",
+                  "count": 5
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-fewer-than-min-points-fails-too-few-points",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              }
+            ],
+            "key": "k2"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FIT_FAILED",
+                "payload": {
+                  "key": "k2",
+                  "reason": "too-few-points"
+                }
+              }
+            ],
+            "neverEmits": [
+              "POSE_FITTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-lower-min-points-lets-four-fit",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              }
+            ],
+            "minPoints": 4
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FITTED",
+                "payload": {
+                  "count": 4
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pair-seen-twice-adds-two-correspondences",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "e",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": -1,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 600
+                  }
+                ]
+              },
+              {
+                "name": "f",
+                "model": [
+                  {
+                    "x": 0.5,
+                    "y": -0.5,
+                    "z": 0.9
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 550,
+                    "y": 550
+                  }
+                ]
+              },
+              {
+                "name": "eye",
+                "model": [
+                  {
+                    "x": -0.5,
+                    "y": 0.2,
+                    "z": 0.8
+                  },
+                  {
+                    "x": 0.5,
+                    "y": 0.2,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 450,
+                    "y": 480
+                  },
+                  {
+                    "x": 550,
+                    "y": 480
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FITTED",
+                "payload": {
+                  "count": 8
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pair-seen-once-adds-one-correspondence",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "e",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": -1,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 600
+                  }
+                ]
+              },
+              {
+                "name": "f",
+                "model": [
+                  {
+                    "x": 0.5,
+                    "y": -0.5,
+                    "z": 0.9
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 550,
+                    "y": 550
+                  }
+                ]
+              },
+              {
+                "name": "eye",
+                "model": [
+                  {
+                    "x": -0.5,
+                    "y": 0.2,
+                    "z": 0.8
+                  },
+                  {
+                    "x": 0.5,
+                    "y": 0.2,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 550,
+                    "y": 480
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FITTED",
+                "payload": {
+                  "count": 7
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-model-facing-the-viewer-fits-when-facing-is-toward-the-viewer",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "e",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": -1,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 600
+                  }
+                ]
+              },
+              {
+                "name": "f",
+                "model": [
+                  {
+                    "x": 0.5,
+                    "y": -0.5,
+                    "z": 0.9
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 550,
+                    "y": 550
+                  }
+                ]
+              }
+            ],
+            "facing": {
+              "x": 0,
+              "y": 0,
+              "z": 1
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FITTED",
+                "payload": {
+                  "count": 6
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-facing-away-from-the-viewer-fails-none-facing",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": [
+              {
+                "name": "a",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0.5
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 400
+                  }
+                ]
+              },
+              {
+                "name": "c",
+                "model": [
+                  {
+                    "x": 1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 600,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "d",
+                "model": [
+                  {
+                    "x": -1,
+                    "y": 0,
+                    "z": 0
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 400,
+                    "y": 500
+                  }
+                ]
+              },
+              {
+                "name": "e",
+                "model": [
+                  {
+                    "x": 0,
+                    "y": -1,
+                    "z": 0.8
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 500,
+                    "y": 600
+                  }
+                ]
+              },
+              {
+                "name": "f",
+                "model": [
+                  {
+                    "x": 0.5,
+                    "y": -0.5,
+                    "z": 0.9
+                  }
+                ],
+                "seen": [
+                  {
+                    "x": 550,
+                    "y": 550
+                  }
+                ]
+              }
+            ],
+            "facing": {
+              "x": 0,
+              "y": 0,
+              "z": -1
+            },
+            "key": "k3"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FIT_FAILED",
+                "payload": {
+                  "key": "k3",
+                  "reason": "none-facing"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-no-landmarks-fails-too-few-points",
+      "steps": [
+        {
+          "event": "POSE_FIT",
+          "payload": {
+            "landmarks": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "POSE_FIT_FAILED",
+                "payload": {
+                  "key": "",
+                  "reason": "too-few-points"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

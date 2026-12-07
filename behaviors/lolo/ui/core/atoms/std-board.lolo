@@ -134,7 +134,7 @@ orbital BoardOrbital {
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (render-ui main { type: skeleton, variant: card })
-      OPEN_CARD -> viewing_card
+      OPEN_CARD -> viewing_card when @config.cardPanel
         (set @entity.currentId ?id)
         (when (validate/required ?title) (set @entity.currentTitle ?title))
         (when (validate/required ?description) (set @entity.currentDescription ?description))
@@ -858,6 +858,11 @@ orbital BoardOrbital {
         @label "What does a card's Open button do?"
         @description "The event a card's Open button sends with { id, row, title, description, stage, notes }. OPEN_CARD (the default) shows the board's own card panel; another event hands the card to the app, for example to open it in a side panel."
         @synonyms "open card, card click, open in panel"
+        @tier "presentation"
+      cardPanel : boolean = true
+        @label "Does the board show its own card panel?"
+        @description "true lets OPEN_CARD show the board's own card panel (the default); false leaves the board where it is, for an app that hands the card to a drawer through openEvent."
+        @synonyms "card panel, own card view, detached card, open in drawer"
         @tier "presentation"
       cardBodyOpens : boolean = false
         @label "Does clicking a card open it?"

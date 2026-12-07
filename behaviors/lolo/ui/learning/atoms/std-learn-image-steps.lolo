@@ -1,0 +1,173 @@
+app std-learn-image-steps [
+  version: "1.0.0",
+  description: "Generic stepped image-overlay instrument — an image with an ordered list of steps drawn over it as vector strokes, the image-backed sibling of std-learn-stepper. IMAGE_STEPS_SHOW { image, width, height, alt, steps, step } hands it the image (its URL and pixel size) and the steps, each a title, an instruction and strokes; a stroke is a polyline of points in image fractions (x and y each 0 to 1 from the top-left), open or closed, solid or dashed, in a color (a tone name, token or literal). The canvas takes its container's width and keeps the image's aspect; steps before the cursor stay drawn faded, the cursor step draws at full strength, later steps are hidden. Prev and Next move the cursor and clamp at either end, a photo toggle hides the image so only the strokes remain on the paper ground, and every move announces the stepped event { step, count }. All vocabulary (button labels, the step readout) is config-declared, so the same mechanism serves any stepped construction over a picture: drawing construction, anatomy layers, annotated diagrams, assembly steps."
+]
+;; @capabilities "stepped overlay on an image, construction lines over a reference, step through vector strokes, show or hide the photo under a drawing"
+
+type ImageStepsPoint = { x : number!, y : number! }
+type ImageStepsStroke = { points : [ImageStepsPoint]!, closed : boolean!, dashed : boolean!, color : string! }
+type ImageStepsStep = { title : string!, instruction : string!, strokes : [ImageStepsStroke]! }
+
+orbital LearnImageStepsOrbital {
+  entity LearnImageSteps [runtime] {
+    id : string!
+    image : string @description "The image's URL; empty until shown." = ""
+    imageWidth : number @description "The image's pixel width." = 0
+    imageHeight : number @description "The image's pixel height." = 0
+    alt : string @description "What assistive technology announces for the image." = ""
+    steps : [ImageStepsStep] @description "The ordered steps." = []
+    step : number @description "The cursor: the index of the step drawn at full strength." = 0
+    photo : boolean @description "Whether the image shows under the strokes." = true
+    viewW : number @description "The canvas's measured CSS width; 0 until measured." = 0
+  }
+
+  trait LearnImageSteps -> LearnImageSteps [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      IMAGE_STEPS_SHOW -> ready
+        (set @entity.image ?image)
+        (set @entity.imageWidth ?width)
+        (set @entity.imageHeight ?height)
+        (set @entity.alt ?alt)
+        (set @entity.steps ?steps)
+        (set @entity.step (math/max 0 (math/min (- (array/len ?steps) 1) (default ?step 0))))
+        (set @entity.photo true)
+        (emit IMAGE_STEPS_PAINT {})
+        (emit @config.stepped { step: @entity.step, count: (array/len @entity.steps) })
+      IMAGE_STEPS_NEXT -> ready when (< (+ @entity.step 1) (array/len @entity.steps))
+        (set @entity.step (+ @entity.step 1))
+        (emit IMAGE_STEPS_PAINT {})
+        (emit @config.stepped { step: @entity.step, count: (array/len @entity.steps) })
+      IMAGE_STEPS_NEXT -> ready when (>= (+ @entity.step 1) (array/len @entity.steps))
+      IMAGE_STEPS_PREV -> ready when (> @entity.step 0)
+        (set @entity.step (- @entity.step 1))
+        (emit IMAGE_STEPS_PAINT {})
+        (emit @config.stepped { step: @entity.step, count: (array/len @entity.steps) })
+      IMAGE_STEPS_PREV -> ready when (<= @entity.step 0)
+      IMAGE_STEPS_PHOTO -> ready
+        (set @entity.photo (not @entity.photo))
+        (emit IMAGE_STEPS_PAINT {})
+      IMAGE_STEPS_RESIZED -> ready when (!= ?width @entity.viewW)
+        (set @entity.viewW ?width)
+        (emit IMAGE_STEPS_PAINT {})
+      IMAGE_STEPS_RESIZED -> ready when (= ?width @entity.viewW)
+      IMAGE_STEPS_PAINT -> ready when (and (> @entity.imageWidth 0) (> (array/len @entity.steps) 0))
+        (let (
+            (w (if (> @entity.viewW 0) @entity.viewW @config.initialWidth))
+            (h (* (if (> @entity.viewW 0) @entity.viewW @config.initialWidth) (/ @entity.imageHeight @entity.imageWidth)))
+            (count (array/len @entity.steps))
+            (cur (default (array/nth @entity.steps @entity.step) { title: "", instruction: "", strokes: [] })))
+          (render-ui @config.slot {
+            type: stack
+            direction: vertical
+            gap: md
+            children: [
+              { type: canvas, mode: "2d", projection: "free", painter: "orbital", role: "img", ariaLabel: @entity.alt, camera: { mode: "top-down", zoom: 1 }, fillContainer: "width", worldWidth: @w, worldHeight: @h, backgroundColor: @config.paper, resizeEvent: "IMAGE_STEPS_RESIZED",
+                children: (array/concat
+                  (if @entity.photo [{ type: draw-sprite, id: "image-steps:image", anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @w, height: @h, opacity: @config.photoOpacity, asset: { url: @entity.image } }] [])
+                  (array/flatten (array/map (array/range (+ @entity.step 1)) (fn si
+                    (array/map (array/range (array/len (object/get (default (array/nth @entity.steps @si) { title: "", instruction: "", strokes: [] }) strokes []))) (fn k
+                      (let ((s (default (array/nth (object/get (default (array/nth @entity.steps @si) { title: "", instruction: "", strokes: [] }) strokes []) @k) { points: [], closed: false, dashed: false, color: "" })))
+                        { type: draw-shape, id: (str/concat "image-steps:" @si ":" @k), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ 1 @si) },
+                          d: (str/concat (str/join (array/map (array/range (array/len @s.points)) (fn i (let ((p (default (array/nth @s.points @i) { x: 0, y: 0 }))) (str/concat (if (= @i 0) "M " "L ") (* @p.x @w) " " (* @p.y @h))))) " ") (if @s.closed " Z" "")),
+                          fill: "", stroke: @s.color, strokeWidth: (if (= @si @entity.step) @config.strokeWidth (* @config.strokeWidth 0.75)), strokeDash: (if @s.dashed [@config.dashLength, @config.dashLength] []), opacity: (if (= @si @entity.step) 1 @config.pastOpacity), hit: false }))))))) },
+              { type: typography, variant: caption, color: muted, content: (str/replace (str/replace @config.stepReadout "{step}" (str/concat (+ @entity.step 1))) "{count}" (str/concat @count)) },
+              { type: typography, variant: h3, content: @cur.title },
+              { type: typography, variant: body, content: @cur.instruction },
+              { type: stack, direction: horizontal, justify: between, children: [
+                { type: button, variant: ghost, icon: arrow-left, label: @config.prevLabel, action: IMAGE_STEPS_PREV, disabled: (<= @entity.step 0) },
+                { type: button, variant: secondary, icon: (if @entity.photo eye-off eye), label: (if @entity.photo @config.hidePhotoLabel @config.showPhotoLabel), action: IMAGE_STEPS_PHOTO },
+                { type: button, variant: primary, icon: arrow-right, label: @config.nextLabel, action: IMAGE_STEPS_NEXT, disabled: (>= (+ @entity.step 1) @count) }
+              ] }
+            ]
+          }))
+      IMAGE_STEPS_PAINT -> ready when (not (and (> @entity.imageWidth 0) (> (array/len @entity.steps) 0)))
+        (render-ui @config.slot null)
+    }
+
+    emits {
+      IMAGE_STEPS_PAINT -> internal {}
+        @description "Repaint the image, the strokes and the controls."
+        @tier "internal"
+      @config.stepped -> external {
+        step : number!
+        count : number!
+      }
+        @description "The cursor moved (or new steps were shown): the cursor's index and how many steps there are, so a lesson can track progress or mark the last step done."
+        @tier "domain"
+    }
+
+    listens {
+      IMAGE_STEPS_SHOW -> input { image : string!  width : number!  height : number!  alt : string!  steps : [ImageStepsStep]!  step : number? }
+        @description "Show this image and these steps, the cursor at step (clamped; the first when absent), the photo on."
+        @synonyms "show construction, load overlay, show steps over image"
+      IMAGE_STEPS_NEXT -> input {}
+        @description "Move the cursor to the next step; does nothing on the last."
+        @synonyms "next step, forward"
+      IMAGE_STEPS_PREV -> input {}
+        @description "Move the cursor to the previous step; does nothing on the first."
+        @synonyms "previous step, back"
+      IMAGE_STEPS_PHOTO -> input {}
+        @description "Show or hide the image under the strokes."
+        @synonyms "toggle photo, hide reference, show reference"
+      IMAGE_STEPS_RESIZED { width : number!  height : number! }
+        @description "The canvas's measured CSS size; the drawing rescales to the width."
+      IMAGE_STEPS_PAINT {}
+    }
+
+    config {
+      slot : slot = main
+        @label "Slot"
+        @description "Where the instrument renders."
+        @tier "presentation"
+      initialWidth : number = 640
+        @label "Initial width"
+        @description "The drawing width in CSS px used until the canvas has measured its container."
+        @tier "presentation"
+      paper : string = "card"
+        @label "Paper"
+        @description "The canvas ground under the image (a tone name, token or literal); it is all that shows when the photo is hidden."
+        @tier "presentation"
+      photoOpacity : number = 1
+        @label "Photo opacity"
+        @description "How strongly the image shows under the strokes, 0 to 1."
+        @tier "presentation"
+      strokeWidth : number = 3
+        @label "Stroke width"
+        @description "The cursor step's stroke width in CSS px; earlier steps draw at three quarters of it."
+        @tier "presentation"
+      pastOpacity : number = 0.45
+        @label "Earlier steps opacity"
+        @description "How strongly the steps before the cursor show, 0 to 1."
+        @tier "presentation"
+      dashLength : number = 6
+        @label "Dash length"
+        @description "Dash and gap length in CSS px for a dashed stroke."
+        @tier "presentation"
+      stepReadout : string = "Step {step} of {count}"
+        @label "Step readout"
+        @description "The line above the step's title; {step} is the cursor's number from 1 and {count} the number of steps."
+        @tier "presentation"
+      prevLabel : string = "Back"
+        @label "Back label"
+        @tier "presentation"
+      nextLabel : string = "Next"
+        @label "Next label"
+        @tier "presentation"
+      hidePhotoLabel : string = "Hide photo"
+        @label "Hide photo label"
+        @tier "presentation"
+      showPhotoLabel : string = "Show photo"
+        @label "Show photo label"
+        @tier "presentation"
+      stepped : event = IMAGE_STEPS_STEPPED
+        @label "Stepped event"
+        @description "The event every cursor move announces with { step, count }."
+        @tier "domain"
+    }
+  }
+
+  page "/learn-image-steps" as LearnImageStepsPage -> LearnImageSteps
+}

@@ -28,6 +28,7 @@ type AgentToolInput = {
   roles : [string]!
   payload : [AgentToolField]
   fireAndForget : boolean
+  confirm : boolean
   reports : [string]
 }
 type AgentToolRead = {
@@ -146,6 +147,11 @@ orbital AgentProposalOrbital {
       @description "On, the idle panel lets the person type what the agent works from. Off, the panel renders nothing until the app starts it with PROPOSAL_REQUESTED."
       @synonyms "start form, input box, manual start"
       @tier "presentation"
+    runContextFromPage : boolean = false
+      @label "Scope each run to the page it is opened on?"
+      @description "On, the page's `:id` (the record the page shows, such as a client) is kept on the run when the panel opens and travels with PROPOSAL_APPROVED as `runContext`, so the app commits the result under that record and lists approved results with the same parent field. Off, `runContext` is empty."
+      @synonyms "scope to record, per client, parent id, page scope"
+      @tier "domain"
     title : string = (i18n/t "proposal")
       @label "Panel heading"
       @tier "presentation"
@@ -200,6 +206,7 @@ orbital AgentProposalOrbital {
     summary : string @description "The proposal in a few lines." = ""
     items : [Map string string] @description "The proposed items." = []
     error : string @description "Why the last run failed." = ""
+    runContext : string @description "The id of the page's record the run is scoped to (runContextFromPage), empty otherwise." = ""
   }
 
   trait AgentProposalWorkflow -> AgentProposalRun {
@@ -229,6 +236,9 @@ orbital AgentProposalOrbital {
         @tier "presentation"
       fieldsForItems : [ProposalField] = @config.itemFields
         @label "Which item values are shown?"
+        @tier "domain"
+      scopeToPage : boolean = @config.runContextFromPage
+        @label "Scope each run to the page it is opened on?"
         @tier "domain"
       inputText : string = @config.inputLabel
         @label "Start form label"
@@ -299,6 +309,7 @@ orbital AgentProposalOrbital {
         }))
         (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
       INPUT_CHANGED -> idle
         (set @entity.input (default ?value ""))
       CLOSE -> idle
@@ -587,7 +598,7 @@ orbital AgentProposalOrbital {
         (set @entity.summary (default ?summary ""))
         (set @entity.items ?items)
       APPROVE -> idle when (== @config.slot main)
-        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items } })
+        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
       APPROVE -> idle when (!= @config.slot main)
         (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items } })
         (when @config.painting (render-ui @config.slot null))
@@ -703,6 +714,7 @@ orbital AgentProposalOrbital {
         @tier "domain"
       PROPOSAL_APPROVED -> external {
         proposal : ProposalPayload!
+        runContext : string
       }
         @description "The person approved the proposal as it stands. The app commits it; nothing has been written."
         @synonyms "approved, accepted, confirmed, go ahead, commit"
@@ -726,6 +738,10 @@ orbital AgentProposalOrbital {
     }
 
     listens {
+      INIT {
+        id : string
+      }
+        @description "The page mounted; on a detail page the route's :id arrives here."
       PROPOSAL_REQUESTED {
         input : string!
         context : string

@@ -1,7 +1,7 @@
 app std-wikimedia [
   version: "1.0.0",
-  description: "std-wikimedia — redirect-resolved Wikipedia page lookup through the keyless MediaWiki API (en.wikipedia.org). WIKIMEDIA_GET_PAGE answers WIKIMEDIA_PAGE_RESULT with the page title, a one-line description, the Commons thumbnail and the lead-section extract; a blank title, a missing page or a non-2xx reply answers an empty page.",
-  egress: ["https://en.wikipedia.org"]
+  description: "std-wikimedia — redirect-resolved Wikipedia page lookup and Wikimedia Commons image search through the keyless MediaWiki API. WIKIMEDIA_GET_PAGE answers WIKIMEDIA_PAGE_RESULT with the page title, a one-line description, the Commons thumbnail and the lead-section extract; a blank title, a missing page or a non-2xx reply answers an empty page. WIKIMEDIA_SEARCH_IMAGES answers WIKIMEDIA_IMAGES_RESULT with the matching Commons bitmaps in search order, each with its creator and license for attribution.",
+  egress: ["https://en.wikipedia.org", "https://commons.wikimedia.org"]
 ]
 uses Fetch from "std/behaviors/std-http-fetch"
 type HttpHeader = { name : string!, value : string! }
@@ -9,6 +9,13 @@ type WikimediaThumbnail = { source : string, width : number, height : number }
 type WikimediaPage = { pageid : number, ns : number, title : string, description : string?, extract : string?, thumbnail : WikimediaThumbnail?, missing : string }
 type WikimediaQuery = { pages : Map string WikimediaPage }
 type WikimediaReply = { batchcomplete : string, query : WikimediaQuery }
+type CommonsMetaValue = { value : string }
+type CommonsExtMetadata = { LicenseShortName : CommonsMetaValue?, LicenseUrl : CommonsMetaValue?, Artist : CommonsMetaValue? }
+type CommonsImageInfo = { url : string, thumburl : string?, width : number, height : number, descriptionurl : string, extmetadata : CommonsExtMetadata? }
+type CommonsFile = { pageid : number!, title : string!, index : number!, imageinfo : [CommonsImageInfo]? }
+type CommonsQuery = { pages : Map string CommonsFile }
+type CommonsReply = { query : CommonsQuery? }
+type ReferenceImage = { id : string!, title : string!, imageUrl : string!, previewUrl : string!, width : number!, height : number!, creator : string!, license : string!, licenseUrl : string!, landingUrl : string!, source : string! }
 orbital WikimediaOrbital {
   entity WikimediaLookup [runtime] {
     id : string!
@@ -21,6 +28,16 @@ orbital WikimediaOrbital {
     }
     listens {
       WikimediaClient.WIKIMEDIA_HTTP_SEND -> HTTP_SEND
+    }
+  }
+
+  trait CommonsFetch = Fetch.traits.HttpFetch {
+    config {
+      origin: "https://commons.wikimedia.org"
+      timeoutMs: 8000
+    }
+    listens {
+      WikimediaClient.WIKIMEDIA_COMMONS_SEND -> HTTP_SEND
     }
   }
 
@@ -47,6 +64,22 @@ orbital WikimediaOrbital {
               (if (validate/required (object/get @page extract null)) { extract: (str/trim (str/slice (object/get @page extract "") 0 2000)) } {})))))
       WIKIMEDIA_PAGE_FAILED -> idle
         (emit WIKIMEDIA_PAGE_FAILURE { error: @payload.error, kind: @payload.kind })
+
+      WIKIMEDIA_SEARCH_IMAGES -> idle when (!= (str/trim @payload.query) "")
+        (emit WIKIMEDIA_COMMONS_SEND { key: (if (= (default @payload.key "") "") "images" (default @payload.key "images")), method: "GET", target: (str/concat "/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=" (default @payload.limit @config.imageLimit) "&gsrsearch=" (str/encode-uri-component (str/concat (str/trim @payload.query) " filetype:bitmap")) "&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=LicenseShortName|LicenseUrl|Artist&iiurlwidth=" @config.previewWidth), headers: [{ name: "Accept", value: "application/json" }, { name: "User-Agent", value: @config.userAgent }], body: (bytes/from-string ""), stream: "none" })
+      WIKIMEDIA_SEARCH_IMAGES -> idle when (= (str/trim @payload.query) "")
+        (emit WIKIMEDIA_IMAGES_RESULT { images: [], key: (default @payload.key "") })
+      WIKIMEDIA_IMAGES_REPLIED -> idle when (or (< @payload.status 200) (>= @payload.status 300))
+        (emit WIKIMEDIA_IMAGES_FAILURE { error: (str/concat "Commons answered " @payload.status), kind: "status", key: (default @payload.key "") })
+      WIKIMEDIA_IMAGES_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300))
+        (let ((images (array/map
+            (array/filter (array/sort (object/values (object/get (object/get (default (json/parse (default (bytes/to-string @payload.body) "") CommonsReply) {}) query {}) pages {})) "index" "asc")
+              (fn p (> (array/len (object/get @p imageinfo [])) 0)))
+            (fn p (let ((ii (default (array/first (object/get @p imageinfo [])) {})) (meta (object/get @ii extmetadata {})))
+              { id: (str/concat "commons:" @p.pageid), title: (str/replace-pattern (str/replace-pattern @p.title "^File:" "") "\\.[A-Za-z0-9]+$" ""), imageUrl: (object/get @ii url ""), previewUrl: (object/get @ii thumburl (object/get @ii url "")), width: (object/get @ii width 0), height: (object/get @ii height 0), creator: (str/trim (str/replace-pattern (object/get (object/get @meta Artist {}) value "") "<[^>]*>" "")), license: (object/get (object/get @meta LicenseShortName {}) value ""), licenseUrl: (object/get (object/get @meta LicenseUrl {}) value ""), landingUrl: (object/get @ii descriptionurl ""), source: "commons" })))))
+          (emit WIKIMEDIA_IMAGES_RESULT { images: @images, key: (default @payload.key "") }))
+      WIKIMEDIA_IMAGES_FAILED -> idle
+        (emit WIKIMEDIA_IMAGES_FAILURE { error: @payload.error, kind: @payload.kind, key: (default @payload.key "") })
     }
 
     emits {
@@ -66,6 +99,31 @@ orbital WikimediaOrbital {
         @description "The Wikipedia call never produced a reply: error text and kind (timeout, failed or refused)."
         @synonyms "wikipedia unreachable, lookup failed"
         @tier "primary"
+      WIKIMEDIA_IMAGES_RESULT -> external {
+        images : [ReferenceImage]!
+        key : string!
+      }
+        @description "The Commons bitmaps matching the search, in search order: id, title (file name without prefix or extension), original and preview URLs, size, creator (plain text), license short name and URL, and the file's description page for attribution; empty for a blank query or no match. key echoes the search's key."
+        @synonyms "commons images, reference images, image search results, free images"
+        @tier "primary"
+      WIKIMEDIA_IMAGES_FAILURE -> external {
+        error : string!
+        kind : string!
+        key : string!
+      }
+        @description "The Commons search failed: a non-2xx reply (kind status) or no reply (timeout, failed or refused)."
+        @synonyms "commons search failed, image search failed"
+        @tier "primary"
+      WIKIMEDIA_COMMONS_SEND {
+        key : string!
+        method : string!
+        target : string!
+        headers : [HttpHeader]!
+        body : bytes!
+        stream : string!
+      }
+        @description "Internal: one Commons request, for the Commons fetch."
+        @tier "internal"
       WIKIMEDIA_HTTP_SEND {
         key : string!
         method : string!
@@ -97,6 +155,26 @@ orbital WikimediaOrbital {
       }
       WikimediaFetch.HTTP_REPLIED -> WIKIMEDIA_PAGE_REPLIED
       WikimediaFetch.HTTP_FAILED -> WIKIMEDIA_PAGE_FAILED
+      WIKIMEDIA_SEARCH_IMAGES -> input {
+        query : string!
+        limit : number?
+        key : string?
+      }
+        @description "Search Wikimedia Commons for bitmap images (photos, paintings, drawings) matching the query; key is echoed on the result (\"images\" when absent)."
+        @synonyms "search commons, find free images, reference image search"
+      WIKIMEDIA_IMAGES_REPLIED {
+        key : string!
+        status : number!
+        headers : Map string string
+        body : bytes!
+      }
+      WIKIMEDIA_IMAGES_FAILED {
+        key : string
+        error : string!
+        kind : string!
+      }
+      CommonsFetch.HTTP_REPLIED -> WIKIMEDIA_IMAGES_REPLIED
+      CommonsFetch.HTTP_FAILED -> WIKIMEDIA_IMAGES_FAILED
     }
 
     config {
@@ -105,8 +183,16 @@ orbital WikimediaOrbital {
         @description "Descriptive User-Agent header sent with every Wikipedia request."
         @synonyms "user agent, client id, request identity"
         @tier "infra"
+      imageLimit : number = 10
+        @label "Images per search"
+        @description "How many Commons files a search answers when the search names no limit (the API allows at most 50)."
+        @synonyms "result count, page size"
+      previewWidth : number = 1024
+        @label "Preview width"
+        @description "Pixel width of each image's preview URL."
+        @synonyms "thumbnail width, image size"
     }
   }
 
-  page boot as WikimediaPage -> WikimediaClient, WikimediaFetch
+  page boot as WikimediaPage -> WikimediaClient, WikimediaFetch, CommonsFetch
 }

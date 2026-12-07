@@ -7,6 +7,7 @@ uses Spec from "almadar-std/llm-provider"
 type LlmProvider = "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" | "orbgen" | "masar" | "lmstudio"
 type LlmEmbedProvider = "openrouter" | "openai" | "lmstudio"
 type LlmImage = { mediaType : string!, data : string! }
+type LlmPoint = { label : string!, x : number!, y : number! }
 type LlmJob = { stream : boolean, action : string!, attempt : number!, system : string!, user : string!, base : string!, model : string!, temperature : number!, maxTokens : number!, categories : [string], itemIds : [string], callKey : string, images : [LlmImage], ck : string }
 type LlmCacheControl = { type : string! }
 type LlmImageUrl = { url : string! }
@@ -523,7 +524,7 @@ orbital LlmOrbital {
       LLM_CHAT_ERROR -> idle when (= (json/parse @payload.job LlmJob) null)
         (emit LLM_FAILED { code: "INVALID_JOB", message: @payload.message, key: "" })
       LLM_CHAT_ERROR -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "classifyMany")
-          (or (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
+          (or (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate") (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
               (>= (object/get (default (json/parse @payload.job LlmJob) {}) attempt 0) 2)
               (str/includes (str/lower @payload.message) "rate limit") (str/includes (str/lower @payload.message) "429") (str/includes (str/lower @payload.message) "quota exceeded")))
         (emit LLM_FAILED { code: "", message: @payload.message, key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "") })
@@ -531,7 +532,7 @@ orbital LlmOrbital {
           (or (>= (object/get (default (json/parse @payload.job LlmJob) {}) attempt 0) 2)
               (str/includes (str/lower @payload.message) "rate limit") (str/includes (str/lower @payload.message) "429") (str/includes (str/lower @payload.message) "quota exceeded")))
         (emit LLM_FAILED { code: "SERVICE_ERROR", message: (str/concat "The model's reply could not be read as verdicts: " @payload.message), key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "") })
-      LLM_CHAT_ERROR -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
+      LLM_CHAT_ERROR -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate") (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
           (< (object/get (default (json/parse @payload.job LlmJob) {}) attempt 0) 2)
           (not (str/includes (str/lower @payload.message) "rate limit")) (not (str/includes (str/lower @payload.message) "429")) (not (str/includes (str/lower @payload.message) "quota exceeded")))
         (emit LLM_CHAT_SEND {
@@ -565,7 +566,33 @@ orbital LlmOrbital {
         (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.job LlmJob) {}) model "") " action=generate inputTokens=" (default @payload.inputTokens 0) " outputTokens=" (default @payload.outputTokens 0)) "info")
         (when (!= (object/get (default (json/parse @payload.job LlmJob) {}) ck "") "")
           (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.job LlmJob) {}) ck ""), result: @payload.content }))
-      LLM_CHAT_CONTENT -> idle when (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate")
+      LLM_CHAT_CONTENT -> idle when (= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point")
+        (emit LLM_POINT_RESULT {
+          points: (array/map
+            (default (str/find-pattern @payload.content "(mention=\"[^\"]*\"[^>]*>|[^\\n<>:]+:\\s*<point[^>]*>|<point>)\\s*\\(\\s*[0-9]+\\s*,\\s*[0-9]+\\s*\\)") [])
+            (fn m (let ((t @m.text) (ns (default (str/find-pattern @m.text "[0-9]+") [])))
+              {
+                label: (if (str/startsWith @t "<point>") "" (if (str/includes @t "mention=\"")
+                  (default (array/first (str/split (default (array/nth (str/split @t "mention=\"") 1) "") "\"")) "")
+                  (str/trim (default (array/first (str/split @t ":")) "")))),
+                x: (default (str/to-number (object/get (default (array/nth @ns (- (array/len @ns) 2)) {}) text "0")) 0),
+                y: (default (str/to-number (object/get (default (array/last @ns) {}) text "0")) 0)
+              }))),
+          usage: {
+            promptTokens: (if (= @payload.inputTokens null) 0 @payload.inputTokens),
+            completionTokens: (if (= @payload.outputTokens null) 0 @payload.outputTokens),
+            totalTokens: (+ (if (= @payload.inputTokens null) 0 @payload.inputTokens) (if (= @payload.outputTokens null) 0 @payload.outputTokens))
+          },
+          key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "")
+        })
+        (emit LLM_USAGE_REPORTED {
+          provider: @config.provider,
+          model: (object/get (default (json/parse @payload.job LlmJob) {}) model ""),
+          action: "point",
+          inputTokens: (default @payload.inputTokens 0),
+          outputTokens: (default @payload.outputTokens 0)
+        })
+      LLM_CHAT_CONTENT -> idle when (and (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "generate") (!= (object/get (default (json/parse @payload.job LlmJob) {}) action "") "point"))
         (emit LLM_CHAT_STRIPPED {
           job: @payload.job,
           text: (let ((parts (str/split @payload.content "</think>")))
@@ -1294,6 +1321,14 @@ orbital LlmOrbital {
       }
         @description "The JSON text the model extracted, for the caller to read with json/parse under its own shape."
         @synonyms "extracted data, structured data, parsed fields"
+        @tier "primary"
+      LLM_POINT_RESULT -> external {
+        points : [LlmPoint]!
+        usage : { promptTokens : number!, completionTokens : number!, totalTokens : number! }!
+        key : string
+      }
+        @description "The points a pointing model (Perceptron) marked in the image, in its reply order: each the label the model gave it and its x and y on a 0-1000 grid from the top-left corner (x across the width, y down the height). A reply with no point tags answers an empty list."
+        @synonyms "keypoints, landmarks, image points, pointing"
         @tier "primary"
       LLM_CALL_TOOLS_RESULT -> external {
         reply : string!

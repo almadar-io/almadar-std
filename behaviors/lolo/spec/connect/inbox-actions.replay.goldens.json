@@ -192,6 +192,147 @@
           }
         }
       ]
+    },
+    {
+      "id": "subject-click-on-the-open-action-emits-the-subject-instead-of-navigating",
+      "config": {
+        "subjectClick": true,
+        "subjectClickEvent": "SUBJECT_OPENED"
+      },
+      "steps": [
+        {
+          "trait": "InboxActions",
+          "from": "idle",
+          "event": "OPEN_NOTIFICATION",
+          "payload": {
+            "id": "n1",
+            "row": {
+              "id": "n1",
+              "recipient": "u1",
+              "message": "Ana approved",
+              "read": false,
+              "link": "/clients?open=client:c7",
+              "subjectKind": "client",
+              "subjectId": "c7"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NOTIFICATION_READ",
+                "payload": {
+                  "notificationId": "n1"
+                }
+              },
+              {
+                "event": "SUBJECT_OPENED",
+                "payload": {
+                  "kind": "client",
+                  "id": "c7"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-subject-click-on-without-a-subject-still-navigates-to-the-link",
+      "config": {
+        "subjectClick": true,
+        "subjectClickEvent": "SUBJECT_OPENED"
+      },
+      "steps": [
+        {
+          "trait": "InboxActions",
+          "from": "idle",
+          "event": "OPEN_NOTIFICATION",
+          "payload": {
+            "id": "n1",
+            "row": {
+              "id": "n1",
+              "recipient": "u1",
+              "message": "Ana approved",
+              "read": false,
+              "link": "/clients?open=client:c7",
+              "subjectKind": "",
+              "subjectId": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NOTIFICATION_READ",
+                "payload": {
+                  "notificationId": "n1"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "persist"
+              },
+              {
+                "type": "navigate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-subject-click-off-the-open-action-navigates-even-with-a-subject",
+      "config": {
+        "subjectClick": false
+      },
+      "steps": [
+        {
+          "trait": "InboxActions",
+          "from": "idle",
+          "event": "OPEN_NOTIFICATION",
+          "payload": {
+            "id": "n1",
+            "row": {
+              "id": "n1",
+              "recipient": "u1",
+              "message": "Ana approved",
+              "read": false,
+              "link": "/clients?open=client:c7",
+              "subjectKind": "client",
+              "subjectId": "c7"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NOTIFICATION_READ",
+                "payload": {
+                  "notificationId": "n1"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "persist"
+              },
+              {
+                "type": "navigate"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

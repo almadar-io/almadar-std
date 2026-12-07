@@ -113,7 +113,7 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
           }]
         })
-      LAYOUT_MOUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+      LAYOUT_MOUNTED -> composing when (and (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener ""))) (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
         (set @entity.layoutRoute (default ?route ""))
         (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
@@ -151,7 +151,7 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
           }]
         })
-      LAYOUT_MOUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
+      LAYOUT_MOUNTED -> composing when (and (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener ""))) (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))))
         (set @entity.layoutRoute (default ?route ""))
         (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
@@ -329,8 +329,8 @@ orbital AppLayoutOrbital {
       LOCALE_REFUSED { error : string!, kind : string! }
         @description "The picked code is not one of the program's locales."
         @tier "internal"
-      LAYOUT_MOUNTED { route : string! }
-        @description "A route mount named the path it opened (the $MOUNT payload), for the language buttons."
+      LAYOUT_MOUNTED { route : string!, traits : [string]?, listener : string? }
+        @description "A route mount named the path it opened (the $MOUNT payload), for the language buttons; a layout runs it only when it is one of the mounted page's traits (listener), or when the host names no listener."
         @tier "internal"
       $MOUNT -> LAYOUT_MOUNTED
       UNREAD_COUNTED {

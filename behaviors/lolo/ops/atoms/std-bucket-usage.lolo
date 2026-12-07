@@ -1,0 +1,226 @@
+app std-bucket-usage [
+  version: "1.0.0",
+  env: ["STORAGE_S3_HOST", "STORAGE_S3_REGION", "STORAGE_ACCESS_KEY_ID", "STORAGE_PUBLIC_URL"],
+  net: { env STORAGE_S3_HOST, 443: [tcp] },
+  description: "std-bucket-usage — how much each object-storage bucket holds, per key prefix, read through std-storage. The buckets knob names the buckets to read; at INIT, then every intervalMs (0 reads only on ask) and whenever BUCKET_USAGE_READ is asked, it lists every bucket in turn, all pages of its keys (a truncated page asks the next with the continuation token), and sums objects and bytes per prefix, a prefix being the first depth '/'-separated segments of a key followed by '/' (depth 2 groups logs/remote/2026/x.gz as logs/remote/; a key with fewer folders than depth takes the folders it has, and a key at the root has the empty prefix), and per bucket. The bucket of each list is passed in the STORAGE_DO_LIST payload, so one StorageClient and one store host serve every bucket (the store addresses the bucket in the path); a bucket whose list fails (the store refuses it or cannot be reached) keeps its error text, with no figures, and the next bucket is still read. A read asked while one runs is ignored, as is a read with no buckets. When every bucket is read the result is kept in the entity and BUCKET_USAGE_SHOWN { readAt, buckets } is emitted, each bucket { bucket, objects, bytes, prefixes: [{ prefix, objects, bytes }], error }; BUCKET_USAGE_READING is emitted when a read begins. The interval is checked once a minute, so a read starts within a minute of the period passing. The store's host, region, access key id and public url are the STORAGE_S3_HOST, STORAGE_S3_REGION, STORAGE_ACCESS_KEY_ID and STORAGE_PUBLIC_URL environment variables and its secret the STORAGE_SECRET_ACCESS_KEY credential, as std-storage reads them; a composer that names its own overrides the StorageGate, StorageSigner and StorageHttp configs and the app's env and net grants. The client view draws one card per bucket: its name, object count, total size, a dense table of its prefixes largest first, an error alert, and a Refresh button. Subject-agnostic: it knows nothing of what the buckets hold."
+]
+;; @capabilities "object storage usage per bucket and key prefix, bucket size, how many objects and bytes each prefix holds, storage usage board"
+uses Storage from "std/behaviors/std-storage"
+
+type HttpHeader = { name : string!, value : string! }
+type StorageFile = { name : string, size : number, type : string, content : string }
+type StorageKey = { key : string!, size : number!, lastModified : number! }
+type BuPrefix = { prefix : string!, objects : number!, bytes : number! }
+type BuBucket = { bucket : string!, objects : number!, bytes : number!, prefixes : [BuPrefix]!, error : string! }
+
+orbital BucketUsageOrbital {
+  entity BucketUsageRun [runtime] {
+    id : string!
+    readAt : instant? = null
+    reading : boolean = false
+    buckets : [BuBucket] = []
+    index : number = 0
+    current : [BuPrefix] @description "The prefixes of the bucket in flight, summed so far." = []
+    currentObjects : number = 0
+    currentBytes : number = 0
+  }
+
+  trait BucketUsage -> BucketUsageRun [server] {
+    config {
+      buckets : [string] = []
+        @label "Buckets"
+        @description "The buckets to read, in turn."
+        @tier "domain"
+      depth : number = 2
+        @label "Prefix depth"
+        @description "How many '/'-separated key segments make a prefix: 2 groups logs/remote/x.gz as logs/remote/."
+        @tier "domain"
+      intervalMs : number = 3600000
+        @label "Re-read period"
+        @description "Milliseconds between reads, checked once a minute; 0 reads only when asked."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit BU_START {})
+      BUCKET_USAGE_READ -> ready
+        (emit BU_START {})
+      BU_START -> ready when (and (not @entity.reading) (> (array/len @config.buckets) 0))
+        (set @entity.reading true)
+        (set @entity.buckets [])
+        (set @entity.index 0)
+        (emit BUCKET_USAGE_READING {})
+        (emit BU_BUCKET {})
+      BU_START -> ready when (or @entity.reading (= (array/len @config.buckets) 0))
+
+      BU_BUCKET -> ready when (and @entity.reading (< @entity.index (array/len @config.buckets)))
+        (set @entity.current [])
+        (set @entity.currentObjects 0)
+        (set @entity.currentBytes 0)
+        (emit BU_PAGE { token: "" })
+      BU_BUCKET -> ready when (and @entity.reading (>= @entity.index (array/len @config.buckets)))
+        (set @entity.reading false)
+        (set @entity.readAt @now)
+        (emit BUCKET_USAGE_SHOWN { readAt: @now, buckets: @entity.buckets })
+      BU_BUCKET -> ready when (not @entity.reading)
+      BU_PAGE -> ready when @entity.reading
+        (emit STORAGE_LIST { requestId: "usage", bucket: (default (array/nth @config.buckets @entity.index) ""), prefix: "", maxKeys: 1000, continuationToken: ?token })
+      BU_PAGE -> ready when (not @entity.reading)
+
+      BU_LISTED -> ready when @entity.reading
+        (set @entity.currentObjects (+ @entity.currentObjects (array/len ?keys)))
+        (set @entity.currentBytes (+ @entity.currentBytes (array/sum ?keys "size")))
+        (set @entity.current (array/reduce ?keys @entity.current (fn acc k
+          (let ((segs (str/split @k.key "/")))
+            (let ((p (let ((n (math/min @config.depth (- (array/len @segs) 1)))) (if (<= @n 0) "" (str/concat (str/join (array/slice @segs 0 @n) "/") "/")))))
+              (if (array/includes (array/map @acc (fn a @a.prefix)) @p)
+                (array/map @acc (fn a (if (= @a.prefix @p) (let ((u : BuPrefix { prefix: @a.prefix, objects: (+ @a.objects 1), bytes: (+ @a.bytes @k.size) })) @u) @a)))
+                (array/append @acc (let ((u : BuPrefix { prefix: @p, objects: 1, bytes: @k.size })) @u))))))))
+        (if (and ?truncated (!= (default ?nextToken "") ""))
+          (emit BU_PAGE { token: (default ?nextToken "") })
+          (do
+            (set @entity.buckets (array/append @entity.buckets (let ((b : BuBucket { bucket: (default (array/nth @config.buckets @entity.index) ""), objects: @entity.currentObjects, bytes: @entity.currentBytes, prefixes: @entity.current, error: "" })) @b)))
+            (set @entity.index (+ @entity.index 1))
+            (emit BU_BUCKET {})))
+      BU_LISTED -> ready when (not @entity.reading)
+
+      BU_STORE_FAILED -> ready when @entity.reading
+        (set @entity.buckets (array/append @entity.buckets (let ((b : BuBucket { bucket: (default (array/nth @config.buckets @entity.index) ""), objects: 0, bytes: 0, prefixes: [], error: ?message })) @b)))
+        (set @entity.index (+ @entity.index 1))
+        (emit BU_BUCKET {})
+      BU_STORE_FAILED -> ready when (not @entity.reading)
+    }
+
+    ticks {
+      every1m every 1m [background]
+        when (and (> @config.intervalMs 0) (not @entity.reading) (or (= @entity.readAt null) (>= (time/diff @now (default @entity.readAt @now) "ms") @config.intervalMs)))
+        (emit BU_START {})
+    }
+
+    emits {
+      BU_START -> internal { }
+        @description "Begin a read unless one runs."
+      BU_BUCKET -> internal { }
+        @description "Read the bucket at the index, or finish when every bucket was read."
+      BU_PAGE -> internal { token : string! }
+        @description "List a page of the bucket in flight."
+      BUCKET_USAGE_READING -> external { }
+        @description "A read began."
+        @tier "secondary"
+      BUCKET_USAGE_SHOWN -> external { readAt : instant!  buckets : [BuBucket]! }
+        @description "Every bucket read: its objects and bytes in all and per prefix, or its error."
+        @synonyms "bucket usage, storage usage, bucket size"
+        @tier "primary"
+      STORAGE_LIST -> external { bucket : string  prefix : string  maxKeys : number  continuationToken : string  requestId : string }
+        @description "A page of the keys of one bucket."
+        @tier "secondary"
+    }
+
+    listens {
+      BUCKET_USAGE_READ -> input { }
+        @description "Read every bucket's usage afresh; ignored while a read runs."
+        @synonyms "read bucket usage, refresh storage usage, measure buckets"
+      BucketUsageView.BUCKET_USAGE_READ -> BUCKET_USAGE_READ
+      StorageCall.STORAGE_LISTED -> BU_LISTED
+      BU_LISTED { keys : [StorageKey]!, truncated : boolean!, nextToken : string }
+        @tier "internal"
+      StorageClient.STORAGE_FAILED -> BU_STORE_FAILED
+      StorageCall.STORAGE_FAILED -> BU_STORE_FAILED
+      BU_STORE_FAILED { code : string, message : string! }
+        @description "The store refused or could not be reached for the bucket in flight."
+        @tier "internal"
+    }
+  }
+
+  entity BucketUsageScreen [runtime] {
+    id : string!
+    loading : boolean = false
+    readAt : instant? = null
+    buckets : [BuBucket] = []
+  }
+
+  trait BucketUsageView -> BucketUsageScreen [client] {
+    config {
+      title : string = "Storage usage"
+        @label "Title"
+        @tier "domain"
+      bodyContent : node = {
+        type: stack
+        direction: vertical
+        gap: lg
+        children: [
+          { type: page-header, title: @config.title, icon: "database",
+            subtitle: (if (= @entity.readAt null) "Objects and bytes per bucket and key prefix" (str/concat "Read at " (time/format (default @entity.readAt @now) "HH:mm:ss") " · " (array/len @entity.buckets) (if (= (array/len @entity.buckets) 1) " bucket" " buckets"))),
+            actions: [{ label: "Refresh", event: REFRESH_CLICKED, icon: "refresh-cw", variant: primary, loading: @entity.loading }] },
+          (if (and @entity.loading (= (array/len @entity.buckets) 0))
+            { type: stack, direction: vertical, gap: md, children: [{ type: simple-grid, minChildWidth: 200, gap: md, children: [{ type: skeleton, variant: card }, { type: skeleton, variant: card }] }, { type: skeleton, variant: table, rows: 6, columns: 3 }] }
+            (if (= (array/len @entity.buckets) 0)
+              { type: empty-state, icon: "database", title: "No bucket read yet", description: "Refresh reads each bucket's objects and bytes per key prefix.", actionLabel: "Refresh", actionEvent: REFRESH_CLICKED }
+              { type: stack, direction: vertical, gap: lg, children: (array/map @entity.buckets (fn b
+                { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [
+                  { type: typography, variant: h3, content: @b.bucket },
+                  (if (!= @b.error "")
+                    { type: alert, variant: error, title: (str/concat @b.bucket " could not be read"), message: @b.error }
+                    { type: stack, direction: vertical, gap: md, children: [
+                      { type: simple-grid, minChildWidth: 200, gap: md, children: [
+                        { type: stat-card, label: "Objects", icon: "files", value: (str/concat @b.objects) },
+                        { type: stat-card, label: "Total size", icon: "hard-drive", value: (default (format/bytes @b.bytes) "") }] },
+                      { type: table-view, look: dense, emptyTitle: "No objects", emptyDescription: "This bucket holds no objects.", emptyIcon: "database",
+                        entity: (array/map (array/sort @b.prefixes "bytes" "desc") (fn p { id: (str/concat @b.bucket "|" @p.prefix), prefix: (if (= @p.prefix "") "(root)" @p.prefix), objects: (str/concat @p.objects), size: (default (format/bytes @p.bytes) "") })),
+                        columns: [{ key: "prefix", field: "prefix", label: "Prefix", className: "font-mono break-all" }, { key: "objects", field: "objects", label: "Objects", align: right, className: "tabular-nums" }, { key: "size", field: "size", label: "Size", align: right, className: "tabular-nums" }] }] })] }] })) }))
+        ]
+      }
+        @label "Body content tree"
+        @tier "internal"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main @config.bodyContent)
+      REFRESH_CLICKED -> idle
+        (emit BUCKET_USAGE_READ {})
+      VIEW_LOADING -> idle
+        (set @entity.loading true)
+        (render-ui main @config.bodyContent)
+      VIEW_SHOW -> idle
+        (set @entity.loading false)
+        (set @entity.buckets ?buckets)
+        (set @entity.readAt ?readAt)
+        (render-ui main @config.bodyContent)
+    }
+
+    emits {
+      BUCKET_USAGE_READ -> external { }
+        @description "Read every bucket afresh."
+      REFRESH_CLICKED -> internal { }
+    }
+
+    listens {
+      BucketUsage.BUCKET_USAGE_READING -> VIEW_LOADING
+      BucketUsage.BUCKET_USAGE_SHOWN -> VIEW_SHOW
+      VIEW_LOADING { }
+        @tier "internal"
+      VIEW_SHOW { readAt : instant!  buckets : [BuBucket]! }
+        @tier "internal"
+    }
+  }
+
+  trait StorageClient = Storage.traits.StorageClient {
+    listens {
+      BucketUsage.STORAGE_LIST -> STORAGE_DO_LIST
+    }
+  }
+  trait StorageGate = Storage.traits.StorageGate {}
+  trait StorageCall = Storage.traits.StorageCall {}
+  trait StorageSigner = Storage.traits.StorageSigner {}
+  trait StorageKeyed = Storage.traits.StorageKeyed {}
+  trait StorageHttp = Storage.traits.StorageHttp {}
+  trait StorageTimeout = Storage.traits.StorageTimeout {}
+  trait StorageRetry = Storage.traits.StorageRetry {}
+
+  page boot as BucketUsageBoot -> BucketUsage, StorageClient, StorageGate, StorageCall, StorageSigner, StorageKeyed, StorageHttp, StorageTimeout, StorageRetry
+  page "/bucket-usage" as BucketUsagePage -> BucketUsageView
+}

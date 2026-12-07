@@ -1,0 +1,170 @@
+{
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentConversation",
+ "note": "The confirm card above the chat bar (owner 2026-12-07).",
+ "cases": [
+  {
+   "id": "the assistant asks: the card holds the call",
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CONFIRM_ASKED",
+     "from": "idle",
+     "payload": {
+      "callId": "c1",
+      "tool": "App.Ops.PUBLISH",
+      "says": "Publish the project",
+      "arguments": "{\"project\":\"p1\"}"
+     },
+     "entity": {
+      "id": "v",
+      "entries": [],
+      "working": true,
+      "draft": "",
+      "draftNo": 0,
+      "focus": null,
+      "chatTitle": "",
+      "chatSubtitle": "",
+      "chatAvatar": "",
+      "chatLive": false,
+      "confirmAsk": null
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "confirmAsk": {
+        "callId": "c1",
+        "tool": "App.Ops.PUBLISH",
+        "says": "Publish the project",
+        "arguments": "{\"project\":\"p1\"}"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "Confirm sends ASSISTANT_CONFIRMED with the call id and clears the card",
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CONFIRM_YES",
+     "from": "idle",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "entries": [],
+      "working": true,
+      "draft": "",
+      "draftNo": 0,
+      "focus": null,
+      "chatTitle": "",
+      "chatSubtitle": "",
+      "chatAvatar": "",
+      "chatLive": false,
+      "confirmAsk": {
+       "callId": "c1",
+       "tool": "App.Ops.PUBLISH",
+       "says": "Publish the project",
+       "arguments": "{\"project\":\"p1\"}"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "confirmAsk": null
+      },
+      "emits": [
+       {
+        "event": "ASSISTANT_CONFIRMED",
+        "payload": {
+         "callId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_DECLINED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "Cancel sends ASSISTANT_DECLINED with the call id",
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CONFIRM_NO",
+     "from": "idle",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "entries": [],
+      "working": true,
+      "draft": "",
+      "draftNo": 0,
+      "focus": null,
+      "chatTitle": "",
+      "chatSubtitle": "",
+      "chatAvatar": "",
+      "chatLive": false,
+      "confirmAsk": {
+       "callId": "c1",
+       "tool": "App.Ops.PUBLISH",
+       "says": "Publish the project",
+       "arguments": "{\"project\":\"p1\"}"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "confirmAsk": null
+      },
+      "emits": [
+       {
+        "event": "ASSISTANT_DECLINED",
+        "payload": {
+         "callId": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_CONFIRMED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: Confirm with no card does nothing",
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CONFIRM_YES",
+     "from": "idle",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "entries": [],
+      "working": true,
+      "draft": "",
+      "draftNo": 0,
+      "focus": null,
+      "chatTitle": "",
+      "chatSubtitle": "",
+      "chatAvatar": "",
+      "chatLive": false,
+      "confirmAsk": null
+     },
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "ASSISTANT_CONFIRMED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

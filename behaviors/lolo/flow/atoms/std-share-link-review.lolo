@@ -6,7 +6,7 @@ app std-share-link-review [
 type ReviewLinkField = { name : string!, value : string! }
 type ReviewLinkPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
 type ReviewLinkSubjectPins = { subject : string!, pins : [ReviewLinkPin]! }
-type ReviewLinkDecisionRow = { id : string!, version : number!, decision : string!, reviewerName : string!, note : string! }
+type ReviewLinkDecisionRow = { id : string!, version : number!, decision : string!, reviewerName : string!, note : string!, itemId : string }
 
 orbital ShareLinkReviewOrbital {
   uses Typography from "std/behaviors/ui-typography"
@@ -49,6 +49,11 @@ orbital ShareLinkReviewOrbital {
     compare : boolean @description "Whether the version compare is shown." = false
     inviteEmail : string @description "The e-mail typed to invite a colleague." = ""
     pendingDecision : string @description "The decision being saved." = ""
+    hubManager : string @description "The name of the person who sent the hub link." = ""
+    hubTitle : string @description "The title of the hub link, kept while an item of the hub is shown." = ""
+    rowId : string @description "The hub request whose drawer is open; blank when none." = ""
+    rowExpanded : boolean @description "Whether the hub row drawer is widened." = false
+    confirming : boolean @description "The approval waits for the holder's confirmation." = false
   }
 
   entity ReviewLink [persistent: review_links] {
@@ -131,11 +136,11 @@ orbital ShareLinkReviewOrbital {
         (set @entity.pendingTargetId ?scopeId)
         (emit LINK_TOKEN_MINT {
           key: ?scopeId
-          fields: [{ name: "targetId", value: ?scopeId }, { name: "title", value: (default ?title "") }, { name: "mediaType", value: "none" }, { name: "status", value: "open" }, { name: "linkKind", value: "hub" }, { name: "scopeId", value: ?scopeId }, { name: "issuedBy", value: (default @user.id "") }]
+          fields: [{ name: "targetId", value: ?scopeId }, { name: "title", value: (default ?title "") }, { name: "mediaType", value: "none" }, { name: "status", value: "open" }, { name: "linkKind", value: "hub" }, { name: "scopeId", value: ?scopeId }, { name: "issuedBy", value: (default @user.id "") }, { name: "issuerName", value: (default ?managerName (default @user.name "")) }]
           ttlMs: (* (default ?days @config.defaultDays) 86400000)
         })
       ADD_REQUEST -> idle when (and (validate/required ?scopeId) (validate/required ?itemId))
-        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
+        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, parentId: (default ?parentId ""), version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
       REQUEST_ADDED -> idle
       REQUEST_NOT_ADDED -> idle
         (notify error (str/concat (i18n/t "couldntAddRequest") " " (default ?error "")))
@@ -211,6 +216,7 @@ orbital ShareLinkReviewOrbital {
         scopeId : string!
         title : string?
         days : number?
+        managerName : string?
       }
         @description "Issue a link that opens a hub: every request of one scope (a client), for someone without an account."
         @synonyms "client portal link, invite client, share hub"
@@ -218,6 +224,7 @@ orbital ShareLinkReviewOrbital {
       ADD_REQUEST -> input {
         scopeId : string!
         itemId : string!
+        parentId : string?
         version : number?
         kind : string?
         title : string?
@@ -299,12 +306,16 @@ orbital ShareLinkReviewOrbital {
         (set @entity.linkKind "hub")
         (set @entity.scopeId (default ?row.scopeId ""))
         (set @entity.viewTitle (default ?row.title ""))
+        (set @entity.hubTitle (default ?row.title ""))
+        (set @entity.hubManager (default ?row.issuerName ""))
         (fetch ReviewRequest { filter: (= (object/get @entity scopeId) ?row.scopeId), limit: @config.requestLimit, emit: { success: REQUESTS_READ, failure: REQUESTS_UNREAD } })
       LINK_FOUND -> loadingItem when (and (= ?row.status "open") (= (default ?row.linkKind "item") "hub"))
         (set @entity.openHash ?id)
         (set @entity.linkKind "hub")
         (set @entity.scopeId (default ?row.scopeId ""))
         (set @entity.pendingTargetId @entity.wantedItem)
+        (set @entity.hubTitle (default ?row.title ""))
+        (set @entity.hubManager (default ?row.issuerName ""))
         (fetch ReviewRequest { filter: (and (= (object/get @entity scopeId) ?row.scopeId) (= (object/get @entity itemId) @entity.wantedItem)), limit: @config.requestLimit, emit: { success: REQUESTS_READ, failure: REQUESTS_UNREAD } })
       LINK_FOUND -> open when (= ?row.status "open")
         (set @entity.openHash ?id)
@@ -351,22 +362,54 @@ orbital ShareLinkReviewOrbital {
         (notify error (i18n/t "loadFailed"))
       HUB_PAINT -> hub
         (render-ui main { type: stack, direction: vertical, gap: lg, children: (array/concat
-          [{ type: typography, variant: h2, content: @entity.viewTitle }]
+          [{ type: typography, variant: h2, content: (str/concat @entity.viewTitle @config.hubTitleSuffix) }]
+          (if (and (!= @config.hubIntro "") (or (not (str/includes @config.hubIntro "{manager}")) (!= @entity.hubManager ""))) [{ type: typography, variant: body, color: muted, content: (str/replace @config.hubIntro "{manager}" @entity.hubManager) }] [])
           (array/map [{ key: "waiting", label: (i18n/t "waitingForYou") }, { key: "done", label: (i18n/t "doneGroup") }, { key: "upcoming", label: (i18n/t "comingUp") }] (fn g { type: stack, direction: vertical, gap: sm, children: (array/concat
-            [{ type: typography, variant: h3, content: @g.label }]
+            [{ type: typography, variant: h3, content: (if (and @config.waitingCount (= @g.key "waiting")) (str/concat @g.label " · " (array/len (array/filter @entity.requests (fn r (= @r.status "waiting"))))) @g.label) }]
             (if (= (array/len (array/filter @entity.requests (fn r (= @r.status @g.key)))) 0) [{ type: typography, variant: caption, color: muted, content: (i18n/t "nothingHere") }] [])
             (array/map (array/sort (array/filter @entity.requests (fn r (= @r.status @g.key))) "version" "desc") (fn r { type: stack, direction: vertical, gap: xs, children: (array/concat
               [{ type: stack, direction: horizontal, gap: sm, children: (array/concat
-                [{ type: typography, variant: h4, content: @r.title }]
+                [(if (and (= @config.rowsOpenIn "drawer") (!= @r.status "waiting")) { type: button, variant: ghost, size: sm, label: @r.title, action: ROW_OPEN, actionPayload: { id: @r.id } } { type: typography, variant: h4, content: @r.title })]
                 (if (!= (default @r.kind "") "") [{ type: badge, label: @r.kind }] [])
                 (if (!= @r.decision "none") [{ type: badge, label: (if (= @r.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) }] [])) }]
               (if (!= (default @r.description "") "") [{ type: typography, variant: caption, color: muted, content: @r.description }] [])
-              (if (validate/required @r.dueAt) [{ type: typography, variant: caption, color: muted, content: (str/concat (i18n/t "due") " " (time/format-locale @r.dueAt "date")) }] [])
-              (if (= @r.status "upcoming") [] [{ type: button, variant: secondary, size: sm, label: (i18n/t "open"), action: OPEN_REQUEST, actionPayload: { itemId: @r.itemId } }])) }))) }))
+              (if (validate/required @r.dueAt) [{ type: typography, variant: caption, color: muted, content: (str/concat (if (!= @config.duePrefix "") @config.duePrefix (i18n/t "due")) " " (time/format-locale @r.dueAt "date")) }] [])
+              (if (= @r.status "upcoming") [] [{ type: button, variant: secondary, size: sm, label: (if (and (= (default @r.openPath "") "") (!= @config.reviewLabel "")) @config.reviewLabel (i18n/t "open")), action: OPEN_REQUEST, actionPayload: { itemId: @r.itemId } }])) }))) }))
           [{ type: stack, direction: vertical, gap: sm, children: [
             { type: typography, variant: h3, content: (i18n/t "inviteColleague") },
             { type: input, inputType: email, label: (i18n/t "colleagueEmail"), value: @entity.inviteEmail, onChange: INVITE_EMAIL_TYPED },
             { type: button, variant: secondary, icon: send, label: (i18n/t "sendLink"), action: INVITE_COLLEAGUE }] }]) })
+      ROW_OPEN -> hub when (and (= @config.rowsOpenIn "drawer") (validate/required @entity.openHash) (array/some @entity.requests (fn r (and (= @r.id ?id) (!= @r.status "waiting")))))
+        (set @entity.rowId ?id)
+        (set @entity.rowExpanded false)
+        (set @entity.decisions [])
+        (fetch ReviewDecision { filter: (= (object/get @entity scopeId) @entity.scopeId), limit: @config.requestLimit, emit: { success: DECISIONS_READ, failure: DECISIONS_UNREAD } })
+        (emit ROW_PAINT {})
+      DECISIONS_READ -> hub when (!= @entity.rowId "")
+        (set @entity.decisions (array/map (array/sort (array/filter ?data (fn d (= @d.scopeId @entity.scopeId))) "version" "desc") (fn d { id: @d.id, itemId: @d.itemId, version: (default @d.version 1), decision: @d.decision, reviewerName: (default @d.reviewerName ""), note: (default @d.note "") })))
+        (emit ROW_PAINT {})
+      DECISIONS_UNREAD -> hub when (!= @entity.rowId "")
+        (set @entity.decisions [])
+        (emit ROW_PAINT {})
+      ROW_EXPAND -> hub when (!= @entity.rowId "")
+        (set @entity.rowExpanded (not @entity.rowExpanded))
+        (emit ROW_PAINT {})
+      ROW_CLOSE -> hub
+        (set @entity.rowId "")
+        (render-ui drawer null)
+      ROW_PAINT -> hub when (!= @entity.rowId "")
+        (let ((row (default (array/find @entity.requests (fn r (= @r.id @entity.rowId))) { id: "", itemId: "", title: "", kind: "", description: "", decision: "none", body: "" })))
+          (render-ui drawer { type: drawer, isOpen: true, position: right, width: (if @entity.rowExpanded full lg), closeEvent: ROW_CLOSE, closeOnEscape: true, closeOnOverlayClick: true, title: @row.title,
+            headerActions: { type: stack, direction: horizontal, gap: xs, children: [
+              { type: button, variant: ghost, size: sm, icon: (if @entity.rowExpanded minimize-2 maximize-2), label: "", "aria-label": (if @entity.rowExpanded (i18n/t "collapse") (i18n/t "expand")), action: ROW_EXPAND },
+              { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": (i18n/t "openAsPage"), action: OPEN_REQUEST, actionPayload: { itemId: @row.itemId } }] },
+            children: [{ type: stack, direction: vertical, gap: sm, children: (array/concat
+              (if (!= (default @row.kind "") "") [{ type: badge, label: @row.kind }] [])
+              (if (!= @row.decision "none") [{ type: badge, label: (if (= @row.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) }] [])
+              (if (!= (default @row.description "") "") [{ type: typography, variant: body, content: @row.description }] [])
+              (if (validate/required @row.dueAt) [{ type: typography, variant: caption, color: muted, content: (str/concat (if (!= @config.duePrefix "") @config.duePrefix (i18n/t "due")) " " (time/format-locale @row.dueAt "date")) }] [])
+              (if (!= (default @row.body "") "") [{ type: typography, variant: body, content: @row.body }] [])
+              (array/map (array/filter @entity.decisions (fn d (= @d.itemId @row.itemId))) (fn d { type: typography, variant: caption, content: (str/concat (i18n/t "version") " " @d.version " - " (if (= @d.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) " - " @d.reviewerName (if (!= (default @d.note "") "") (str/concat ": " @d.note) "")) }))) }] }))
       INVITE_EMAIL_TYPED -> hub
         (set @entity.inviteEmail (default ?value ""))
       INVITE_COLLEAGUE -> inviting when (and (validate/required @entity.openHash) (validate/email @entity.inviteEmail))
@@ -451,7 +494,7 @@ orbital ShareLinkReviewOrbital {
         (set @entity.draftNote (default ?value ""))
       PAINT -> open
         (render-ui main { type: stack, direction: vertical, gap: lg, children: (array/concat
-          (if (and (= @entity.linkKind "hub") (!= @entity.wantedItem "")) [{ type: button, variant: ghost, icon: arrow-left, label: (i18n/t "backToHub"), action: BACK_TO_HUB }] [])
+          (if (and (= @entity.linkKind "hub") (!= @entity.wantedItem "")) [{ type: button, variant: ghost, icon: arrow-left, label: (if (!= @config.backLabel "") @config.backLabel (i18n/t "backToHub")), action: BACK_TO_HUB }] [])
           [{ type: stack, direction: horizontal, gap: sm, children: (array/concat
             [{ type: typography, variant: h2, content: @entity.viewTitle }]
             (if (= @entity.linkKind "hub") [{ type: badge, label: (str/concat (i18n/t "version") " " @entity.viewVersion) }] [])) }]
@@ -464,6 +507,7 @@ orbital ShareLinkReviewOrbital {
             { type: stack, direction: horizontal, gap: sm, children: [
               { type: button, variant: secondary, size: sm, label: (i18n/t "cancel"), action: PIN_CANCEL },
               { type: button, variant: primary, size: sm, label: (i18n/t "saveComment"), action: PIN_SAVE }] }] }] [])
+          (let ((f (array/find @entity.pins (fn p (= @p.subject @entity.viewSubject))))) (if (and (!= @config.commentsHeading "") (!= @f null) (> (array/len @f.pins) 0)) [{ type: typography, variant: h3, content: (str/replace @config.commentsHeading "{count}" (str/concat "" (array/len @f.pins))) }] []))
           (let ((f (array/find @entity.pins (fn p (= @p.subject @entity.viewSubject))))) (if (= @f null) [] (array/map @f.pins (fn p { type: stack, direction: horizontal, gap: sm, children: (array/concat [{ type: typography, variant: caption, content: @p.label }] (if (default @p.resolved false) [{ type: badge, label: (i18n/t "resolvedBadge") }] [])) }))))
           (if (= @entity.prevId "") [] [{ type: button, variant: ghost, size: sm, icon: git-compare, label: (if @entity.compare (i18n/t "hideCompare") (i18n/t "compareVersions")), action: COMPARE_TOGGLE }])
           (if (and @entity.compare (!= @entity.prevId "")) [{ type: stack, direction: horizontal, gap: lg, children: (array/map [@entity.prevId @entity.curId] (fn rid (let ((q (array/find @entity.requests (fn x (= @x.id @rid)))) (f (array/find @entity.pins (fn p (= @p.subject @rid))))) { type: stack, direction: vertical, gap: sm, children: (array/concat
@@ -473,8 +517,9 @@ orbital ShareLinkReviewOrbital {
             (if (= @f null) [] (array/map @f.pins (fn p { type: stack, direction: horizontal, gap: sm, children: [{ type: typography, variant: caption, content: @p.label }, { type: badge, label: (if (default @p.resolved false) (i18n/t "resolvedBadge") (i18n/t "openBadge")) }] })))) }))) }] [])
           (if @entity.viewOpen [{ type: textarea, aria-label: (i18n/t "note"), value: @entity.draftNote, onChange: NOTE_TYPED }, { type: stack, direction: horizontal, gap: sm, children: [
             { type: button, variant: primary, icon: check, label: (i18n/t "approve"), action: APPROVE },
-            { type: button, variant: secondary, icon: message-square, label: (i18n/t "requestChanges"), action: REQUEST_CHANGES }] }] [])
+            { type: button, variant: secondary, icon: message-square, label: (if (!= @config.requestChangesLabel "") @config.requestChangesLabel (i18n/t "requestChanges")), action: REQUEST_CHANGES }] }] [])
           (if @entity.viewOpen [] [{ type: typography, variant: caption, color: muted, content: (i18n/t "alreadyDecided") }])
+          (if @entity.confirming [{ type: confirm-dialog, isOpen: true, title: (str/replace (str/replace @config.approveTitle "{title}" @entity.viewTitle) "{version}" (str/concat "" @entity.viewVersion)), message: (str/replace (str/replace (str/replace @config.approveMessage "{name}" @entity.draftName) "{client}" @entity.hubTitle) "{title}" @entity.viewTitle), confirmLabel: (str/replace @config.approveConfirmLabel "{version}" (str/concat "" @entity.viewVersion)), cancelLabel: (i18n/t "cancel"), onConfirm: APPROVE_CONFIRM, onClose: APPROVE_CANCEL }] [])
           (if (= (array/len @entity.decisions) 0) [] (array/concat
             [{ type: typography, variant: h3, content: (i18n/t "decisionHistory") }]
             (array/map @entity.decisions (fn d { type: typography, variant: caption, content: (str/concat (i18n/t "version") " " @d.version " - " (if (= @d.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) " - " @d.reviewerName (if (!= (default @d.note "") "") (str/concat ": " @d.note) "")) }))))) })
@@ -513,6 +558,21 @@ orbital ShareLinkReviewOrbital {
         (emit PAINT {})
       BACK_TO_HUB -> open when (= @entity.linkKind "hub")
         (navigate (str/concat "/review-link/" @entity.openToken))
+      APPROVE -> open when (and @config.confirmApprove (=@entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName))
+        (set @entity.confirming true)
+        (emit PAINT {})
+      APPROVE_CANCEL -> open
+        (set @entity.confirming false)
+        (emit PAINT {})
+      APPROVE_CONFIRM -> deciding when (and @entity.confirming (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName))
+        (set @entity.confirming false)
+        (set @entity.pendingDecision "approved")
+        (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "approved" } {
+          emit: { failure: DecisionFailed, success: DecisionSaved }
+        })
+        (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
+          emit: { failure: DecisionFailed }
+        })
       APPROVE -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName))
         (set @entity.pendingDecision "approved")
         (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "approved" } {
@@ -521,7 +581,7 @@ orbital ShareLinkReviewOrbital {
         (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
           emit: { failure: DecisionFailed }
         })
-      REQUEST_CHANGES -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName) (validate/required @entity.draftNote))
+      REQUEST_CHANGES -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName) (or (not @config.changesNoteRequired) (validate/required @entity.draftNote)))
         (set @entity.pendingDecision "changes-requested")
         (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "changes-requested" } {
           emit: { failure: DecisionFailed, success: DecisionSaved }
@@ -529,6 +589,8 @@ orbital ShareLinkReviewOrbital {
         (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "changes-requested", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
           emit: { failure: DecisionFailed }
         })
+      REQUEST_CHANGES -> open when (and (not @config.changesNoteRequired) @entity.viewOpen (not (validate/required @entity.draftName)))
+        (notify warning (i18n/t "nameRequired"))
       APPROVE -> open when (not @entity.viewOpen)
         (notify warning (i18n/t "alreadyDecided"))
       REQUEST_CHANGES -> open when (not @entity.viewOpen)
@@ -557,8 +619,9 @@ orbital ShareLinkReviewOrbital {
       DecisionSaved -> closed
         (emit LINK_DECIDED { targetId: @entity.pendingTargetId, decision: (if (!= @entity.pendingDecision "") @entity.pendingDecision (default ?status "")), reviewerName: @entity.draftName, note: @entity.draftNote, scopeId: @entity.scopeId, version: @entity.viewVersion })
         (render-ui main { type: stack, direction: vertical, gap: sm, children: (array/concat
-          [{ type: typography, variant: h3, content: (i18n/t "thanks") }]
-          (if (= @entity.linkKind "hub") [{ type: button, variant: secondary, icon: arrow-left, label: (i18n/t "backToHub"), action: BACK_TO_HUB }] [])) })
+          [{ type: typography, variant: h3, content: (if (and (= @entity.pendingDecision "approved") (!= @config.thanksApproved "")) (str/replace @config.thanksApproved "{title}" @entity.viewTitle) (if (and (= @entity.pendingDecision "changes-requested") (!= @config.thanksChanges "")) @config.thanksChanges (i18n/t "thanks"))) }]
+          (let ((told (if (= @entity.pendingDecision "approved") @config.toldApproved @config.toldChanges))) (if (and (!= @told "") (!= @entity.hubManager "")) [{ type: typography, variant: body, content: (str/replace @told "{manager}" @entity.hubManager) }, { type: typography, variant: caption, color: muted, content: (time/format-locale @now "date") }] []))
+          (if (= @entity.linkKind "hub") [{ type: button, variant: secondary, icon: arrow-left, label: (if (!= @config.backLabel "") @config.backLabel (i18n/t "backToHub")), action: BACK_TO_HUB }] [])) })
       DecisionFailed -> open
         (notify error (i18n/t "saveFailed"))
     }
@@ -628,6 +691,9 @@ orbital ShareLinkReviewOrbital {
       HUB_PAINT {
       }
         @tier "internal"
+      ROW_PAINT {
+      }
+        @tier "internal"
       DecisionSaved {
         id : string
         status : string
@@ -641,6 +707,20 @@ orbital ShareLinkReviewOrbital {
     }
 
     listens {
+      ROW_OPEN {
+        id : string!
+      }
+        @description "Open a Done or Coming up request of the hub in a drawer on the same page."
+        @tier "presentation"
+      ROW_CLOSE
+        @tier "presentation"
+      ROW_EXPAND
+        @tier "presentation"
+      APPROVE_CONFIRM
+        @description "The holder confirmed the approval."
+        @tier "presentation"
+      APPROVE_CANCEL
+        @tier "presentation"
       INIT {
         token : string
         itemId : string?
@@ -763,6 +843,9 @@ orbital ShareLinkReviewOrbital {
       HUB_PAINT {
       }
         @tier "internal"
+      ROW_PAINT {
+      }
+        @tier "internal"
       DecisionSaved {
         id : string
         status : string
@@ -784,6 +867,78 @@ orbital ShareLinkReviewOrbital {
         @label "Requests read"
         @description "The most requests or decisions one page reads."
         @tier "policy"
+      hubTitleSuffix : string = ""
+        @label "Words after the hub's title"
+        @description "Appended to the hub link's title on the holder's page; blank adds nothing."
+        @tier "presentation"
+      hubIntro : string = ""
+        @label "Intro line of the hub"
+        @description "A line under the title; {manager} is the name of the person who sent the link, and a line that names {manager} is hidden when the link carries no name. Blank shows no intro."
+        @tier "presentation"
+      waitingCount : boolean = false
+        @label "Count in the Waiting group"
+        @description "Shows how many requests wait in the group's title."
+        @tier "presentation"
+      rowsOpenIn : "page" | "drawer" = page
+        @label "Where a Done or Coming up row opens"
+        @description "page: the row only shows its details inline; drawer: a click opens its details in a drawer on the same page, with an open-as-page icon that goes to the request's own page."
+        @tier "presentation"
+      reviewLabel : string = ""
+        @label "Button of a request with no page of its own"
+        @description "The label of the button of a request that opens the generic review page; blank reads Open. A request with an open path always reads Open."
+        @tier "presentation"
+      duePrefix : string = ""
+        @label "Word before the due date"
+        @description "Blank reads Due."
+        @tier "presentation"
+      requestChangesLabel : string = ""
+        @label "Label of the ask-for-changes button"
+        @description "Blank reads Request changes."
+        @tier "presentation"
+      changesNoteRequired : boolean = true
+        @label "Is a note needed to ask for changes?"
+        @description "On: asking for changes on a hub item needs a note; off: the note is optional."
+        @tier "policy"
+      confirmApprove : boolean = false
+        @label "Ask to confirm an approval?"
+        @description "On: Approve on a hub item first shows a confirmation naming the signer; off: it approves at once."
+        @tier "policy"
+      approveTitle : string = ""
+        @label "Approval confirmation title"
+        @description "{title} and {version} stand for the item and its version."
+        @tier "policy"
+      approveMessage : string = ""
+        @label "Approval confirmation message"
+        @description "Under the title; {name} is the typed name, {client} the hub's title and {title} the item."
+        @tier "presentation"
+      approveConfirmLabel : string = ""
+        @label "Approval confirm button"
+        @description "{version} stands for the version."
+        @tier "presentation"
+      thanksChanges : string = ""
+        @label "Thank-you heading after asking for changes"
+        @description "Blank reads the generic thank-you."
+        @tier "presentation"
+      thanksApproved : string = ""
+        @label "Thank-you heading after an approval"
+        @description "{title} stands for the item; blank reads the generic thank-you."
+        @tier "presentation"
+      toldChanges : string = ""
+        @label "Line naming who got the comments"
+        @description "{manager} is the name of the person who sent the link; blank adds no line."
+        @tier "presentation"
+      toldApproved : string = ""
+        @label "Line naming who was told of the approval"
+        @description "{manager} is the name of the person who sent the link; blank adds no line."
+        @tier "presentation"
+      backLabel : string = ""
+        @label "Label of the button back to the hub"
+        @description "On the review page and the thank-you page; blank reads Back to your list."
+        @tier "presentation"
+      commentsHeading : string = ""
+        @label "Heading over the holder's comments"
+        @description "Shown over the pin list when the shown version has pins; {count} is how many. Blank shows no heading."
+        @tier "presentation"
     }
   }
 
@@ -858,7 +1013,7 @@ orbital ShareLinkReviewOrbital {
       }
         @description "Check a hub holder's token and mint a colleague's token for its scope."
         @tier "domain"
-      ReviewLinkGuest.COLLEAGUE_ASK -> COLLEAGUE_ASK
+      *.COLLEAGUE_ASK -> COLLEAGUE_ASK
       HOLDER_FOUND {
         data : ReviewLink!
       }

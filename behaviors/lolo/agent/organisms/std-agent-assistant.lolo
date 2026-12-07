@@ -29,6 +29,7 @@ type AgentToolInput = {
   roles : [string]!
   payload : [AgentToolField]
   fireAndForget : boolean
+  confirm : boolean
   reports : [string]
 }
 type AgentToolRead = {
@@ -211,6 +212,8 @@ orbital AgentAssistantOrbital {
   trait AssistantChatKeeper = Session.traits.AgentChatKeeper -> AgentChat {
     listens {
       *.ASSISTANT_SEND -> SEND
+      *.ASSISTANT_CONFIRMED -> CONFIRM_RELAY
+      *.ASSISTANT_DECLINED -> DECLINE_RELAY
       *.ASSISTANT_HISTORY_REQUESTED -> LOAD_HISTORY
       *.ASSISTANT_NEW_CHAT -> NEW_CHAT
       *.ASSISTANT_CHAT_SELECTED -> SELECT_CHAT
@@ -456,6 +459,8 @@ orbital AgentAssistantOrbital {
     }
     listens {
       AssistantMemory.RECALLED -> CONVERSE
+      AssistantChatKeeper.TOOL_CONFIRM_RELAYED -> TOOL_CONFIRMED
+      AssistantChatKeeper.TOOL_DECLINE_RELAYED -> TOOL_DECLINED
       AssistantIdentity.AGENT_IDENTITY_READY -> AgentIdentityReady
       AssistantIdentity.AGENT_IDENTITY_REFUSED -> AgentIdentityRefused
       AssistantIdentity.AGENT_ACTED -> AgentActed

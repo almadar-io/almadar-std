@@ -90,6 +90,36 @@ orbital ModalRecordOrbital {
     state open {
       INIT -> closed
         (render-ui @config.detailSlot null)
+      ;; reopenOnOpen: a second OPEN repaints the showing form with its own row
+      OPEN -> open when (and @config.reopenOnOpen (or (= @config.mode create) (validate/required ?row)))
+        (when (validate/required ?id) (set @entity.id ?id))
+        (render-ui @config.detailSlot {
+          children: [{
+            children: [{ name: @config.icon, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cancelEvent: CLOSE
+            ;; no stashed seed row pre-fills nothing
+            entity: (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {}))
+            conditionalFields: @config.conditionalFields
+            relationScopes: @config.relationScopes
+            relationOptions: @config.relationOptions
+            fieldOverrides: @config.fieldOverrides
+            fields: @config.fields
+            mode: @config.mode
+            submitEvent: SAVE
+            type: form-section
+          }]
+          direction: vertical
+          gap: md
+          type: @config.detailPattern
+        })
       ;; a refetch echo while the modal is open refreshes the stash in place
       SEED -> open
         (set @entity.seedRow ?row)
@@ -240,6 +270,11 @@ orbital ModalRecordOrbital {
         @description "The success message shown when an awaited save is confirmed (awaitSave). Empty says Added. in create mode and Saved. in edit mode."
         @synonyms "success message, saved toast, confirmation text"
         @tier "presentation"
+      reopenOnOpen : boolean = false
+        @label "Does a second Open repaint the open form?"
+        @description "false ignores an Open while the form shows. true repaints it with the new row, for one form that serves many records (a record drawer)."
+        @synonyms "reopen, repaint, refill, switch record"
+        @tier "domain"
       awaitSave : boolean = false
         @label "Keep the form open until the save is confirmed?"
         @description "false closes the form on Save. true keeps it open until SAVED arrives, and SAVE_REJECTED puts the reason inside the form with what was typed."

@@ -2787,6 +2787,325 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-point-request-carries-vision-config-point-no-system-message-the-image-before-the-text-at-temperature-0",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_POINT",
+          "payload": {
+            "prompt": "Point to each eye.",
+            "images": [
+              {
+                "mediaType": "image/jpeg",
+                "data": "AAAA"
+              }
+            ],
+            "key": "p1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND",
+                "payload": {
+                  "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_SEND",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_DISPATCH",
+                "payload": {
+                  "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+                  "body": "{\"model\":\"vendor/model\",\"temperature\":0,\"stream\":false,\"tool_choice\":\"auto\",\"usage\":{\"include\":true},\"max_tokens\":3000,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,AAAA\"}},{\"type\":\"text\",\"text\":\"Point to each eye.\"}]}],\"vision_config\":{\"annotation_format\":\"point\"}}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-generate-with-an-image-keeps-its-system-message-and-sends-no-vision-config",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_SEND",
+          "payload": {
+            "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"s\",\"user\":\"u\",\"base\":\"u\",\"model\":\"vendor/model\",\"temperature\":0.7,\"maxTokens\":1024,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_DISPATCH",
+                "payload": {
+                  "body": "{\"model\":\"vendor/model\",\"temperature\":0.7,\"stream\":false,\"tool_choice\":\"auto\",\"usage\":{\"include\":true},\"max_tokens\":1024,\"messages\":[{\"role\":\"system\",\"content\":\"s\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"u\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,AAAA\"}}]}]}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-point-reply-labelled-by-mention-answers-each-point-in-reply-order-on-the-0-1000-grid",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "<collection mention=\"the left eye\">\n <point mention=\"the left eye\"> (591,336) </point>\n</collection>\n\n <collection mention=\"the right eye\">\n <point asset_idx=\"0\" mention=\"the right eye\"> (433, 347) </point>\n</collection>",
+            "inputTokens": 10,
+            "outputTokens": 5
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [
+                    {
+                      "label": "the left eye",
+                      "x": 591,
+                      "y": 336
+                    },
+                    {
+                      "label": "the right eye",
+                      "x": 433,
+                      "y": 347
+                    }
+                  ],
+                  "usage": {
+                    "promptTokens": 10,
+                    "completionTokens": 5,
+                    "totalTokens": 15
+                  },
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-point-reply-labelled-by-a-name-prefix-answers-the-name-and-skips-the-asset-index",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "top of skull: <point asset_idx=\"0\"> (492,141) </point>\nleft eye 2: <point asset_idx=\"0\"> (595,336) </point>"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [
+                    {
+                      "label": "top of skull",
+                      "x": 492,
+                      "y": 141
+                    },
+                    {
+                      "label": "left eye 2",
+                      "x": 595,
+                      "y": 336
+                    }
+                  ],
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-point-reply-with-no-point-tags-answers-an-empty-list",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "I cannot see a head in this image."
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [],
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-generate-reply-is-still-the-generated-text-not-points",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"s\",\"user\":\"u\",\"base\":\"u\",\"model\":\"vendor/model\",\"temperature\":0.7,\"maxTokens\":1024,\"categories\":[],\"itemIds\":[],\"callKey\":\"g1\",\"images\":[],\"stream\":false}",
+            "content": "<point mention=\"x\"> (1,2) </point>"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_GENERATE_RESULT",
+                "payload": {
+                  "content": "<point mention=\"x\"> (1,2) </point>",
+                  "key": "g1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-point-request-fails-at-once-and-is-never-retried-as-json",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_ERROR",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "message": "bad gateway"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_FAILED",
+                "payload": {
+                  "message": "bad gateway",
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-bare-point-reply-with-no-label-answers-the-point-with-an-empty-label",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "<point> (357,438) </point>"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [
+                    {
+                      "label": "",
+                      "x": 357,
+                      "y": 438
+                    }
+                  ],
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-labelled-collection-still-answers-each-point-once",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_CONTENT",
+          "payload": {
+            "job": "{\"action\":\"point\",\"attempt\":0,\"system\":\"\",\"user\":\"Point to each eye.\",\"base\":\"Point to each eye.\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":3000,\"categories\":[],\"itemIds\":[],\"callKey\":\"p1\",\"images\":[{\"mediaType\":\"image/jpeg\",\"data\":\"AAAA\"}],\"stream\":false}",
+            "content": "<collection mention=\"eye\">\n <point mention=\"eye\"> (360,442) </point>\n <point mention=\"eye\"> (565,446) </point>\n</collection>"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_POINT_RESULT",
+                "payload": {
+                  "points": [
+                    {
+                      "label": "eye",
+                      "x": 360,
+                      "y": 442
+                    },
+                    {
+                      "label": "eye",
+                      "x": 565,
+                      "y": 446
+                    }
+                  ],
+                  "key": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

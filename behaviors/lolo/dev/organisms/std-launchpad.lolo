@@ -3,15 +3,15 @@ app std-launchpad [
   theme: "almadar-dark",
   locales: [en, ar, sl],
   themes: ["almadar-heritage-light", "almadar-heritage-dark", "almadar-website-light", "almadar-website-dark", "almadar-light", "aqua-light", "aqua-dark", "arabesque-light", "arabesque-dark", "art-deco-light", "art-deco-dark", "art-nouveau-light", "art-nouveau-dark", "atelier-light", "atelier-dark", "bauhaus-light", "bauhaus-dark", "bloomberg-dense-light", "bloomberg-dense-dark", "blueprint-light", "blueprint-dark", "clay-light", "clay-dark", "comic-light", "comic-dark", "constructivist-light", "constructivist-dark", "corporate-light", "corporate-dark", "cyberpunk-light", "cyberpunk-dark", "frutiger-aero-light", "frutiger-aero-dark", "game-adventure-dark", "game-rpg-dark", "game-sci-fi-dark", "game-ui-pack-dark", "gazette-light", "gazette-dark", "glass-light", "glass-dark", "gothic-light", "gothic-dark", "ink-wash-light", "ink-wash-dark", "kawaii-light", "kawaii-dark", "kflow-light", "kflow-dark", "kiosk-light", "kiosk-dark", "linear-clean-light", "linear-clean-dark", "luxury-light", "luxury-dark", "mac-classic-light", "mac-classic-dark", "material-light", "material-dark", "memphis-light", "memphis-dark", "mid-century-light", "mid-century-dark", "minimalist-light", "minimalist-dark", "mudcloth-light", "mudcloth-dark", "nata-light", "nata-dark", "neon-light", "neon-dark", "neumorphic-light", "neumorphic-dark", "newsprint-light", "newsprint-dark", "notion-editorial-light", "notion-editorial-dark", "orb-light", "orb-dark", "pixel-light", "pixel-dark", "prism-light", "prism-dark", "rawi-light", "rawi-dark", "retro-light", "retro-dark", "risograph-light", "risograph-dark", "scandi-light", "scandi-dark", "sketch-light", "sketch-dark", "solarpunk-light", "solarpunk-dark", "steampunk-light", "steampunk-dark", "swiss-light", "swiss-dark", "terminal-light", "terminal-dark", "trait-wars-light", "trait-wars-dark", "ukiyo-e-light", "ukiyo-e-dark", "vaporwave-light", "vaporwave-dark", "victorian-light", "victorian-dark", "wabi-sabi-light", "wabi-sabi-dark", "win95-light", "win95-dark", "wireframe-light", "wireframe-dark", "zine-light", "zine-dark"],
-  exec: [exe, env ORB_BIN, "orb", "aws", "bq", "gcloud", "gh", "ssh", "kill"],
+  exec: [exe, env ORB_BIN, "orb", "kill"],
   kernel: { "guest": [spawn, declared, program, step] },
   mem: { "arena:268435456": [create, free] },
-  env: ["ORB_LAUNCHPAD_HOST", "ORB_BIN", "PATH", "HOME", "FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_PROJECT_ID", "FIREBASE_WEB_CONFIG", "AUTH_PROVIDER", "ALMADAR_PERSONA_OWNS", "ALMADAR_VECTORS_DIR", "EMBEDDING_PROVIDER", "EMBEDDING_API_KEY", "OPENAI_API_KEY", "OPEN_ROUTER_API_KEY", "EMBEDDING_MODEL", "LMSTUDIO_EMBEDDING_MODEL"],
+  env: ["ORB_LAUNCHPAD_HOST", "ORB_BIN", "PATH", "HOME", "FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_PROJECT_ID", "FIREBASE_WEB_CONFIG", "AUTH_PROVIDER", "ALMADAR_PERSONA_OWNS", "ALMADAR_VECTORS_DIR", "EMBEDDING_PROVIDER", "EMBEDDING_API_KEY", "OPENAI_API_KEY", "OPEN_ROUTER_API_KEY", "EMBEDDING_MODEL", "LMSTUDIO_EMBEDDING_MODEL", "LAUNCHPAD_STORAGE_S3_HOST", "LAUNCHPAD_STORAGE_S3_REGION", "LAUNCHPAD_STORAGE_ACCESS_KEY_ID", "LAUNCHPAD_STORAGE_PUBLIC_URL", "LAUNCHPAD_STORAGE_SECRET_ACCESS_KEY"],
   sys: [memory, cpu, processes, self-signal],
   fs: { "~/.almadar/launchpad": [create], env HOME: ".almadar/rows/**": [read, write, remove, create], env HOME: ".almadar/rows/": [create], "~/.almadar/launchpad/**": [read, write, create, remove, meta], "~/.orb/.update-check.json": [read], cwd: "node_modules/**": [read], "~/.almadar/sidecars/**": [read], "~/.almadar/vectors/**": [read, write, remove, create], env ALMADAR_VECTORS_DIR: "**": [read, write, remove, create] },
-  description: "std-launchpad — the dashboard of orb's own operations that bare `orb` (orb launchpad) opens in the browser, always on production credentials. It composes its apps statically: the ops boards std-ci-status (with std-ci-run-logs reading the failing logs its rows open), std-aws-board, std-app-hosting-board, std-cloud-run-board, std-training-board, std-llm-spend-board, std-fleet-board (the central orb boxes), std-disk-board (the largest folders of this machine's disk, through `orb disk --top` and `--delete`), std-db-board (the boxes' Postgres databases: schema graph with foreign keys, rows and read-only SQL, through std-db-explore's db-explore hook) and std-analytics-board, and the dev playground std-behavior-playground, each with every trait of its page, so each board's server traits run on the launchpad's own server under the launchpad's grants. The frame is std-app-layout in its drawer mode (the navigation behind a menu button): its header carries a State machine button and the theme picker (std-theme-picker over the app's themes list); the button opens a drawer with std-live-machine's whole-page view: every trait mounted on this page (program/self { mounted: true }, EXEC-DIST-15) drawn as a box nested in the trait that embeds it, the non-rendering ones in a background lane, each from its current state and moved live by program/live traces of the page (one per site, EXEC-DIST-14), with the source of the trait that moved last beside it; closing it closes the traces. The frame's drawer lists Home and every program of the boards knob under its section's heading, the one in front highlighted and each open app with its own Close button. Picking a program in the drawer opens it (or brings its view to the front) and shows the board's own view in the stage, with `@trait.X` embedding; picking a sidebar item switches the view and every open board keeps its state; closing an app removes its sidebar item (its trait keeps its state, as any trait does when its view is not shown). Every board is drawn by std-status-board and reads the first time its app is brought to the front (the stage sends APP_SHOWN, which each board view takes as BOARD_OPEN), so opening the launchpad itself reads nothing from GitHub, AWS or Google. No program is spawned and no port is taken. Home is centred at a readable width: the Orb view card beside two stat cards, (std-launchpad-orb: this machine as one orb with its CPU and memory, one star of the same size for each open app, coloured by its topic, the recent ones not open dimmed on an outer ring; a click on a star opens, closes or reopens its app) and the stat cards This machine (memory, CPU, load and uptime, std-system-stats) and Orb runtime (the orb's own version, uptime and kernel counters, std-orb-stats), each with its own note of what it could not read. Home opens with the update banner (std-launchpad-updates: the update record orb keeps in ~/.orb/.update-check.json, read when the launchpad opens and each time Home is shown; Update and Retry run `orb update`). The launchpad has no sign-in and composes no boot gate. Opening a CI row shows its jobs and the failing job's log inline. The app header grants exactly what the composed boards and the stats use, one line per key: exec is orb (the version), ps (the orb process's uptime, which std-orb-stats reads with its pid) and the CLIs the boards run (aws and ssh for the AWS and training boards, gcloud and bq for Cloud Run and App Hosting, gh for CI run logs); env is PATH and HOME for the CLIs; egress is the Google OAuth token endpoint the Google boards connect through (std-gcloud-token); net lists the GitHub, App Hosting, Cloud Monitoring, OpenRouter, DeepSeek, Moonshot, local kernel-server (127.0.0.1:3000) and OpenAI hosts the boards and the playground call, the LLM spend board's four taken from its own header. std-analytics-collector is deliberately not composed: it would add an unauthenticated `analytics` beacon endpoint to the launchpad's server. A path names an app by meaning: /<words> (local.almadar.io/ci, /launch, /cloud-run) mounts the same launchpad with std-vector-match, which matches the words against each board's label, synonyms and description and the homeTexts (the launchpad itself) through the vector store; a confident board opens as its tab, and the launchpad itself, no confident match or a failed match (named in a toast) leaves Home in front. The embedding grants (env, the vector store and package folders, the OpenAI and LM Studio hosts, kill) are std-vector-match's. Serve it with `orb launchpad`.",
+  description: "std-launchpad — the dashboard of orb's own operations that bare `orb` (orb launchpad) opens in the browser, always on production credentials. It composes its apps statically: the ops boards std-fleet-board (the central orb boxes), std-disk-board (the largest folders of this machine's disk, through `orb disk --top` and `--delete`), std-db-board (the boxes' Postgres databases: schema graph with foreign keys, rows and read-only SQL, through std-db-explore's db-explore hook) and std-analytics-board, and the dev playground std-behavior-playground, each with every trait of its page, so each board's server traits run on the launchpad's own server under the launchpad's grants. The frame is std-app-layout in its drawer mode (the navigation behind a menu button): its header carries a State machine button and the theme picker (std-theme-picker over the app's themes list); the button opens a drawer with std-live-machine's whole-page view: every trait mounted on this page (program/self { mounted: true }, EXEC-DIST-15) drawn as a box nested in the trait that embeds it, the non-rendering ones in a background lane, each from its current state and moved live by program/live traces of the page (one per site, EXEC-DIST-14), with the source of the trait that moved last beside it; closing it closes the traces. The frame's drawer lists Home and every program of the boards knob under its section's heading, the one in front highlighted and each open app with its own Close button. Picking a program in the drawer opens it (or brings its view to the front) and shows the board's own view in the stage, with `@trait.X` embedding; picking a sidebar item switches the view and every open board keeps its state; closing an app removes its sidebar item (its trait keeps its state, as any trait does when its view is not shown). Every board is drawn by std-status-board and reads the first time its app is brought to the front (the stage sends APP_SHOWN, which each board view takes as BOARD_OPEN), so opening the launchpad itself reads nothing from the boxes or Google. No program is spawned and no port is taken. Home is the box: after the hero it shows The box (std-fleet-board's summary view: for the local and the remote central orb, containers, Postgres, backups and log shipping), then Storage (std-bucket-usage: objects and bytes per bucket and key prefix of almadar-files and almadar-public, read through std-storage with the LAUNCHPAD_STORAGE_S3_HOST, LAUNCHPAD_STORAGE_S3_REGION, LAUNCHPAD_STORAGE_ACCESS_KEY_ID and LAUNCHPAD_STORAGE_PUBLIC_URL environment and the LAUNCHPAD_STORAGE_SECRET_ACCESS_KEY credential, whose host the net grant names both as env LAUNCHPAD_STORAGE_S3_HOST and as fsn1.your-objectstorage.com:443), then This Mac. Home is centred at a readable width: the Orb view card beside two stat cards, (std-launchpad-orb: this machine as one orb with its CPU and memory, one star of the same size for each open app, coloured by its topic, the recent ones not open dimmed on an outer ring; a click on a star opens, closes or reopens its app) and the stat cards This machine (memory, CPU, load and uptime, std-system-stats) and Orb runtime (the orb's own version, uptime and kernel counters, std-orb-stats), each with its own note of what it could not read. Home opens with the update banner (std-launchpad-updates: the update record orb keeps in ~/.orb/.update-check.json, read when the launchpad opens and each time Home is shown; Update and Retry run `orb update`). The launchpad has no sign-in and composes no boot gate. The app header grants exactly what the composed boards and the stats use, one line per key: exec is orb (the version and the disk board's commands, ORB_BIN naming the binary) and ps (the orb process's uptime, which std-orb-stats reads with its pid); env is PATH and HOME for the CLIs; egress is the Google OAuth token endpoint the analytics board connects through (std-gcloud-token); net lists the local box and log hosts (127.0.0.1:8088, 127.0.0.1:4790), Firestore (the analytics board), and the OpenRouter, OpenAI and LM Studio hosts the playground and path matching call. std-analytics-collector is deliberately not composed: it would add an unauthenticated `analytics` beacon endpoint to the launchpad's server. A path names an app by meaning: /<words> (local.almadar.io/ci, /launch, /cloud-run) mounts the same launchpad with std-vector-match, which matches the words against each board's label, synonyms and description and the homeTexts (the launchpad itself) through the vector store; a confident board opens as its tab, and the launchpad itself, no confident match or a failed match (named in a toast) leaves Home in front. The embedding grants (env, the vector store and package folders, the OpenAI and LM Studio hosts, kill) are std-vector-match's. Serve it with `orb launchpad`.",
   egress: ["https://oauth2.googleapis.com"],
-  net: { "127.0.0.1:8088": [tcp], "127.0.0.1:4790": [tcp], "api.github.com:443": [tcp], "api.deepseek.com:443": [tcp], "api.moonshot.ai:443": [tcp], "127.0.0.1:3000": [tcp], "openrouter.ai:443": [tcp], "firebaseapphosting.googleapis.com:443": [tcp], "monitoring.googleapis.com:443": [tcp], "api.openai.com:443": [tcp], "127.0.0.1:1234": [tcp], "firestore.googleapis.com:443": [tcp] },
+  net: { "127.0.0.1:8088": [tcp], "127.0.0.1:4790": [tcp], "openrouter.ai:443": [tcp], "api.openai.com:443": [tcp], "127.0.0.1:1234": [tcp], "firestore.googleapis.com:443": [tcp], env LAUNCHPAD_STORAGE_S3_HOST, 443: [tcp], "fsn1.your-objectstorage.com:443": [tcp] },
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @capabilities "see the largest folders of this machine's disk and delete one inside the home folder or /tmp, open an orb operations board or the behavior playground and run it live, search the programs, switch between open apps from the rail, close an app, see the memory and cpu of this machine, see the orb's version and kernel counters, remember recent opens"
@@ -23,13 +23,8 @@ uses Orb from "std/behaviors/std-launchpad-orb"
 uses Stats from "std/behaviors/std-system-stats"
 uses OrbStats from "std/behaviors/std-orb-stats"
 uses Updates from "std/behaviors/std-launchpad-updates"
-uses Ci from "std/behaviors/std-ci-status"
-uses Aws from "std/behaviors/std-aws-board"
-uses Ah from "std/behaviors/std-app-hosting-board"
-uses Cr from "std/behaviors/std-cloud-run-board"
-uses Tr from "std/behaviors/std-training-board"
-uses Llm from "std/behaviors/std-llm-spend-board"
 uses Fleet from "std/behaviors/std-fleet-board"
+uses Bucket from "std/behaviors/std-bucket-usage"
 uses Disk from "std/behaviors/std-disk-board"
 uses Discover from "std/behaviors/std-log-discover"
 uses DbExplorer from "std/behaviors/std-db-board"
@@ -44,7 +39,7 @@ type LogFieldCount = { field : string!, value : string!, count : number! }
 type LdSaved = { id : string!, name : string!, query : string!, preset : string!, levels : [string]! }
 type LdBox = { box : string!, label : string!, job : string!, status : string!, error : string!, scanned : number!, total : number!, hits : [LogLine]!, histogram : [number]!, fields : [LogFieldCount]! }
 type LaunchpadSection = { topic : string!, title : string!, run : string! }
-type LaunchpadBoard = { id : string!, label : string!, icon : string!, topic : string!, description : string!, synonyms : [string]! }
+type LaunchpadBoard = { id : string!, path : string!, label : string!, icon : string!, topic : string!, description : string!, synonyms : [string]! }
 type LaunchpadTab = { id : string!, label : string!, icon : string!, topic : string! }
 type LaunchpadProcess = { pid : number!, rssBytes : number! }
 type LaunchpadHeldBytes = { rows : number!, frames : number!, guests : number!, arenas : number! }
@@ -82,9 +77,9 @@ orbital Launchpad {
   }
 
   config {
-    boards : [LaunchpadBoard] = [{ id: "almadar-std/std-ci-status", label: "CI status", icon: "activity", topic: "ops", description: "The CI of the active repositories as one board, failing first; open a row for its jobs and the failing log.", synonyms: ["ci", "continuous integration", "builds", "pipelines", "github actions", "workflows", "tests"] }, { id: "almadar-std/std-aws-board", label: "AWS", icon: "cloud", topic: "ops", description: "One AWS region at a glance: instances, volumes, buckets, quotas and cost, read through the aws CLI.", synonyms: ["aws", "amazon web services", "ec2", "s3", "instances", "buckets"] }, { id: "almadar-std/std-app-hosting-board", label: "App Hosting", icon: "rocket", topic: "ops", description: "A Firebase App Hosting project's backends, rollouts and logs, read through the App Hosting API and the gcloud CLI.", synonyms: ["app hosting", "firebase", "rollouts", "backends", "deploys"] }, { id: "almadar-std/std-cloud-run-board", label: "Cloud Run", icon: "server", topic: "ops", description: "A Google Cloud project's Cloud Run services and this month's cost, read through the gcloud and bq CLIs.", synonyms: ["cloud run", "gcp", "google cloud", "services", "containers"] }, { id: "almadar-std/std-training-board", label: "Training", icon: "brain", topic: "ops", description: "The model-training instances of one AWS region, read through the aws and ssh CLIs.", synonyms: ["training", "model training", "gpu", "machine learning", "fine tuning"] }, { id: "almadar-std/std-llm-spend-board", label: "LLM spend", icon: "wallet", topic: "ops", description: "What LLM providers cost: the OpenRouter key's usage and limit, the DeepSeek and Moonshot balances, and the token spend a kernel server reports.", synonyms: ["llm spend", "llm cost", "openrouter", "tokens", "usage", "billing"] }, { id: "almadar-std/std-fleet-board", label: "Fleet", icon: "server", topic: "ops", description: "The central orb boxes, local and remote: their memory, cpu, load and disk, the hosted apps and previews with their memory and disk, and their log files; stop a preview.", synonyms: ["fleet", "boxes", "servers", "central orb", "load", "disk", "previews", "manage the fleet"] }, { id: "almadar-std/std-disk-board", label: "Disk", icon: "hard-drive", topic: "ops", description: "What fills this machine's disk: the largest folders across the whole disk as a tree, open any folder, look inside one, and delete a folder inside the home folder or /tmp.", synonyms: ["disk", "disk space", "disk usage", "storage", "large folders", "free space", "clean up", "du"] }, { id: "almadar-std/std-log-discover", label: "Logs", icon: "scroll-text", topic: "ops", description: "Search the logs of every box with a lolo predicate over @line: histogram, field values, the matching lines, live tail and saved searches.", synonyms: ["logs", "log search", "kibana", "discover", "errors", "warnings", "search logs"] }, { id: "almadar-std/std-db-board", label: "Databases", icon: "database", topic: "ops", description: "The Postgres databases of every box: each database's tables and foreign keys as a graph, a table's columns and rows, and read-only SQL.", synonyms: ["database", "databases", "postgres", "schema", "tables", "foreign keys", "sql", "query", "rows"] }, { id: "almadar-std/std-analytics-board", label: "Analytics", icon: "bar-chart-3", topic: "ops", description: "The Almadar sites' traffic over the last 30 days: pageviews, unique visitors, top pages and referrers, read from the production collector.", synonyms: ["analytics", "traffic", "visitors", "pageviews", "page views", "referrers", "site stats"] }, { id: "almadar-std/std-behavior-playground", label: "Behavior playground", icon: "flask-conical", topic: "dev", description: "Browse every installed behavior by package and topic, run one live, explore its state machines and read its source.", synonyms: ["playground", "behaviors", "catalog", "behavior catalog", "try a behavior"] }]
+    boards : [LaunchpadBoard] = [{ id: "almadar-std/std-fleet-board", path: "fleet", label: "Fleet", icon: "server", topic: "ops", description: "The central orb boxes, local and remote: their memory, cpu, load and disk, the hosted apps and previews with their memory and disk, and their log files; stop a preview.", synonyms: ["fleet", "boxes", "servers", "central orb", "load", "disk", "previews", "manage the fleet"] }, { id: "almadar-std/std-disk-board", path: "disk", label: "Disk", icon: "hard-drive", topic: "ops", description: "What fills this machine's disk: the largest folders across the whole disk as a tree, open any folder, look inside one, and delete a folder inside the home folder or /tmp.", synonyms: ["disk", "disk space", "disk usage", "storage", "large folders", "free space", "clean up", "du"] }, { id: "almadar-std/std-log-discover", path: "logs", label: "Logs", icon: "scroll-text", topic: "ops", description: "Search the logs of every box with a lolo predicate over @line: histogram, field values, the matching lines, live tail and saved searches.", synonyms: ["logs", "log search", "kibana", "discover", "errors", "warnings", "search logs"] }, { id: "almadar-std/std-db-board", path: "databases", label: "Databases", icon: "database", topic: "ops", description: "The Postgres databases of every box: each database's tables and foreign keys as a graph, a table's columns and rows, and read-only SQL.", synonyms: ["database", "databases", "postgres", "schema", "tables", "foreign keys", "sql", "query", "rows"] }, { id: "almadar-std/std-analytics-board", path: "analytics", label: "Analytics", icon: "bar-chart-3", topic: "ops", description: "The Almadar sites' traffic over the last 30 days: pageviews, unique visitors, top pages and referrers, read from the production collector.", synonyms: ["analytics", "traffic", "visitors", "pageviews", "page views", "referrers", "site stats"] }, { id: "almadar-std/std-behavior-playground", path: "playground", label: "Behavior playground", icon: "flask-conical", topic: "dev", description: "Browse every installed behavior by package and topic, run one live, explore its state machines and read its source.", synonyms: ["playground", "behaviors", "catalog", "behavior catalog", "try a behavior"] }]
       @label "Boards"
-      @description "The composed apps the launchpad offers, in order: id (the behavior name), label, icon name, topic, a one-line description. Each id must be one of the apps the launchpad composes; an id not composed has no view to show."
+      @description "The composed apps the launchpad offers, in order: id (the behavior name), path (its address, /<path>), label, icon name, topic, a one-line description. Each id must be one of the apps the launchpad composes; an id not composed has no view to show."
     sections : [LaunchpadSection] = [{ topic: "ops", title: "Ops", run: "Open" }, { topic: "dev", title: "Tools", run: "Open" }]
       @label "Sections"
       @description "The topics the menu groups its programs under, in order, with each group's heading."
@@ -253,183 +248,6 @@ orbital Launchpad {
       LaunchpadTrace.TRACE_CLOSE -> PAGE_TRACE_CLOSE
     }
   }
-  trait CiStatus = Ci.traits.CiStatus {
-    config {
-      repos: [{ owner: "almadar-io", name: "almadar-std" }, { owner: "almadar-io", name: "behaviors" }, { owner: "almadar-io", name: "lolo-ar" }, { owner: "almadar-io", name: "lolo-sl" }, { owner: "almadar-io", name: "orbital-rust" }, { owner: "almadar-io", name: "orbital-core" }, { owner: "almadar-io", name: "orbital-canvas" }, { owner: "almadar-io", name: "orbital-ffi" }, { owner: "almadar-io", name: "orbital-wasm" }, { owner: "almadar-io", name: "orbital-shell-typescript" }, { owner: "almadar-io", name: "orbital-shell-rust" }, { owner: "almadar-io", name: "orbital-shell-ios" }, { owner: "almadar-io", name: "orbital-shell-android" }, { owner: "almadar-io", name: "orb" }, { owner: "almadar-io", name: "almadar" }]
-    }
-  }
-  trait CiBoard = Ci.traits.CiBoard {
-    listens {
-      CiStatus.CI_BOARD_LOADING -> BOARD_LOADING
-      CiStatus.CI_BOARD_SHOW -> BOARD_SHOW
-      CiStatus.CI_BOARD_FAILED -> BOARD_FAILED
-      CiDetail.CI_BOARD_DETAIL -> BOARD_DETAIL
-      LOAD_CLICKED { }
-      REFRESH_CLICKED { }
-      ROW_TOGGLED {
-        itemId : string!
-        isOpen : boolean!
-      }
-      SEARCHED {
-        searchTerm : string!
-      }
-      SECTION_PICKED {
-        key : string!
-      }
-      LaunchpadStage.APP_SHOWN -> BOARD_OPEN when (= ?id "almadar-std/std-ci-status")
-    }
-  }
-  trait CiDetail = Ci.traits.CiDetail {}
-  trait CiGithub = Ci.traits.CiGithub {}
-  trait CiGhHttp = Ci.traits.CiGhHttp {}
-  trait CiGhTimeout = Ci.traits.CiGhTimeout {}
-  trait CiRetry = Ci.traits.CiRetry {}
-  trait AwsStatus = Aws.traits.AwsStatus {}
-  trait AwsCli = Aws.traits.AwsCli {}
-  trait AwsView = Aws.traits.AwsView {
-    listens {
-      AwsStatus.AWS_BOARD_LOADING -> BOARD_LOADING
-      AwsStatus.AWS_BOARD_SHOW -> BOARD_SHOW
-      AwsStatus.AWS_BOARD_FAILED -> BOARD_FAILED
-      AwsStatus.AWS_BOARD_DETAIL -> BOARD_DETAIL
-      LOAD_CLICKED { }
-      REFRESH_CLICKED { }
-      ROW_TOGGLED {
-        itemId : string!
-        isOpen : boolean!
-      }
-      SEARCHED {
-        searchTerm : string!
-      }
-      SECTION_PICKED {
-        key : string!
-      }
-      LaunchpadStage.APP_SHOWN -> BOARD_OPEN when (= ?id "almadar-std/std-aws-board")
-    }
-  }
-  trait CiRunLogs = Ci.traits.CiRunLogs {}
-  trait CiLogsGh = Ci.traits.CiLogsGh {}
-  trait AppHostingStatus = Ah.traits.AppHostingStatus {
-    config {
-      project: "kflow-b3a39"
-      region: "europe-west4"
-      backends: ["almadar-analytics", "almadar-builder-server", "almadar-kflow-server", "kflow-server", "almadar-inspection-server", "almadar-iram-server", "almadar-kekec-server", "almadar-trait-wars-server", "almadar-alummaalraqamia-server", "almadar-blaz-klemenc-server"]
-    }
-  }
-  trait AhApi = Ah.traits.AhApi {
-    listens {
-      AppHostingStatus.AH_HTTP_SEND -> HTTP_SEND
-      CatEmbedRequest.HTTP_CANCEL -> HTTP_CANCEL when (array/includes ["rollouts", "build"] @payload.key)
-    }
-  }
-  trait AhToken = Ah.traits.AhToken {}
-  trait AhGcloud = Ah.traits.AhGcloud {}
-  trait AhView = Ah.traits.AhView {
-    listens {
-      AppHostingStatus.AH_BOARD_LOADING -> BOARD_LOADING
-      AppHostingStatus.AH_BOARD_SHOW -> BOARD_SHOW
-      AppHostingStatus.AH_BOARD_DETAIL -> BOARD_DETAIL
-      LOAD_CLICKED { }
-      REFRESH_CLICKED { }
-      ROW_TOGGLED {
-        itemId : string!
-        isOpen : boolean!
-      }
-      SEARCHED {
-        searchTerm : string!
-      }
-      SECTION_PICKED {
-        key : string!
-      }
-      LaunchpadStage.APP_SHOWN -> BOARD_OPEN when (= ?id "almadar-std/std-app-hosting-board")
-    }
-  }
-  trait CloudRunStatus = Cr.traits.CloudRunStatus {
-    config {
-      project: "kflow-b3a39"
-      billingExportTable: "gcp_billing_export_resource_v1_01D132_70B90C_D90086"
-      resourceLevelExport: true
-    }
-  }
-  trait CrMonitoring = Cr.traits.CrMonitoring {
-    listens {
-      CloudRunStatus.CR_HTTP_SEND -> HTTP_SEND
-      CatEmbedRequest.HTTP_CANCEL -> HTTP_CANCEL when (array/includes ["time", "requests"] @payload.key)
-    }
-  }
-  trait CrToken = Cr.traits.CrToken {}
-  trait CrGcloud = Cr.traits.CrGcloud {}
-  trait CrBq = Cr.traits.CrBq {}
-  trait CloudRunView = Cr.traits.CloudRunView {
-    listens {
-      CloudRunStatus.CR_BOARD_LOADING -> BOARD_LOADING
-      CloudRunStatus.CR_BOARD_SHOW -> BOARD_SHOW
-      CloudRunStatus.CR_BOARD_DETAIL -> BOARD_DETAIL
-      LOAD_CLICKED { }
-      REFRESH_CLICKED { }
-      ROW_TOGGLED {
-        itemId : string!
-        isOpen : boolean!
-      }
-      SEARCHED {
-        searchTerm : string!
-      }
-      SECTION_PICKED {
-        key : string!
-      }
-      LaunchpadStage.APP_SHOWN -> BOARD_OPEN when (= ?id "almadar-std/std-cloud-run-board")
-    }
-  }
-  trait TrainingStatus = Tr.traits.TrainingStatus {}
-  trait TrAws = Tr.traits.TrAws {}
-  trait TrSsh = Tr.traits.TrSsh {}
-  trait TrainingView = Tr.traits.TrainingView {
-    listens {
-      TrainingStatus.TR_BOARD_LOADING -> BOARD_LOADING
-      TrainingStatus.TR_BOARD_SHOW -> BOARD_SHOW
-      TrainingStatus.TR_BOARD_FAILED -> BOARD_FAILED
-      TrainingStatus.TR_BOARD_DETAIL -> BOARD_DETAIL
-      LOAD_CLICKED { }
-      REFRESH_CLICKED { }
-      ROW_TOGGLED {
-        itemId : string!
-        isOpen : boolean!
-      }
-      SEARCHED {
-        searchTerm : string!
-      }
-      SECTION_PICKED {
-        key : string!
-      }
-      LaunchpadStage.APP_SHOWN -> BOARD_OPEN when (= ?id "almadar-std/std-training-board")
-    }
-  }
-  trait LlmSpend = Llm.traits.LlmSpend {}
-  trait LsOrHttp = Llm.traits.LsOrHttp {}
-  trait LsDsHttp = Llm.traits.LsDsHttp {}
-  trait LsKmHttp = Llm.traits.LsKmHttp {}
-  trait LsTraceHttp = Llm.traits.LsTraceHttp {}
-  trait LsTimeout = Llm.traits.LsTimeout {}
-  trait LlmSpendView = Llm.traits.LlmSpendView {
-    listens {
-      LlmSpend.LS_BOARD_LOADING -> BOARD_LOADING
-      LlmSpend.LS_BOARD_SHOW -> BOARD_SHOW
-      LlmSpend.LS_BOARD_DETAIL -> BOARD_DETAIL
-      LOAD_CLICKED { }
-      REFRESH_CLICKED { }
-      ROW_TOGGLED {
-        itemId : string!
-        isOpen : boolean!
-      }
-      SEARCHED {
-        searchTerm : string!
-      }
-      SECTION_PICKED {
-        key : string!
-      }
-      LaunchpadStage.APP_SHOWN -> BOARD_OPEN when (= ?id "almadar-std/std-llm-spend-board")
-    }
-  }
   trait LogDiscover = Discover.traits.LogDiscover {}
   trait LdLocalHttp = Discover.traits.LdLocalHttp {}
   trait LdMacHttp = Discover.traits.LdMacHttp {}
@@ -493,6 +311,11 @@ orbital Launchpad {
       FbLocalHttp.FB_LOCAL_HTTP_FAILED -> FB_LOG_UNREACHED with { error: ?error } when (= ?key "local-log")
       FbRemoteHttp.FB_REMOTE_HTTP_REPLIED -> FB_LOG_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") } when (= ?key "remote-log")
       FbRemoteHttp.FB_REMOTE_HTTP_FAILED -> FB_LOG_UNREACHED with { error: ?error } when (= ?key "remote-log")
+      FleetSummaryView.FB_LOAD -> FB_LOAD
+      FbLocalHttp.FB_LOCAL_HTTP_REPLIED -> FB_PART with { box: "local", key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") } when (array/includes ["local-health", "local-backup", "local-ship"] ?key)
+      FbLocalHttp.FB_LOCAL_HTTP_FAILED -> FB_PART_UNREACHED with { box: "local", key: ?key, error: ?error } when (array/includes ["local-health", "local-backup", "local-ship"] ?key)
+      FbRemoteHttp.FB_REMOTE_HTTP_REPLIED -> FB_PART with { box: "remote", key: ?key, status: ?status, body: (default (bytes/to-string ?body) "") } when (array/includes ["remote-health", "remote-backup", "remote-ship"] ?key)
+      FbRemoteHttp.FB_REMOTE_HTTP_FAILED -> FB_PART_UNREACHED with { box: "remote", key: ?key, error: ?error } when (array/includes ["remote-health", "remote-backup", "remote-ship"] ?key)
       FbCli.CLI_DONE -> FB_STOPPED
       FbCli.CLI_FAILED -> FB_STOP_FAILED
       PlaygroundStage.PLAYGROUND_DEPLOY -> FB_PREVIEW_ASKED
@@ -509,6 +332,43 @@ orbital Launchpad {
       LaunchpadStage.APP_SHOWN -> VIEW_OPEN when (= ?id "almadar-std/std-fleet-board")
     }
   }
+  trait FleetSummaryView = Fleet.traits.FleetSummaryView {}
+  trait BucketUsage = Bucket.traits.BucketUsage {
+    config {
+      buckets: ["almadar-files", "almadar-public"]
+    }
+  }
+  trait BucketUsageView = Bucket.traits.BucketUsageView {}
+  trait StorageClient = Bucket.traits.StorageClient {
+    listens {
+      BucketUsage.STORAGE_LIST -> STORAGE_DO_LIST
+    }
+  }
+  trait StorageGate = Bucket.traits.StorageGate {
+    config {
+      hostEnv: "LAUNCHPAD_STORAGE_S3_HOST"
+      regionEnv: "LAUNCHPAD_STORAGE_S3_REGION"
+      keyIdEnv: "LAUNCHPAD_STORAGE_ACCESS_KEY_ID"
+      publicUrlEnv: "LAUNCHPAD_STORAGE_PUBLIC_URL"
+    }
+  }
+  trait StorageCall = Bucket.traits.StorageCall {}
+  trait StorageSigner = Bucket.traits.StorageSigner {
+    config {
+      secretAccessKey: "LAUNCHPAD_STORAGE_SECRET_ACCESS_KEY"
+    }
+  }
+  trait StorageKeyed = Bucket.traits.StorageKeyed {}
+  trait StorageHttp = Bucket.traits.StorageHttp {
+    config {
+      host: { anchor: { env: "LAUNCHPAD_STORAGE_S3_HOST" } }
+      port: 443
+      tls: true
+      signatureHeaders: ["authorization"]
+    }
+  }
+  trait StorageTimeout = Bucket.traits.StorageTimeout {}
+  trait StorageRetry = Bucket.traits.StorageRetry {}
   trait DiskBoard = Disk.traits.DiskBoard {
     listens {
       DiskBoardView.DB_SCAN -> DB_SCAN_ASKED
@@ -769,12 +629,6 @@ orbital Launchpad {
       TABS_SHOWN -> ready
         (render-ui main { type: box, fullHeight: true, overflow: hidden, children: [
           { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "") "" "hidden"), children: [@trait.LaunchpadHome] },
-          { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-ci-status") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-ci-status"))) [@trait.CiBoard] []) },
-          { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-aws-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-aws-board"))) [@trait.AwsView] []) },
-          { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-app-hosting-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-app-hosting-board"))) [@trait.AhView] []) },
-          { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-cloud-run-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-cloud-run-board"))) [@trait.CloudRunView] []) },
-          { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-training-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-training-board"))) [@trait.TrainingView] []) },
-          { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-llm-spend-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-llm-spend-board"))) [@trait.LlmSpendView] []) },
           { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-fleet-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-fleet-board"))) [@trait.FleetBoardView] []) },
           { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-disk-board") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-disk-board"))) [@trait.DiskBoardView] []) },
           { type: box, fullHeight: true, overflow: auto, padding: lg, className: (if (= @entity.active "almadar-std/std-log-discover") "" "hidden"), children: (if (array/some @entity.tabs (fn t (= @t.id "almadar-std/std-log-discover"))) [@trait.LogDiscoverView] []) },
@@ -785,12 +639,13 @@ orbital Launchpad {
       TAB_OPEN -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?behavior))) (= ?behavior "almadar-std/std-behavior-playground"))
         (set @entity.active ?behavior)
         (emit PLAYGROUND_OPENED {})
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
       TAB_OPEN -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?behavior))) (!= ?behavior "almadar-std/std-behavior-playground"))
         (set @entity.active ?behavior)
-        (navigate "/")
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
@@ -798,44 +653,47 @@ orbital Launchpad {
         (set @entity.tabs (array/append @entity.tabs { id: ?behavior, label: ?label, icon: ?icon, topic: ?topic }))
         (set @entity.active ?behavior)
         (emit PLAYGROUND_OPENED {})
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
       TAB_OPEN -> ready when (and (not (array/some @entity.tabs (fn t (= @t.id ?behavior)))) (!= ?behavior "almadar-std/std-behavior-playground"))
         (set @entity.tabs (array/append @entity.tabs { id: ?behavior, label: ?label, icon: ?icon, topic: ?topic }))
         (set @entity.active ?behavior)
-        (navigate "/")
+        (emit ADDRESS_SET { route: ?route })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?behavior })
       TAB_HOME -> ready
         (set @entity.active "")
-        (navigate "/")
+        (navigate "/" {} { replace: true })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
       TAB_SELECT -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?id))) (= ?id "almadar-std/std-behavior-playground"))
         (set @entity.active ?id)
         (emit PLAYGROUND_OPENED {})
+        (let ((b (array/find @config.boardList (fn x (= @x.id ?id))))) (emit ADDRESS_SET { route: (str/concat "/" @b.path) }))
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?id })
       TAB_SELECT -> ready when (and (array/some @entity.tabs (fn t (= @t.id ?id))) (!= ?id "almadar-std/std-behavior-playground"))
         (set @entity.active ?id)
-        (navigate "/")
+        (let ((b (array/find @config.boardList (fn x (= @x.id ?id))))) (emit ADDRESS_SET { route: (str/concat "/" @b.path) }))
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
         (emit APP_SHOWN { id: ?id })
-      TAB_CLOSE -> ready when (= ?id "almadar-std/std-behavior-playground")
+      TAB_CLOSE -> ready when (= ?id @entity.active)
         (set @entity.tabs (array/filter @entity.tabs (fn t (!= @t.id ?id))))
-        (set @entity.active (if (= @entity.active ?id) "" @entity.active))
-        (navigate "/")
+        (set @entity.active "")
+        (navigate "/" {} { replace: true })
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
-      TAB_CLOSE -> ready when (!= ?id "almadar-std/std-behavior-playground")
+      TAB_CLOSE -> ready when (!= ?id @entity.active)
         (set @entity.tabs (array/filter @entity.tabs (fn t (!= @t.id ?id))))
-        (set @entity.active (if (= @entity.active ?id) "" @entity.active))
         (emit TABS_PUSH {})
         (emit TABS_SHOWN {})
+      ADDRESS_SET -> ready when (!= ?route "")
+        (navigate ?route {} { replace: true })
       TABS_PUSH -> ready
         (emit TABS_CHANGED { tabs: @entity.tabs, active: @entity.active })
     }
@@ -844,6 +702,11 @@ orbital Launchpad {
       TABS_SHOWN
       TABS_PUSH { }
         @description "Internal: hand Home the tabs as they stand."
+        @tier "internal"
+      ADDRESS_SET {
+        route : string!
+      }
+        @description "Internal: show the app in front in the address bar, in place (empty keeps the address)."
         @tier "internal"
       PLAYGROUND_OPENED -> external {
       }
@@ -872,6 +735,7 @@ orbital Launchpad {
         label : string!
         icon : string!
         topic : string!
+        route : string!
       }
       TAB_HOME { }
       TAB_SELECT {
@@ -897,7 +761,7 @@ orbital Launchpad {
       lede : string = "Every program this machine runs, in one orbit: open a board, watch the kernel, and pick up where you left off."
         @label "Lede"
         @tier "presentation"
-      heroApps : [string] = ["almadar-std/std-behavior-playground", "almadar-std/std-ci-status"]
+      heroApps : [string] = ["almadar-std/std-fleet-board", "almadar-std/std-behavior-playground"]
         @label "Hero apps"
         @description "The boards the hero offers as buttons, the first as the primary one."
         @tier "presentation"
@@ -938,7 +802,19 @@ orbital Launchpad {
                 ] }
               ] }
             ] },
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, variant: h3, weight: bold, content: "The box" },
+                { type: typography, variant: caption, color: muted, content: "Local and remote central orb: containers, Postgres, backups, log shipping" }
+              ] },
+              @trait.FleetSummaryView
+            ] },
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: typography, variant: h3, weight: bold, content: "Storage" },
+              @trait.BucketUsageView
+            ] },
             { type: stack, direction: vertical, gap: sm, children: [
+              { type: typography, variant: h3, weight: bold, content: "This Mac" },
               { type: simple-grid, minChildWidth: 230, gap: md, children: [
                 { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: cpu, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "CPU" }] }, { type: status-dot, status: (if (> @entity.cpuPercent 85) critical (if (> @entity.cpuPercent 60) warning online)), pulse: true, size: sm }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: sm, children: [{ type: animated-counter, value: (math/round @entity.cpuPercent 0), suffix: "%", className: "text-4xl font-semibold tabular-nums tracking-tight" }, { type: sparkline, data: @entity.cpuHistory, color: primary, fill: true, height: 44, strokeWidth: 2, className: "w-full" }] } { type: skeleton, variant: text, rows: 2 })] }] },
                 { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: memory-stick, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "Memory" }] }, { type: typography, variant: caption, color: muted, content: (let ((used (format/bytes @entity.memoryUsed)) (total (format/bytes @entity.memoryTotal))) (if (and @entity.statsReady (!= @used null) (!= @total null)) (str/concat @used " of " @total) "")) }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: sm, children: [{ type: animated-counter, value: (math/round @entity.memoryPercent 0), suffix: "%", className: "text-4xl font-semibold tabular-nums tracking-tight" }, { type: progress-bar, value: @entity.memoryPercent, max: 100, size: sm, color: (if (> @entity.memoryPercent 85) warning primary) }] } { type: skeleton, variant: text, rows: 2 })] }] },
@@ -1057,10 +933,13 @@ orbital Launchpad {
       ORB_PUSH -> ready
         (emit ORB_STATE { machine: { label: (if @entity.statsReady (str/concat "CPU " (math/round @entity.cpuPercent 0) "% · RAM " (math/round @entity.memoryPercent 0) "%") "This machine"), detail: (let ((used (format/bytes @entity.memoryUsed)) (total (format/bytes @entity.memoryTotal))) (if (and @entity.statsReady (!= @used null) (!= @total null)) (str/concat @used " of " @total " in use · load " (math/round @entity.load1 2)) "Reading the machine")) }, stars: (array/concat (array/map @entity.openTabs (fn t { id: @t.id, label: @t.label, kind: @t.topic, state: "running", weight: 0, detail: (str/concat @t.topic " · open") })) (array/map (array/filter @entity.recents (fn c (not (array/some @entity.openTabs (fn t (= @t.id @c.behavior)))))) (fn c { id: @c.behavior, label: @c.label, kind: "recent", state: "stopped", weight: 0, detail: (str/concat "not open · last opened " (time/relative @c.at)) }))) })
       APP_OPEN -> ready when (array/some @config.boardList (fn a (= @a.id ?behavior)))
-        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit TAB_OPEN { behavior: ?behavior, label: @a.label, icon: @a.icon, topic: @a.topic }))
-        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit RECENT_ADD { behavior: ?behavior, label: @a.label, kind: "route", command: "", route: "" }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit TAB_OPEN { behavior: ?behavior, label: @a.label, icon: @a.icon, topic: @a.topic, route: (str/concat "/" @a.path) }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit RECENT_ADD { behavior: ?behavior, label: @a.label, kind: "route", command: "", route: (str/concat "/" @a.path) }))
+      LINK_OPEN -> ready when (array/some @config.boardList (fn a (= @a.id ?behavior)))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit TAB_OPEN { behavior: ?behavior, label: @a.label, icon: @a.icon, topic: @a.topic, route: "" }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?behavior))))) (emit RECENT_ADD { behavior: ?behavior, label: @a.label, kind: "route", command: "", route: (str/concat "/" @a.path) }))
       ORB_OPENED -> ready when (array/some @config.boardList (fn a (= @a.id ?id)))
-        (let ((a (array/find @config.boardList (fn x (= @x.id ?id))))) (emit TAB_OPEN { behavior: ?id, label: @a.label, icon: @a.icon, topic: @a.topic }))
+        (let ((a (array/find @config.boardList (fn x (= @x.id ?id))))) (emit TAB_OPEN { behavior: ?id, label: @a.label, icon: @a.icon, topic: @a.topic, route: (str/concat "/" @a.path) }))
       ORB_OPENED -> ready when (not (array/some @config.boardList (fn a (= @a.id ?id))))
       ORB_STOPPED -> ready
         (emit HOME_CLOSE { id: ?id })
@@ -1076,7 +955,7 @@ orbital Launchpad {
       APP_OPEN {
         behavior : string!
       }
-        @description "Internal: open a listed app as a tab, or bring its tab to the front."
+        @description "Internal: open a listed app as a tab, or bring its tab to the front; the address bar shows its path."
         @tier "internal"
       RECENTS_LOAD -> external {
       }
@@ -1094,8 +973,9 @@ orbital Launchpad {
         label : string!
         icon : string!
         topic : string!
+        route : string!
       }
-        @description "Open an app and put it in the rail."
+        @description "Open an app and put it in the rail; route is the address the bar shows, empty to keep the one it has."
       HOME_CLOSE -> external {
         id : string!
       }
@@ -1128,11 +1008,12 @@ orbital Launchpad {
       SystemOrb.ORB_STOP -> ORB_STOPPED
       SystemOrb.ORB_RELAUNCH -> ORB_RELAUNCHED
       LaunchpadRail.RAIL_OPEN -> APP_OPEN
+      LaunchpadFind.PATH_FOUND -> APP_OPEN with { behavior: ?id }
       FindMatch.MATCH_FOUND -> APP_OPEN when (!= ?id "home")
         with { behavior: ?id }
-      LaunchpadBehaviorRoute.BEHAVIOR_LINKED -> APP_OPEN
+      LaunchpadBehaviorRoute.BEHAVIOR_LINKED -> LINK_OPEN
         with { behavior: "almadar-std/std-behavior-playground" }
-      LaunchpadLogsRoute.LOGS_LINKED -> APP_OPEN with { behavior: "almadar-std/std-log-discover" }
+      LaunchpadLogsRoute.LOGS_LINKED -> LINK_OPEN with { behavior: "almadar-std/std-log-discover" }
       HOME_SHOWN { }
       ORB_PUSH { }
       TABS_CHANGED {
@@ -1199,6 +1080,9 @@ orbital Launchpad {
       APP_OPEN {
         behavior : string!
       }
+      LINK_OPEN {
+        behavior : string!
+      }
     }
   }
 
@@ -1237,13 +1121,19 @@ orbital Launchpad {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when (array/some @config.boardList (fn a (= @a.path (default ?query ""))))
+        (let ((b (array/find @config.boardList (fn x (= @x.path (default ?query "")))))) (emit PATH_FOUND { id: @b.id }))
+      INIT -> ready when (not (array/some @config.boardList (fn a (= @a.path (default ?query "")))))
         (emit MATCH { query: (str/replaceAll (default (str/decode-uri-component (default ?query "")) "") "-" " "), candidates: (array/append (array/map @config.boardList (fn a { id: @a.id, texts: (array/concat [@a.label, @a.description] @a.synonyms) })) { id: "home", texts: @config.home }) })
       FIND_FAILED -> ready
         (notify error (str/concat "Could not match \"" ?query "\" to an app (" ?code "): " ?detail))
     }
 
     emits {
+      PATH_FOUND -> external {
+        id : string!
+      }
+        @description "The path is an app's own address: that app opens."
       MATCH -> external {
         query : string!
         candidates : [{ id : string!, texts : [string]! }]!
