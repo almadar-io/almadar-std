@@ -220,6 +220,14 @@ orbital LogShipOrbital {
     }
 
     listens {
+      SHIP_ASKED -> inbound "log-ship" answers SHIP_ANSWERED verifies "x-fleet-key" "ORB_FLEET_KEY" {
+        headers : Map string string
+        body : LogShipAsk?
+        rawBody : string
+        verified : boolean
+      }
+        @description "An operator reads whether log shipping is current at /api/hooks/log-ship; verified is the kernel's constant-time check of x-fleet-key against the ORB_FLEET_KEY credential."
+        @synonyms "log shipping status, is log shipping current, log archive status"
       SHIP_BOX { value : { value : string }! }
         @tier "internal"
       SHIP_BOX_UNREAD { error : string, kind : string, key : string }

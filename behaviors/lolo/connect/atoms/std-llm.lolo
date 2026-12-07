@@ -1,7 +1,7 @@
 app std-llm [
   version: "1.0.0",
   env: ["LLM_PROVIDER", "LLM_BASE_PATH", "LLM_MODEL", "EMBED_PROVIDER", "EMBED_BASE_PATH", "EMBED_MODEL"],
-  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0 is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it. With fromEnv the provider, base paths and models are read from LLM_PROVIDER, LLM_BASE_PATH, LLM_MODEL, EMBED_PROVIDER, EMBED_BASE_PATH and EMBED_MODEL once at INIT.",
+  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; point asks a pointing model (vision_config point) and answers its marked points as labelled 0-1000 coordinates; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0 is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it. With fromEnv the provider, base paths and models are read from LLM_PROVIDER, LLM_BASE_PATH, LLM_MODEL, EMBED_PROVIDER, EMBED_BASE_PATH and EMBED_MODEL once at INIT.",
 ]
 uses Spec from "almadar-std/llm-provider"
 type LlmProvider = "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" | "orbgen" | "masar" | "lmstudio"
@@ -268,6 +268,13 @@ orbital LlmOrbital {
                     (let ((po (object/merge (object/merge (if (!= @config.providerSort "") { sort: @config.providerSort } {}) (if (> (array/len @config.providerOrder) 0) { order: @config.providerOrder } {})) (if (> (array/len @config.providerQuantizations) 0) { quantizations: @config.providerQuantizations } {}))))
                       (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {})))))
                 (let ((sysc : LlmChatContent (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] @j.system)))
+                  (if (= (object/get @j action "") "point")
+                    (json/stringify (object/merge @pre {
+                      messages: [{ role: "user", content: (array/concat
+                        (array/map (object/get @j images []) (fn im { type: "image_url", image_url: { url: (str/concat "data:" @im.mediaType ";base64," @im.data) } }))
+                        [{ type: "text", text: @j.user }]) }],
+                      vision_config: { annotation_format: "point" }
+                    }))
                   (if (> (array/len (object/get @j images [])) 0)
                     (let ((msgs : [LlmChatMessage] [
                         { role: (if @lr "developer" "system"), content: @sysc },
@@ -280,7 +287,7 @@ orbital LlmOrbital {
                         { role: (if @lr "developer" "system"), content: @sysc },
                         { role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }
                       ]))
-                      (json/stringify (object/merge @pre { messages: @msgs }))))))))))
+                      (json/stringify (object/merge @pre { messages: @msgs })))))))))))
         })
 
       LLM_CACHE_LOOKUP -> idle when (= (array/len @entity.cacheQueue) 0)
@@ -586,7 +593,7 @@ orbital LlmOrbital {
           key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "")
         })
         (emit LLM_USAGE_REPORTED {
-          provider: @config.provider,
+          provider: (if @config.fromEnv @entity.envProvider @config.provider),
           model: (object/get (default (json/parse @payload.job LlmJob) {}) model ""),
           action: "point",
           inputTokens: (default @payload.inputTokens 0),
@@ -798,6 +805,24 @@ orbital LlmOrbital {
             callKey: (if (object/has @payload "key") @payload.key ""),
             images: (if (object/has @payload "images") @payload.images []),
             stream: (= @payload.stream true)
+          })
+        })
+
+      LLM_POINT -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
+      LLM_POINT -> idle when (and (not @entity.envInvalid) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic"))
+        (emit LLM_FAILED { code: "UNSUPPORTED", message: "Point annotations need an OpenAI-compatible provider whose model reads vision_config; the anthropic Messages wire has none.", key: (default @payload.key "") })
+      LLM_POINT -> idle when (and (not @entity.envInvalid) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic"))
+        (emit LLM_CHAT_SEND {
+          job: (json/stringify {
+            action: "point", attempt: 0, system: "",
+            user: @payload.prompt, base: @payload.prompt,
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
+            temperature: 0, maxTokens: (if (object/has @payload "maxTokens") @payload.maxTokens 3000),
+            categories: [], itemIds: [],
+            callKey: (if (object/has @payload "key") @payload.key ""),
+            images: @payload.images,
+            stream: false
           })
         })
 
@@ -1850,6 +1875,15 @@ orbital LlmOrbital {
       }
         @description "Extract structured data from a text. With the cache knob on and temperature 0 a stored reply answers LLM_EXTRACT_RESULT without a request. An optional key names the call for LLM_CANCEL. With stream true the reply is read as it arrives: each chunk is announced as LLM_GENERATE_DELTA and each reasoning chunk as LLM_REASONING_DELTA before LLM_EXTRACT_RESULT. `schema` is the JSON Schema text the reply must follow, sent to the model as written inside the built-in extractor prompt; an optional systemPrompt replaces that whole prompt (the schema is then not sent) and an optional temperature replaces the default 0.2. The answer is the JSON text, read by the caller with json/parse under its own shape."
         @synonyms "parse, structure, pull fields"
+      LLM_POINT {
+        prompt : string!
+        images : [{ mediaType : string!, data : string! }]!
+        model : string?
+        maxTokens : number?
+        key : string?
+      }
+        @description "Ask a pointing model (Perceptron Mk1.5 on an OpenAI-compatible wire) to mark named things in the images: the body carries vision_config { annotation_format: point } and no system message, at temperature 0. The reply's <point> tags, labelled either by mention=\"...\" or by a \"name: \" prefix, answer LLM_POINT_RESULT. The anthropic provider answers LLM_FAILED UNSUPPORTED. An optional key names the call for LLM_CANCEL."
+        @synonyms "point, keypoints, landmarks, locate"
       LLM_CALL_TOOLS {
         messages : [{ role : "user" | "assistant", content : string! }]!
         tools : [LlmToolDef]!

@@ -333,7 +333,21 @@ orbital DocumentTextOrbital {
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
       DOC_UPLOAD_WROTE -> saving
         (os/realpath (str/concat @config.uploadDir @entity.uploadName) { emit: { success: DOC_UPLOAD_RESOLVED, failure: DOC_UPLOAD_FAILED } })
-      DOC_UPLOAD_RESOLVED -> ready
+      DOC_UPLOAD_RESOLVED -> reading when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e)))))
+        (set @entity.path @payload.value.path)
+        (os/read-file (str/concat @config.uploadDir @entity.uploadName) { key: "text", emit: { success: DOC_FILE_READ, failure: DOC_FILE_FAILED } })
+      DOC_UPLOAD_RESOLVED -> visionOpen when (and (== @config.reader "vision") (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e)))) (!= (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.value.path) (str/lower @m.ext)))) null))
+        (set @entity.path @payload.value.path)
+        (set @entity.mediaType (default (object/get (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.value.path) (str/lower @m.ext)))) mediaType "") ""))
+        (set @entity.pagePaths [])
+        (set @entity.rendered false)
+        (set @entity.cursor 0)
+        (set @entity.pages [])
+        (set @entity.failed false)
+        (set @entity.error "")
+        (set @entity.code "")
+        (os/read-file (str/concat @config.uploadDir @entity.uploadName) { key: "image", emit: { success: DOC_FILE_READ, failure: DOC_FILE_FAILED } })
+      DOC_UPLOAD_RESOLVED -> ready when (not (or (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (and (== @config.reader "vision") (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e)))) (!= (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.value.path) (str/lower @m.ext)))) null))))
         (emit DOC_TEXT_READ { key: @entity.key, path: @payload.value.path })
       DOC_UPLOAD_FAILED -> ready
         (set @entity.upload "")

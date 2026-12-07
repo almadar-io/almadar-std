@@ -31,6 +31,21 @@ orbital SequenceNumberOrbital {
     next : number! @description "The next number to hand out in the scope."
   }
 
+  entity SequenceClaim [persistent: sequence_claims] {
+    @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    id : string! @description "The scope and the number, for example invoice-2026-7; a row exists once that number is taken, and a second create of it fails."
+  }
+
+  entity SequenceRecord [persistent: sequence_records] {
+    @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    id : string! @description "The row's id: the record's own, or the claim id when the record carries none."
+    number : string @description "The formatted number, when the numberField knob keeps its default." = ""
+  }
+
   trait SequenceNumber -> SequenceRun [server] {
     initial: ready
 
@@ -89,7 +104,7 @@ orbital SequenceNumberOrbital {
       CounterRead -> recording when @entity.recording
         (let ((claimId (str/concat @entity.scope "-" ?data.next))
               (formatted (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width (str/len (str/concat "" ?data.next))))) (str/concat "" ?data.next)))
-              (rowId (if (object/has @entity.record "id") (object/get @entity.record "id") (str/concat @entity.scope "-" ?data.next))))
+              (rowId (if (object/has @entity.record "id") (as (object/get @entity.record "id") string) (str/concat @entity.scope "-" ?data.next))))
           (do
             (set @entity.seen ?data.next)
             (set @entity.formatted @formatted)
@@ -106,7 +121,7 @@ orbital SequenceNumberOrbital {
       CounterUnread -> recording when (and (= ?code "not-found") @entity.recording)
         (let ((claimId (str/concat @entity.scope "-1"))
               (formatted (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width 1))) "1"))
-              (rowId (if (object/has @entity.record "id") (object/get @entity.record "id") (str/concat @entity.scope "-1"))))
+              (rowId (if (object/has @entity.record "id") (as (object/get @entity.record "id") string) (str/concat @entity.scope "-1"))))
           (do
             (set @entity.seen 1)
             (set @entity.formatted @formatted)

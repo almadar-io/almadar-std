@@ -279,6 +279,7 @@ orbital AgentProposalOrbital {
     state idle {
       PROPOSE -> idle
       INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
@@ -380,6 +381,7 @@ orbital AgentProposalOrbital {
 
     state working {
       INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
         (when @config.painting (render-ui @config.slot {
@@ -412,6 +414,7 @@ orbital AgentProposalOrbital {
         }))
         (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       PROPOSE -> review
@@ -558,6 +561,7 @@ orbital AgentProposalOrbital {
 
     state review {
       INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
         (when @config.painting (render-ui @config.slot {
@@ -590,6 +594,7 @@ orbital AgentProposalOrbital {
         }))
         (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       FEEDBACK_CHANGED -> review
@@ -600,7 +605,7 @@ orbital AgentProposalOrbital {
       APPROVE -> idle when (== @config.slot main)
         (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
       APPROVE -> idle when (!= @config.slot main)
-        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items } })
+        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       REVISE -> working when (!= (default @entity.feedback "") "")
@@ -648,6 +653,7 @@ orbital AgentProposalOrbital {
 
     state failed {
       INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
         (when @config.painting (render-ui @config.slot {
@@ -680,6 +686,7 @@ orbital AgentProposalOrbital {
         }))
         (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (when @config.painting (render-ui @config.slot null))
         (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       RETRY -> working
