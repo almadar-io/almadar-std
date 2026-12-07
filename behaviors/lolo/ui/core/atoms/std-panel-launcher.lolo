@@ -93,6 +93,31 @@ orbital PanelLauncherOrbital {
           label: @config.label
           type: floating-action-button
         })
+      LAUNCHER_OPEN -> open
+        (render-ui floating null)
+        (render-ui @config.panelSlot {
+          children: [{
+            align: center
+            children: [{
+              content: @config.title
+              type: typography
+              variant: h4
+            }, {
+              action: CLOSE
+              aria-label: @config.closeLabel
+              icon: x
+              type: button
+              variant: ghost
+            }]
+            direction: horizontal
+            justify: between
+            type: stack
+          }, @config.contentTrait]
+          direction: vertical
+          gap: md
+          className: "h-full min-h-0 p-4"
+          type: stack
+        })
       OPEN -> open
         (render-ui floating null)
         (render-ui @config.panelSlot {
@@ -121,6 +146,7 @@ orbital PanelLauncherOrbital {
     }
 
     state open {
+      LAUNCHER_OPEN -> open
       LAUNCHER_HINT -> open
         (set @entity.hint ?hint)
       LAUNCHER_BUSY -> open
@@ -167,6 +193,8 @@ orbital PanelLauncherOrbital {
     }
 
     listens {
+      LAUNCHER_OPEN { }
+        @description "Open the panel, as if its button was clicked; nothing happens when it is open already."
       LAUNCHER_HINT { hint : string! }
         @description "Show this line in a speech bubble beside the closed button; empty hides it."
       LAUNCHER_BUSY { busy : boolean! }

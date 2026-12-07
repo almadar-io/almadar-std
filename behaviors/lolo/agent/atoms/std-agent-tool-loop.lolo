@@ -1,6 +1,6 @@
 app std-agent-tool-loop [
   version: "3.0.0",
-  description: "std-agent-tool-loop — answers a conversation by operating the running app as the caller, through std-llm's tool loop. Its `tools` are `{ scope: declared }` (every declared external input plus a read over every persisted entity that declares who reads it (`@read`, or an `@read none` waiver)), or named declared inputs (addressed like a listens source: `Trait.EVENT`, `Orbital.Trait.EVENT`, optionally with the `payload` the model is shown and held to) and entities to read. The program reflects its own inputs (`program/inputs`); each tool call the model makes fires as the signed-in user through the ordinary dispatch (`program/dispatch`: guards, grants and entity policies apply) and each read returns only the rows the caller may read (`persist/read-named`); a refused or unknown tool is answered to the model as an explicit refusal. Headless: the conversation UI (std-agent-session) shows the reply; a failure is emitted as ASSISTANT_REPLY_FAILED for the embedder to present (`quiet` is for a background run nobody is watching: no live steps; an ephemeral turn runs under its own instructions and tools and streams no steps unless its CONVERSE carries `live`, which decides for any turn). CONVERSE carries the conversation (and optionally what std-agent-memory recalled); ASSISTANT_STEP carries each step live while it works (a model call, a tool it used, what the app answered) to the asking tab; ASSISTANT_REPLIED carries the reply, every step and the token usage; ASSISTANT_REPLY_FAILED carries the error. These names are the assistant contract std-agent-session's conversation hears from any orbital. The model side is a std-llm LlmClient trait that listens to the loop's LLM_CALL_TOOLS and LLM_TOOLS_ANSWERED and is heard through LLM_TOOLS_REQUESTED, LLM_TOOLS_STEP, LLM_CALL_TOOLS_RESULT and LLM_FAILED; a composer wires its own. CANCEL aborts the model call at its provider (std-llm's LLM_CANCEL, under the key `agent-tool-loop`) and stops any tool call not yet started; nothing is replied and no failure is reported, and a new CONVERSE is refused until std-llm confirms the cancel (LLM_CANCELLED). While a guest session is attached (GuestAttached { guest }, wired by the composer from the stage that opened it; GuestDetached ends it) every turn also operates that guest: the turn reflects the guest (`program/inputs { guest }`) and offers every input it declares as a tool named `guest__<EVENT>_<n>`; a call to one is dispatched into the guest (`program/dispatch` with the guest option) and the tool's result is the guest's own dispatch answer, never waited for on TOOL_RESULT. Only what the guest reflected is offered or accepted, and a guest that cannot be reflected fails the turn. Compose with std-agent-session (the conversation) and std-agent-trace (the step record).",
+  description: "std-agent-tool-loop — answers a conversation by operating the running app as the caller, through std-llm's tool loop. Its `tools` are `{ scope: declared }` (every declared external input plus a read over every persisted entity that declares who reads it (`@read`, or an `@read none` waiver)), or named declared inputs (addressed like a listens source: `Trait.EVENT`, `Orbital.Trait.EVENT`, optionally with the `payload` the model is shown and held to) and entities to read. The program reflects its own inputs (`program/inputs`); each tool call the model makes fires as the signed-in user through the ordinary dispatch (`program/dispatch`: guards, grants and entity policies apply) and each read returns only the rows the caller may read (`persist/read-named`); a refused or unknown tool is answered to the model as an explicit refusal. Headless: the conversation UI (std-agent-session) shows the reply; a failure is emitted as ASSISTANT_REPLY_FAILED for the embedder to present (`quiet` is for a background run nobody is watching: no live steps; an ephemeral turn runs under its own instructions and tools and streams no steps unless its CONVERSE carries `live`, which decides for any turn). CONVERSE carries the conversation (and optionally what std-agent-memory recalled); ASSISTANT_STEP carries each step live while it works (a model call, a tool it used, what the app answered) to the asking tab; ASSISTANT_REPLIED carries the reply, every step and the token usage; ASSISTANT_REPLY_FAILED carries the error. These names are the assistant contract std-agent-session's conversation hears from any orbital. The model side is a std-llm LlmClient trait that listens to the loop's LLM_CALL_TOOLS and LLM_TOOLS_ANSWERED and is heard through LLM_TOOLS_REQUESTED, LLM_TOOLS_STEP, LLM_CALL_TOOLS_RESULT and LLM_FAILED; a composer wires its own. A named input declared `confirm: true` does not run when the model calls it: the loop emits ASSISTANT_CONFIRM_REQUESTED { callId, tool, says, arguments } to the asking tab and waits; TOOL_CONFIRMED { callId } (the composer routes the conversation's ASSISTANT_CONFIRMED here) runs it, TOOL_DECLINED { callId } answers the model that the person chose not to (use it for actions that reach other people or are hard to take back). CANCEL aborts the model call at its provider (std-llm's LLM_CANCEL, under the key `agent-tool-loop`) and stops any tool call not yet started; nothing is replied and no failure is reported, and a new CONVERSE is refused until std-llm confirms the cancel (LLM_CANCELLED). While a guest session is attached (GuestAttached { guest }, wired by the composer from the stage that opened it; GuestDetached ends it) every turn also operates that guest: the turn reflects the guest (`program/inputs { guest }`) and offers every input it declares as a tool named `guest__<EVENT>_<n>`; a call to one is dispatched into the guest (`program/dispatch` with the guest option) and the tool's result is the guest's own dispatch answer, never waited for on TOOL_RESULT. Only what the guest reflected is offered or accepted, and a guest that cannot be reflected fails the turn. Compose with std-agent-session (the conversation) and std-agent-trace (the step record).",
   net: { "api.openai.com:443": [tcp] },
 ]
 
@@ -26,6 +26,7 @@ type AgentToolInput = {
   roles : [string]!
   payload : [AgentToolField]
   fireAndForget : boolean
+  confirm : boolean
   reports : [string]
   done : string
 }
@@ -40,6 +41,7 @@ type AgentToolInputData = {
   roles : [string]!
   payload : [AgentToolField]
   fireAndForget : boolean
+  confirm : boolean
   reports : [string]
   done : string
 }
@@ -109,6 +111,7 @@ type AgentToolBinding = {
   contract : [AgentToolField]
   contracted : boolean!
   fireAndForget : boolean!
+  confirm : boolean
   fields : [string]
   projected : boolean
   reports : [string]
@@ -193,6 +196,7 @@ orbital AgentToolLoopOrbital {
     current : ToolCall @description "The call being executed."
     binding : AgentToolBinding @description "The tool the call being executed names."
     callStartedAt : instant @description "When the call being executed began."
+    confirmedId : string @description "The call the person confirmed, so a tool declared confirm runs once they said yes." = ""
     turnSteps : [AgentActivity] @description "Every step of the current turn so far, kept so a failed run can be audited." = []
     asked : [ToolAsked] @description "Every tool call the current turn ran: its id, tool and arguments as the model wrote them." = []
     answered : [LlmToolOutcome] @description "What the current turn's earlier batches of calls answered." = []
@@ -457,7 +461,7 @@ orbital AgentToolLoopOrbital {
                 (if (object/has @t read)
                   (let ((rd : AgentToolRead @t)) [{ name: (str/concat "read__" @rd.read), description: (str/concat "Read the " @rd.read " rows you may see"), parameters: { type: "object", properties: {} }, label: @rd.read, kind: read, entity: @rd.read, readAny: false, contracted: false, fireAndForget: false, fields: (object/get @rd fields []), projected: (object/has @rd fields) }])
                   (let ((ev : AgentToolInputData @t)) (array/map (array/take (array/drop @payload.result.selected (array/count (array/take @entity.turnTools @i) (fn y (object/has @y event)))) 1) (fn s
-                    (if (object/has @ev done) { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), reports: (object/get @ev reports []), reporting: (object/has @ev reports), done: (object/get @ev done "") } { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), reports: (object/get @ev reports []), reporting: (object/has @ev reports) })))))))) @r)))))))))
+                    (if (object/has @ev done) { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), confirm: (object/get @ev confirm false), reports: (object/get @ev reports []), reporting: (object/has @ev reports), done: (object/get @ev done "") } { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), confirm: (object/get @ev confirm false), reports: (object/get @ev reports []), reporting: (object/has @ev reports) })))))))) @r)))))))))
           (do
             (set @entity.table @table)
             (set @entity.turnGuest @entity.guest)
@@ -582,6 +586,11 @@ orbital AgentToolLoopOrbital {
         (set @entity.current (let ((c : ToolCall (default (if (>= @entity.cursor 0) (array/nth @entity.calls @entity.cursor) null) { id: "", name: "" }))) (let ((b (array/find @entity.table (fn x (= @x.name @c.name))))) (if (or (== @b null) (== @c.arguments null)) @c { id: @c.id, name: @c.name, arguments: (object/fromEntries (array/map (object/entries @c.arguments) (fn kv [(default (array/nth @kv 0) ""), (let ((v (array/nth @kv 1)) (t : string (object/get (default (object/get (default (object/get @b.parameters "properties") {}) (default (array/nth @kv 0) "")) {}) "type" ""))) (if (and (validate/string @v) (array/includes ["object", "array"] @t)) (default (json/parse @v JsonValue) @v) @v))]))) }))))
         (set @entity.callStartedAt (time/now))
         (emit CALL_BEGIN {})
+      CALL_BEGIN -> confirming when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @b null) (= @b.kind "input") (!= @entity.current.arguments null) (= (object/get @b confirm false) true) (!= @entity.confirmedId @entity.current.id)))
+        (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
+          (do
+            (set @entity.binding @b)
+            (emit ASSISTANT_CONFIRM_REQUESTED { callId: @entity.current.id, tool: @b.label, says: @b.description, arguments: (json/stringify @entity.current.arguments) })))
       CALL_BEGIN -> running when (= (array/count @entity.table (fn x (= @x.name @entity.current.name))) 0)
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.current.name, kind: invalid, success: false, detail: "not an allowed tool", content: (json/stringify { error: (str/concat "'" (default @entity.current.name "") "' is not one of your tools"), tools: (array/map @entity.table (fn x @x.name)) }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
@@ -706,6 +715,24 @@ orbital AgentToolLoopOrbital {
         (emit RUN_NEXT {})
     }
 
+    state confirming {
+      GuestAttached -> confirming
+        (set @entity.guest ?guest)
+      GuestDetached -> confirming
+        (set @entity.guest "")
+      INIT -> idle
+        (set @entity.status idle)
+      CANCEL -> idle
+        (set @entity.status idle)
+      TOOL_CONFIRMED -> running when (= ?callId @entity.current.id)
+        (set @entity.confirmedId ?callId)
+        (emit CALL_BEGIN {})
+      TOOL_DECLINED -> running when (= ?callId @entity.current.id)
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: "declined", content: (json/stringify { ok: false, declined: true, error: "The person chose not to do this." }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit RUN_NEXT {})
+    }
+
     state awaitingResult {
       GuestAttached -> awaitingResult
         (set @entity.guest ?guest)
@@ -735,6 +762,15 @@ orbital AgentToolLoopOrbital {
     }
 
     emits {
+      ASSISTANT_CONFIRM_REQUESTED -> external {
+        callId : string!
+        tool : string!
+        says : string!
+        arguments : string!
+      }
+        @description "The assistant wants to use a tool declared confirm: what it is about to do (the tool's description, its address and its arguments as JSON). It waits until the person answers ASSISTANT_CONFIRMED or ASSISTANT_DECLINED with this callId. Delivered to the asking tab only."
+        @synonyms "ask to confirm, approval needed"
+        @tier "domain"
       ASSISTANT_STEP -> external {
         activity : AgentActivity!
       }
@@ -881,6 +917,16 @@ orbital AgentToolLoopOrbital {
     }
 
     listens {
+      TOOL_CONFIRMED {
+        callId : string!
+      }
+        @description "The person confirmed the tool call `callId` the assistant asked about: it runs now. The composer routes the conversation's ASSISTANT_CONFIRMED here."
+        @synonyms "yes, approve, go ahead"
+      TOOL_DECLINED {
+        callId : string!
+      }
+        @description "The person declined the tool call `callId`: it does not run, and the model is told they chose not to. The composer routes the conversation's ASSISTANT_DECLINED here."
+        @synonyms "no, reject, cancel this step"
       TOOL_RESULT {
         callId : string!
         result : string!
