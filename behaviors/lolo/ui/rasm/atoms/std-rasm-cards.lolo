@@ -57,6 +57,7 @@ orbital RasmCardsOrbital {
     state ready {
       INIT -> ready
         (set @entity.cards @config.records)
+        (when (and @config.interactive (!= @config.focusAnchor "")) (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -128,6 +129,7 @@ orbital RasmCardsOrbital {
             (emit @config.action { index: @idx })))
       RASM_CARDS -> ready when (= ?id @config.id)
         (set @entity.cards ?cards)
+        (when (and @config.interactive (!= @config.focusAnchor "")) (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
         (set @entity.cardsArrived true)
         (set @entity.turned -1)
         (set @entity.was -1)
@@ -138,6 +140,7 @@ orbital RasmCardsOrbital {
       RASM_CARDS -> ready when (!= ?id @config.id)
       RASM_CARDS_LOADING -> ready when (= ?id @config.id)
         (set @entity.cards [])
+        (when (and @config.interactive (!= @config.focusAnchor "")) (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
         (set @entity.cardsArrived false)
         (set @entity.paints (+ @entity.paints 1))
         (emit CARDS_PAINT { n: @entity.paints })
@@ -181,6 +184,13 @@ orbital RasmCardsOrbital {
     }
 
     emits {
+      RASM_FOCUS_GROUP -> external {
+        owner : string!
+        anchor : string!
+        ids : [string]!
+      }
+        @description "With focusAnchor set: the plate ids of the cards now held, in order, for std-rasm-focus to visit after the anchor (empty when the cards are dropped)."
+        @tier "domain"
       CARDS_PAINT -> internal {
         n : number!
       }
@@ -309,6 +319,10 @@ orbital RasmCardsOrbital {
         @label "Take the wheel"
         @description "On, a card under the pointer takes the wheel instead of letting it scroll the page, for a scroll region laid over the cards (std-rasm-scroll with rectOf)."
         @tier "presentation"
+      focusAnchor : string = ""
+        @label "Focus anchor"
+        @description "The id in the page's focus order after which the card plates are visited. Set, the grid reports its current plate ids as RASM_FOCUS_GROUP every time its records change, so Tab reaches cards that come and go with the data; empty, it reports nothing."
+        @tier "domain"
       interactive : boolean = false
         @label "Interactive"
         @description "Each card is a control: it takes focus in the focus order (its id is `<id>:card:<index>:plate`), paints card/surface/hovered, focused and pressed, announces `role` with its title as its name, and a release over it or keyboard activation emits `action` with `{ index }`, the card's index. Off, a card announces a group named by its title."

@@ -11478,6 +11478,576 @@
         "ReleaseSemver",
         "NpmPublic"
       ]
+    },
+    {
+      "id": "g_cross_502 a publish's plan ends by pinning each distinct repo's HEAD before the build pass",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PLANNED",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_SNAP_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY"
+            ],
+            "entity": {
+              "snapshot": [],
+              "snapAt": 0,
+              "snapVerifying": false
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plan that publishes nothing goes straight to the build pass without pinning",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PLANNED",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_SNAP_NEXT",
+              "REL_GIT_STEP"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "the pin asks git for the HEAD of the repo at the pin cursor, each repo once",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_SNAP_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "snap",
+                  "cwd": "/w/b",
+                  "op": "head",
+                  "args": []
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapAt": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "the pin records a repo's HEAD and takes the next repo",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_DONE",
+          "payload": {
+            "requestId": "snap",
+            "op": "head",
+            "stdout": "abc123\n",
+            "stderr": "",
+            "exitCode": 0
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_SNAP_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "snapshot": [
+                {
+                  "repo": "a",
+                  "sha": "abc123"
+                }
+              ],
+              "snapAt": 1
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapAt": 0,
+            "snapshot": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: once every repo is pinned the build pass starts",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_SNAP_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_SHIP_NEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapAt": 2,
+            "snapshot": [
+              {
+                "repo": "a",
+                "sha": "abc123"
+              },
+              {
+                "repo": "b",
+                "sha": "def456"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "after the gates a publish checks the pinned HEADs before anything is committed",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GATE_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_SNAP_NEXT",
+                "payload": {}
+              },
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "snap",
+                  "cwd": "/w/a",
+                  "op": "head",
+                  "args": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_SHIP_NEXT"
+            ],
+            "entity": {
+              "snapVerifying": true,
+              "snapAt": 0
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "gates": [],
+            "gateAt": 0,
+            "ships": []
+          }
+        }
+      ],
+      "defaults": [
+        "GitStepRunner",
+        "GitSteps",
+        "GitCli"
+      ]
+    },
+    {
+      "id": "control: a repo whose HEAD is the pinned one passes and the next is checked",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_DONE",
+          "payload": {
+            "requestId": "snap",
+            "op": "head",
+            "stdout": "abc123\n",
+            "stderr": "",
+            "exitCode": 0
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_SNAP_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ],
+            "entity": {
+              "snapAt": 1
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapVerifying": true,
+            "snapAt": 0,
+            "snapshot": [
+              {
+                "repo": "a",
+                "sha": "abc123"
+              },
+              {
+                "repo": "b",
+                "sha": "def456"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a repo that took a commit since the plan stops the release before anything is committed",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_GIT_DONE",
+          "payload": {
+            "requestId": "snap",
+            "op": "head",
+            "stdout": "fff999\n",
+            "stderr": "",
+            "exitCode": 0
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "b moved from def456 to fff999 since the plan, so the release stopped before anything was committed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_SHIP_NEXT",
+              "REL_SNAP_NEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapVerifying": true,
+            "snapAt": 1,
+            "snapshot": [
+              {
+                "repo": "a",
+                "sha": "abc123"
+              },
+              {
+                "repo": "b",
+                "sha": "def456"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: every pinned HEAD unchanged goes on to the ship pass",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_SNAP_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_SHIP_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipping": true,
+              "shipAt": 0,
+              "snapVerifying": false
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "a",
+                "package": "@x/a2",
+                "file": "x/package.json",
+                "tag": "a2-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapVerifying": true,
+            "snapAt": 2,
+            "snapshot": [
+              {
+                "repo": "a",
+                "sha": "abc123"
+              },
+              {
+                "repo": "b",
+                "sha": "def456"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

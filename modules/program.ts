@@ -129,7 +129,7 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
     returnType: union('EvaluatedProgram', shape({ lines: list(STRING), files: NUMBER, warnings: list(STRING), nextSteps: list(STRING) })),
     params: [
       { name: 'program', type: { kind: 'sexpr' }, description: 'A quoted program' },
-      { name: 'options', type: openShape({ into: STRING, prior: { kind: 'sexpr' }, final: BOOLEAN, workspace: STRING, generate: GENERATE_OPTIONS }), description: 'An optional target project (`into`) and prior program (`prior`), or the `orb compile` form (`generate`)', optional: true },
+      { name: 'options', type: openShape({ into: STRING, prior: { kind: 'sexpr' }, workspace: STRING, generate: GENERATE_OPTIONS }), description: 'An optional target project (`into`) and prior program (`prior`), or the `orb compile` form (`generate`)', optional: true },
       EMIT_OPTIONS,
     ],
     example: '["program/eval", "@entity.program", { "emit": { "success": "BUILT", "failure": "BUILD_FAILED" } }]',
@@ -137,7 +137,7 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
   'program/validate': {
     module: 'program', category: 'std-program',
     minArity: 1, maxArity: 3,
-    description: 'Validate a program (`.orb` IR) at the same 0-error / 0-warning bar as `program/eval`, without writing anything. Success always carries `{ valid, errors, warnings }`: `valid` is true only when both lists are empty, each finding is `{ code, message, path?, line?, column? }`. A `prior` program keeps ids stable, and `final` checks it as a finished app.',
+    description: 'Validate a program (`.orb` IR) at the same 0-error / 0-warning bar as `program/eval`, without writing anything. Success always carries `{ valid, errors, warnings }`: `valid` is true only when both lists are empty, each finding is `{ code, message, path?, line?, column? }`. A `prior` program keeps ids stable.',
     hasSideEffects: true,
     runsOn: 'server',
     host: 'program',
@@ -148,7 +148,7 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
     })),
     params: [
       { name: 'program', type: { kind: 'sexpr' }, description: 'A quoted program' },
-      { name: 'options', type: openShape({ prior: { kind: 'sexpr' }, final: BOOLEAN, report: BOOLEAN, path: STRING, denyWarnings: BOOLEAN, catalogs: BOOLEAN, prepare: BOOLEAN, patterns: STRING, services: STRING, findings: list(shape({ code: STRING, path: STRING, message: STRING, suggestion: STRING, severity: union(lit('error'), lit('warning')), validValues: list(STRING) }, ['suggestion', 'validValues'])) }), description: 'An optional prior program (`prior`) and `final` flag; or `{ report: true, path, final?, denyWarnings?, patterns?, services?, findings? }`: the report `orb validate --json` prints for the file at the absolute `path` (the program argument is not read); each of `findings` (a std lint\'s) joins the errors or warnings by its severity, positioned through the same source map; `{ report: true, path, catalogs: true, denyWarnings? }` answers the program\'s `ORB_I18N_*` catalog findings alone, as the full report carries them (the check for a change to catalogs only; takes no `final`, `patterns`, `services` or `findings`); `{ report: true, path, prepare: true, denyWarnings?, patterns?, services? }` answers the report without lint findings and holds the work up to them for the program\'s next report, which places the lint\'s `findings` in it while every file it read is unchanged (run it beside the lint; takes no `findings` or `catalogs`)', optional: true },
+      { name: 'options', type: openShape({ prior: { kind: 'sexpr' }, report: BOOLEAN, path: STRING, denyWarnings: BOOLEAN, catalogs: BOOLEAN, prepare: BOOLEAN, patterns: STRING, services: STRING, findings: list(shape({ code: STRING, path: STRING, message: STRING, suggestion: STRING, severity: union(lit('error'), lit('warning')), validValues: list(STRING) }, ['suggestion', 'validValues'])) }), description: 'An optional prior program (`prior`); or `{ report: true, path, denyWarnings?, patterns?, services?, findings? }`: the report `orb validate --json` prints for the file at the absolute `path` (the program argument is not read); each of `findings` (a std lint\'s) joins the errors or warnings by its severity, positioned through the same source map; `{ report: true, path, catalogs: true, denyWarnings? }` answers the program\'s `ORB_I18N_*` catalog findings alone, as the full report carries them (the check for a change to catalogs only; takes no `patterns`, `services` or `findings`); `{ report: true, path, prepare: true, denyWarnings?, patterns?, services? }` answers the report without lint findings and holds the work up to them for the program\'s next report, which places the lint\'s `findings` in it while every file it read is unchanged (run it beside the lint; takes no `findings` or `catalogs`)', optional: true },
       EMIT_OPTIONS,
     ],
     example: '["program/validate", "@entity.program", { "emit": { "success": "CHECKED", "failure": "CHECK_FAILED" } }]',

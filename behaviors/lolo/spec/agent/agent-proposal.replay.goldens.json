@@ -59,6 +59,140 @@
      }
     }
    ]
+  },
+  {
+   "id": "with paint off a proposal submitted while the agent works emits its content for the composer",
+   "config": {
+    "painting": false
+   },
+   "steps": [
+    {
+     "from": "working",
+     "event": "PROPOSE",
+     "payload": {
+      "summary": "One plan",
+      "items": [
+       {
+        "trackId": "a",
+        "entryBar": "1"
+       }
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "input": "tracks",
+      "context": "",
+      "request": "tracks",
+      "feedback": "",
+      "summary": "",
+      "items": [],
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "review",
+      "emits": [
+       {
+        "event": "PROPOSAL_SHOWN",
+        "payload": {
+         "state": "review",
+         "input": "tracks",
+         "summary": "One plan",
+         "items": [
+          {
+           "trackId": "a",
+           "entryBar": "1"
+          }
+         ],
+         "error": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with paint off a failed run emits the failure for the composer",
+   "config": {
+    "painting": false
+   },
+   "steps": [
+    {
+     "from": "working",
+     "event": "PROPOSAL_LOOP_REPLIED",
+     "payload": {
+      "reply": "done"
+     },
+     "entity": {
+      "id": "p",
+      "input": "tracks",
+      "context": "",
+      "request": "tracks",
+      "feedback": "",
+      "summary": "",
+      "items": [],
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "PROPOSAL_SHOWN",
+        "payload": {
+         "state": "failed",
+         "input": "tracks",
+         "summary": "",
+         "items": [],
+         "error": "The agent finished without making a proposal."
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with paint off a discard in a side slot emits the panel cleared",
+   "config": {
+    "painting": false,
+    "slot": "modal"
+   },
+   "steps": [
+    {
+     "from": "review",
+     "event": "DISCARD",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "input": "tracks",
+      "context": "",
+      "request": "tracks",
+      "feedback": "",
+      "summary": "One plan",
+      "items": [
+       {
+        "trackId": "a",
+        "entryBar": "1"
+       }
+      ],
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PROPOSAL_DISCARDED"
+       },
+       {
+        "event": "PROPOSAL_CLEARED"
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

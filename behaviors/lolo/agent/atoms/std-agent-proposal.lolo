@@ -136,6 +136,11 @@ orbital AgentProposalOrbital {
       @description "The item keys to show, each `{ name, label, variant }`."
       @synonyms "columns, fields, attributes"
       @tier "domain"
+    paint : boolean = true
+      @label "Paint the proposal panel?"
+      @description "On, the workflow draws its panel into panelSlot. Off, it paints nothing and emits PROPOSAL_SHOWN (state, input, summary, items, error) and PROPOSAL_CLEARED for a composer to paint, for a page with no render-ui slot such as one painted with ui/rasm."
+      @synonyms "headless proposal, emit instead of paint, rasm proposal"
+      @tier "presentation"
     showInputForm : boolean = true
       @label "Show a start form?"
       @description "On, the idle panel lets the person type what the agent works from. Off, the panel renders nothing until the app starts it with PROPOSAL_REQUESTED."
@@ -213,6 +218,9 @@ orbital AgentProposalOrbital {
       slot : slot = @config.panelSlot
         @label "Where the panel renders"
         @tier "internal"
+      painting : boolean = @config.paint
+        @label "Paint the panel here?"
+        @tier "internal"
       withInputForm : boolean = @config.showInputForm
         @label "Show a start form?"
         @tier "presentation"
@@ -261,7 +269,7 @@ orbital AgentProposalOrbital {
     state idle {
       PROPOSE -> idle
       INIT -> idle when @config.withInputForm
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -288,18 +296,20 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
       INPUT_CHANGED -> idle
         (set @entity.input (default ?value ""))
       CLOSE -> idle
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       START_TYPED -> working when (!= (default @entity.input "") "")
         (set @entity.context "")
         (set @entity.request (str/concat @config.framing "\n\n" @entity.input))
         (set @entity.feedback "")
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ size: sm, type: spinner }, {
@@ -322,14 +332,15 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "working", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       PROPOSAL_REQUESTED -> working
         (set @entity.input ?input)
         (set @entity.context (default ?context ""))
         (set @entity.request (if (= (default ?context "") "") (str/concat @config.framing "\n\n" ?input) (str/concat @config.framing "\n\n" ?input "\n\nBackground:\n" (default ?context ""))))
         (set @entity.feedback "")
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ size: sm, type: spinner }, {
@@ -352,13 +363,15 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "working", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
     }
 
     state working {
       INIT -> idle when @config.withInputForm
-        (render-ui @config.slot null)
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -385,13 +398,15 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       PROPOSE -> review
         (set @entity.summary (default ?summary ""))
         (set @entity.items ?items)
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -454,10 +469,11 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "review", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       PROPOSAL_LOOP_REPLIED -> failed
         (set @entity.error "The agent finished without making a proposal.")
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             message: @entity.error
             type: alert
@@ -484,10 +500,11 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "failed", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       PROPOSAL_LOOP_FAILED -> failed
         (set @entity.error ?error)
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             message: @entity.error
             type: alert
@@ -514,21 +531,25 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "failed", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       CANCEL -> idle when (== @config.slot main)
         (emit PROPOSAL_CANCELLED {})
       CANCEL -> idle when (!= @config.slot main)
         (emit PROPOSAL_CANCELLED {})
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       CLOSE -> idle
         (emit PROPOSAL_CANCELLED {})
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
     }
 
     state review {
       INIT -> idle when @config.withInputForm
-        (render-ui @config.slot null)
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -555,9 +576,11 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       FEEDBACK_CHANGED -> review
         (set @entity.feedback (default ?value ""))
       PROPOSE -> review
@@ -567,12 +590,13 @@ orbital AgentProposalOrbital {
         (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items } })
       APPROVE -> idle when (!= @config.slot main)
         (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items } })
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       REVISE -> working when (!= (default @entity.feedback "") "")
         (set @entity.request (str/concat @entity.request "\n\nYour earlier proposal:\n" (json/stringify { summary: @entity.summary, items: @entity.items }) "\n\nRevise it: " @entity.feedback))
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
         (set @entity.feedback "")
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ size: sm, type: spinner }, {
@@ -595,23 +619,27 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "working", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       REVISE -> review when (= (default @entity.feedback "") "")
         (notify warning (i18n/t "sayWhatShouldChange"))
       DISCARD -> idle when (== @config.slot main)
         (emit PROPOSAL_DISCARDED {})
       DISCARD -> idle when (!= @config.slot main)
         (emit PROPOSAL_DISCARDED {})
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       CLOSE -> idle
         (emit PROPOSAL_DISCARDED {})
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
     }
 
     state failed {
       INIT -> idle when @config.withInputForm
-        (render-ui @config.slot null)
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -638,22 +666,41 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       INIT -> idle when (not @config.withInputForm)
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       RETRY -> working
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
       DISCARD -> idle when (== @config.slot main)
         (emit PROPOSAL_DISCARDED {})
       DISCARD -> idle when (!= @config.slot main)
         (emit PROPOSAL_DISCARDED {})
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
       CLOSE -> idle
         (emit PROPOSAL_DISCARDED {})
-        (render-ui @config.slot null)
+        (when @config.painting (render-ui @config.slot null))
+        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
     }
 
     emits {
+      PROPOSAL_SHOWN -> external {
+        state : "idle" | "working" | "review" | "failed"!
+        input : string!
+        summary : string!
+        items : [Map string string]!
+        error : string!
+      }
+        @description "With paint off: the proposal panel moved to this state, with the input, summary, items and error it shows; the composer paints it."
+        @synonyms "proposal state, proposal content, review panel"
+        @tier "domain"
+      PROPOSAL_CLEARED -> external {
+      }
+        @description "With paint off: the proposal panel was closed."
+        @synonyms "panel closed, proposal dismissed"
+        @tier "domain"
       PROPOSAL_APPROVED -> external {
         proposal : ProposalPayload!
       }

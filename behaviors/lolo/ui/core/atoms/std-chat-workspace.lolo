@@ -337,11 +337,10 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map @entity.channelRows (fn row (object/merge @row { label: (str/concat "# " (default @row.channelName "")), unread: (if (> (default @row.unreadCount 0) 0) (str/concat "" (default @row.unreadCount 0)) "") })))
+            entity: (array/sort (array/map @entity.channelRows (fn row (object/merge @row { label: (str/concat "# " (default @row.channelName "")), unread: (if (> (default @row.unreadCount 0) 0) (str/concat "" (default @row.unreadCount 0)) "") }))) "channelName" "asc")
             fields: [{ name: label, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: CHANNEL_ROW
             selectedId: (str/concat @entity.openChannel ":" @user.id)
-            sortBy: channelName
             surface: none
           } { type: typography, variant: caption, color: muted, content: @config.noChannels, className: "px-3 py-1" })]
         })
@@ -448,10 +447,9 @@ orbital ChatWorkspaceOrbital {
           look: borderless
           pageSize: 0
           gap: none
-          entity: (array/map (array/filter ?data (fn c (not (array/includes @entity.joinedIds @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) })))
+          entity: (array/sort (array/map (array/filter ?data (fn c (not (array/includes @entity.joinedIds @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) }))) "name" "asc")
           fields: [{ name: label, variant: h4 }, { name: description, variant: caption }]
           itemClickEvent: JOIN_ROW
-          sortBy: name
           surface: none
           emptyMessage: ""
         })
@@ -463,10 +461,9 @@ orbital ChatWorkspaceOrbital {
           look: borderless
           pageSize: 0
           gap: none
-          entity: (array/map (array/filter @entity.publicRows (fn c (not (array/includes ?channels @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) })))
+          entity: (array/sort (array/map (array/filter @entity.publicRows (fn c (not (array/includes ?channels @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) }))) "name" "asc")
           fields: [{ name: label, variant: h4 }, { name: description, variant: caption }]
           itemClickEvent: JOIN_ROW
-          sortBy: name
           surface: none
           emptyMessage: ""
         })
@@ -536,12 +533,11 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map @entity.roster (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/sort (array/map @entity.roster (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) }))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            sortBy: name
             emptyMessage: @config.noPeople
           }]
         })
@@ -557,12 +553,11 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map @entity.roster (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/sort (array/map @entity.roster (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) }))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            sortBy: name
             emptyMessage: @config.noPeople
           }]
         })
@@ -809,10 +804,8 @@ orbital ChatWorkspaceOrbital {
         (render-ui main {
           type: data-list
           variant: feed
-          entity: (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) })))
+          entity: (array/sort (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) }))) "timestamp" "asc")
           pageSize: 0
-          sortBy: timestamp
-          sortDirection: asc
           groupBy: timestamp
           groupFormat: date
           senderField: sender
@@ -1208,10 +1201,8 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: (array/sort ?data "timestamp" "asc")
               pageSize: 0
-              sortBy: timestamp
-              sortDirection: asc
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
@@ -1295,10 +1286,8 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: (array/sort ?data "timestamp" "asc")
               pageSize: 0
-              sortBy: timestamp
-              sortDirection: asc
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
@@ -1450,8 +1439,7 @@ orbital ChatWorkspaceOrbital {
               variant: compact
               look: borderless
               pageSize: 0
-              entity: (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row))))
-              sortBy: memberName
+              entity: (array/sort (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row)))) "memberName" "asc")
               fields: [{ name: memberName, variant: avatar }, { name: memberName, variant: h4 }]
               itemClickEvent: MEMBER_ROW
               itemActions: [{ label: @config.removeLabel, event: MEMBER_REMOVE, icon: user-minus, variant: danger, when: (fn row (and @config.canRemove (!= (object/get @row member) @user.id))) }, { label: @config.leaveLabel, event: MEMBER_REMOVE, icon: log-out, when: (fn row (= (object/get @row member) @user.id)) }]
@@ -1705,10 +1693,8 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: (array/sort ?data "timestamp" "desc")
               pageSize: 0
-              sortBy: timestamp
-              sortDirection: desc
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
@@ -1849,8 +1835,7 @@ orbital ChatWorkspaceOrbital {
             variant: compact
             look: borderless
             pageSize: 0
-            entity: (array/filter ?data (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id)))))
-            sortBy: name
+            entity: (array/sort (array/filter ?data (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id))))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
             itemClickEvent: PERSON_ADD
           }]

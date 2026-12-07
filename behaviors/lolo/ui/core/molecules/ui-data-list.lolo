@@ -115,8 +115,6 @@ orbital DataListOrbital {
           loadMoreEvent: @config.loadMoreEvent
           hasMore: @config.hasMore
           pageSize: @config.pageSize
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
           look: @config.look
           surface: @config.surface
           relationsData: @config.relationsData
@@ -181,8 +179,6 @@ orbital DataListOrbital {
           loadMoreEvent: @config.loadMoreEvent
           hasMore: @config.hasMore
           pageSize: @config.pageSize
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
           look: @config.look
           surface: @config.surface
           relationsData: @config.relationsData
@@ -220,7 +216,7 @@ orbital DataListOrbital {
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
           emptyAction: @config.emptyAction
-          entity: @payload.data
+          entity: (let ((by (default @config.sortBy ""))) (if (= @by "") @payload.data (array/sort @payload.data @by (default @config.sortDirection "asc"))))
           fields: @config.fields
           columns: @config.columns
           itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
@@ -249,8 +245,6 @@ orbital DataListOrbital {
           loadMoreEvent: @config.loadMoreEvent
           hasMore: @config.hasMore
           pageSize: @config.pageSize
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
           look: @config.look
           surface: @config.surface
           relationsData: @config.relationsData
@@ -478,7 +472,7 @@ orbital DataListOrbital {
         @tier "presentation"
       sortBy : string
         @label "Sort By"
-        @description "Field name to order rows by. Values are compared by their own type — numbers numerically, date-like strings chronologically, everything else alphabetically — never by what the field is called. Empty cells sort last. Unset leaves the incoming order untouched. Orders only the rows already fetched: a collection larger than its `limit` still needs ordering at the data layer."
+        @description "Field name to order rows by; the atom orders them with array/sort before painting (null and missing cells sort last). Unset leaves the incoming order untouched. Orders only the rows already fetched: a collection larger than its `limit` still needs ordering at the data layer."
         @tier "presentation"
       sortDirection : "asc" | "desc"
         @label "Sort Direction"

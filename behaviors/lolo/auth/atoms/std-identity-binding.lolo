@@ -6,17 +6,6 @@ type CreateRoleRule = { domain : string!, role : string! }
 type InvitationRow = { id : string!, email : string }
 
 orbital IdentityBindingOrbital {
-  entity IdentityRow [persistent: viewer_rows] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
-    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string! @description "The identity row's key: the verified subject."
-    email : string @description "The person's email." = ""
-    name : string @description "The person's display name." = ""
-    role : string @description "What the person may do in the app." = ""
-  }
-
   entity IdentityAsk [runtime] {
     id : string! @description "The row's key, bind-<requestId>."
     requestId : number @description "The ask's request id." = 0
@@ -32,6 +21,17 @@ orbital IdentityBindingOrbital {
     emailVerified : boolean @description "The email_verified claim." = false
     claimChecked : boolean @description "The ask already looked for an invitation of its email (claimInvites)." = false
     inviteId : string @description "The invitation row the ask is claiming; empty when none." = ""
+  }
+
+  entity IdentityRow [persistent: viewer_rows] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    id : string! @description "The identity row's key: the verified subject."
+    email : string @description "The person's email." = ""
+    name : string @description "The person's display name." = ""
+    role : string @description "What the person may do in the app." = ""
   }
 
   trait IdentityBinder -> IdentityAsk [optimistic] {

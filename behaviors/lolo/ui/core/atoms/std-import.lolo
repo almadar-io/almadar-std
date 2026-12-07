@@ -18,7 +18,7 @@ orbital ImportOrbital {
 
   trait Menu1 = Menu.traits.MenuRender -> ImportPanel {
     config {
-      items: @config.sources
+      items: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources)
       position: bottom-start
       trigger: {
         type: button
@@ -37,11 +37,11 @@ orbital ImportOrbital {
       INIT -> idle
         (render-ui main { children: [@trait.Menu1], type: box })
       IMPORT_SOURCE_PICKED -> picking when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) false (== (object/get @src kind "") "file")))
-        (set @entity.pendingSource (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) @entity.pendingSource @src)))
+        (set @entity.pendingSource (default (as (array/find @config.sources (fn s (== (object/get @s id) ?itemId))) SourceOption) @entity.pendingSource))
         (browser/open-file-picker { accept: @config.accept, multiple: true }
           { emit: { success: FILES_PICKED, failure: PICK_FAILED } })
       IMPORT_SOURCE_PICKED -> idle when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) false (!= (object/get @src kind "") "file")))
-        (set @entity.pendingSource (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) @entity.pendingSource @src)))
+        (set @entity.pendingSource (default (as (array/find @config.sources (fn s (== (object/get @s id) ?itemId))) SourceOption) @entity.pendingSource))
         (emit IMPORT_REQUESTED { files: @entity.pendingFiles, source: @entity.pendingSource })
       IMPORT_SOURCE_PICKED -> idle when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (= @src null))
         (emit IMPORT_FAILED { error: (str/concat "unknown import source " (default ?itemId "")) })
@@ -122,6 +122,11 @@ orbital ImportOrbital {
         @label "Import sources"
         @description "Sources shown in the import popover. kind 'file' opens the OS file picker before IMPORT_REQUESTED; any other kind emits immediately (the host renders the matching input UI, e.g. a paste textarea)."
         @synonyms "list of import source entries (paste / file / api / database). user phrases: 'only paste' -> keep only the paste entry; 'add database' -> append a database entry"
+        @tier "presentation"
+      menuSources : [SourceOption] = []
+        @label "Import source menu entries"
+        @description "The entries the popover draws, in place of sources, when set: the same ids, kinds and events with the label a person reads. A render-time list, so a call site passes (i18n/t ...) labels here while the sources list the guards read stays as it is."
+        @synonyms "translated source labels, source menu text"
         @tier "presentation"
     }
   }

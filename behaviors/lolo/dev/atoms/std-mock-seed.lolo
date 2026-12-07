@@ -328,7 +328,7 @@ orbital MockSeedOrbital {
       PAGE_MARKS_READ -> ready when (and (!= @entity.dsMode "failed") (not (array/every @entity.dsEntities (fn n (array/includes (array/map (array/filter ?data (fn m (let ((mid (str/template "{{v}}" { v: (object/get @m "id") }))) (or (not (str/includes @mid "#")) (str/endsWith @mid (str/concat "#" @entity.dsViewer)))))) (fn m (default (array/first (str/split (str/template "{{v}}" { v: (object/get @m "id") }) "#")) ""))) @n)))))
         (program/self { emit: { success: PAGE_SELF_READ, failure: DS_PROGRAM_FAILED } })
       PAGE_SELF_READ -> ready when (!= @entity.dsMode "failed")
-        (if (> (array/len @entity.words) 0) (emit DS_PROGRAM_READ { value: ?value }) (do (set @entity.dsHeld ?value) (emit CORPUS_ASK { })))
+        (let ((shapes { orbitals: (array/map (object/get ?value "orbitals" []) (fn o { name: (object/get @o "name" ""), entity: (object/get @o "entity"), auxiliaryEntities: (object/get @o "auxiliaryEntities" []) })) })) (if (> (array/len @entity.words) 0) (emit DS_PROGRAM_READ { value: @shapes }) (do (set @entity.dsHeld @shapes) (emit CORPUS_ASK { }))))
       DATASET_INPUT -> ready
         (set @entity.dsEntities (default ?entities []))
         (set @entity.dsScoped (> (array/len @entity.dsEntities) 0))

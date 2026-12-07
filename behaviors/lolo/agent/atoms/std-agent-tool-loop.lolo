@@ -662,11 +662,11 @@ orbital AgentToolLoopOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCHED -> running when (and @payload.value.ok (= (array/len (default @payload.value.hostAsks [])) 0))
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?value))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify { ok: true }))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCHED -> running when (and @payload.value.ok (> (array/len (default @payload.value.hostAsks [])) 0))
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?value))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify { ok: true }))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (let ((asks (default @payload.value.hostAsks [])))
           (do
             (set @entity.guestAsks @asks)
@@ -685,7 +685,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCHED -> running when (not @payload.value.ok)
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify ?value), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify { ok: false, error: (default @payload.value.error "dispatch failed") }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCH_FAILED -> running
@@ -717,7 +717,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.status idle)
       AWAIT_DISPATCHED -> awaitingResult when @payload.value.ok
       AWAIT_DISPATCHED -> running when (not @payload.value.ok)
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify ?value), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify { ok: false, error: (default @payload.value.error "dispatch failed") }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       AWAIT_DISPATCH_FAILED -> running

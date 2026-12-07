@@ -14,7 +14,8 @@ type EwSource = { kind : string, trait : string, orbital : string }
 type EwListen = { event : string, triggers : string, scope : string, source : EwSource }
 type EwEmit = { event : string, scope : string, definerKnob : string, scopeOverridden : boolean }
 type EwTransition = { event : string, effects : [EwNode?] }
-type EwMachine = { transitions : [EwTransition] }
+type EwEvt = { key : string, input : boolean? }
+type EwMachine = { transitions : [EwTransition], events : [EwEvt] }
 type EwTick = { effects : [EwNode?] }
 type EwSb = { behavior : string }
 type EwTrait = { name : string, sourceBehavior : EwSb?, emits : [EwEmit], listens : [EwListen], stateMachine : EwMachine, ticks : [EwTick] }
@@ -22,7 +23,7 @@ type EwOrbital = { name : string, traits : [EwTrait] }
 type EwProgram = { orbitals : [EwOrbital]! }
 type EwEmitRec = { event : string!, scope : string!, knob : boolean!, ovr : boolean! }
 type EwListenRec = { event : string!, trig : string!, scope : string!, kind : string!, st : string!, so : string! }
-type EwRec = { o : string!, n : string!, imp : boolean!, dyn : boolean!, em : [EwEmitRec]!, ls : [EwListenRec]!, te : [string]!, top : [string]!, fe : [string]!, ae : [string]!, ps : [string]! }
+type EwRec = { o : string!, n : string!, imp : boolean!, inp : [string]!, dyn : boolean!, em : [EwEmitRec]!, ls : [EwListenRec]!, te : [string]!, top : [string]!, fe : [string]!, ae : [string]!, ps : [string]! }
 type EwRecMap = Map string [EwRec]
 type EwPair = { ev : string!, t : string!, key : string!, ek : string! }
 type EwPairMap = Map string [EwPair]
@@ -93,6 +94,7 @@ orbital OrbLintEventWiringOrbital {
                 (noem : [EwEmit] [])
                 (nolis : [EwListen] [])
                 (notr : [EwTransition] [])
+                (noev : [EwEvt] [])
                 (notk : [EwTick] [])
                 (noef : [EwNode?] [])
                 (nop : [EwPair] [])
@@ -186,6 +188,7 @@ orbital OrbLintEventWiringOrbital {
           { o: @on,
             n: (object/get @t "name" ""),
             imp: (object/has @t "sourceBehavior"),
+            inp: (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (= (object/get @e "input" false) true))) (fn e (object/get @e "key" ""))),
             dyn: (and (> (array/len @names) 0) (or (object/get (if (= @fT null) @nr @fT) "b") (object/get (if (= @fK null) @nr @fK) "b"))),
             em: (array/map (object/get @t "emits" @noem) (fn x { event: (object/get @x "event" ""), scope: (object/get @x "scope" ""), knob: (!= (object/get @x "definerKnob" null) null), ovr: (= (object/get @x "scopeOverridden" false) true) })),
             ls: (array/map (object/get @t "listens" @nolis) (fn l (let ((s (object/get @l "source" {}))) { event: (object/get @l "event" ""), trig: (object/get @l "triggers" (object/get @l "event" "")), scope: (object/get @l "scope" ""), kind: (object/get @s "kind" ""), st: (object/get @s "trait" ""), so: (object/get @s "orbital" "") }))),
@@ -238,6 +241,14 @@ orbital OrbLintEventWiringOrbital {
                               (if (or (and (not (and @imported @byCtl)) (object/has @expSet @key)) (object/has @csSet @key) (object/has @offSet @key)) []
                                 (if (and @imported (or (and @produced (not @byCtl)) @undec (and (not @produced) (not (array/includes @psAll @ev))))) []
                                   [{ code: @config.codes.xUnusedEmission.code, path: (str/concat "traits." @e), message: (str/concat "Trait '" @e "' emits event '" @ev "' but no trait listens for it" (if @undec " (the event name is bound at runtime, so reachability cannot be decided statically)" (if @byCtl " — and a RENDERED control here fires it, so the affordance is dead and the value it carries is discarded" (if @produced " — this composition broadcasts it programmatically, and the collector for it was not composed here" " (nothing in this composition fires it, so this is a stale declaration rather than a dead control)")))), suggestion: (if @imported (str/concat "This trait is composed from an imported behavior, so THIS file is the consumer its `-> external` emit was declared for. Wire it at the call site: rename the event onto one you handle (`events { " @ev ": <YOUR_EVENT> }`) and add a matching transition arm, or add `listens { " @e "." @ev " -> <TRIGGER> }`. Re-declaring it `-> external` no longer suppresses this — that only defers an emit whose trait is DECLARED here.") (str/concat "Consume it where it fires: add a transition arm `" @ev " -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config")), severity: "error" }]))))))))
+                      (array/flatten (array/map @recs (fn r
+                        (array/map (array/filter (object/get @r "em") (fn x
+                          (let ((n (object/get @r "n")) (ev (object/get @x "event")))
+                            (and (= (object/get @x "scope") "external") (not (object/get @x "ovr")) (not (object/get @x "knob")) (!= @ev "INIT")
+                                 (or (array/includes (object/get @bc @n @nos) @ev) (array/includes (object/get @be @n @nos) @ev))
+                                 (array/some @recs (fn r2 (and (!= (object/get @r2 "n") @n) (array/includes (object/get @r2 "inp") @ev))))
+                                 (not (array/some @recs (fn r3 (array/some (object/get @r3 "ls") (fn l (and (= (object/get @l "event") @ev) (or (= (object/get @l "kind") "any") (and (!= (object/get @l "kind") "") (= (object/get @l "st") @n)))))))))))))
+                          (fn x { code: @config.codes.xUnusedEmission.code, path: (str/concat "traits." (object/get @r "n")), message: (str/concat "Trait '" (object/get @r "n") "' emits '" (object/get @x "event") "' to its embedder and another trait declares '" (object/get @x "event") "' as an `-> input`, but no `listens` route delivers it: an input declaration is an entry point for callers, not a listener, so the emit reaches no trait"), suggestion: (str/concat "Route it: add `*." (object/get @x "event") " -> <TRIGGER>` (or `" (object/get @r "n") "." (object/get @x "event") " -> <TRIGGER>`) to the trait that declares the input"), severity: "error" })))))
                       (array/flatten (array/map @orbitals (fn o
                         (let ((on (object/get @o "name" "")))
                           (let ((gs : [EwRec] (object/get @byOrb @on @norec)))

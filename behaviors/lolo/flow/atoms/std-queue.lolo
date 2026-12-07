@@ -7,6 +7,12 @@ orbital QueueOrbital {
 
     type DEQUEUE = Event { queue : string! } "Claim the next eligible job of a queue."
 
+    type KEEP = Event { jobId : string!, attempt : number! } "Hold the lease of this attempt: ask for a renew every half lease until RELEASE."
+
+    type RELEASE = Event { } "Stop holding the lease; the attempt settled or its lease is gone."
+
+    type LEASE_RENEW_DUE = Event { jobId : string!, attempt : number! } "Half a lease passed: the held attempt asks for a renew."
+
     type JOB_STATUS = Event { jobId : string! } "Ask for one job's status."
 
     type COMPLETE = Event { jobId : string!, attempt : number!, result : string } "Settle a leased job as completed."
@@ -159,6 +165,13 @@ orbital QueueOrbital {
     wantId : string = ""
     wantAttempt : number = 0
     wantLeaseMs : number = 0
+  }
+
+  entity QueueLeaseKeeperCursor [runtime] {
+    id : string!
+    keptId : string = ""
+    keptAttempt : number = 0
+    renewAt : instant? @description "The instant the next renew is due; null while nothing is held." = null
   }
 
   entity QueueInspectorCursor [runtime] {
@@ -785,6 +798,70 @@ orbital QueueOrbital {
     }
   }
 
+  trait QueueLeaseKeeper -> QueueLeaseKeeperCursor [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (set @entity.renewAt null)
+      KEEP -> keeping
+        (set @entity.keptId ?jobId)
+        (set @entity.keptAttempt ?attempt)
+        (set @entity.renewAt (time/add @now (/ @config.leaseMs 2) "ms"))
+      RELEASE -> idle
+    }
+
+    state keeping {
+      INIT -> idle
+        (set @entity.renewAt null)
+      KEEP -> keeping
+        (set @entity.keptId ?jobId)
+        (set @entity.keptAttempt ?attempt)
+        (set @entity.renewAt (time/add @now (/ @config.leaseMs 2) "ms"))
+      RELEASE -> idle
+        (set @entity.renewAt null)
+      KEEP_DUE -> keeping
+        (emit LEASE_RENEW_DUE { jobId: @entity.keptId, attempt: @entity.keptAttempt })
+        (set @entity.renewAt (time/add @now (/ @config.leaseMs 2) "ms"))
+    }
+
+    ticks {
+      keepCheck at @entity.renewAt in keeping
+        (emit KEEP_DUE)
+    }
+
+    emits {
+      LEASE_RENEW_DUE -> external {
+        jobId : string!
+        attempt : number!
+      }
+        @description "Half a lease passed while the attempt is held; wire it to the renewer's RENEW."
+        @tier "domain"
+      KEEP_DUE -> internal { }
+        @tier "internal"
+    }
+
+    listens {
+      KEEP -> input {
+        jobId : string!
+        attempt : number!
+      }
+        @description "Hold the lease of this attempt: renew it every half lease until RELEASE."
+        @tier "domain"
+      RELEASE -> input { }
+        @description "Stop holding the lease: the attempt settled or its lease is gone."
+        @tier "domain"
+    }
+
+    config {
+      leaseMs : number = 30000
+        @label "Lease length (ms)"
+        @description "The lease the renewer extends by; the keeper asks for a renew every half of it."
+        @synonyms "visibility timeout, lock time, claim timeout"
+        @tier "policy"
+    }
+  }
+
   trait QueueInspector -> QueueInspectorCursor [optimistic] {
     initial: idle
 
@@ -916,5 +993,5 @@ orbital QueueOrbital {
     }
   }
 
-  page boot as QueuePage -> QueueProducer, QueueConsumer, QueueFinisher, QueueRenewer, QueueInspector
+  page boot as QueuePage -> QueueProducer, QueueConsumer, QueueFinisher, QueueRenewer, QueueLeaseKeeper, QueueInspector
 }

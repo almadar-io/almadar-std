@@ -39,12 +39,10 @@ orbital ScopedListOrbital {
         (render-ui main { content: @config.emptyTitle, color: secondary, type: typography, variant: caption })
       ScopedListLoaded -> listing when (not (and (= @config.whenEmpty "line") (= (array/len (default ?data [])) 0)))
         (render-ui main {
-          entity: ?data
+          entity: (if (= @config.sortBy "") ?data (array/sort ?data @config.sortBy @config.sortDirection))
           fields: @config.fields
           itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
           itemClickEvent: @config.itemClickEvent
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
           emptyIcon: @config.emptyIcon

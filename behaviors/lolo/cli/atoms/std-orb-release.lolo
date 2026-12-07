@@ -139,6 +139,9 @@ orbital OrbReleaseOrbital {
     srcNote : [RelSrc] = []
     srcHeads : [RelSrc] = []
     lockAt : number = 0
+    snapshot : [RelSrc] = []
+    snapAt : number = 0
+    snapVerifying : boolean = false
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -328,8 +331,31 @@ orbital OrbReleaseOrbital {
         (set @entity.news {})
         (set @entity.lines [])
         (emit REL_PLANNED { })
-      REL_PLANNED -> running
+      REL_PLANNED -> running when (not @entity.publish)
         (emit REL_ENTRY { })
+      REL_PLANNED -> running when @entity.publish
+        (set @entity.snapshot [])
+        (set @entity.snapAt 0)
+        (set @entity.snapVerifying false)
+        (emit REL_SNAP_NEXT { })
+      REL_SNAP_NEXT -> running when (< @entity.snapAt (array/len (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo")))))))
+        (emit REL_GIT_STEP { requestId: "snap", cwd: (os/path-join @entity.root (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")), op: "head", args: [] })
+      REL_SNAP_NEXT -> running when (and (>= @entity.snapAt (array/len (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))))) (not @entity.snapVerifying))
+        (emit REL_ENTRY { })
+      REL_SNAP_NEXT -> running when (and (>= @entity.snapAt (array/len (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))))) @entity.snapVerifying)
+        (set @entity.snapVerifying false)
+        (set @entity.shipping true)
+        (set @entity.shipAt 0)
+        (emit REL_SHIP_NEXT { })
+      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") (not @entity.snapVerifying))
+        (set @entity.snapshot (array/append @entity.snapshot { repo: (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) ""), sha: (str/trim @payload.stdout) }))
+        (set @entity.snapAt (+ @entity.snapAt 1))
+        (emit REL_SNAP_NEXT { })
+      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") @entity.snapVerifying (= (str/trim @payload.stdout) (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha")))
+        (set @entity.snapAt (+ @entity.snapAt 1))
+        (emit REL_SNAP_NEXT { })
+      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") @entity.snapVerifying (!= (str/trim @payload.stdout) (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha")))
+        (emit REL_FAIL { why: (str/concat (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "") " moved from " (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha") " to " (str/trim @payload.stdout) " since the plan, so the release stopped before anything was committed") })
       REL_ENTRY -> ready when (and (not @entity.planning) (>= @entity.cursor (array/len @entity.entries)) (not @entity.publish) (not @entity.check))
         (emit RELEASE_ANSWERED { status: 200, body: (str/concat "orb release dry run (--" @entity.bump "): nothing was written" "\n" (str/join @entity.lines "\n") "\n") })
       REL_ENTRY -> running when (and (not @entity.planning) (>= @entity.cursor (array/len @entity.entries)) (or @entity.publish @entity.check))
@@ -350,9 +376,9 @@ orbital OrbReleaseOrbital {
       REL_GATE_NEXT -> ready when (and (>= @entity.gateAt (array/len @entity.gates)) (not @entity.publish))
         (emit RELEASE_ANSWERED { status: 200, body: (str/concat "orb release --check (--" @entity.bump "): every build and gate passed; nothing was written" "\n" (str/join @entity.lines "\n") "\n") })
       REL_GATE_NEXT -> running when (and (>= @entity.gateAt (array/len @entity.gates)) @entity.publish)
-        (set @entity.shipping true)
-        (set @entity.shipAt 0)
-        (emit REL_SHIP_NEXT { })
+        (set @entity.snapAt 0)
+        (set @entity.snapVerifying true)
+        (emit REL_SNAP_NEXT { })
       REL_ENTRY -> running when (< @entity.cursor (array/len @entity.entries))
         (set @entity.cur (default (if (>= @entity.cursor 0) (array/nth @entity.entries @entity.cursor) null) { repo: "", package: "", file: "", tag: "", registry: "" }))
         (emit REL_ENTRY_GO { })
@@ -888,7 +914,10 @@ orbital OrbReleaseOrbital {
         @description "Internal: take the entry at the cursor."
         @tier "internal"
       REL_PLANNED { }
-        @description "Internal: every entry is planned; the build pass starts from the first entry."
+        @description "Internal: every entry is planned; a publish pins each repo's HEAD, then the build pass starts from the first entry."
+        @tier "internal"
+      REL_SNAP_NEXT { }
+        @description "Internal: pin the next repo's HEAD at the end of the plan, or, before the ship pass, check that it has not moved since."
         @tier "internal"
       REL_ENTRY_GO { }
         @description "Internal: read the taken entry's version file."
