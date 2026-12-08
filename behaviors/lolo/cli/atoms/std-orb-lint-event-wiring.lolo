@@ -59,7 +59,7 @@ orbital OrbLintEventWiringOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintEventWiring -> OrbLintEventWiringRun [optimistic] {
+  trait OrbLintEventWiring -> OrbLintEventWiringRun [program] {
     initial: ready
 
     state ready {
@@ -365,7 +365,7 @@ orbital OrbLintEventWiringOrbital {
     }
   }
 
-  trait OrbFiredEvents = Fired.traits.OrbFiredEvents {
+  trait OrbFiredEvents = Fired.traits.OrbFiredEvents [program] {
     listens {
       FIRED_PROPS_HEARD { names : [string]!  maps : [string]!  listens : Map string [string]! }
         @description "std-orb-lint-input's LINT_EVENT_PROPS: the event-bearing prop names of the installed pattern registry."
@@ -381,7 +381,7 @@ orbital OrbLintEventWiringOrbital {
       OrbLintInput.LINT_INPUT -> FIRED_INPUT_HEARD
     }
   }
-  trait OrbProducedEvents = Produced.traits.OrbProducedEvents {
+  trait OrbProducedEvents = Produced.traits.OrbProducedEvents [program] {
     listens {
       PRODUCED_SEMANTICS_HEARD { functions : [string]! }
         @description "std-orb-lint-input's LINT_OPERATOR_SEMANTICS: the function-returning operators."
@@ -400,11 +400,11 @@ orbital OrbLintEventWiringOrbital {
       OrbLintInput.LINT_INPUT -> PRODUCED_INPUT_HEARD
     }
   }
-  trait Versions = Input.traits.Versions {
+  trait Versions = Input.traits.Versions [program] {
   }
-  trait Packs = Input.traits.Packs {
+  trait Packs = Input.traits.Packs [program] {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput {
+  trait OrbLintInput = Input.traits.OrbLintInput [program] {
     listens {
       OrbLintEventWiringCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

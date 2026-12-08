@@ -21,13 +21,13 @@ orbital OrbLaunchpadOrbital {
     host : string = ""
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbLaunchpad.LAUNCHPAD_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait OrbLaunchpad -> LaunchpadRun [optimistic] {
+  trait OrbLaunchpad -> LaunchpadRun [program] {
     config {
       organism : string = "std/behaviors/std-launchpad"
         @label "Launchpad organism"
@@ -169,7 +169,7 @@ orbital OrbLaunchpadOrbital {
     }
   }
 
-  trait LaunchpadEngine = Serve.traits.ServeEngine {
+  trait LaunchpadEngine = Serve.traits.ServeEngine [program] {
     listens {
       OrbLaunchpad.SERVE_START -> SERVE_START
       SERVE_START {
@@ -192,7 +192,7 @@ orbital OrbLaunchpadOrbital {
     }
   }
 
-  trait ServeHandoff = Handoff.traits.ServeHandoff {
+  trait ServeHandoff = Handoff.traits.ServeHandoff [program] {
     listens {
       LaunchpadEngine.SERVE_COMPOSE_READY -> SERVE_COMPOSE_READY
       LaunchpadEngine.SERVE_DECLARED_READY -> SERVE_DECLARED_READY

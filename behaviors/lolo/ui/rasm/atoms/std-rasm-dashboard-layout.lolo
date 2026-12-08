@@ -1,0 +1,160 @@
+app std-rasm-dashboard-layout [
+  version: "0.1.0",
+  description: "std-rasm-dashboard-layout — an application shell painted on the orbital canvas: a header band with the app name, a navigation area at the reading start (layoutMode sidebar) or under the header (top), and the content area. It paints the bands and places slot ids with RASM_PLACE: header actions at the header end, the navigation (a std-rasm-sidebar or std-rasm-navigation), the content. Covers the dashboard-layout pattern (appName, layoutMode, fullBleed, children, headerActions, sidebarContent as slot ids); the user menu, notifications popover, search box, theme toggle and sign-out are other atoms placed in the header slot (gap: not built in)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmDashboardLayoutOrbital {
+  entity RasmDashboardLayoutRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmDashboardLayout -> RasmDashboardLayoutRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DASHBOARD_LAYOUT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DASHBOARD_LAYOUT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DASHBOARD_LAYOUT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      DASHBOARD_LAYOUT_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (band (default (object/get @entity.looks @config.bandLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (hh @config.headerHeight) (side (= @config.layoutMode "sidebar")) (nw (if @side @config.navWidth 0)) (nh (if @side 0 @config.navHeight)) (p (if @config.fullBleed 0 @config.pad)))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.appName) [{ id: (str/concat @config.id ":appName"), key: (let ((kk (as { k: @config.appName } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) 16) (+ @r.x 16)), y: (+ @r.y (/ @hh 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @title.textColor, font: @title.font, maxWidth: (math/max 1 (- @r.w (+ @config.actionsWidth 32))) }] []) []))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] [{ type: draw-shape, id: (str/concat @config.id ":header"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: (math/max 0 @r.w), height: (math/max 0 @hh), fill: @band.fill, stroke: @band.stroke, strokeWidth: @band.strokeWidth, corners: @band.corners, shadow: @band.shadow, material: @band.material, spring: @band.spring, hit: false }] (if @side [{ type: draw-shape, id: (str/concat @config.id ":nav"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ 0 @nw)) (+ @r.x 0)), y: (+ @r.y @hh), z: (+ @config.z 1) }, width: (math/max 0 @nw), height: (math/max 0 (- @r.h @hh)), fill: @band.fill, stroke: @band.stroke, strokeWidth: @band.strokeWidth, corners: @band.corners, shadow: @band.shadow, material: @band.material, spring: @band.spring, hit: false }] []) (if (not @side) [{ type: draw-shape, id: (str/concat @config.id ":navrow"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y @hh), z: (+ @config.z 1) }, width: (math/max 0 @r.w), height: (math/max 0 @nh), fill: @band.fill, stroke: @band.stroke, strokeWidth: @band.strokeWidth, corners: @band.corners, shadow: @band.shadow, material: @band.material, spring: @band.spring, hit: false }] [])))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.actionsSlot "") [{ id: @config.actionsSlot, rect: { x: (if @rtl (+ @r.x 8) (- (+ @r.x @r.w) (+ 8 @config.actionsWidth))), y: (+ @r.y 8), w: (math/max 0 @config.actionsWidth), h: (math/max 0 (- @hh 16)) } }] []) (if (!= @config.navSlot "") [{ id: @config.navSlot, rect: { x: (if @side (if @rtl (- (+ @r.x @r.w) (+ 0 @nw)) (+ @r.x 0)) (+ @r.x 0)), y: (+ @r.y @hh), w: (math/max 0 (if @side @nw @r.w)), h: (math/max 0 (if @side (- @r.h @hh) @nh)) } }] []) (if (!= @config.contentSlot "") [{ id: @config.contentSlot, rect: { x: (if @rtl (+ @r.x @p) (+ @r.x (+ @nw @p))), y: (+ @r.y (+ (+ @hh @nh) @p)), w: (math/max 0 (- @r.w (+ @nw (* 2 @p)))), h: (math/max 0 (- @r.h (+ (+ @hh @nh) (* 2 @p)))) } }] [])))) @out) })))
+      DASHBOARD_LAYOUT_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      DASHBOARD_LAYOUT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "dashboard-layout"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate behind the content."
+        @tier "presentation"
+      bandLook : string = "panel/header/idle"
+        @label "Band look"
+        @description "The theme look key of a header or side band."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title text."
+        @tier "presentation"
+      appName : MessageKey
+        @label "App name"
+        @description "The catalog key of the app name in the header."
+        @tier "domain"
+      layoutMode : "sidebar" | "top" = "sidebar"
+        @label "Layout mode"
+        @description "Navigation at the reading start as a column, or under the header as a row."
+        @tier "presentation"
+      fullBleed : boolean = false
+        @label "Full bleed"
+        @description "The content area takes the whole remaining rect with no inset."
+        @tier "presentation"
+      headerHeight : number = 56
+        @label "Header height"
+        @description "The header band height in px."
+        @tier "presentation"
+      navWidth : number = 240
+        @label "Nav width"
+        @description "The width in px of the sidebar navigation."
+        @tier "presentation"
+      navHeight : number = 48
+        @label "Nav height"
+        @description "The height in px of the top navigation row."
+        @tier "presentation"
+      pad : number = 16
+        @label "Pad"
+        @description "The content inset in px."
+        @tier "presentation"
+      actionsWidth : number = 320
+        @label "Actions width"
+        @description "The width in px of the header actions slot."
+        @tier "presentation"
+      actionsSlot : string = ""
+        @label "Actions slot"
+        @description "The id placed at the header end; empty places none."
+        @tier "domain"
+      navSlot : string = ""
+        @label "Nav slot"
+        @description "The id placed in the navigation area; empty places none."
+        @tier "domain"
+      contentSlot : string = ""
+        @label "Content slot"
+        @description "The id placed in the content area; empty places none."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmDashboardLayoutStart -> RasmDashboardLayout
+}

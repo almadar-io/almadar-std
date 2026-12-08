@@ -1,0 +1,190 @@
+app std-rasm-calendar-grid [
+  version: "0.1.0",
+  description: "std-rasm-calendar-grid — a week grid on the Rasm canvas: a header band with one day label per column, a gutter of slot labels, a hit cell for every day and slot, and the events as blocks spanning their slots in the look `<look>/<kind>`. A release over a cell emits the slot event with { day, slot }, over a day label the day event with { day }, over an event the event event with { id }. A press and release that travels `swipeMinPx` px or more emits the swipe left or right event instead. Ids must not contain a colon."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+type RasmCalEvent = { id : string!, title : string!, day : number!, start : number!, end : number!, kind : string! }
+
+orbital RasmCalendarGridOrbital {
+  entity RasmCalendarGridRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    startX : number @description "The x the press began at." = 0
+  }
+
+  trait RasmCalendarGrid -> RasmCalendarGridRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALENDAR_GRID_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALENDAR_GRID_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALENDAR_GRID_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.startX ?x)
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":")) (>= (math/abs (- ?x @entity.startX)) @config.swipeMinPx) (< (- ?x @entity.startX) 0))
+        (emit @config.swipeLeftEvent { })
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":")) (>= (math/abs (- ?x @entity.startX)) @config.swipeMinPx) (>= (- ?x @entity.startX) 0))
+        (emit @config.swipeRightEvent { })
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":cell:")) (not (>= (math/abs (- ?x @entity.startX)) @config.swipeMinPx)))
+        (emit @config.slotEvent { day: (default (str/to-int (default (array/nth (str/split ?id ":") 2) "0")) 0), slot: (default (str/to-int (default (array/nth (str/split ?id ":") 3) "0")) 0) })
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":day:")) (not (>= (math/abs (- ?x @entity.startX)) @config.swipeMinPx)))
+        (emit @config.dayEvent { day: (default (str/to-int (default (array/nth (str/split ?id ":") 2) "0")) 0) })
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":ev:")) (not (>= (math/abs (- ?x @entity.startX)) @config.swipeMinPx)))
+        (emit @config.eventEvent { id: (str/slice ?id (str/len (str/concat @config.id ":ev:")) (str/len ?id)) })
+      CALENDAR_GRID_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((nd (math/max 1 (array/len @config.days))) (ns (array/len @config.slots))) (let ((cw (default (/ (- @r.w @config.gutterW) @nd) 0))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (array/map (array/range (array/len @config.days)) (fn d { id: (str/concat @config.id ":" (str/concat "day-t:" @d)), key: (default (array/nth @config.days @d) "calendar-grid.day"), x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (+ (* @d @cw) (/ @cw 2))) 0)) (+ @r.x (+ @config.gutterW (+ (* @d @cw) (/ @cw 2))))), y: (+ @r.y (/ @config.headerH 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font })),
+            nodes: (let ((out : [node] (array/concat (array/map (array/range (array/len @config.days)) (fn d { type: draw-shape, id: (str/concat @config.id ":" (str/concat "day:" @d)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (* @d @cw)) @cw)) (+ @r.x (+ @config.gutterW (* @d @cw)))), y: @r.y, z: (+ @config.z 3) }, width: @cw, height: @config.headerH, hit: true, semantic: { role: "button", order: (+ @config.order @d), focused: false } })) (array/map (array/range @ns) (fn s { type: draw-text, id: (str/concat @config.id ":" (str/concat "slot-t:" @s)), text: (default (array/nth @config.slots @s) ""), anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ 6 0)) (+ @r.x 6)), y: (+ @r.y (+ @config.headerH (+ (* @s @config.cellH) 12))), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false })) (array/flatten (array/map (array/range (array/len @config.days)) (fn d (array/map (array/range @ns) (fn s { type: draw-shape, id: (str/concat @config.id ":" (str/concat "cell-bg:" @d ":" @s)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (* @d @cw)) @cw)) (+ @r.x (+ @config.gutterW (* @d @cw)))), y: (+ @r.y (+ @config.headerH (* @s @config.cellH))), z: @config.z }, width: @cw, height: @config.cellH, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }))))) (array/flatten (array/map (array/range (array/len @config.days)) (fn d (array/map (array/range @ns) (fn s { type: draw-shape, id: (str/concat @config.id ":" (str/concat "cell:" @d ":" @s)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (* @d @cw)) @cw)) (+ @r.x (+ @config.gutterW (* @d @cw)))), y: (+ @r.y (+ @config.headerH (* @s @config.cellH))), z: (+ @config.z 3) }, width: @cw, height: @config.cellH, hit: true, semantic: { role: "button", order: (+ @config.order (+ (array/len @config.days) @s)), focused: false } }))))) (array/flatten (array/map @config.events (fn e (let ((el (default (object/get @entity.looks (str/concat "calendar-grid/default/" @e.kind) null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "ev-bg:" @e.id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (+ (* @e.day @cw) 2)) (- @cw 4))) (+ @r.x (+ @config.gutterW (+ (* @e.day @cw) 2)))), y: (+ @r.y (+ @config.headerH (* @e.start @config.cellH))), z: (+ @config.z 4) }, width: (- @cw 4), height: (* (- @e.end @e.start) @config.cellH), fill: @el.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "ev-t:" @e.id)), text: @e.title, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (+ (* @e.day @cw) 8)) 0)) (+ @r.x (+ @config.gutterW (+ (* @e.day @cw) 8)))), y: (+ @r.y (+ @config.headerH (+ (* @e.start @config.cellH) 12))), z: (+ @config.z 5) }, align: (if @rtl "right" "left"), baseline: "middle", color: @el.textColor, font: @el.font, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "ev:" @e.id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @config.gutterW (+ (* @e.day @cw) 2)) (- @cw 4))) (+ @r.x (+ @config.gutterW (+ (* @e.day @cw) 2)))), y: (+ @r.y (+ @config.headerH (* @e.start @config.cellH))), z: (+ @config.z 6) }, width: (- @cw 4), height: (* (- @e.end @e.start) @config.cellH), hit: true, semantic: { role: "button", order: @config.order, focused: false } }]))))))) @out)
+          }))))
+      CALENDAR_GRID_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      CALENDAR_GRID_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.slotEvent -> external {
+        day : number!
+        slot : number!
+      }
+        @description "A cell was released over."
+        @tier "domain"
+      @config.dayEvent -> external {
+        day : number!
+      }
+        @description "A day label was released over."
+        @tier "domain"
+      @config.eventEvent -> external {
+        id : string!
+      }
+        @description "An event block was released over."
+        @tier "domain"
+      @config.swipeLeftEvent -> external {
+      }
+        @description "A swipe toward the left."
+        @tier "domain"
+      @config.swipeRightEvent -> external {
+      }
+        @description "A swipe toward the right."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "calendar-grid"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "calendar-grid/default/cell"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      days : [MessageKey] = []
+        @label "days"
+        @description "The catalog keys of the day labels, one per column."
+        @tier "domain"
+      slots : [string] = []
+        @label "slots"
+        @description "The time labels, one per row."
+        @tier "domain"
+      events : [RasmCalEvent] = []
+        @label "events"
+        @description "The event blocks: day is a column index, start and end are row positions (end exclusive)."
+        @tier "domain"
+      headerH : number = 32
+        @label "headerH"
+        @description "The header band height in px."
+        @tier "domain"
+      cellH : number = 44
+        @label "cellH"
+        @description "The height of one slot row in px."
+        @tier "domain"
+      gutterW : number = 56
+        @label "gutterW"
+        @description "The width of the slot label column in px."
+        @tier "domain"
+      swipeMinPx : number = 80
+        @label "swipeMinPx"
+        @description "The travel that counts as a swipe."
+        @tier "domain"
+      slotEvent : event = "RASM_CAL_SLOT"
+        @label "slotEvent"
+        @description "Emitted with { day, slot } when a cell is released over."
+        @tier "domain"
+      dayEvent : event = "RASM_CAL_DAY"
+        @label "dayEvent"
+        @description "Emitted with { day } when a day label is released over."
+        @tier "domain"
+      eventEvent : event = "RASM_CAL_EVENT"
+        @label "eventEvent"
+        @description "Emitted with { id } when an event block is released over."
+        @tier "domain"
+      swipeLeftEvent : event = "RASM_CAL_SWIPE_LEFT"
+        @label "swipeLeftEvent"
+        @description "Emitted on a swipe toward the left."
+        @tier "domain"
+      swipeRightEvent : event = "RASM_CAL_SWIPE_RIGHT"
+        @label "swipeRightEvent"
+        @description "Emitted on a swipe toward the right."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmCalendarGridStart -> RasmCalendarGrid
+}

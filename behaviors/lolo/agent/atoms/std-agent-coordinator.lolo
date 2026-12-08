@@ -183,7 +183,7 @@ orbital AgentCoordinatorOrbital {
     tools : [string] @description "For a limited step: the event addresses and entity names of the configured tools it may use." = []
   }
 
-  trait CoordLlm = Llm.traits.LlmClient {
+  trait CoordLlm = Llm.traits.LlmClient [program] {
     listens {
       AgentCoordinator.LLM_EXTRACT -> LLM_EXTRACT
       AgentCoordinator.LLM_GENERATE -> LLM_GENERATE
@@ -198,7 +198,7 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordChatRequest = Req.traits.HttpRequest {
+  trait CoordChatRequest = Req.traits.HttpRequest [program] {
     listens {
       CoordChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       CoordChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -209,27 +209,27 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordChatRequestDelay = Req.traits.RequestDelay {
+  trait CoordChatRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       CoordChatRequest.RETRY_WAIT -> START
       CoordChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait CoordChatRequestDeadline = Req.traits.RequestDeadline {
+  trait CoordChatRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       CoordChatRequest.TIMEOUT_START -> START
       CoordChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait CoordChatHttpFrame = Frame.traits.HttpFrame {
+  trait CoordChatHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       CoordChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait CoordChatHttp = Http.traits.HttpClient {
+  trait CoordChatHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.openai.com"
       port: 443
@@ -248,7 +248,7 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordContext = Context.traits.AgentContextCompactor [server] {
+  trait CoordContext = Context.traits.AgentContextCompactor [server program] {
     config {
       keepMessages: @config.keepMessages
     }
@@ -267,7 +267,7 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordLoop = Loop.traits.AgentToolLoop {
+  trait CoordLoop = Loop.traits.AgentToolLoop [program] {
     config {
       quiet: true
       caller: @config.caller
@@ -302,7 +302,7 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait AgentCoordinator -> AgentCoordinatorRun [optimistic] {
+  trait AgentCoordinator -> AgentCoordinatorRun [program] {
     config {
       maxSteps : number = 6
         @label "Most steps one plan may have"

@@ -24,13 +24,13 @@ orbital CdpOrbital {
     reason : string @description "Why the connection that ended is gone, kept for CDP_DISCONNECTED once the pending commands are answered." = ""
   }
 
-  trait CdpHttpFrame = Frame.traits.HttpFrame {
+  trait CdpHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       CdpHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait CdpHttp = Http.traits.HttpClient {
+  trait CdpHttp = Http.traits.HttpClient [program] {
     config {
       host: "127.0.0.1"
       port: 9222
@@ -45,7 +45,7 @@ orbital CdpOrbital {
     }
   }
 
-  trait CdpWs = Ws.traits.WsClient {
+  trait CdpWs = Ws.traits.WsClient [program] {
     config {
       host: "127.0.0.1"
       port: 9222
@@ -59,14 +59,14 @@ orbital CdpOrbital {
     }
   }
 
-  trait CdpDelay = Delay.traits.Delay {
+  trait CdpDelay = Delay.traits.Delay [program] {
     listens {
       Cdp.CDP_TIMER_ARM -> START
       Cdp.CDP_TIMER_CANCEL -> CANCEL
     }
   }
 
-  trait Cdp -> CdpConnection [optimistic] {
+  trait Cdp -> CdpConnection [program] {
     initial: disconnected
 
     config {

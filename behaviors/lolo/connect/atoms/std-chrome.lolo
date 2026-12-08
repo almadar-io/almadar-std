@@ -87,7 +87,7 @@ orbital ChromeOrbital {
     id : string!
   }
 
-  trait ChromeDaemon = Daemon.traits.Daemon {
+  trait ChromeDaemon = Daemon.traits.Daemon [program] {
     listens {
       Chrome.DAEMON_START -> DAEMON_START
       Chrome.DAEMON_STOP -> DAEMON_STOP
@@ -98,7 +98,7 @@ orbital ChromeOrbital {
     }
   }
 
-  trait Cdp = CdpAtom.traits.Cdp {
+  trait Cdp = CdpAtom.traits.Cdp [program] {
     listens {
       Chrome.CDP_CONNECT -> CDP_CONNECT
       Chrome.CDP_COMMAND -> CDP_COMMAND
@@ -133,16 +133,16 @@ orbital ChromeOrbital {
     }
   }
 
-  trait CdpHttp = CdpAtom.traits.CdpHttp { }
+  trait CdpHttp = CdpAtom.traits.CdpHttp [program] { }
 
-  trait CdpWs = CdpAtom.traits.CdpWs {
+  trait CdpWs = CdpAtom.traits.CdpWs [program] {
     config {
     }
   }
 
-  trait CdpDelay = CdpAtom.traits.CdpDelay { }
+  trait CdpDelay = CdpAtom.traits.CdpDelay [program] { }
 
-  trait ChromeDelay = Delay.traits.Delay {
+  trait ChromeDelay = Delay.traits.Delay [program] {
     listens {
       Chrome.CHROME_TIMER_ARM -> START
       Chrome.CHROME_TIMER_CANCEL -> CANCEL
@@ -150,7 +150,7 @@ orbital ChromeOrbital {
     }
   }
 
-  trait ChromeIdle -> ChromeTab {
+  trait ChromeIdle -> ChromeTab [program] {
     initial: watching
 
     state watching {
@@ -196,7 +196,7 @@ orbital ChromeOrbital {
     }
   }
 
-  trait Chrome -> ChromeTab [optimistic] {
+  trait Chrome -> ChromeTab [program] {
     initial: stopped
 
     state stopped {
@@ -1357,7 +1357,7 @@ orbital ChromeOrbital {
 
 
   ;; One row per page request, keyed by its caller key: it opens when Chrome takes the request and answers it, so the answer reaches the viewer whose request opened the row (EXEC-DIST-9).
-  trait ChromeCalls -> ChromeCall {
+  trait ChromeCalls -> ChromeCall [program] {
     initial: idle
 
     state idle {

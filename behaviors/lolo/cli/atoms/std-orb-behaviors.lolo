@@ -141,13 +141,13 @@ orbital OrbBehaviorsOrbital {
     raw : OrbBehaviorsDescription = { behavior: "", knobs: [], orbitals: [] }
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbBehaviors.BEHAVIORS_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait BvStore = Store.traits.VectorLookup {
+  trait BvStore = Store.traits.VectorLookup [program] {
     listens {
       BvResolve.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
       BvStoreSig6.SIG6_DONE -> SIG6_DONE
@@ -155,7 +155,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvStoreSig6 = Sig6.traits.Sig6 {
+  trait BvStoreSig6 = Sig6.traits.Sig6 [program] {
     listens {
       BvStore.SIG6 -> SIG6
       BvStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
@@ -164,19 +164,19 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvStoreF32 = F32.traits.F32Encode {
+  trait BvStoreF32 = F32.traits.F32Encode [program] {
     listens {
       BvStoreSig6.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait BvStoreBigCmp = BigCmp.traits.BigCmp {
+  trait BvStoreBigCmp = BigCmp.traits.BigCmp [program] {
     listens {
       BvStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
-  trait BvWriteStore = Store.traits.VectorLookup {
+  trait BvWriteStore = Store.traits.VectorLookup [program] {
     listens {
       BvWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
       BvWriteStoreSig6.SIG6_DONE -> SIG6_DONE
@@ -184,7 +184,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvWriteStoreSig6 = Sig6.traits.Sig6 {
+  trait BvWriteStoreSig6 = Sig6.traits.Sig6 [program] {
     listens {
       BvWriteStore.SIG6 -> SIG6
       BvWriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
@@ -193,19 +193,19 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvWriteStoreF32 = F32.traits.F32Encode {
+  trait BvWriteStoreF32 = F32.traits.F32Encode [program] {
     listens {
       BvWriteStoreSig6.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait BvWriteStoreBigCmp = BigCmp.traits.BigCmp {
+  trait BvWriteStoreBigCmp = BigCmp.traits.BigCmp [program] {
     listens {
       BvWriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
-  trait BvQuantize = Quantize.traits.VectorQuantize {
+  trait BvQuantize = Quantize.traits.VectorQuantize [program] {
     listens {
       BvWrite.QUANTIZE -> QUANTIZE
       BvQuantizeF32.F32_ENCODED -> F32_ENCODED
@@ -215,13 +215,13 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvQuantizeF32 = F32.traits.F32Encode {
+  trait BvQuantizeF32 = F32.traits.F32Encode [program] {
     listens {
       BvQuantize.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait BvQuantizeSig6 = Sig6.traits.Sig6 {
+  trait BvQuantizeSig6 = Sig6.traits.Sig6 [program] {
     listens {
       BvQuantize.SIG6 -> SIG6
       BvQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
@@ -230,19 +230,19 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvQuantizeSig6F32 = F32.traits.F32Encode {
+  trait BvQuantizeSig6F32 = F32.traits.F32Encode [program] {
     listens {
       BvQuantizeSig6.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait BvQuantizeBigCmp = BigCmp.traits.BigCmp {
+  trait BvQuantizeBigCmp = BigCmp.traits.BigCmp [program] {
     listens {
       BvQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
-  trait BvWrite = Write.traits.VectorWrite {
+  trait BvWrite = Write.traits.VectorWrite [program] {
     listens {
       BvResolve.VECTOR_WRITE -> VECTOR_WRITE
       BvQuantize.QUANTIZED -> QUANTIZED
@@ -253,13 +253,13 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvDelay = Delay.traits.Delay {
+  trait BvDelay = Delay.traits.Delay [program] {
     listens {
       BvWrite.LOCK_WAIT -> START
     }
   }
 
-  trait ResolveLlmOrShared = Resolve.traits.ResolveLlmOrShared {
+  trait ResolveLlmOrShared = Resolve.traits.ResolveLlmOrShared [program] {
     listens {
       BvResolve.LLM_EMBED_ORS -> LLM_EMBED_ORS
       ResolveOrSharedWait.WAITED_ORS -> LLM_EMBED_WAITED
@@ -268,7 +268,7 @@ orbital OrbBehaviorsOrbital {
       ResolveOrSharedRequest.HTTP_REQUEST_REFUSED -> LLM_EMBED_WIRE_REFUSED
     }
   }
-  trait ResolveLlmOrOwn = Resolve.traits.ResolveLlmOrOwn {
+  trait ResolveLlmOrOwn = Resolve.traits.ResolveLlmOrOwn [program] {
     listens {
       BvResolve.LLM_EMBED_ORO -> LLM_EMBED_ORO
       ResolveOrOwnWait.WAITED_ORO -> LLM_EMBED_WAITED
@@ -277,7 +277,7 @@ orbital OrbBehaviorsOrbital {
       ResolveOrOwnRequest.HTTP_REQUEST_REFUSED -> LLM_EMBED_WIRE_REFUSED
     }
   }
-  trait ResolveLlmOaShared = Resolve.traits.ResolveLlmOaShared {
+  trait ResolveLlmOaShared = Resolve.traits.ResolveLlmOaShared [program] {
     listens {
       BvResolve.LLM_EMBED_OAS -> LLM_EMBED_OAS
       ResolveOaSharedWait.WAITED_OAS -> LLM_EMBED_WAITED
@@ -286,7 +286,7 @@ orbital OrbBehaviorsOrbital {
       ResolveOaSharedRequest.HTTP_REQUEST_REFUSED -> LLM_EMBED_WIRE_REFUSED
     }
   }
-  trait ResolveLlmOaOwn = Resolve.traits.ResolveLlmOaOwn {
+  trait ResolveLlmOaOwn = Resolve.traits.ResolveLlmOaOwn [program] {
     listens {
       BvResolve.LLM_EMBED_OAO -> LLM_EMBED_OAO
       ResolveOaOwnWait.WAITED_OAO -> LLM_EMBED_WAITED
@@ -295,7 +295,7 @@ orbital OrbBehaviorsOrbital {
       ResolveOaOwnRequest.HTTP_REQUEST_REFUSED -> LLM_EMBED_WIRE_REFUSED
     }
   }
-  trait ResolveLlmLm = Resolve.traits.ResolveLlmLm {
+  trait ResolveLlmLm = Resolve.traits.ResolveLlmLm [program] {
     listens {
       BvResolve.LLM_EMBED_LM -> LLM_EMBED_LM
       ResolveLmWait.WAITED_LM -> LLM_EMBED_WAITED
@@ -305,7 +305,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait ResolveLlmLmAt = Resolve.traits.ResolveLlmLmAt {
+  trait ResolveLlmLmAt = Resolve.traits.ResolveLlmLmAt [program] {
     listens {
       BvResolve.LLM_EMBED_LMAT -> LLM_EMBED_LMAT
       ResolveLmAtWait.WAITED_LMAT -> LLM_EMBED_WAITED
@@ -314,26 +314,26 @@ orbital OrbBehaviorsOrbital {
       ResolveLmAtRequest.HTTP_REQUEST_REFUSED -> LLM_EMBED_WIRE_REFUSED
     }
   }
-  trait ResolveOrSharedWait = Resolve.traits.ResolveOrSharedWait {}
-  trait ResolveOrSharedRequest = Resolve.traits.ResolveOrSharedRequest {}
-  trait ResolveOrSharedHttp = Resolve.traits.ResolveOrSharedHttp {}
-  trait ResolveOrOwnWait = Resolve.traits.ResolveOrOwnWait {}
-  trait ResolveOrOwnRequest = Resolve.traits.ResolveOrOwnRequest {}
-  trait ResolveOrOwnHttp = Resolve.traits.ResolveOrOwnHttp {}
-  trait ResolveOaSharedWait = Resolve.traits.ResolveOaSharedWait {}
-  trait ResolveOaSharedRequest = Resolve.traits.ResolveOaSharedRequest {}
-  trait ResolveOaSharedHttp = Resolve.traits.ResolveOaSharedHttp {}
-  trait ResolveOaOwnWait = Resolve.traits.ResolveOaOwnWait {}
-  trait ResolveOaOwnRequest = Resolve.traits.ResolveOaOwnRequest {}
-  trait ResolveOaOwnHttp = Resolve.traits.ResolveOaOwnHttp {}
-  trait ResolveLmWait = Resolve.traits.ResolveLmWait {}
-  trait ResolveLmAtWait = Resolve.traits.ResolveLmAtWait {}
-  trait ResolveLmRequest = Resolve.traits.ResolveLmRequest {}
-  trait ResolveLmAtRequest = Resolve.traits.ResolveLmAtRequest {}
-  trait ResolveLmHttp = Resolve.traits.ResolveLmHttp {}
-  trait ResolveLmAtHttp = Resolve.traits.ResolveLmAtHttp {}
+  trait ResolveOrSharedWait = Resolve.traits.ResolveOrSharedWait [program] {}
+  trait ResolveOrSharedRequest = Resolve.traits.ResolveOrSharedRequest [program] {}
+  trait ResolveOrSharedHttp = Resolve.traits.ResolveOrSharedHttp [program] {}
+  trait ResolveOrOwnWait = Resolve.traits.ResolveOrOwnWait [program] {}
+  trait ResolveOrOwnRequest = Resolve.traits.ResolveOrOwnRequest [program] {}
+  trait ResolveOrOwnHttp = Resolve.traits.ResolveOrOwnHttp [program] {}
+  trait ResolveOaSharedWait = Resolve.traits.ResolveOaSharedWait [program] {}
+  trait ResolveOaSharedRequest = Resolve.traits.ResolveOaSharedRequest [program] {}
+  trait ResolveOaSharedHttp = Resolve.traits.ResolveOaSharedHttp [program] {}
+  trait ResolveOaOwnWait = Resolve.traits.ResolveOaOwnWait [program] {}
+  trait ResolveOaOwnRequest = Resolve.traits.ResolveOaOwnRequest [program] {}
+  trait ResolveOaOwnHttp = Resolve.traits.ResolveOaOwnHttp [program] {}
+  trait ResolveLmWait = Resolve.traits.ResolveLmWait [program] {}
+  trait ResolveLmAtWait = Resolve.traits.ResolveLmAtWait [program] {}
+  trait ResolveLmRequest = Resolve.traits.ResolveLmRequest [program] {}
+  trait ResolveLmAtRequest = Resolve.traits.ResolveLmAtRequest [program] {}
+  trait ResolveLmHttp = Resolve.traits.ResolveLmHttp [program] {}
+  trait ResolveLmAtHttp = Resolve.traits.ResolveLmAtHttp [program] {}
 
-  trait BvResolve = Resolve.traits.VectorResolve {
+  trait BvResolve = Resolve.traits.VectorResolve [program] {
     listens {
       OrbBehaviors.BV_RESOLVE -> RESOLVE
       CatalogVectors.CV_RESOLVE -> RESOLVE
@@ -394,7 +394,7 @@ orbital OrbBehaviorsOrbital {
   }
 
 
-  trait BvTexts = Texts.traits.BehaviorTexts {
+  trait BvTexts = Texts.traits.BehaviorTexts [program] {
     listens {
       OrbBehaviors.BV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
       CatalogVectors.CV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
@@ -402,7 +402,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait BvSources = Sources.traits.VectorSources {
+  trait BvSources = Sources.traits.VectorSources [program] {
     listens {
       OrbBehaviors.BV_SOURCES -> SOURCES
       CatalogVectors.CV_SOURCES -> SOURCES
@@ -410,7 +410,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait CatalogVectors = Cv.traits.CatalogVectors {
+  trait CatalogVectors = Cv.traits.CatalogVectors [program] {
     listens {
       OrbBehaviors.BV_CATALOG_VECTORS -> CATALOG_VECTORS_ASK
       BvTexts.ENTRY_TEXTS_BUILT -> ENTRY_TEXTS_BUILT
@@ -421,21 +421,21 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait OrbLintControlUnhandled = ControlUnhandled.traits.OrbLintControlUnhandled {
+  trait OrbLintControlUnhandled = ControlUnhandled.traits.OrbLintControlUnhandled [program] {
   }
-  trait Versions = LintInput.traits.Versions {
+  trait Versions = LintInput.traits.Versions [program] {
   }
-  trait Packs = LintInput.traits.Packs {
+  trait Packs = LintInput.traits.Packs [program] {
   }
-  trait BehaviorBorrows = Borrows.traits.BehaviorBorrows {
+  trait BehaviorBorrows = Borrows.traits.BehaviorBorrows [program] {
     listens {
       OrbBehaviors.BV_BORROWS_DESCRIBE -> BORROWS_DESCRIBE
       OrbLintOrbitalRefClosure.LINT_FOUND -> BORROWS_FOUND
     }
   }
-  trait OrbLintOrbitalRefClosure = Borrows.traits.OrbLintOrbitalRefClosure {
+  trait OrbLintOrbitalRefClosure = Borrows.traits.OrbLintOrbitalRefClosure [program] {
   }
-  trait OrbLintInput = LintInput.traits.OrbLintInput {
+  trait OrbLintInput = LintInput.traits.OrbLintInput [program] {
     listens {
       OrbBehaviors.BV_LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
@@ -449,7 +449,7 @@ orbital OrbBehaviorsOrbital {
       Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
     }
   }
-  trait OrbFiredEvents = Fired.traits.OrbFiredEvents {
+  trait OrbFiredEvents = Fired.traits.OrbFiredEvents [program] {
     listens {
       FIRED_PROPS_HEARD { names : [string]!  maps : [string]!  listens : Map string [string]! }
         @description "std-orb-lint-input's LINT_EVENT_PROPS: the event-bearing prop names of the installed pattern registry."
@@ -465,7 +465,7 @@ orbital OrbBehaviorsOrbital {
       OrbLintInput.LINT_INPUT -> FIRED_INPUT_HEARD
     }
   }
-  trait OrbEmbedChain = Chain.traits.OrbEmbedChain {
+  trait OrbEmbedChain = Chain.traits.OrbEmbedChain [program] {
     listens {
       EMBED_INPUT_HEARD { file : string!  raw : string!  latin : boolean!  program : FiredProgram  scope : string! }
         @description "std-orb-lint-input's LINT_INPUT: the lowered program."
@@ -476,7 +476,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait OrbBehaviors -> OrbBehaviorsRun [optimistic] {
+  trait OrbBehaviors -> OrbBehaviorsRun [program] {
     initial: ready
 
     state ready {

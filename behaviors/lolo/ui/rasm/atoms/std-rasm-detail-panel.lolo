@@ -1,0 +1,146 @@
+app std-rasm-detail-panel [
+  version: "0.1.0",
+  description: "std-rasm-detail-panel — a detail panel on the Rasm canvas: a header and one line per field, the field name as text, its value at the reading end. A line released over emits the configured event with { id }."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+type RasmListRow = { id : string!, text : string!, meta : string, value : string, kind : string, depth : number }
+
+orbital RasmDetailPanelOrbital {
+  entity RasmDetailPanelRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    selected : string @description "The id of the line last chosen." = ""
+  }
+
+  trait RasmDetailPanel -> RasmDetailPanelRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DETAIL_PANEL_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DETAIL_PANEL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DETAIL_PANEL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":row:")))
+        (let ((rid (str/slice ?id (str/len (str/concat @config.id ":row:")) (str/len ?id))))
+          (do
+            (set @entity.selected @rid)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DETAIL_PANEL_PAINT { n: @entity.paints })
+            (emit @config.action { id: @rid })))
+      DETAIL_PANEL_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((hy (if (validate/required @config.title) @config.headerH 0)) (rows (default @config.rows []))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: @config.title, x: (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))), y: (+ @r.y (/ @config.headerH 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font }] []),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/flatten (array/map (array/range (array/len @rows)) (fn i (let ((row (default (array/nth @rows @i) { id: "", text: "" }))) (let ((rl (default (object/get @entity.looks (str/concat @config.look "/" (default @row.kind "default")) null) @lk)) (sl (default (object/get @entity.looks @config.selectedLook null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "bg:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (* @i @config.rowH))), z: @config.z }, width: @r.w, height: @config.rowH, fill: (if (= @entity.selected @row.id) (default @sl.fill @rl.fill) @rl.fill), corners: @lk.corners, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "t:" @row.id)), text: @row.text, anchor: "top-left", position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 0) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 0)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "m:" @row.id)), text: (default @row.meta ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x @config.pad) (- (+ @r.x @r.w) @config.pad)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "left" "right"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "v:" @row.id)), text: (default @row.value ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x (* @config.pad 6)) (- (+ @r.x @r.w) (* @config.pad 6))), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "left" "right"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "row:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (* @i @config.rowH))), z: (+ @config.z 3) }, width: @r.w, height: @config.rowH, hit: true, semantic: { role: "button", order: (+ @config.order @i), focused: false } }])))))))) @out)
+          })))
+      DETAIL_PANEL_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      DETAIL_PANEL_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.action -> external {
+        id : string!
+      }
+        @description "A line was chosen; its id."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "detail-panel"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "detail-panel/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      rows : [RasmListRow] = []
+        @label "rows"
+        @description "The records, one line each: text, optional meta, value, kind (selects the look <look>/<kind>) and depth."
+        @tier "domain"
+      rowH : number = 32
+        @label "rowH"
+        @description "The height of one line in px."
+        @tier "domain"
+      pad : number = 12
+        @label "pad"
+        @description "The inset of a line from the rect edge in px."
+        @tier "domain"
+      title : MessageKey
+        @label "title"
+        @description "The catalog key of the header line; none paints no header."
+        @tier "domain"
+      headerH : number = 36
+        @label "headerH"
+        @description "The header height in px when a title is set."
+        @tier "domain"
+      action : event = "RASM_DETAIL_FIELD_PICKED"
+        @label "action"
+        @description "The event emitted with { id } when a line is released over."
+        @tier "domain"
+      selectedLook : string = "detail-panel/default/selected"
+        @label "selectedLook"
+        @description "The look key of the chosen line."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmDetailPanelStart -> RasmDetailPanel
+}

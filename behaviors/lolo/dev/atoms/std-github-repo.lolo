@@ -76,7 +76,7 @@ orbital GithubRepoOrbital {
     id : string!
   }
 
-  trait RepoTree -> @rebindable GithubRepoRun [server] {
+  trait RepoTree -> @rebindable GithubRepoRun [server program] {
     initial: ready
 
     state ready {
@@ -453,7 +453,7 @@ orbital GithubRepoOrbital {
     }
   }
 
-  trait RepoFile -> @rebindable GithubFileRun [server] {
+  trait RepoFile -> @rebindable GithubFileRun [server program] {
     initial: ready
 
     state ready {
@@ -574,7 +574,7 @@ orbital GithubRepoOrbital {
     }
   }
 
-  trait TreeRequest = Req.traits.HttpRequest {
+  trait TreeRequest = Req.traits.HttpRequest [program] {
     listens {
       TreeRequestDelay.ELAPSED -> RETRY_ELAPSED
       TreeRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -584,27 +584,27 @@ orbital GithubRepoOrbital {
     }
   }
 
-  trait TreeRequestDelay = Req.traits.RequestDelay {
+  trait TreeRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       TreeRequest.RETRY_WAIT -> START
       TreeRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait TreeRequestDeadline = Req.traits.RequestDeadline {
+  trait TreeRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       TreeRequest.TIMEOUT_START -> START
       TreeRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait TreeHttpFrame = Frame.traits.HttpFrame {
+  trait TreeHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       TreeHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait TreeHttp = Http.traits.HttpClient {
+  trait TreeHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.github.com"
       port: 443
@@ -624,7 +624,7 @@ orbital GithubRepoOrbital {
     }
   }
 
-  trait FileRequest = Req.traits.HttpRequest {
+  trait FileRequest = Req.traits.HttpRequest [program] {
     listens {
       FileRequestDelay.ELAPSED -> RETRY_ELAPSED
       FileRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -634,27 +634,27 @@ orbital GithubRepoOrbital {
     }
   }
 
-  trait FileRequestDelay = Req.traits.RequestDelay {
+  trait FileRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       FileRequest.RETRY_WAIT -> START
       FileRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait FileRequestDeadline = Req.traits.RequestDeadline {
+  trait FileRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       FileRequest.TIMEOUT_START -> START
       FileRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait FileHttpFrame = Frame.traits.HttpFrame {
+  trait FileHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       FileHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait FileHttp = Http.traits.HttpClient {
+  trait FileHttp = Http.traits.HttpClient [program] {
     config {
       host: "raw.githubusercontent.com"
       port: 443

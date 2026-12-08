@@ -155,7 +155,7 @@ orbital PostgresOrbital {
     pendingUrl : string = ""
   }
 
-  trait PostgresSession = Pg.traits.RowStoreDriver -> RowStoreFlight {
+  trait PostgresSession = Pg.traits.RowStoreDriver -> RowStoreFlight [program] {
     config {
       host: "postgres.example.test"
       port: 5432
@@ -182,14 +182,14 @@ orbital PostgresOrbital {
     }
   }
 
-  trait PostgresReplyTimer = Pg.traits.ReplyTimer {
+  trait PostgresReplyTimer = Pg.traits.ReplyTimer [program] {
     listens {
       PostgresSession.REPLY_WAIT -> START
       PostgresSession.REPLY_WAIT_DONE -> CANCEL
     }
   }
 
-  trait PostgresGuard = Guard.traits.SqlSelectGuard {
+  trait PostgresGuard = Guard.traits.SqlSelectGuard [program] {
     listens {
       PostgresClient.SQL_GUARD_CHECK -> SQL_GUARD_CHECK
       SQL_GUARD_CHECK {
@@ -199,7 +199,7 @@ orbital PostgresOrbital {
     }
   }
 
-  trait PostgresClient -> PostgresCall [optimistic] {
+  trait PostgresClient -> PostgresCall [program] {
     initial: idle
 
     state idle {

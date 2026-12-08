@@ -1,0 +1,136 @@
+app std-rasm-form-field [
+  version: "0.1.0",
+  description: "std-rasm-form-field — a labelled field wrapper painted on the orbital canvas: the label above, a required mark after it, the field atom placed under the label with RASM_PLACE and a hint line under the field. Covers the form-field pattern (label, required, hint, children as the field slot id)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmFormFieldOrbital {
+  entity RasmFormFieldRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmFormField -> RasmFormFieldRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_FIELD_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_FIELD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_FIELD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      FORM_FIELD_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (label (default (object/get @entity.looks @config.labelLook null) {})) (hint (default (object/get @entity.looks @config.hintLook null) {})) (lh @config.labelHeight) (hh (if (validate/required @config.hint) @config.hintHeight 0)) (p 0))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.label) [{ id: (str/concat @config.id ":label"), key: (let ((kk (as { k: @config.label } RasmKey))) @kk.k), x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @label.textColor, font: @label.font, maxWidth: (math/max 1 (- @r.w 16)) }] []) (if (validate/required @config.hint) [{ id: (str/concat @config.id ":hint"), key: (let ((kk (as { k: @config.hint } RasmKey))) @kk.k), x: (if @rtl (+ @r.x @r.w) @r.x), y: (- (+ @r.y @r.h) @hh), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @hint.textColor, font: @hint.font, maxWidth: @r.w }] []) (if (and @config.required (validate/required @config.label)) [{ id: (str/concat @config.id ":required"), key: (let ((kk (as { k: "*" } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) (+ 16 (math/min 160 @r.w))) (+ @r.x (+ 16 (math/min 160 @r.w)))), y: @r.y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @label.textColor, font: @label.font, maxWidth: 16 }] [])))) @out)),
+              nodes: (if false [] (let ((out : [node] [])) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.fieldSlot "") [{ id: @config.fieldSlot, rect: { x: @r.x, y: (+ @r.y @lh), w: (math/max 0 @r.w), h: (math/max 0 (- (- @r.h @lh) @hh)) } }] []) []))) @out) })))
+      FORM_FIELD_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      FORM_FIELD_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "form-field"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      labelLook : string = "text/body/idle"
+        @label "Label look"
+        @description "The theme look key of the label."
+        @tier "presentation"
+      hintLook : string = "text/caption/idle"
+        @label "Hint look"
+        @description "The theme look key of the hint."
+        @tier "presentation"
+      label : MessageKey
+        @label "Label"
+        @description "The catalog key of the label above the field."
+        @tier "domain"
+      hint : MessageKey
+        @label "Hint"
+        @description "The catalog key of the hint under the field."
+        @tier "domain"
+      required : boolean = false
+        @label "Required"
+        @description "Paint a required mark after the label."
+        @tier "domain"
+      labelHeight : number = 22
+        @label "Label height"
+        @description "The room in px the label takes."
+        @tier "presentation"
+      hintHeight : number = 20
+        @label "Hint height"
+        @description "The room in px the hint takes when set."
+        @tier "presentation"
+      fieldSlot : string = ""
+        @label "Field slot"
+        @description "The id placed between the label and the hint; empty places none."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmFormFieldStart -> RasmFormField
+}

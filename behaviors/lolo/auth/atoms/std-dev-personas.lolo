@@ -23,13 +23,13 @@ orbital DevPersonasOrbital {
     role : string @description "What a guard on the viewer's role reads; travels as a custom claim so the persona is the same viewer after sign-in."
   }
 
-  trait PersonaHttpFrame = Frame.traits.HttpFrame {
+  trait PersonaHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       PersonaHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait PersonaHttp = Http.traits.HttpClient {
+  trait PersonaHttp = Http.traits.HttpClient [program] {
     config {
       host: "127.0.0.1"
       port: 9099
@@ -48,7 +48,7 @@ orbital DevPersonasOrbital {
   }
 
   ;; not a binder: a program's one identity binder answers every ask, so this trait only hands DevPersonas the answers to its own (requestId 0) asks
-  trait PersonaBinding -> @rebindable DevPersona [optimistic] {
+  trait PersonaBinding -> @rebindable DevPersona [program] {
     initial: ready
 
     state ready {
@@ -115,7 +115,7 @@ orbital DevPersonasOrbital {
     }
   }
 
-  trait DevPersonas -> @rebindable DevPersona {
+  trait DevPersonas -> @rebindable DevPersona [program] {
     initial: ready
 
     state ready {

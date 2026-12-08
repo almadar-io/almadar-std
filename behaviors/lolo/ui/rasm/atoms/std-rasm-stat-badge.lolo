@@ -1,0 +1,148 @@
+app std-rasm-stat-badge [
+  version: "0.1.0",
+  description: "std-rasm-stat-badge — a labelled value painted on the orbital canvas: a plate with the label small at the top and the value large under it, an optional icon path at the reading start. RASM_STAT_SET { id, value } changes the value. Covers the stat-badge pattern (label, value, displayValue, max, icon); `source`/`field` entity binding, the `format` and the asset icons are not realised (the owner sends RASM_STAT_SET with the number)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmStatBadgeOrbital {
+  entity RasmStatBadgeRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    value : number @description "The value painted." = 0
+  }
+
+  trait RasmStatBadge -> RasmStatBadgeRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.value @config.value)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_BADGE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_BADGE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_BADGE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_STAT_SET -> ready when (= ?id @config.id)
+        (set @entity.value ?value)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_BADGE_PAINT { n: @entity.paints })
+      STAT_BADGE_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (ctr (= @config.align "center")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (vl (default (object/get @entity.looks @config.valueLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (iw (if (!= @config.icon "") (+ @config.iconSize 8) 0)) (rw 0) (sx (if @ctr (+ @r.x (/ (+ @r.w (if @rtl (- @rw @iw) (- @iw @rw))) 2)) (if @rtl (- (+ @r.x @r.w) (+ @p @iw)) (+ @r.x (+ @p @iw))))) (tal (if @ctr "center" (if @rtl "right" "left"))) (tw (math/max 1 (- (- @r.w (* 2 @p)) (+ @iw @rw)))))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat [{ id: (str/concat @config.id ":value"), key: (let ((kk (as { k: (if (validate/required @config.displayValue) @config.displayValue (str/concat "" @entity.value (if (> @config.max 0) (str/concat "/" @config.max) ""))) } RasmKey))) @kk.k), x: @sx, y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: @tw }] (if (validate/required @config.label) [{ id: (str/concat @config.id ":label"), key: (let ((kk (as { k: @config.label } RasmKey))) @kk.k), x: @sx, y: (+ @r.y (+ @p 2)), z: (+ @config.z 2), align: @tal, baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: @tw }] [])))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] (if (!= @config.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon"), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p @config.iconSize)) (+ @r.x @p)), y: (+ @r.y (/ (- @r.h @config.iconSize) 2)), z: (+ @config.z 2) }, d: @config.icon, scale: (* @config.iconSize 0.041666666666666664), fill: "rgba(0,0,0,0)", stroke: @vl.textColor, strokeWidth: 1.8, hit: false }] [])))) @out)
+          }))
+      STAT_BADGE_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      STAT_BADGE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_STAT_SET { id : string!  value : number! }
+        @description "Take a new value when `id` is this atom's id and repaint."
+    }
+
+    config {
+      id : string = "stat-badge"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      valueLook : string = "text/numeral/idle"
+        @label "Value look"
+        @description "The theme look key of the value text."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the label text."
+        @tier "presentation"
+      pad : number = 12
+        @label "Pad"
+        @description "The inset in px between the plate and its content."
+        @tier "presentation"
+      align : "start" | "center" = "center"
+        @label "Align"
+        @description "Whether the content sits centred or from the reading start."
+        @tier "presentation"
+      label : MessageKey
+        @label "Label"
+        @description "The catalog key of the label."
+        @tier "domain"
+      value : number = 0
+        @label "Value"
+        @description "The value painted, until RASM_STAT_SET changes it."
+        @tier "domain"
+      displayValue : MessageKey
+        @label "Display value"
+        @description "The catalog key of a text shown instead of the number."
+        @tier "domain"
+      max : number = 0
+        @label "Max"
+        @description "When above 0 the value paints as value/max."
+        @tier "domain"
+      icon : string = ""
+        @label "Icon"
+        @description "An SVG path on a 24-unit grid, stroked in the text colour, at the reading start of the plate."
+        @tier "presentation"
+      iconSize : number = 24
+        @label "Icon size"
+        @description "The icon size in px."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmStatBadgeStart -> RasmStatBadge
+}

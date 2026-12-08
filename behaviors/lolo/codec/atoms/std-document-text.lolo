@@ -36,13 +36,13 @@ orbital DocumentTextOrbital {
     uploadName : string @description "The saved upload's file name inside uploadDir: its sha256 and extension." = ""
   }
 
-  trait PdfCli = Pdf.traits.PdfCli {
+  trait PdfCli = Pdf.traits.PdfCli [program] {
     listens {
       PdfText.PDF_EXEC -> CLI_RUN
     }
   }
 
-  trait PdfText = Pdf.traits.PdfText {
+  trait PdfText = Pdf.traits.PdfText [program] {
     listens {
       DocumentText.DOC_PDF_REQUEST -> PDF_READ
       PdfCli.CLI_DONE -> PDF_RAN
@@ -67,19 +67,19 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait OcrRenderCli = Ocr.traits.OcrRenderCli {
+  trait OcrRenderCli = Ocr.traits.OcrRenderCli [program] {
     listens {
       OcrReader.OCR_RENDER_EXEC -> CLI_RUN
     }
   }
 
-  trait OcrCli = Ocr.traits.OcrCli {
+  trait OcrCli = Ocr.traits.OcrCli [program] {
     listens {
       OcrReader.OCR_EXEC -> CLI_RUN
     }
   }
 
-  trait OcrReader = Ocr.traits.OcrReader {
+  trait OcrReader = Ocr.traits.OcrReader [program] {
     listens {
       DocumentText.DOC_OCR_REQUEST -> OCR_READ
       OcrRenderCli.CLI_DONE -> OCR_RENDER_RAN
@@ -119,13 +119,13 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait PageRenderCli = Ocr.traits.OcrRenderCli {
+  trait PageRenderCli = Ocr.traits.OcrRenderCli [program] {
     listens {
       PageRenderer.OCR_RENDER_EXEC -> CLI_RUN
     }
   }
 
-  trait PageRenderer = Ocr.traits.OcrReader {
+  trait PageRenderer = Ocr.traits.OcrReader [program] {
     config {
       mode: "render"
       workDir: "~/.almadar/ocr"
@@ -158,7 +158,7 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait VisionLlm = Llm.traits.LlmClient {
+  trait VisionLlm = Llm.traits.LlmClient [program] {
     listens {
       DocumentText.LLM_GENERATE -> LLM_GENERATE
       VisionRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
@@ -168,7 +168,7 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait VisionRequest = Req.traits.HttpRequest {
+  trait VisionRequest = Req.traits.HttpRequest [program] {
     listens {
       VisionRequestDelay.ELAPSED -> RETRY_ELAPSED
       VisionRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -179,27 +179,27 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait VisionRequestDelay = Req.traits.RequestDelay {
+  trait VisionRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       VisionRequest.RETRY_WAIT -> START
       VisionRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait VisionRequestDeadline = Req.traits.RequestDeadline {
+  trait VisionRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       VisionRequest.TIMEOUT_START -> START
       VisionRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait VisionHttpFrame = Frame.traits.HttpFrame {
+  trait VisionHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       VisionHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait VisionHttp = Http.traits.HttpClient {
+  trait VisionHttp = Http.traits.HttpClient [program] {
     listens {
       VisionRequest.HTTP_SEND -> HTTP_SEND
       VisionRequest.HTTP_CANCEL -> HTTP_CANCEL
@@ -209,7 +209,7 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait DocxCli = Cli.traits.CliRunner {
+  trait DocxCli = Cli.traits.CliRunner [program] {
     listens {
       DocumentText.DOCX_EXEC -> CLI_RUN
     }
@@ -219,7 +219,7 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait DocumentText -> DocRead [optimistic] {
+  trait DocumentText -> DocRead [program] {
     initial: ready
 
     config {

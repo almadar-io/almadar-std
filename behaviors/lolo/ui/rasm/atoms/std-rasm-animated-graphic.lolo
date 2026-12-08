@@ -1,0 +1,113 @@
+app std-rasm-animated-graphic [
+  version: "0.1.0",
+  description: "std-rasm-animated-graphic — an SVG picture that animates in on the Rasm canvas: the `src` URL painted contained in the placed rect, fading in over `durationMs` (draw, fill, morph) or breathing in opacity on a loop (pulse), still when animate is off, with an optional alt key. Inline svgContent, stroke-dash drawing and path morphing are not primitives of the canvas, so those parts of the React component are not covered."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmAnimatedGraphicOrbital {
+  entity RasmAnimatedGraphicRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmAnimatedGraphic -> RasmAnimatedGraphicRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANIMATED_GRAPHIC_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANIMATED_GRAPHIC_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANIMATED_GRAPHIC_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      ANIMATED_GRAPHIC_PAINT -> ready when (and (!= @entity.rect null) (!= @config.src ""))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (al : MessageKey? @config.alt) (anim (if @config.animate (if (= @config.animation "pulse") { durationMs: @config.durationMs, loop: true, keyframes: [{ at: 0, opacity: 1, offsetY: 0 }, { at: 0.5, opacity: 0.55, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @config.durationMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] }) null)))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if (!= @al null) [{ id: (str/concat @config.id ":alt"), key: @al, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "transparent", font: "400 1px body" }] []),
+            nodes: [{ type: draw-sprite, id: @config.id, asset: { url: @config.src }, fit: "contain", anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, animation: @anim }]
+          }))
+      ANIMATED_GRAPHIC_PAINT -> ready when (or (= @entity.rect null) (= @config.src ""))
+    }
+
+    emits {
+      ANIMATED_GRAPHIC_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+    }
+
+    config {
+      id : string = "animated-graphic"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      src : string = ""
+        @label "Source"
+        @description "The URL of the SVG picture the canvas fetches; empty paints nothing."
+        @tier "domain"
+      animation : "draw" | "fill" | "pulse" | "morph" = "draw"
+        @label "Animation"
+        @description "pulse breathes the picture in opacity on a loop; draw, fill and morph fade it in over `durationMs` (the canvas has no stroke-dash or path-morph primitive)."
+        @tier "presentation"
+      animate : boolean = true
+        @label "Animate"
+        @description "Off paints the picture still."
+        @tier "presentation"
+      durationMs : number = 1200
+        @label "Duration"
+        @description "The length of one animation run in ms."
+        @tier "presentation"
+      alt : MessageKey? = null
+        @label "Alt text"
+        @description "The catalog key of the picture's text alternative; null leaves the picture decorative."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmAnimatedGraphicStart -> RasmAnimatedGraphic
+}

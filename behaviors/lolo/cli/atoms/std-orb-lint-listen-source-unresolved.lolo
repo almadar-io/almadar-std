@@ -44,7 +44,7 @@ orbital OrbLintListenSourceUnresolvedOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintListenSourceUnresolved -> OrbLintListenSourceUnresolvedRun [optimistic] {
+  trait OrbLintListenSourceUnresolved -> OrbLintListenSourceUnresolvedRun [program] {
     initial: ready
 
     state ready {
@@ -168,7 +168,7 @@ orbital OrbLintListenSourceUnresolvedOrbital {
     }
   }
 
-  trait OrbProducedEvents = Produced.traits.OrbProducedEvents {
+  trait OrbProducedEvents = Produced.traits.OrbProducedEvents [program] {
     listens {
       PRODUCED_SEMANTICS_HEARD { functions : [string]! }
         @description "std-orb-lint-input's LINT_OPERATOR_SEMANTICS: the function-returning operators."
@@ -187,11 +187,11 @@ orbital OrbLintListenSourceUnresolvedOrbital {
       OrbLintInput.LINT_INPUT -> PRODUCED_INPUT_HEARD
     }
   }
-  trait Versions = Input.traits.Versions {
+  trait Versions = Input.traits.Versions [program] {
   }
-  trait Packs = Input.traits.Packs {
+  trait Packs = Input.traits.Packs [program] {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput {
+  trait OrbLintInput = Input.traits.OrbLintInput [program] {
     listens {
       OrbLintListenSourceUnresolvedCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

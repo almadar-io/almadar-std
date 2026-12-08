@@ -93,42 +93,42 @@ orbital OrbProfileOrbital {
     cycle : number = 1
   }
 
-  trait VerifyMachine = Machine.traits.Machine {
+  trait VerifyMachine = Machine.traits.Machine [program] {
     listens {
       ProfileWalk.WALK_MACHINE_READ -> MACHINE_READ
     }
   }
 
-  trait VerifyPlan = Plan.traits.Plan {
+  trait VerifyPlan = Plan.traits.Plan [program] {
     listens {
       ProfileWalk.WALK_PLAN_REQUEST -> PLAN_REQUEST
       MockSeed.ROWS_BATCH_DONE -> ROWS_BATCH_DONE
     }
   }
 
-  trait MockSeed = Seed.traits.MockSeed {
+  trait MockSeed = Seed.traits.MockSeed [program] {
     listens {
       MockStream.CORPUS_IS -> CORPUS_IS
       VerifyPlan.SAMPLE_BATCH -> SAMPLE_BATCH
     }
   }
 
-  trait MockStream = Seed.traits.MockStream {
+  trait MockStream = Seed.traits.MockStream [program] {
   }
 
-  trait VerifyJudge = Judge.traits.Judge {
+  trait VerifyJudge = Judge.traits.Judge [program] {
     listens {
       ProfileWalk.WALK_JUDGE_REQUEST -> JUDGE_REQUEST
     }
   }
 
-  trait VerifyCreditor = Credit.traits.Credit {
+  trait VerifyCreditor = Credit.traits.Credit [program] {
     listens {
       ProfileWalk.WALK_CREDIT_REQUEST -> CREDIT_REQUEST
     }
   }
 
-  trait ProfileWalk = Walk.traits.VerifyWalk {
+  trait ProfileWalk = Walk.traits.VerifyWalk [program] {
     listens {
       OrbProfile.PROFILE_WALK_START -> VERIFY_WALK_START
       VerifyMachine.MACHINE_ANSWERED -> WALK_MACHINE_ANSWERED
@@ -140,20 +140,20 @@ orbital OrbProfileOrbital {
     }
   }
 
-  trait ProfileCost = Cost.traits.TraceCost {
+  trait ProfileCost = Cost.traits.TraceCost [program] {
     listens {
       OrbProfile.PROFILE_COST_FOLD -> COST_FOLD
       OrbProfile.PROFILE_COST_ASK -> COST_TABLE_ASK
     }
   }
 
-  trait ProfileSample = Sample.traits.ProcessSample {
+  trait ProfileSample = Sample.traits.ProcessSample [program] {
     listens {
       OrbProfile.PROFILE_PROCESS_SAMPLE -> PROCESS_SAMPLE
     }
   }
 
-  trait ProfileSamply = Samply.traits.Samply {
+  trait ProfileSamply = Samply.traits.Samply [program] {
     listens {
       OrbProfile.PROFILE_SAMPLY_START -> SAMPLY_START
       OrbProfile.PROFILE_SAMPLY_STOP -> SAMPLY_STOP
@@ -163,19 +163,19 @@ orbital OrbProfileOrbital {
     }
   }
 
-  trait ProfileSamplyRunner = Samply.traits.SamplyRunner {
+  trait ProfileSamplyRunner = Samply.traits.SamplyRunner [program] {
     listens {
       ProfileSamply.SAMPLY_RUN -> CLI_RUN
     }
   }
 
-  trait ProfileSettle = Delay.traits.Delay {
+  trait ProfileSettle = Delay.traits.Delay [program] {
     listens {
       OrbProfile.PROFILE_SETTLE -> START
     }
   }
 
-  trait ProfileStats = OrbStats.traits.OrbStatsReader {
+  trait ProfileStats = OrbStats.traits.OrbStatsReader [program] {
     listens {
       OrbProfile.PROFILE_STATS_ASK -> ORB_STATS_ASK
       ProfileStatsVersion.CLI_DONE -> ORB_VERSION_DONE
@@ -185,19 +185,19 @@ orbital OrbProfileOrbital {
     }
   }
 
-  trait ProfileStatsVersion = OrbStats.traits.OrbVersionRunner {
+  trait ProfileStatsVersion = OrbStats.traits.OrbVersionRunner [program] {
     listens {
       ProfileStats.ORB_VERSION_RUN -> CLI_RUN
     }
   }
 
-  trait ProfileStatsSample = OrbStats.traits.OrbProcessSample {
+  trait ProfileStatsSample = OrbStats.traits.OrbProcessSample [program] {
     listens {
       ProfileStats.ORB_PROCESS_SAMPLE -> PROCESS_SAMPLE
     }
   }
 
-  trait OrbProfile -> ProfileRun {
+  trait OrbProfile -> ProfileRun [program] {
     config {
       playgroundCard : string = "Browse every installed behavior"
         @label "Playground card"

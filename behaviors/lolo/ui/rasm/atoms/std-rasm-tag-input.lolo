@@ -1,0 +1,185 @@
+app std-rasm-tag-input [
+  version: "0.1.0",
+  description: "std-rasm-tag-input — a tag entry painted on the orbital canvas: the tags as chips in rows inside a box, each with a remove mark, and the rect of a std-rasm-textfield placed after the last chip (RASM_PLACE for `inputSlot`). A value that textfield submits (RASM_TEXT_SUBMITTED) becomes a tag unless `unique` and it exists; a remove mark removes one; addEvent and removeEvent carry { tag }. Covers the tag-input pattern (value, unique, disabled, addEvent, removeEvent, placeholder through the textfield); `variant`, `helperText` and the `onChange` callback are not realised."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmTagInputOrbital {
+  entity RasmTagInputRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    tags : [string] @description "The tags." = []
+  }
+
+  trait RasmTagInput -> RasmTagInputRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.tags @config.value)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TAG_INPUT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TAG_INPUT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TAG_INPUT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_TEXT_SUBMITTED -> ready when (and (not @config.disabled) (validate/required ?value) (not (and @config.unique (array/includes @entity.tags ?value))))
+        (set @entity.tags (array/append @entity.tags ?value))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TAG_INPUT_PAINT { n: @entity.paints })
+        (emit @config.addEvent { tag: ?value })
+      RASM_TEXT_SUBMITTED -> ready when (or @config.disabled (not (validate/required ?value)) (and @config.unique (array/includes @entity.tags ?value)))
+      RASM_POINTER -> ready when (and (= ?kind "up") (not @config.disabled) (str/startsWith ?id (str/concat @config.id ":remove:")))
+        (let ((idx (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":remove:")))) -1)))
+          (do
+            (emit @config.removeEvent { tag: (default (array/nth @entity.tags @idx) "") })
+            (set @entity.tags (array/remove @entity.tags @idx))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit TAG_INPUT_PAINT { n: @entity.paints })))
+      TAG_INPUT_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (cl (default (object/get @entity.looks @config.chipLook null) {})) (n (array/len @entity.tags)) (cw (+ @config.chipWidth @config.gap)) (chh (+ @config.chipHeight @config.gap)) (cols (math/max 1 (default (math/floor (default (/ (- @r.w (* 2 @p)) @cw) 1)) 1))))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (let ((out : [RasmText] (array/concat (array/map (array/range @n) (fn i { id: (str/concat @config.id ":chip:label:" @i), key: (let ((kk (as { k: (default (array/nth @entity.tags @i) "") } RasmKey))) @kk.k), x: (+ (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @i @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @i @cols) 0) @cw)))) (if @rtl (- @config.chipWidth 8) 8)), y: (+ (+ @r.y (+ @p (* (default (math/floor (default (/ @i @cols) 0)) 0) @chh))) (/ @config.chipHeight 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @cl.textColor, font: @cl.font, maxWidth: (- @config.chipWidth 36) })) []))) @out),
+              nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":box"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] (array/flatten (array/map (array/range @n) (fn i [{ type: draw-shape, id: (str/concat @config.id ":chip:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @i @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @i @cols) 0) @cw)))), y: (+ @r.y (+ @p (* (default (math/floor (default (/ @i @cols) 0)) 0) @chh))), z: (+ @config.z 1) }, width: @config.chipWidth, height: @config.chipHeight, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: @cl.strokeWidth, corners: @cl.corners, hit: false }, { type: draw-shape, id: (str/concat @config.id ":remove:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @i @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @i @cols) 0) @cw)))) (+ (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @i @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @i @cols) 0) @cw)))) (- @config.chipWidth 24))), y: (+ @r.y (+ @p (* (default (math/floor (default (/ @i @cols) 0)) 0) @chh))), z: (+ @config.z 3) }, width: 24, height: @config.chipHeight, fill: "rgba(0,0,0,0)", hit: (not @config.disabled), semantic: { role: "button", labelledBy: (str/concat @config.id ":chip:label:" @i), disabled: @config.disabled, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, id: (str/concat @config.id ":remove:mark:" @i), shape: "path", anchor: "top-left", position: { x: (if @rtl (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @i @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @i @cols) 0) @cw)))) (+ (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @i @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @i @cols) 0) @cw)))) (- @config.chipWidth 22))), y: (+ (+ @r.y (+ @p (* (default (math/floor (default (/ @i @cols) 0)) 0) @chh))) (/ (- @config.chipHeight 20) 2)), z: (+ @config.z 4) }, d: "M6 6 L18 18 M18 6 L6 18", scale: 0.83, fill: "rgba(0,0,0,0)", stroke: @cl.textColor, strokeWidth: 1.8, hit: false }])))))) @out)
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.inputSlot "") [{ id: @config.inputSlot, rect: { x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* (default (math/mod @n @cols) 0) @cw) @config.chipWidth))) (+ @r.x (+ @p (* (default (math/mod @n @cols) 0) @cw)))), y: (+ @r.y (+ @p (* (default (math/floor (default (/ @n @cols) 0)) 0) @chh))), w: (math/max 0 (math/min (- @r.w (* 2 @p)) (- (+ (- @r.x @r.x) @r.w) (* 2 @p)))), h: @config.chipHeight } }] []) []))) @out) })))
+      TAG_INPUT_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      TAG_INPUT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.addEvent -> external {
+        tag : string!
+      }
+        @description "A tag was added."
+        @tier "domain"
+      @config.removeEvent -> external {
+        tag : string!
+      }
+        @description "A tag was removed."
+        @tier "domain"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rect of the input slot after the last chip."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+      RASM_TEXT_SUBMITTED { value : string! }
+        @description "A text field submitted a value: it becomes a tag."
+    }
+
+    config {
+      id : string = "tag-input"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "textfield/default/idle"
+        @label "Surface look"
+        @description "The theme look key of the box around the chips."
+        @tier "presentation"
+      chipLook : string = "pressable/secondary/idle"
+        @label "Chip look"
+        @description "The theme look key of one chip."
+        @tier "presentation"
+      value : [string] = []
+        @label "Value"
+        @description "The tags from the start."
+        @tier "domain"
+      unique : boolean = true
+        @label "Unique"
+        @description "Refuse a tag that is already there."
+        @tier "presentation"
+      disabled : boolean = false
+        @label "Disabled"
+        @description "A disabled input takes no new tag and no removal."
+        @tier "domain"
+      chipWidth : number = 120
+        @label "Chip width"
+        @description "The width in px of one chip."
+        @tier "presentation"
+      chipHeight : number = 32
+        @label "Chip height"
+        @description "The height in px of one chip."
+        @tier "presentation"
+      gap : number = 6
+        @label "Gap"
+        @description "The space in px between chips."
+        @tier "presentation"
+      pad : number = 8
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      inputSlot : string = ""
+        @label "Input slot"
+        @description "The id of the std-rasm-textfield placed after the last chip; its submitted event must be RASM_TEXT_SUBMITTED."
+        @tier "domain"
+      addEvent : event = RASM_TAG_ADDED
+        @label "Add event"
+        @description "The event emitted with { tag } when a tag is added."
+        @tier "domain"
+      removeEvent : event = RASM_TAG_REMOVED
+        @label "Remove event"
+        @description "The event emitted with { tag } when a chip's remove mark is released."
+        @tier "domain"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTagInputStart -> RasmTagInput
+}

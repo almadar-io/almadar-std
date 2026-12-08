@@ -1,0 +1,120 @@
+app std-rasm-draw-text [
+  version: "0.1.0",
+  description: "std-rasm-draw-text — one text painted at its placed rect on the orbital canvas: a message key written in a theme look, aligned and wrapped inside the rect. Covers the draw-text pattern (text as a message key, align, baseline, wrap, maxWidth, opacity through the look); fit-to-box, minSize, maxLines, truncate, lineHeight, caret, selection and preedit are text-input features that std-rasm-textfield owns (gap here)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmDrawTextOrbital {
+  entity RasmDrawTextRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmDrawText -> RasmDrawTextRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DRAW_TEXT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DRAW_TEXT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DRAW_TEXT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      DRAW_TEXT_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (look (default (object/get @entity.looks @config.look null) {})))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (if (validate/required @config.text) [{ id: (str/concat @config.id ":text"), key: (let ((kk (as { k: @config.text } RasmKey))) @kk.k), x: (if (= @config.align "center") (+ @r.x (/ @r.w 2)) (if (= @config.align "end") (if @rtl @r.x (+ @r.x @r.w)) (if @rtl (+ @r.x @r.w) @r.x))), y: (if (= @config.baseline "middle") (+ @r.y (/ @r.h 2)) (if (= @config.baseline "bottom") (+ @r.y @r.h) @r.y)), z: (+ @config.z 1), align: (if (= @config.align "center") "center" (if (= @config.align "end") (if @rtl "left" "right") (if @rtl "right" "left"))), baseline: @config.baseline, color: @look.textColor, font: @look.font, width: (if @config.wrap (if (> @config.maxWidth 0) @config.maxWidth @r.w) null), wrap: (if @config.wrap true null), maxWidth: (if (> @config.maxWidth 0) @config.maxWidth @r.w) }] []))) @out),
+            nodes: (let ((out : [node] [])) @out)
+          }))
+      DRAW_TEXT_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      DRAW_TEXT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "draw-text"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      look : string = "text/body/idle"
+        @label "Look"
+        @description "The theme look key of the text: colour and font."
+        @tier "presentation"
+      text : MessageKey
+        @label "Text"
+        @description "The catalog key of the text."
+        @tier "domain"
+      align : "start" | "center" | "end" = "start"
+        @label "Align"
+        @description "Where the text sits across the rect."
+        @tier "presentation"
+      baseline : "top" | "middle" | "bottom" = "top"
+        @label "Baseline"
+        @description "Where the text sits down the rect."
+        @tier "presentation"
+      wrap : boolean = false
+        @label "Wrap"
+        @description "Wrap the text inside the rect width."
+        @tier "presentation"
+      maxWidth : number = 0
+        @label "Max width"
+        @description "A width limit in px; 0 uses the rect width."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmDrawTextStart -> RasmDrawText
+}

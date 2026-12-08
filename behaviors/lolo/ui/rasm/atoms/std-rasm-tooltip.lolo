@@ -1,0 +1,199 @@
+app std-rasm-tooltip [
+  version: "0.1.0",
+  description: "std-rasm-tooltip — a hover tooltip on the Rasm canvas. The pointer entering the control named by `anchor` starts a wait of `delay` ms (a tick every 50 ms); when it passes the bubble in the placed rect paints with its content and, with showArrow, an arrow on the edge facing the anchor. The pointer leaving hides it. Its rect is placed by std-rasm-anchor."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmTooltipOrbital {
+  entity RasmTooltipRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    open : boolean @description "Whether the bubble paints." = false
+    waited : number @description "Milliseconds waited since the pointer entered the anchor." = 0
+  }
+
+  trait RasmTooltip -> RasmTooltipRun [client] {
+    initial: hidden
+
+    state hidden {
+      INIT -> hidden
+      RASM_THEME -> hidden
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> hidden
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_PLACE -> hidden when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_PLACE -> hidden when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> pending when (and (= ?kind "enter") (= ?id @config.anchor))
+        (set @entity.waited 0)
+      TOOLTIP_PAINT -> hidden when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((ax (if (= @config.position "left") (+ @r.x @r.w) (if (= @config.position "right") @r.x (+ @r.x (/ @r.w 2))))) (ay (if (= @config.position "top") (+ @r.y @r.h) (if (= @config.position "bottom") @r.y (+ @r.y (/ @r.h 2)))))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if @entity.open [{ id: (str/concat @config.id ":content"), key: @config.content, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] []),
+            nodes: (let ((out : [node] (if @entity.open (array/concat [{ type: draw-shape, id: (str/concat @config.id ":bubble"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (if @config.showArrow [{ type: draw-shape, id: (str/concat @config.id ":arrow"), shape: path, anchor: "top-left", position: { x: (- @ax (if (= @config.position "left") 0 (if (= @config.position "right") 6 6))), y: (- @ay (if (= @config.position "top") 0 (if (= @config.position "bottom") 6 6))), z: (+ @config.z 1) }, d: (if (= @config.position "top") "M0 0 L12 0 L6 6 Z" (if (= @config.position "bottom") "M0 6 L12 6 L6 0 Z" (if (= @config.position "left") "M0 0 L0 12 L6 6 Z" "M6 0 L6 12 L0 6 Z"))), scale: 1, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] [])) []))) @out)
+          })))
+      TOOLTIP_PAINT -> hidden when (= @entity.rect null)
+    }
+
+    state pending {
+      INIT -> pending
+      RASM_THEME -> pending
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> pending
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_PLACE -> pending when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_PLACE -> pending when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> hidden when (and (= ?kind "leave") (= ?id @config.anchor))
+        (set @entity.waited 0)
+      TOOLTIP_TICK -> pending when (< (+ @entity.waited 50) @config.delay)
+        (set @entity.waited (+ @entity.waited 50))
+      TOOLTIP_TICK -> shown when (>= (+ @entity.waited 50) @config.delay)
+        (set @entity.waited (+ @entity.waited 50))
+        (set @entity.open true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      TOOLTIP_PAINT -> pending when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((ax (if (= @config.position "left") (+ @r.x @r.w) (if (= @config.position "right") @r.x (+ @r.x (/ @r.w 2))))) (ay (if (= @config.position "top") (+ @r.y @r.h) (if (= @config.position "bottom") @r.y (+ @r.y (/ @r.h 2)))))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if @entity.open [{ id: (str/concat @config.id ":content"), key: @config.content, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] []),
+            nodes: (let ((out : [node] (if @entity.open (array/concat [{ type: draw-shape, id: (str/concat @config.id ":bubble"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (if @config.showArrow [{ type: draw-shape, id: (str/concat @config.id ":arrow"), shape: path, anchor: "top-left", position: { x: (- @ax (if (= @config.position "left") 0 (if (= @config.position "right") 6 6))), y: (- @ay (if (= @config.position "top") 0 (if (= @config.position "bottom") 6 6))), z: (+ @config.z 1) }, d: (if (= @config.position "top") "M0 0 L12 0 L6 6 Z" (if (= @config.position "bottom") "M0 6 L12 6 L6 0 Z" (if (= @config.position "left") "M0 0 L0 12 L6 6 Z" "M6 0 L6 12 L0 6 Z"))), scale: 1, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] [])) []))) @out)
+          })))
+      TOOLTIP_PAINT -> pending when (= @entity.rect null)
+    }
+
+    state shown {
+      INIT -> shown
+      RASM_THEME -> shown
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> shown
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_PLACE -> shown when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      RASM_PLACE -> shown when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> hidden when (and (= ?kind "leave") (= ?id @config.anchor))
+        (set @entity.open false)
+        (set @entity.waited 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TOOLTIP_PAINT { n: @entity.paints })
+      TOOLTIP_PAINT -> shown when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((ax (if (= @config.position "left") (+ @r.x @r.w) (if (= @config.position "right") @r.x (+ @r.x (/ @r.w 2))))) (ay (if (= @config.position "top") (+ @r.y @r.h) (if (= @config.position "bottom") @r.y (+ @r.y (/ @r.h 2)))))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if @entity.open [{ id: (str/concat @config.id ":content"), key: @config.content, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] []),
+            nodes: (let ((out : [node] (if @entity.open (array/concat [{ type: draw-shape, id: (str/concat @config.id ":bubble"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (if @config.showArrow [{ type: draw-shape, id: (str/concat @config.id ":arrow"), shape: path, anchor: "top-left", position: { x: (- @ax (if (= @config.position "left") 0 (if (= @config.position "right") 6 6))), y: (- @ay (if (= @config.position "top") 0 (if (= @config.position "bottom") 6 6))), z: (+ @config.z 1) }, d: (if (= @config.position "top") "M0 0 L12 0 L6 6 Z" (if (= @config.position "bottom") "M0 6 L12 6 L6 0 Z" (if (= @config.position "left") "M0 0 L0 12 L6 6 Z" "M6 0 L6 12 L0 6 Z"))), scale: 1, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] [])) []))) @out)
+          })))
+      TOOLTIP_PAINT -> shown when (= @entity.rect null)
+    }
+
+    ticks {
+      tooltipTick every 50ms in pending
+        (emit TOOLTIP_TICK { n: 0 })
+    }
+
+    emits {
+      TOOLTIP_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      TOOLTIP_TICK -> internal {
+        n : number!
+      }
+        @description "50 ms of the hover wait passed."
+        @tier "internal"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "tooltip"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "tooltip/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      anchor : string = ""
+        @label "anchor"
+        @description "The id of the control whose hover opens the tooltip."
+        @tier "domain"
+      content : MessageKey!
+        @label "content"
+        @description "The catalog key of the bubble text."
+        @tier "domain"
+      position : "top" | "bottom" | "left" | "right" = "top"
+        @label "position"
+        @description "The side of the anchor the bubble sits on; the arrow points back at it."
+        @tier "domain"
+      delay : number = 200
+        @label "delay"
+        @description "Milliseconds of hover before the bubble shows."
+        @tier "domain"
+      showArrow : boolean = true
+        @label "showArrow"
+        @description "Paints the arrow on the bubble edge facing the anchor."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTooltipStart -> RasmTooltip
+}

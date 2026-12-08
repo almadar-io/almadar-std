@@ -1,0 +1,274 @@
+{
+  "atom": "store/atoms/std-relation-guard.lolo",
+  "trait": "RelationGuard",
+  "cases": [
+    {
+      "id": "every id the row points at names a stored row: valid",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "ReferenceLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1"
+              },
+              {
+                "id": "c2"
+              }
+            ]
+          },
+          "entity": {
+            "held": {
+              "id": "o1",
+              "customerId": "c1"
+            },
+            "wanted": [
+              "c1"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ReferenceValid",
+                "payload": {
+                  "row": {
+                    "id": "o1",
+                    "customerId": "c1"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ReferenceBroken"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an id that names no stored row is broken and listed",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "ReferenceLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c2"
+              }
+            ]
+          },
+          "entity": {
+            "held": {
+              "id": "o1",
+              "customerId": [
+                "c1",
+                "c2"
+              ]
+            },
+            "wanted": [
+              "c1",
+              "c2"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ReferenceBroken",
+                "payload": {
+                  "row": {
+                    "id": "o1",
+                    "customerId": [
+                      "c1",
+                      "c2"
+                    ]
+                  },
+                  "missing": [
+                    "c1"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "ReferenceValid"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty foreign key is valid when the reference is optional",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "WantedKnown",
+          "payload": {},
+          "entity": {
+            "held": {
+              "id": "o1"
+            },
+            "wanted": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ReferenceValid",
+                "payload": {
+                  "row": {
+                    "id": "o1"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ReferenceBroken"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an empty foreign key is broken when the reference is required",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": true,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "WantedKnown",
+          "payload": {},
+          "entity": {
+            "held": {
+              "id": "o1"
+            },
+            "wanted": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ReferenceBroken",
+                "payload": {
+                  "row": {
+                    "id": "o1"
+                  },
+                  "missing": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ReferenceValid"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a parent with no dependent rows is clear to delete",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "restricting",
+          "event": "DependentsLoaded",
+          "payload": {
+            "data": []
+          },
+          "entity": {
+            "parentId": "p1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RestrictClear",
+                "payload": {
+                  "id": "p1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RestrictBlocked"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a parent that still has a dependent row is blocked",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "restricting",
+          "event": "DependentsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "parentId": "p1"
+              }
+            ]
+          },
+          "entity": {
+            "parentId": "p1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RestrictBlocked",
+                "payload": {
+                  "id": "p1",
+                  "count": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "RestrictClear"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

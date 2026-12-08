@@ -41,14 +41,14 @@ orbital DriveOrbital {
     tag : string @description "The caller's own mark for the call in flight, returned with its answer so a caller tells its answers from another's; empty when the caller gave none." = ""
   }
 
-  trait DriveSaKeyed = Keyed.traits.HttpKeyed {
+  trait DriveSaKeyed = Keyed.traits.HttpKeyed [program] {
     listens {
       DriveCall.DRIVE_SA_HTTP_SEND -> HTTP_SEND
       DriveSaKeyed.DELIVERY_REJECTED -> KEY_REFUSED
     }
   }
 
-  trait DriveSaHttp = Keyed.traits.KeyedHttp {
+  trait DriveSaHttp = Keyed.traits.KeyedHttp [program] {
     config {
       host: "www.googleapis.com"
       port: 443
@@ -64,14 +64,14 @@ orbital DriveOrbital {
     }
   }
 
-  trait DriveUserKeyed = Keyed.traits.HttpKeyed {
+  trait DriveUserKeyed = Keyed.traits.HttpKeyed [program] {
     listens {
       DriveCall.DRIVE_USER_HTTP_SEND -> HTTP_SEND
       DriveUserKeyed.DELIVERY_REJECTED -> KEY_REFUSED
     }
   }
 
-  trait DriveUserHttp = Keyed.traits.KeyedHttp {
+  trait DriveUserHttp = Keyed.traits.KeyedHttp [program] {
     config {
       host: "www.googleapis.com"
       port: 443
@@ -88,7 +88,7 @@ orbital DriveOrbital {
   }
 
   ;; list, meta and media reads retry on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries, the call stops them); 100 x 5^(n-1) capped at 1500 reproduces the schedule
-  trait DriveRetry = Retry.traits.Retry {
+  trait DriveRetry = Retry.traits.Retry [program] {
     config {
       maxAttempts: 4
       baseDelayMs: 100
@@ -104,7 +104,7 @@ orbital DriveOrbital {
     }
   }
 
-  trait DriveClient -> DriveRequest [optimistic] {
+  trait DriveClient -> DriveRequest [program] {
     initial: idle
 
     state idle {
@@ -266,7 +266,7 @@ orbital DriveOrbital {
     }
   }
 
-  trait DriveCall -> DriveRequest [optimistic] {
+  trait DriveCall -> DriveRequest [program] {
     initial: idle
 
     state idle {

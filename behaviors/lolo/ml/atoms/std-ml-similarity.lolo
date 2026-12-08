@@ -36,7 +36,7 @@ orbital MlSimilarityOrbital {
     status           : "idle" | "embedding" | "resolved" = idle
   }
 
-  trait SimilarityLlm = Llm.traits.LlmClient {
+  trait SimilarityLlm = Llm.traits.LlmClient [program] {
     listens {
       SimilarityRun.LLM_EMBED -> LLM_EMBED
       SimEmbedWait.SIM_EMBED_WAITED -> LLM_EMBED_WAITED
@@ -46,7 +46,7 @@ orbital MlSimilarityOrbital {
     }
   }
 
-  trait SimEmbedWait = Delay.traits.Delay {
+  trait SimEmbedWait = Delay.traits.Delay [program] {
     events {
       ELAPSED: SIM_EMBED_WAITED
     }
@@ -55,7 +55,7 @@ orbital MlSimilarityOrbital {
     }
   }
 
-  trait SimEmbedRequest = Req.traits.HttpRequest {
+  trait SimEmbedRequest = Req.traits.HttpRequest [program] {
     listens {
       SimEmbedRequestDelay.ELAPSED -> RETRY_ELAPSED
       SimEmbedRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -66,27 +66,27 @@ orbital MlSimilarityOrbital {
     }
   }
 
-  trait SimEmbedRequestDelay = Req.traits.RequestDelay {
+  trait SimEmbedRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       SimEmbedRequest.RETRY_WAIT -> START
       SimEmbedRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait SimEmbedRequestDeadline = Req.traits.RequestDeadline {
+  trait SimEmbedRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       SimEmbedRequest.TIMEOUT_START -> START
       SimEmbedRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait SimEmbedHttpFrame = Frame.traits.HttpFrame {
+  trait SimEmbedHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       SimEmbedHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait SimEmbedHttp = Http.traits.HttpClient {
+  trait SimEmbedHttp = Http.traits.HttpClient [program] {
     config {
       host: "openrouter.ai"
       port: 443

@@ -333,18 +333,18 @@ orbital Launchpad {
     }
   }
   trait FleetSummaryView = Fleet.traits.FleetSummaryView {}
-  trait BucketUsage = Bucket.traits.BucketUsage {
+  trait BucketUsage = Bucket.traits.BucketUsage [program] {
     config {
       buckets: ["almadar-files", "almadar-public"]
     }
   }
   trait BucketUsageView = Bucket.traits.BucketUsageView {}
-  trait StorageClient = Bucket.traits.StorageClient {
+  trait StorageClient = Bucket.traits.StorageClient [program] {
     listens {
       BucketUsage.STORAGE_LIST -> STORAGE_DO_LIST
     }
   }
-  trait StorageGate = Bucket.traits.StorageGate {
+  trait StorageGate = Bucket.traits.StorageGate [program] {
     config {
       hostEnv: "LAUNCHPAD_STORAGE_S3_HOST"
       regionEnv: "LAUNCHPAD_STORAGE_S3_REGION"
@@ -352,14 +352,14 @@ orbital Launchpad {
       publicUrlEnv: "LAUNCHPAD_STORAGE_PUBLIC_URL"
     }
   }
-  trait StorageCall = Bucket.traits.StorageCall {}
-  trait StorageSigner = Bucket.traits.StorageSigner {
+  trait StorageCall = Bucket.traits.StorageCall [program] {}
+  trait StorageSigner = Bucket.traits.StorageSigner [program] {
     config {
       secretAccessKey: "LAUNCHPAD_STORAGE_SECRET_ACCESS_KEY"
     }
   }
-  trait StorageKeyed = Bucket.traits.StorageKeyed {}
-  trait StorageHttp = Bucket.traits.StorageHttp {
+  trait StorageKeyed = Bucket.traits.StorageKeyed [program] {}
+  trait StorageHttp = Bucket.traits.StorageHttp [program] {
     config {
       host: { anchor: { env: "LAUNCHPAD_STORAGE_S3_HOST" } }
       port: 443
@@ -367,8 +367,8 @@ orbital Launchpad {
       signatureHeaders: ["authorization"]
     }
   }
-  trait StorageTimeout = Bucket.traits.StorageTimeout {}
-  trait StorageRetry = Bucket.traits.StorageRetry {}
+  trait StorageTimeout = Bucket.traits.StorageTimeout [program] {}
+  trait StorageRetry = Bucket.traits.StorageRetry [program] {}
   trait DiskBoard = Disk.traits.DiskBoard {
     listens {
       DiskBoardView.DB_SCAN -> DB_SCAN_ASKED
@@ -486,7 +486,7 @@ orbital Launchpad {
     }
   }
 
-  trait SystemStatsMeter = Stats.traits.SystemStatsMeter {
+  trait SystemStatsMeter = Stats.traits.SystemStatsMeter [program] {
     listens {
       LaunchpadHome.STATS_START -> STATS_START
     }

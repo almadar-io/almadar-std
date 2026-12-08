@@ -57,7 +57,7 @@ orbital JobRunnerOrbital {
     runDeadline : instant @description "When the running job is ended as run_timeout; only read when runTimeoutMs is above 0." = "1970-01-01T00:00:00Z"
   }
 
-  trait JobRunnerProducer = Queue.traits.QueueProducer {
+  trait JobRunnerProducer = Queue.traits.QueueProducer [program] {
     config {
       jobEntity: RunnerJob
     }
@@ -67,7 +67,7 @@ orbital JobRunnerOrbital {
     }
   }
 
-  trait JobRefillProducer = Queue.traits.QueueProducer {
+  trait JobRefillProducer = Queue.traits.QueueProducer [program] {
     config {
       jobEntity: RunnerJob
     }
@@ -76,7 +76,7 @@ orbital JobRunnerOrbital {
     }
   }
 
-  trait JobRunnerConsumer = Queue.traits.QueueConsumer {
+  trait JobRunnerConsumer = Queue.traits.QueueConsumer [program] {
     config {
       jobEntity: RunnerJob
       leaseMs: 300000
@@ -87,7 +87,7 @@ orbital JobRunnerOrbital {
     }
   }
 
-  trait JobRunnerFinisher = Queue.traits.QueueFinisher {
+  trait JobRunnerFinisher = Queue.traits.QueueFinisher [program] {
     config {
       jobEntity: RunnerJob
     }
@@ -97,7 +97,7 @@ orbital JobRunnerOrbital {
     }
   }
 
-  trait JobRunnerRenewer = Queue.traits.QueueRenewer {
+  trait JobRunnerRenewer = Queue.traits.QueueRenewer [program] {
     config {
       jobEntity: RunnerJob
       leaseMs: 300000
@@ -107,7 +107,7 @@ orbital JobRunnerOrbital {
     }
   }
 
-  trait JobScheduler -> SchedulerState [server] {
+  trait JobScheduler -> SchedulerState [server program] {
     initial: idle
 
     state idle {
@@ -329,7 +329,7 @@ orbital JobRunnerOrbital {
     }
   }
 
-  trait JobRunner -> RunnerState [server] {
+  trait JobRunner -> RunnerState [server program] {
     initial: idle
 
     state idle {

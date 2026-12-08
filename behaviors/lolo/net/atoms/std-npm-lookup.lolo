@@ -20,13 +20,13 @@ orbital NpmLookupOrbital {
     tag : string @description "The dist-tag whose version the ask wants; latest when empty." = ""
   }
 
-  trait LookupHttpFrame = Frame.traits.HttpFrame {
+  trait LookupHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       LookupHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait LookupHttp = Http.traits.HttpClient {
+  trait LookupHttp = Http.traits.HttpClient [program] {
     config {
       host: "registry.npmjs.org"
       port: 443
@@ -44,7 +44,7 @@ orbital NpmLookupOrbital {
     }
   }
 
-  trait LookupTimeout = Timeout.traits.Timeout {
+  trait LookupTimeout = Timeout.traits.Timeout [program] {
     config {
       timeoutMs: 20000
       cancelOnDeadline: false
@@ -56,7 +56,7 @@ orbital NpmLookupOrbital {
     }
   }
 
-  trait NpmLookup -> NpmLookupAsk {
+  trait NpmLookup -> NpmLookupAsk [program] {
     initial: idle
 
     state idle {

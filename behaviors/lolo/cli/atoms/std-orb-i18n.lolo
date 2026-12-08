@@ -42,19 +42,19 @@ orbital OrbI18nOrbital {
     pcov : [string] = []
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbI18n.I18N_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait Versions = Semver.traits.Semver {
+  trait Versions = Semver.traits.Semver [program] {
     listens {
       Packs.LANG_SEMVER -> SEMVER_SATISFIES
     }
   }
 
-  trait Packs = Language.traits.OrbLanguageEngine {
+  trait Packs = Language.traits.OrbLanguageEngine [program] {
     listens {
       OrbI18n.I18N_PACKS_RUN -> LANG_SCAN
       LANG_SAT { requestId : string!  value : boolean! }
@@ -66,7 +66,7 @@ orbital OrbI18nOrbital {
     }
   }
 
-  trait OrbI18n -> I18nCall [optimistic] {
+  trait OrbI18n -> I18nCall [program] {
     initial: ready
 
     state ready {

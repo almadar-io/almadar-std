@@ -34,7 +34,7 @@ orbital OrbLintEmitDeclarationOrbital {
     orbitals : [EmdOrbital] = []
   }
 
-  trait OrbLintEmitDeclaration -> OrbLintEmitDeclarationRun [optimistic] {
+  trait OrbLintEmitDeclaration -> OrbLintEmitDeclarationRun [program] {
     initial: ready
 
     state ready {
@@ -132,7 +132,7 @@ orbital OrbLintEmitDeclarationOrbital {
     }
   }
 
-  trait OrbEffectLeaves = LeavesUse.traits.OrbEffectLeaves {
+  trait OrbEffectLeaves = LeavesUse.traits.OrbEffectLeaves [program] {
     listens {
       EFFECT_LEAVES_EXPAND { requestId : string!  orbitals : [EmdOrbital]!  heads : [string]! }
         @description "Flatten the effects of every inline trait whose head is asked."
@@ -142,7 +142,7 @@ orbital OrbLintEmitDeclarationOrbital {
       OrbLintExprNodes.LINT_EXPR_NODES -> LINT_EXPR_NODES
     }
   }
-  trait OrbLintExprNodes = Input.traits.OrbLintExprNodes {
+  trait OrbLintExprNodes = Input.traits.OrbLintExprNodes [program] {
     listens {
       LINT_OPERATOR_NAMES { names : [string]! }
         @description "std-orb-lint-input's LINT_OPERATOR_NAMES: every installed operator name, the recognized call heads."
@@ -159,11 +159,11 @@ orbital OrbLintEmitDeclarationOrbital {
     }
   }
 
-  trait Versions = Input.traits.Versions {
+  trait Versions = Input.traits.Versions [program] {
   }
-  trait Packs = Input.traits.Packs {
+  trait Packs = Input.traits.Packs [program] {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput {
+  trait OrbLintInput = Input.traits.OrbLintInput [program] {
     listens {
       OrbLintEmitDeclarationCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

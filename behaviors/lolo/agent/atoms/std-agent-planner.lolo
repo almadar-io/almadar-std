@@ -38,7 +38,7 @@ orbital AgentPlannerOrbital {
     status : "idle" | "planning" | "planned" = idle
   }
 
-  trait PlannerLlm = Llm.traits.LlmClient {
+  trait PlannerLlm = Llm.traits.LlmClient [program] {
     listens {
       PlannerExecution.LLM_GENERATE -> LLM_GENERATE
       PlannerChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
@@ -53,7 +53,7 @@ orbital AgentPlannerOrbital {
     }
   }
 
-  trait PlannerEmbedWait = Delay.traits.Delay {
+  trait PlannerEmbedWait = Delay.traits.Delay [program] {
     events {
       ELAPSED: PLANNER_EMBED_WAITED
     }
@@ -62,7 +62,7 @@ orbital AgentPlannerOrbital {
     }
   }
 
-  trait PlannerEmbedRequest = Req.traits.HttpRequest {
+  trait PlannerEmbedRequest = Req.traits.HttpRequest [program] {
     listens {
       PlannerEmbedRequestDelay.ELAPSED -> RETRY_ELAPSED
       PlannerEmbedRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -73,27 +73,27 @@ orbital AgentPlannerOrbital {
     }
   }
 
-  trait PlannerEmbedRequestDelay = Req.traits.RequestDelay {
+  trait PlannerEmbedRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       PlannerEmbedRequest.RETRY_WAIT -> START
       PlannerEmbedRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait PlannerEmbedRequestDeadline = Req.traits.RequestDeadline {
+  trait PlannerEmbedRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       PlannerEmbedRequest.TIMEOUT_START -> START
       PlannerEmbedRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait PlannerEmbedHttpFrame = Frame.traits.HttpFrame {
+  trait PlannerEmbedHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       PlannerEmbedHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait PlannerEmbedHttp = Http.traits.HttpClient {
+  trait PlannerEmbedHttp = Http.traits.HttpClient [program] {
     config {
       host: "openrouter.ai"
       port: 443
@@ -112,7 +112,7 @@ orbital AgentPlannerOrbital {
     }
   }
 
-  trait PlannerMemory = Memory.traits.AgentMemoryRecall -> AgentMemory {
+  trait PlannerMemory = Memory.traits.AgentMemoryRecall -> AgentMemory [program] {
     listens {
       PlannerExecution.RECALL -> RECALL
       PlannerLlm.LLM_EMBED_RESULT -> MemoryEmbedded
@@ -129,7 +129,7 @@ orbital AgentPlannerOrbital {
     }
   }
 
-  trait PlannerChatRequest = Req.traits.HttpRequest {
+  trait PlannerChatRequest = Req.traits.HttpRequest [program] {
     listens {
       PlannerChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       PlannerChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -140,27 +140,27 @@ orbital AgentPlannerOrbital {
     }
   }
 
-  trait PlannerChatRequestDelay = Req.traits.RequestDelay {
+  trait PlannerChatRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       PlannerChatRequest.RETRY_WAIT -> START
       PlannerChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait PlannerChatRequestDeadline = Req.traits.RequestDeadline {
+  trait PlannerChatRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       PlannerChatRequest.TIMEOUT_START -> START
       PlannerChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait PlannerChatHttpFrame = Frame.traits.HttpFrame {
+  trait PlannerChatHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       PlannerChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait PlannerChatHttp = Http.traits.HttpClient {
+  trait PlannerChatHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.openai.com"
       port: 443

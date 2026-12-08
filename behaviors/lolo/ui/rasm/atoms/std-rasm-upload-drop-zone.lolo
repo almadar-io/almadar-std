@@ -1,0 +1,190 @@
+app std-rasm-upload-drop-zone [
+  version: "0.1.0",
+  description: "std-rasm-upload-drop-zone — a drop zone on the Rasm canvas: a dashed body with an icon path, a label and a description. A release over it asks the host to pick files, emitting the configured action with { accept, maxSize, maxFiles, readAs }; the host answers RASM_FILES_PICKED { id, names } and the picked file names list under the description. Disabled paints without a hit region."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmUploadDropZoneOrbital {
+  entity RasmUploadDropZoneRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    names : [string] @description "The names of the files the host last reported." = []
+  }
+
+  trait RasmUploadDropZone -> RasmUploadDropZoneRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RASM_THEME -> idle
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> idle
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      RASM_PLACE -> idle when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      RASM_PLACE -> idle when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> over when (and (= ?kind "enter") (= ?id (str/concat @config.id ":hit")))
+      RASM_POINTER -> idle when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.action { accept: @config.accept, maxSize: @config.maxSize, maxFiles: @config.maxFiles, readAs: @config.readAs })
+      RASM_FILES_PICKED -> idle when (= ?id @config.id)
+        (set @entity.names (array/take ?names @config.maxFiles))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      UPLOAD_DROP_ZONE_PAINT -> idle when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat @config.look (if @config.disabled "/disabled" "/idle")) null) {})) (rtl (= @entity.dir "rtl")))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (+ (/ @r.h 2) 18)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] (if (validate/required @config.description) [{ id: (str/concat @config.id ":description"), key: @config.description, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (+ (/ @r.h 2) 40)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] [])),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":body"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false, strokeDash: [6, 4] }, { type: draw-shape, id: (str/concat @config.id ":icon"), shape: path, anchor: "top-left", position: { x: (- (+ @r.x (/ @r.w 2)) 12), y: (- (+ @r.y (/ @r.h 2)) 34), z: @config.z }, d: @config.icon, scale: 1, fill: "transparent", stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/map @entity.names (fn n { type: draw-text, id: (str/concat @config.id ":" (str/concat "name:" @n)), text: @n, anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (+ (/ @r.h 2) 62)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false })) (if @config.disabled [] [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 3) }, width: @r.w, height: @r.h, hit: true, semantic: { role: "button", order: @config.order, focused: false } }])))) @out)
+          }))
+      UPLOAD_DROP_ZONE_PAINT -> idle when (= @entity.rect null)
+    }
+
+    state over {
+      INIT -> over
+      RASM_THEME -> over
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> over
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      RASM_PLACE -> over when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      RASM_PLACE -> over when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> idle when (and (= ?kind "leave") (= ?id (str/concat @config.id ":hit")))
+      RASM_POINTER -> idle when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.action { accept: @config.accept, maxSize: @config.maxSize, maxFiles: @config.maxFiles, readAs: @config.readAs })
+      RASM_FILES_PICKED -> idle when (= ?id @config.id)
+        (set @entity.names (array/take ?names @config.maxFiles))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit UPLOAD_DROP_ZONE_PAINT { n: @entity.paints })
+      UPLOAD_DROP_ZONE_PAINT -> over when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat @config.look (if @config.disabled "/disabled" "/idle")) null) {})) (rtl (= @entity.dir "rtl")))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (+ (/ @r.h 2) 18)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] (if (validate/required @config.description) [{ id: (str/concat @config.id ":description"), key: @config.description, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (+ (/ @r.h 2) 40)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] [])),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":body"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false, strokeDash: [6, 4] }, { type: draw-shape, id: (str/concat @config.id ":icon"), shape: path, anchor: "top-left", position: { x: (- (+ @r.x (/ @r.w 2)) 12), y: (- (+ @r.y (/ @r.h 2)) 34), z: @config.z }, d: @config.icon, scale: 1, fill: "transparent", stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/map @entity.names (fn n { type: draw-text, id: (str/concat @config.id ":" (str/concat "name:" @n)), text: @n, anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (+ (/ @r.h 2) 62)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false })) (if @config.disabled [] [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 3) }, width: @r.w, height: @r.h, hit: true, semantic: { role: "button", order: @config.order, focused: false } }])))) @out)
+          }))
+      UPLOAD_DROP_ZONE_PAINT -> over when (= @entity.rect null)
+    }
+
+    emits {
+      UPLOAD_DROP_ZONE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.action -> external {
+        accept : string!
+        maxSize : number!
+        maxFiles : number!
+        readAs : "dataUrl" | "text"!
+      }
+        @description "A pick of files was requested from the host."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+      RASM_FILES_PICKED { id : string!  names : [string]! }
+        @description "The host picked files for this zone: their names."
+    }
+
+    config {
+      id : string = "upload-drop-zone"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "upload-drop-zone"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      accept : string = ""
+        @label "accept"
+        @description "The file kinds the host should offer, as a comma list of types or extensions."
+        @tier "domain"
+      maxSize : number = 0
+        @label "maxSize"
+        @description "The largest file in bytes; 0 means no limit."
+        @tier "domain"
+      maxFiles : number = 1
+        @label "maxFiles"
+        @description "The most files one pick may return."
+        @tier "domain"
+      label : MessageKey!
+        @label "label"
+        @description "The catalog key of the main line."
+        @tier "domain"
+      description : MessageKey
+        @label "description"
+        @description "The catalog key of the second line; none paints no second line."
+        @tier "domain"
+      icon : string = "M12 16 V4 M6 10 L12 4 L18 10 M4 20 H20"
+        @label "icon"
+        @description "The icon as a path d in a 24 by 24 box."
+        @tier "domain"
+      disabled : boolean = false
+        @label "disabled"
+        @description "No hit region; paints in the disabled look."
+        @tier "domain"
+      readAs : "dataUrl" | "text" = "dataUrl"
+        @label "readAs"
+        @description "How the host reads each file."
+        @tier "domain"
+      action : event = "RASM_UPLOAD_PICK"
+        @label "action"
+        @description "The event emitted with the pick request."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmUploadDropZoneStart -> RasmUploadDropZone
+}

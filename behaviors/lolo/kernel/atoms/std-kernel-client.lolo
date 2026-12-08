@@ -119,7 +119,7 @@ orbital ClientKernelOrbital {
 orbital ClientPlanOrbital {
   entity ClientPlanRun [runtime] {
     id : string!
-    modes : Map string string! @description "Each trait's declared dispatch mode: client, optimistic or server (undeclared)." = {}
+    modes : Map string string! @description "Each trait's declared dispatch mode: client or server (undeclared)." = {}
     orbitals : Map string string! @description "The orbital that declares each trait: a leg is posted to it." = {}
     shared : [string]! @description "The traits that read their entity's one [shared] frame." = []
     seed : string! = ""
@@ -684,14 +684,14 @@ orbital ClientPlanOrbital {
     seedRow : CBox @description "The row the native client's seed held before this step (program/dispatch answers it)." = { value: null }
   }
 
-  trait ClientParityMachine = Machine.traits.Machine {
+  trait ClientParityMachine = Machine.traits.Machine [program] {
     listens {
       ClientParityKernel.KERNEL_MACHINE_READ -> MACHINE_READ
       ClientParityKernel.KERNEL_FACTS_READ -> MACHINE_FACTS_READ
     }
   }
 
-  trait ClientParityKernel = Kernel.traits.KernelDispatch [server] {
+  trait ClientParityKernel = Kernel.traits.KernelDispatch [server program] {
     config {
       stepFacts: true
     }
@@ -704,7 +704,7 @@ orbital ClientPlanOrbital {
     }
   }
 
-  trait ClientParity -> ClientParityRun [server] {
+  trait ClientParity -> ClientParityRun [server program] {
     initial: idle
 
     state idle {

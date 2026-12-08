@@ -40,7 +40,7 @@ orbital DbBackupOrbital {
     outcomes : [DbBackupOutcome] @description "What the last run or restore answered, one entry per database, in order." = []
   }
 
-  trait DumpCli = Cli.traits.CliRunner {
+  trait DumpCli = Cli.traits.CliRunner [program] {
     listens {
       DbBackup.DB_DUMP_EXEC -> CLI_RUN
     }
@@ -51,7 +51,7 @@ orbital DbBackupOrbital {
     }
   }
 
-  trait PsqlCli = Cli.traits.CliRunner {
+  trait PsqlCli = Cli.traits.CliRunner [program] {
     listens {
       DbBackup.DB_PSQL_EXEC -> CLI_RUN
     }
@@ -61,7 +61,7 @@ orbital DbBackupOrbital {
     }
   }
 
-  trait DbBackup -> DbBackupRun {
+  trait DbBackup -> DbBackupRun [program] {
     config {
       databases : [string] = []
         @label "Databases"
@@ -366,7 +366,7 @@ orbital DbBackupOrbital {
     }
   }
 
-  trait StorageClient = Storage.traits.StorageClient {
+  trait StorageClient = Storage.traits.StorageClient [program] {
     config {
       clientOps: []
     }
@@ -462,7 +462,7 @@ orbital DbBackupOrbital {
       StorageCall.STORAGE_BATCH_DONE -> STORAGE_BATCH_NEXT
     }
   }
-  trait StorageGate = Storage.traits.StorageGate {
+  trait StorageGate = Storage.traits.StorageGate [program] {
     config {
       hostEnv: "DB_BACKUP_S3_HOST"
       regionEnv: "DB_BACKUP_S3_REGION"
@@ -470,14 +470,14 @@ orbital DbBackupOrbital {
       publicUrlEnv: "DB_BACKUP_S3_PUBLIC_URL"
     }
   }
-  trait StorageCall = Storage.traits.StorageCall {}
-  trait StorageSigner = Storage.traits.StorageSigner {
+  trait StorageCall = Storage.traits.StorageCall [program] {}
+  trait StorageSigner = Storage.traits.StorageSigner [program] {
     config {
       secretAccessKey: "DB_BACKUP_S3_SECRET_ACCESS_KEY"
     }
   }
-  trait StorageKeyed = Storage.traits.StorageKeyed {}
-  trait StorageHttp = Storage.traits.StorageHttp {
+  trait StorageKeyed = Storage.traits.StorageKeyed [program] {}
+  trait StorageHttp = Storage.traits.StorageHttp [program] {
     config {
       host: { anchor: { env: "DB_BACKUP_S3_HOST" } }
       port: 443
@@ -485,8 +485,8 @@ orbital DbBackupOrbital {
       signatureHeaders: ["authorization"]
     }
   }
-  trait StorageTimeout = Storage.traits.StorageTimeout {}
-  trait StorageRetry = Storage.traits.StorageRetry {}
+  trait StorageTimeout = Storage.traits.StorageTimeout [program] {}
+  trait StorageRetry = Storage.traits.StorageRetry [program] {}
 
   page boot as DbBackupBoot -> DbBackup, DumpCli, PsqlCli, StorageClient, StorageGate, StorageCall, StorageSigner, StorageKeyed, StorageHttp, StorageTimeout, StorageRetry
 }

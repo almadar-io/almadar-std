@@ -13,7 +13,7 @@ orbital EmailOrbital {
     id : string!
   }
 
-  trait EmailSender -> EmailDelivery [optimistic] {
+  trait EmailSender -> EmailDelivery [program] {
     initial: idle
 
     state idle {
@@ -201,13 +201,13 @@ orbital EmailOrbital {
     }
   }
 
-  trait EmailSendgridHttpFrame = Frame.traits.HttpFrame {
+  trait EmailSendgridHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       EmailSendgridHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait EmailSendgridHttp = Http.traits.HttpClient {
+  trait EmailSendgridHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.sendgrid.com"
       port: 443
@@ -226,13 +226,13 @@ orbital EmailOrbital {
     }
   }
 
-  trait EmailResendHttpFrame = Frame.traits.HttpFrame {
+  trait EmailResendHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       EmailResendHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait EmailResendHttp = Http.traits.HttpClient {
+  trait EmailResendHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.resend.com"
       port: 443
@@ -251,7 +251,7 @@ orbital EmailOrbital {
     }
   }
 
-  trait EmailTimeout = Timeout.traits.Timeout {
+  trait EmailTimeout = Timeout.traits.Timeout [program] {
     config {
       timeoutMs: 30000
       cancelOnDeadline: false

@@ -48,7 +48,7 @@ orbital StripeOrbital {
     id : string!
   }
 
-  trait StripeClient -> StripeCall [optimistic] {
+  trait StripeClient -> StripeCall [program] {
     initial: idle
 
     state idle {
@@ -573,7 +573,7 @@ orbital StripeOrbital {
     }
   }
 
-  trait StripeWebhook -> StripeWebhookCall [optimistic] {
+  trait StripeWebhook -> StripeWebhookCall [program] {
     initial: idle
 
     state idle {
@@ -652,13 +652,13 @@ orbital StripeOrbital {
     }
   }
 
-  trait StripeHttpFrame = Frame.traits.HttpFrame {
+  trait StripeHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       StripeHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait StripeHttp = Http.traits.HttpClient {
+  trait StripeHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.stripe.com"
       port: 443
@@ -677,7 +677,7 @@ orbital StripeOrbital {
     }
   }
 
-  trait StripeTimeout = Timeout.traits.Timeout {
+  trait StripeTimeout = Timeout.traits.Timeout [program] {
     config {
       timeoutMs: 80000
       cancelOnDeadline: false

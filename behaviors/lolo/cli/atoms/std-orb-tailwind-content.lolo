@@ -41,19 +41,19 @@ orbital OrbTailwindContentOrbital {
     extra : [string] = []
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbTailwindContent.TAILWIND_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait Versions = Semver.traits.Semver {
+  trait Versions = Semver.traits.Semver [program] {
     listens {
       Packs.LANG_SEMVER -> SEMVER_SATISFIES
     }
   }
 
-  trait Packs = Language.traits.OrbLanguageEngine {
+  trait Packs = Language.traits.OrbLanguageEngine [program] {
     listens {
       OrbTailwindContent.TAILWIND_PACKS_RUN -> LANG_SCAN
       LANG_SAT { requestId : string!  value : boolean! }
@@ -65,7 +65,7 @@ orbital OrbTailwindContentOrbital {
     }
   }
 
-  trait OrbTailwindContent -> TailwindContentRun [optimistic] {
+  trait OrbTailwindContent -> TailwindContentRun [program] {
     initial: ready
 
     state ready {

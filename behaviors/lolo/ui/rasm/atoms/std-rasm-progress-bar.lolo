@@ -1,0 +1,147 @@
+app std-rasm-progress-bar [
+  version: "0.1.0",
+  description: "std-rasm-progress-bar — a progress bar on the Rasm canvas painted from a value and a max: linear (a track with a fill that grows from the reading start), circular (a ring with an arc) or stepped (equal segments lit up to the value), with an optional label key above and the rounded percentage as data text. The value comes from config and PROGRESS_BAR_SET for its id. Looks progress-bar/<variant>/track and progress-bar/<variant>/fill (a spring on the fill animates it)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmProgressBarOrbital {
+  entity RasmProgressBarRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    value : number @description "The current value." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmProgressBar -> RasmProgressBarRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.value @config.value)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_BAR_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_BAR_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_BAR_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      PROGRESS_BAR_SET -> ready when (= ?id @config.id)
+        (set @entity.value ?value)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_BAR_PAINT { n: @entity.paints })
+      PROGRESS_BAR_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (lb : MessageKey? @config.label))
+          (let ((frac (if (> @config.max 0) (math/clamp (/ @entity.value @config.max) 0 1) 0)) (top (if (!= @lb null) @config.labelGap 0)) (pct (str/concat (math/round (* 100 (if (> @config.max 0) (math/clamp (/ @entity.value @config.max) 0 1) 0))) "%")))
+            (let ((tk (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/track") null) {})) (fl (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/fill") null) {})) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))) (rad (/ (math/min @r.w @r.h) 2)) (bh (- @r.h @top)))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: (if (!= @lb null) [{ id: (str/concat @config.id ":label"), key: @lb, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @tk.textColor, font: @tk.font }] []),
+                nodes: (if (= @config.progressType "circular")
+                  (array/concat [{ type: draw-shape, id: (str/concat @config.id ":track"), shape: ellipse, anchor: "top-left", position: { x: (- @cx (- @rad (/ @config.ringWidth 2))), y: (- @cy (- @rad (/ @config.ringWidth 2))), z: @config.z }, width: (- (* 2 @rad) @config.ringWidth), height: (- (* 2 @rad) @config.ringWidth), fill: "rgba(0,0,0,0)", stroke: @tk.fill, strokeWidth: @config.ringWidth, hit: false }]
+                    (if (> @frac 0) [{ type: draw-shape, id: (str/concat @config.id ":fill"), shape: path, anchor: "top-left", position: { x: (- @cx @rad), y: (- @cy @rad), z: (+ @config.z 1) }, d: (str/concat "M " @rad " " (/ @config.ringWidth 2) " A " (- @rad (/ @config.ringWidth 2)) " " (- @rad (/ @config.ringWidth 2)) " 0 " (if (> @frac 0.5) "1" "0") " 1 " (+ @rad (* (- @rad (/ @config.ringWidth 2)) (math/sin (* @frac 6.2831853)))) " " (- @rad (* (- @rad (/ @config.ringWidth 2)) (math/cos (* @frac 6.2831853))))), scale: 1, fill: "rgba(0,0,0,0)", stroke: @fl.fill, strokeWidth: @config.ringWidth, spring: @fl.spring, hit: false }] [])
+                    (if @config.showPercentage [{ type: draw-text, id: (str/concat @config.id ":percent"), text: @pct, anchor: "top-left", position: { x: @cx, y: @cy, z: (+ @config.z 2) }, align: "center", baseline: "middle", color: @tk.textColor, font: @tk.font, hit: false }] []))
+                  (if (= @config.progressType "stepped")
+                    (array/map (array/range (math/max 1 @config.steps)) (fn i (let ((sw (/ @r.w (math/max 1 @config.steps))) (on (< @i (math/round (* @frac (math/max 1 @config.steps)))))) { type: draw-shape, id: (str/concat @config.id ":step:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @sw)) (+ @r.x (* @i @sw))), y: (+ @r.y @top), z: @config.z }, width: (math/max 1 (- @sw 2)), height: @bh, fill: (if @on @fl.fill @tk.fill), corners: @tk.corners, hit: false })))
+                    (array/concat [{ type: draw-shape, id: (str/concat @config.id ":track"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y @top), z: @config.z }, width: @r.w, height: @bh, fill: @tk.fill, corners: @tk.corners, hit: false }]
+                      (if (> @frac 0) [{ type: draw-shape, id: (str/concat @config.id ":fill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* @r.w @frac)) @r.x), y: (+ @r.y @top), z: (+ @config.z 1) }, width: (* @r.w @frac), height: @bh, fill: @fl.fill, corners: @fl.corners, spring: @fl.spring, hit: false }] [])
+                      (if @config.showPercentage [{ type: draw-text, id: (str/concat @config.id ":percent"), text: @pct, anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ (+ @r.y @top) (/ @bh 2)), z: (+ @config.z 2) }, align: "center", baseline: "middle", color: @tk.textColor, font: @tk.font, hit: false }] []))))
+              }))))
+      PROGRESS_BAR_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      PROGRESS_BAR_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      PROGRESS_BAR_SET { id : string!  value : number! }
+        @description "Set the value for this control's id and repaint."
+    }
+
+    config {
+      id : string = "progress-bar"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      value : number = 0
+        @label "Value"
+        @description "The value before any PROGRESS_BAR_SET; it shows as value / max."
+        @tier "domain"
+      max : number = 100
+        @label "Max"
+        @description "The value that fills the bar."
+        @tier "presentation"
+      progressType : "linear" | "circular" | "stepped" = "linear"
+        @label "Type"
+        @description "linear fills a bar along the reading direction; circular draws a ring arc; stepped lights `steps` equal segments."
+        @tier "presentation"
+      variant : "default" | "primary" | "success" | "warning" | "error" | "danger" = "primary"
+        @label "Variant"
+        @description "The look family progress-bar/<variant>/track and progress-bar/<variant>/fill."
+        @tier "presentation"
+      steps : number = 5
+        @label "Steps"
+        @description "The segment count of a stepped bar."
+        @tier "presentation"
+      showPercentage : boolean = false
+        @label "Show percentage"
+        @description "On, the rounded percentage is painted at the centre as plain data text."
+        @tier "presentation"
+      label : MessageKey? = null
+        @label "Label"
+        @description "The catalog key of a label painted above the bar; null paints none."
+        @tier "domain"
+      ringWidth : number = 6
+        @label "Ring width"
+        @description "The stroke width of a circular bar in px."
+        @tier "presentation"
+      labelGap : number = 18
+        @label "Label gap"
+        @description "The room in px a label takes above a linear or stepped bar."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmProgressBarStart -> RasmProgressBar
+}

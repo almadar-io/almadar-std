@@ -23,19 +23,19 @@ orbital SidecarFetchOrbital {
     body : bytes = ""
   }
 
-  trait Digest = Sha.traits.Sha256 {
+  trait Digest = Sha.traits.Sha256 [program] {
     listens {
       SidecarFetch.SC_HASH -> SHA256_DIGEST
     }
   }
 
-  trait SidecarHttpFrame = Frame.traits.HttpFrame {
+  trait SidecarHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       SidecarHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait SidecarHttp = Http.traits.HttpClient {
+  trait SidecarHttp = Http.traits.HttpClient [program] {
     config {
       host: "storage.googleapis.com"
       port: 443
@@ -50,7 +50,7 @@ orbital SidecarFetchOrbital {
     }
   }
 
-  trait SidecarFetch -> SidecarAsk [optimistic] {
+  trait SidecarFetch -> SidecarAsk [program] {
     initial: idle
 
     state idle {

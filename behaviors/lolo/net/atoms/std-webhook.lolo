@@ -29,13 +29,13 @@ orbital WebhookOrbital {
     startedAt : instant @description "The instant at which the latest attempt was sent." = "1970-01-01T00:00:00Z"
   }
 
-  trait WebhookHttpFrame = Frame.traits.HttpFrame {
+  trait WebhookHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       WebhookHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait WebhookHttp = Http.traits.HttpClient {
+  trait WebhookHttp = Http.traits.HttpClient [program] {
     config {
       host: "hooks.example.test"
       port: 443
@@ -52,7 +52,7 @@ orbital WebhookOrbital {
     }
   }
 
-  trait WebhookTimeout = Timeout.traits.Timeout {
+  trait WebhookTimeout = Timeout.traits.Timeout [program] {
     config {
       timeoutMs: 10000
       cancelOnDeadline: false
@@ -64,7 +64,7 @@ orbital WebhookOrbital {
     }
   }
 
-  trait WebhookRetry = Retry.traits.Retry {
+  trait WebhookRetry = Retry.traits.Retry [program] {
     listens {
       WebhookClient.WEBHOOK_RETRY_START -> START
       WebhookClient.WEBHOOK_RETRY_SUCCEEDED -> SUCCEEDED
@@ -78,7 +78,7 @@ orbital WebhookOrbital {
     }
   }
 
-  trait WebhookClient (p : Type = string) -> WebhookCall {
+  trait WebhookClient (p : Type = string) -> WebhookCall [program] {
     initial: idle
 
     state idle {

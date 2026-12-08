@@ -83,13 +83,13 @@ orbital ProgramHostOrbital {
     lastResidentMs : instant! = "1970-01-01T00:00:00Z"
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       ProgramHost.HOST_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait ProgramHost -> GuestProgram [optimistic] {
+  trait ProgramHost -> GuestProgram [program] {
     initial: waiting
 
     state waiting {
@@ -214,7 +214,7 @@ orbital ProgramHostOrbital {
     }
   }
 
-  trait CrashWindow = Restart.traits.RestartIntensity {
+  trait CrashWindow = Restart.traits.RestartIntensity [program] {
     config {
       maxRestarts: @config.crashRestarts
       periodMs: @config.crashPeriodMs
@@ -225,7 +225,7 @@ orbital ProgramHostOrbital {
     }
   }
 
-  trait DispatchRow -> AppDispatch [optimistic] {
+  trait DispatchRow -> AppDispatch [program] {
     initial: idle
 
     state idle {
@@ -284,7 +284,7 @@ orbital ProgramHostOrbital {
     }
   }
 
-  trait ProgramApps -> AppHost [optimistic] {
+  trait ProgramApps -> AppHost [program] {
     initial: serving
 
     state serving {
@@ -489,16 +489,16 @@ orbital ProgramHostOrbital {
     }
 
     ticks {
-      idleCheck every 1s when (and (> (array/len @entity.apps) 0) (or (= @entity.lastSweepMs null) (>= (time/diff (time/now) @entity.lastSweepMs "ms") @config.idleCheckMs)))
+      idleCheck every 1s [background] when (and (> (array/len @entity.apps) 0) (or (= @entity.lastSweepMs null) (>= (time/diff (time/now) @entity.lastSweepMs "ms") @config.idleCheckMs)))
         (set @entity.lastSweepMs (time/now))
         (emit APP_IDLE_SWEEP { swept: 0 })
-      pinCheck every 1s when (and (> (array/len @entity.apps) 0) (> @config.pinCheckMs 0) (or (= @entity.lastPinCheckMs null) (>= (time/diff (time/now) @entity.lastPinCheckMs "ms") @config.pinCheckMs)))
+      pinCheck every 1s [background] when (and (> (array/len @entity.apps) 0) (> @config.pinCheckMs 0) (or (= @entity.lastPinCheckMs null) (>= (time/diff (time/now) @entity.lastPinCheckMs "ms") @config.pinCheckMs)))
         (set @entity.lastPinCheckMs (time/now))
         (emit APP_PIN_CHECK { index: 0 })
-      releaseCheck every 1s when (and (or (> (array/len @entity.apps) 0) (> (array/len @entity.downApps) 0)) (> @config.releaseCheckMs 0) (or (= @entity.lastReleaseCheckMs null) (>= (time/diff (time/now) @entity.lastReleaseCheckMs "ms") @config.releaseCheckMs)))
+      releaseCheck every 1s [background] when (and (or (> (array/len @entity.apps) 0) (> (array/len @entity.downApps) 0)) (> @config.releaseCheckMs 0) (or (= @entity.lastReleaseCheckMs null) (>= (time/diff (time/now) @entity.lastReleaseCheckMs "ms") @config.releaseCheckMs)))
         (set @entity.lastReleaseCheckMs (time/now))
         (emit APP_RELEASE_CHECK { index: 0 })
-      rowQuiet every 1s when (and (= (array/len @entity.apps) 0) (= (array/len @entity.downApps) 0) (= (array/len @entity.waiting) 0) (or (!= @entity.lastSweepMs null) (!= @entity.lastPinCheckMs null) (!= @entity.lastReleaseCheckMs null) (!= @entity.pinIndex 0) (> (array/len (object/keys @entity.pins)) 0)))
+      rowQuiet every 1s [background] when (and (= (array/len @entity.apps) 0) (= (array/len @entity.downApps) 0) (= (array/len @entity.waiting) 0) (or (!= @entity.lastSweepMs null) (!= @entity.lastPinCheckMs null) (!= @entity.lastReleaseCheckMs null) (!= @entity.pinIndex 0) (> (array/len (object/keys @entity.pins)) 0)))
         (set @entity.lastSweepMs null)
         (set @entity.lastPinCheckMs null)
         (set @entity.lastReleaseCheckMs null)
@@ -655,7 +655,7 @@ orbital ProgramHostOrbital {
     }
   }
 
-  trait AppsIndex -> AppIndex [optimistic] {
+  trait AppsIndex -> AppIndex [program] {
     initial: indexing
 
     state indexing {
@@ -694,7 +694,7 @@ orbital ProgramHostOrbital {
     }
 
     ticks {
-      residentCheck every 1s when (and (> (array/len @config.resident) 0) (> @config.residentCheckMs 0) (>= (time/diff (time/now) @entity.lastResidentMs "ms") @config.residentCheckMs))
+      residentCheck every 1s [background] when (and (> (array/len @config.resident) 0) (> @config.residentCheckMs 0) (>= (time/diff (time/now) @entity.lastResidentMs "ms") @config.residentCheckMs))
         (set @entity.lastResidentMs (time/now))
         (emit APP_RESIDENT_NEXT { index: 0 })
     }

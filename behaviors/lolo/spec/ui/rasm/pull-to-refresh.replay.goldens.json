@@ -1,0 +1,108 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-pull-to-refresh.lolo",
+ "trait": "RasmPullToRefresh",
+ "cases": [
+  {
+   "id": "a-long-pull-at-the-top-refreshes",
+   "config": {
+    "gesture": "g",
+    "scroller": "s",
+    "threshold": 60
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_SWIPE",
+     "payload": {
+      "id": "g",
+      "direction": "down",
+      "dx": 0,
+      "dy": 80
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PULL_TO_REFRESH",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-short-pull-does-not-refresh",
+   "config": {
+    "gesture": "g",
+    "scroller": "s",
+    "threshold": 60
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_SWIPE",
+     "payload": {
+      "id": "g",
+      "direction": "down",
+      "dx": 0,
+      "dy": 20
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "PULL_TO_REFRESH"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-pull-while-scrolled-down-does-not-refresh",
+   "config": {
+    "gesture": "g",
+    "scroller": "s",
+    "threshold": 60
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_SCROLLED",
+     "payload": {
+      "id": "s",
+      "offset": 300,
+      "max": 900
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_SWIPE",
+     "payload": {
+      "id": "g",
+      "direction": "down",
+      "dx": 0,
+      "dy": 80
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "PULL_TO_REFRESH"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

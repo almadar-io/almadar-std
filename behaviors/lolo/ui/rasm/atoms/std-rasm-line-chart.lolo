@@ -1,0 +1,123 @@
+app std-rasm-line-chart [
+  version: "0.1.0",
+  description: "std-rasm-line-chart — a line chart on the Rasm canvas: optional horizontal grid lines, an optional area under the line in `areaLook`, the line in the stroke of the look, an optional value text over each point, and the label under each point. The vertical range is the lowest to the highest data value."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+type RasmChartPoint = { label : string!, value : number! }
+
+orbital RasmLineChartOrbital {
+  entity RasmLineChartRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmLineChart -> RasmLineChartRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LINE_CHART_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LINE_CHART_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LINE_CHART_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      LINE_CHART_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((n (array/len @config.data)) (vals (array/map @config.data (fn p @p.value))) (al (default (object/get @entity.looks @config.areaLook null) @lk))) (let ((hi (if (> @n 0) (default (array/max @vals) 1) 1)) (lo (if (> @n 0) (default (array/min @vals) 0) 0)) (pw (- @r.w (* @config.pad 2))) (ph (- @r.h (* @config.pad 2)))) (let ((span (math/max 1 (- @hi @lo))) (stepx (default (/ @pw (math/max 1 (- @n 1))) 0)) (base (+ @r.y (- @r.h @config.pad)))) (let ((ys (array/map @vals (fn v (- @base (* (default (/ (- @v @lo) @span) 0) @ph)))))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (let ((out : [node] (array/concat (if @config.showGrid (array/map (array/range 5) (fn i { type: draw-shape, id: (str/concat @config.id ":" (str/concat "grid:" @i)), shape: rect, anchor: "top-left", position: { x: (+ @r.x @config.pad), y: (+ @r.y (+ @config.pad (* @i (/ @ph 4)))), z: @config.z }, width: @pw, height: 1, fill: @lk.stroke, corners: @lk.corners, hit: false })) []) (if (> @n 1) (array/concat (if @config.showArea [{ type: draw-shape, id: (str/concat @config.id ":area"), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: (str/concat (str/join (array/map (array/range @n) (fn i (str/concat (if (= @i 0) "M" "L") (+ @r.x (+ @config.pad (* @i @stepx))) " " (default (array/nth @ys @i) @base)))) " ") " L" (+ @r.x (+ @config.pad (* (- @n 1) @stepx))) " " @base " L" (+ @r.x @config.pad) " " @base " Z"), scale: 1, fill: @al.fill, stroke: "transparent", strokeWidth: 0, hit: false }] []) [{ type: draw-shape, id: (str/concat @config.id ":line"), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/join (array/map (array/range @n) (fn i (str/concat (if (= @i 0) "M" "L") (+ @r.x (+ @config.pad (* @i @stepx))) " " (default (array/nth @ys @i) @base)))) " "), scale: 1, fill: "transparent", stroke: @lk.stroke, strokeWidth: 2, hit: false }]) []) (array/map (array/range @n) (fn i { type: draw-text, id: (str/concat @config.id ":" (str/concat "label:" @i)), text: (let ((pt (default (array/nth @config.data @i) { label: "", value: 0 }))) @pt.label), anchor: "top-left", position: { x: (+ @r.x (+ @config.pad (* @i @stepx))), y: (+ @base 12), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false })) (if @config.showValues (array/map (array/range @n) (fn i { type: draw-text, id: (str/concat @config.id ":" (str/concat "value:" @i)), text: (str/concat "" (default (array/nth @vals @i) 0)), anchor: "top-left", position: { x: (+ @r.x (+ @config.pad (* @i @stepx))), y: (- (default (array/nth @ys @i) @base) 10), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false })) [])))) @out)
+          }))))))
+      LINE_CHART_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      LINE_CHART_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+    }
+
+    config {
+      id : string = "line-chart"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "line-chart/default/line"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      data : [RasmChartPoint] = []
+        @label "data"
+        @description "The points: a label and a value each."
+        @tier "domain"
+      showGrid : boolean = true
+        @label "showGrid"
+        @description "Paints five horizontal grid lines."
+        @tier "domain"
+      showValues : boolean = false
+        @label "showValues"
+        @description "Paints each value over its point."
+        @tier "domain"
+      showArea : boolean = true
+        @label "showArea"
+        @description "Paints the area between the line and the baseline."
+        @tier "domain"
+      areaLook : string = "line-chart/default/area"
+        @label "areaLook"
+        @description "The look key whose fill paints the area."
+        @tier "domain"
+      pad : number = 24
+        @label "pad"
+        @description "The inset of the plot from the rect edge in px."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmLineChartStart -> RasmLineChart
+}

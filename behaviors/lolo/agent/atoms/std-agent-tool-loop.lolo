@@ -207,7 +207,7 @@ orbital AgentToolLoopOrbital {
     guestAsks : [AgentGuestAsk] @description "The client host asks the guest made that are still to be refused as unavailable (this assistant has no viewer to relay them to), first one in flight." = []
   }
 
-  trait LoopLlm = Llm.traits.LlmClient {
+  trait LoopLlm = Llm.traits.LlmClient [program] {
     listens {
       AgentToolLoop.LLM_CALL_TOOLS -> LLM_CALL_TOOLS
       AgentToolLoop.LLM_TOOLS_ANSWERED -> LLM_TOOLS_ANSWERED
@@ -219,7 +219,7 @@ orbital AgentToolLoopOrbital {
     }
   }
 
-  trait LoopChatRequest = Req.traits.HttpRequest {
+  trait LoopChatRequest = Req.traits.HttpRequest [program] {
     listens {
       LoopChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       LoopChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -230,27 +230,27 @@ orbital AgentToolLoopOrbital {
     }
   }
 
-  trait LoopChatRequestDelay = Req.traits.RequestDelay {
+  trait LoopChatRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       LoopChatRequest.RETRY_WAIT -> START
       LoopChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait LoopChatRequestDeadline = Req.traits.RequestDeadline {
+  trait LoopChatRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       LoopChatRequest.TIMEOUT_START -> START
       LoopChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait LoopChatHttpFrame = Frame.traits.HttpFrame {
+  trait LoopChatHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       LoopChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait LoopChatHttp = Http.traits.HttpClient {
+  trait LoopChatHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.openai.com"
       port: 443
@@ -269,11 +269,11 @@ orbital AgentToolLoopOrbital {
     }
   }
 
-  trait AgentSignIn = Identity.traits.AgentSignIn { }
+  trait AgentSignIn = Identity.traits.AgentSignIn [program] { }
 
-  trait AgentBinding = Identity.traits.AgentBinding { }
+  trait AgentBinding = Identity.traits.AgentBinding [program] { }
 
-  trait LoopIdentity = Identity.traits.AgentIdentity {
+  trait LoopIdentity = Identity.traits.AgentIdentity [program] {
     config {
       ownOrbital: "AgentToolLoopOrbital"
       ownTrait: "LoopIdentity"
@@ -285,7 +285,7 @@ orbital AgentToolLoopOrbital {
     }
   }
 
-  trait AgentToolLoop -> AgentTurn [optimistic] {
+  trait AgentToolLoop -> AgentTurn [program] {
     config {
       tools : [AgentTool] = []
         @label "What may the assistant do?"

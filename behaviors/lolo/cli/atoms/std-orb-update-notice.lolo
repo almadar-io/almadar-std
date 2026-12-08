@@ -43,7 +43,7 @@ orbital OrbUpdateNoticeOrbital {
     sc : number = 0
   }
 
-  trait Registry = Npm.traits.NpmLookup {
+  trait Registry = Npm.traits.NpmLookup [program] {
     listens {
       OrbUpdateNotice.UN_ASK -> NPM_LOOKUP
       NPM_LOOKUP_PACKUMENT { status : number!  headers : Map string string  body : string! }
@@ -54,7 +54,7 @@ orbital OrbUpdateNoticeOrbital {
     }
   }
 
-  trait RegistryHttp = Npm.traits.LookupHttp {
+  trait RegistryHttp = Npm.traits.LookupHttp [program] {
     events {
       HTTP_REPLIED: REGISTRY_HTTP_REPLIED
       HTTP_FAILED: REGISTRY_HTTP_FAILED
@@ -66,7 +66,7 @@ orbital OrbUpdateNoticeOrbital {
     }
   }
 
-  trait RegistryTimeout = Npm.traits.LookupTimeout {
+  trait RegistryTimeout = Npm.traits.LookupTimeout [program] {
     listens {
       Registry.NPM_LOOKUP_HTTP_SEND -> START with { key: (as ?key CallKey) }
       RegistryHttp.REGISTRY_HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
@@ -74,21 +74,21 @@ orbital OrbUpdateNoticeOrbital {
     }
   }
 
-  trait Versions = Semver.traits.Semver {
+  trait Versions = Semver.traits.Semver [program] {
     listens {
       OrbUpdateNotice.UN_SAT -> SEMVER_SATISFIES
       OrbUpdateNotice.UN_CMP -> SEMVER_COMPARE
     }
   }
 
-  trait UpdateRecord = Record.traits.UpdateRecordStore {
+  trait UpdateRecord = Record.traits.UpdateRecordStore [program] {
     listens {
       OrbUpdateNotice.UN_RECORD_READ -> UPDATE_RECORD_READ
       OrbUpdateNotice.UN_RECORD_WRITE -> UPDATE_RECORD_WRITE
     }
   }
 
-  trait OrbCli = Cli.traits.CliRunner {
+  trait OrbCli = Cli.traits.CliRunner [program] {
     listens {
       OrbUpdateNotice.UN_CLI_RUN -> CLI_RUN
     }
@@ -99,7 +99,7 @@ orbital OrbUpdateNoticeOrbital {
     }
   }
 
-  trait OrbUpdateNotice -> UpdateNoticeRun [optimistic] {
+  trait OrbUpdateNotice -> UpdateNoticeRun [program] {
     initial: ready
 
     state ready {

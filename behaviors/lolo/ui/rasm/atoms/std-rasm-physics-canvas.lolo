@@ -1,0 +1,161 @@
+app std-rasm-physics-canvas [
+  version: "0.1.0",
+  description: "std-rasm-physics-canvas — a physics scene painted on the orbital canvas: bodies as circles at their positions with labels, a title, and extra drawables over it. Covers the physics-canvas pattern for bodies (title, shapes, interactive); constraints, velocity and force vectors, trails, fields, meters and the 3D scene are not realised (gap)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+type SceneNode = { id : string!, x : number!, y : number!, r : number, label : MessageKey, tone : string }
+type SceneEdge = { from : string!, to : string! }
+type SceneBar = { id : string!, value : number!, label : MessageKey, tone : string }
+type ScenePoint = { x : number!, y : number! }
+
+orbital RasmPhysicsCanvasOrbital {
+  entity RasmPhysicsCanvasRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmPhysicsCanvas -> RasmPhysicsCanvasRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PHYSICS_CANVAS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PHYSICS_CANVAS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PHYSICS_CANVAS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") @config.interactive (str/startsWith ?id (str/concat @config.id ":node:")))
+        (emit @config.nodeClickEvent { id: (str/slice ?id (str/len (str/concat @config.id ":node:"))) })
+      PHYSICS_CANVAS_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (p @config.pad) (th (if (validate/required @config.title) @config.titleHeight 0)) (ox (+ @r.x @p)) (oy (+ @r.y (+ @p @th))) (sw (math/max 1 (- @r.w (* 2 @p)))) (sh (math/max 1 (- (- @r.h @th) (* 2 @p)))) (nl (default (object/get @entity.looks @config.nodeLook null) {})))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @sw }] []) (array/flatten (array/map @config.bodies (fn n (if (validate/required @n.label) [{ id: (str/concat @config.id ":label:" @n.id), key: (let ((kk (as { k: @n.label } RasmKey))) @kk.k), x: (+ @ox @n.x), y: (+ @oy @n.y), z: (+ @config.z 4), align: "center", baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: 80 }] []))))))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] (array/map @config.bodies (fn n (let ((nk (default (object/get @entity.looks (object/get @config.toneLooks (default @n.tone "") (default @config.nodeLook "")) null) @nl)) (rr (if (> (default @n.r 0) 0) (default @n.r 0) 10))) { type: draw-shape, id: (str/concat @config.id ":node:" @n.id), shape: ellipse, anchor: "top-left", position: { x: (- (+ @ox @n.x) @rr), y: (- (+ @oy @n.y) @rr), z: (+ @config.z 3) }, width: (* 2 @rr), height: (* 2 @rr), fill: @nk.fill, stroke: @nk.stroke, strokeWidth: @nk.strokeWidth, spring: @nk.spring, hit: @config.interactive, semantic: { role: "button", labelledBy: (str/concat @config.id ":label:" @n.id), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }))) [{ type: draw-group, id: (str/concat @config.id ":shapes"), position: { x: @ox, y: @oy }, items: @config.shapes }]))) @out)
+          }))
+      PHYSICS_CANVAS_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      PHYSICS_CANVAS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.nodeClickEvent -> external {
+        id : string!
+      }
+        @description "A node or body was released over itself: its id."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+    }
+
+    config {
+      id : string = "physics-canvas"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the labels."
+        @tier "presentation"
+      nodeLook : string = "diagram/node/idle"
+        @label "Node look"
+        @description "The theme look key of a node, atom, body or bar."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title above the scene."
+        @tier "domain"
+      shapes : [node] = []
+        @label "Shapes"
+        @description "Extra drawables positioned from the rect origin, painted over the scene."
+        @tier "domain"
+      titleHeight : number = 28
+        @label "Title height"
+        @description "The room in px the title takes."
+        @tier "presentation"
+      pad : number = 8
+        @label "Pad"
+        @description "The inset in px of the scene area."
+        @tier "presentation"
+      toneLooks : Map string string = {}
+        @label "Tone looks"
+        @description "By tone name: the look key a node, body or bar of that tone wears instead of nodeLook."
+        @tier "presentation"
+      bodies : [SceneNode] = []
+        @label "Bodies"
+        @description "The bodies: a centre in px from the scene origin, a radius and an optional label."
+        @tier "domain"
+      nodeClickEvent : event = RASM_SCENE_NODE_CLICKED
+        @label "Node click event"
+        @description "The event emitted with { id } when a node or body is released over itself."
+        @tier "domain"
+      interactive : boolean = false
+        @label "Interactive"
+        @description "Whether nodes and bodies take the pointer."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmPhysicsCanvasStart -> RasmPhysicsCanvas
+}

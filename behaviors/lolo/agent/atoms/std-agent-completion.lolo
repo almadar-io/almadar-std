@@ -18,7 +18,7 @@ orbital AgentCompletionOrbital {
     status : "idle" | "done" = idle
   }
 
-  trait CompletionLlm = Llm.traits.LlmClient {
+  trait CompletionLlm = Llm.traits.LlmClient [program] {
     listens {
       CompletionGeneration.LLM_GENERATE -> LLM_GENERATE
       CompletionChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
@@ -28,7 +28,7 @@ orbital AgentCompletionOrbital {
     }
   }
 
-  trait CompletionChatRequest = Req.traits.HttpRequest {
+  trait CompletionChatRequest = Req.traits.HttpRequest [program] {
     listens {
       CompletionChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       CompletionChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -39,27 +39,27 @@ orbital AgentCompletionOrbital {
     }
   }
 
-  trait CompletionChatRequestDelay = Req.traits.RequestDelay {
+  trait CompletionChatRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       CompletionChatRequest.RETRY_WAIT -> START
       CompletionChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait CompletionChatRequestDeadline = Req.traits.RequestDeadline {
+  trait CompletionChatRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       CompletionChatRequest.TIMEOUT_START -> START
       CompletionChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait CompletionChatHttpFrame = Frame.traits.HttpFrame {
+  trait CompletionChatHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       CompletionChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait CompletionChatHttp = Http.traits.HttpClient {
+  trait CompletionChatHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.openai.com"
       port: 443

@@ -67,7 +67,7 @@ orbital CargoGraphOrbital {
     missing : [string] = []
   }
 
-  trait CargoWalk -> @rebindable CargoWalkRun {
+  trait CargoWalk -> @rebindable CargoWalkRun [program] {
     initial: idle
 
     state idle {
@@ -204,7 +204,7 @@ orbital CargoGraphOrbital {
     }
   }
 
-  trait CargoRequest = Req.traits.HttpRequest {
+  trait CargoRequest = Req.traits.HttpRequest [program] {
     listens {
       CargoRequestDelay.ELAPSED -> RETRY_ELAPSED
       CargoRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -214,27 +214,27 @@ orbital CargoGraphOrbital {
     }
   }
 
-  trait CargoRequestDelay = Req.traits.RequestDelay {
+  trait CargoRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       CargoRequest.RETRY_WAIT -> START
       CargoRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait CargoRequestDeadline = Req.traits.RequestDeadline {
+  trait CargoRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       CargoRequest.TIMEOUT_START -> START
       CargoRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait CargoHttpFrame = Frame.traits.HttpFrame {
+  trait CargoHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       CargoHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait CargoHttp = Http.traits.HttpClient {
+  trait CargoHttp = Http.traits.HttpClient [program] {
     config {
       host: "raw.githubusercontent.com"
       port: 443
@@ -250,7 +250,7 @@ orbital CargoGraphOrbital {
     }
   }
 
-  trait CargoToml = Toml.traits.Toml [server] {
+  trait CargoToml = Toml.traits.Toml [server program] {
     listens {
       CargoWalk.TOML_PARSE -> TOML_PARSE
     }

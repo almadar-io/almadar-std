@@ -1343,13 +1343,13 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingGoogleApi = CalendarApi.traits.CalendarClient {
+  trait MeetingGoogleApi = CalendarApi.traits.CalendarClient [program] {
     listens {
       MeetingGoogleBusy.CALENDAR_FREE_BUSY -> CALENDAR_FREE_BUSY
     }
   }
 
-  trait MeetingGoogleCall = CalendarApi.traits.CalendarCall {
+  trait MeetingGoogleCall = CalendarApi.traits.CalendarCall [program] {
     config {
       caller: user
     }
@@ -1399,7 +1399,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingGoogleKeyed = CalendarApi.traits.CalendarKeyed {
+  trait MeetingGoogleKeyed = CalendarApi.traits.CalendarKeyed [program] {
     listens {
       MeetingGoogleCall.CALENDAR_HTTP_SEND -> HTTP_SEND
       MeetingGoogleTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
@@ -1407,7 +1407,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingGoogleHttp = CalendarApi.traits.CalendarHttp {
+  trait MeetingGoogleHttp = CalendarApi.traits.CalendarHttp [program] {
     config {
       credential: "OAUTH_CONNECTION"
       credentialScope: user
@@ -1418,7 +1418,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingGoogleTimeout = CalendarApi.traits.CalendarTimeout {
+  trait MeetingGoogleTimeout = CalendarApi.traits.CalendarTimeout [program] {
     listens {
       MeetingGoogleCall.CALENDAR_HTTP_SEND -> START per @payload.key with { key: (as ?key CallKey) }
       MeetingGoogleHttp.HTTP_REPLIED -> SUCCEEDED per @payload.key with { key: (as ?key CallKey) }
@@ -1426,7 +1426,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingGoogleRetry = CalendarApi.traits.CalendarRetry {
+  trait MeetingGoogleRetry = CalendarApi.traits.CalendarRetry [program] {
     listens {
       MeetingGoogleCall.CALENDAR_RETRY_START -> START per @payload.key
       MeetingGoogleCall.CALENDAR_RETRY_FAILED -> FAILED per @payload.key
@@ -1909,7 +1909,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingEventApi = CalendarApi.traits.CalendarClient {
+  trait MeetingEventApi = CalendarApi.traits.CalendarClient [program] {
     config {
       calendarId: @config.googleCalendarId
     }
@@ -1919,7 +1919,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingEventCall = CalendarApi.traits.CalendarCall {
+  trait MeetingEventCall = CalendarApi.traits.CalendarCall [program] {
     config {
       serviceAccount: @config.googleServiceAccount
       tokenCache: @config.googleTokenCache
@@ -1971,7 +1971,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingEventKeyed = CalendarApi.traits.CalendarKeyed {
+  trait MeetingEventKeyed = CalendarApi.traits.CalendarKeyed [program] {
     listens {
       MeetingEventCall.CALENDAR_HTTP_SEND -> HTTP_SEND
       MeetingEventTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
@@ -1979,7 +1979,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingEventHttp = CalendarApi.traits.CalendarHttp {
+  trait MeetingEventHttp = CalendarApi.traits.CalendarHttp [program] {
     config {
       credential: @config.googleTokenCache
     }
@@ -1989,7 +1989,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingEventTimeout = CalendarApi.traits.CalendarTimeout {
+  trait MeetingEventTimeout = CalendarApi.traits.CalendarTimeout [program] {
     listens {
       MeetingEventCall.CALENDAR_HTTP_SEND -> START per @payload.key with { key: (as ?key CallKey) }
       MeetingEventHttp.HTTP_REPLIED -> SUCCEEDED per @payload.key with { key: (as ?key CallKey) }
@@ -1997,7 +1997,7 @@ orbital MeetingOrbital {
     }
   }
 
-  trait MeetingEventRetry = CalendarApi.traits.CalendarRetry {
+  trait MeetingEventRetry = CalendarApi.traits.CalendarRetry [program] {
     listens {
       MeetingEventCall.CALENDAR_RETRY_START -> START per @payload.key
       MeetingEventCall.CALENDAR_RETRY_FAILED -> FAILED per @payload.key

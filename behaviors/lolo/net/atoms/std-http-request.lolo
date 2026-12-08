@@ -23,21 +23,21 @@ orbital HttpRequestOrbital {
     tls : string @description "With the tlsEnv knob set, the text read from that variable (true or false), sent as the tls of every HTTP_SEND; empty until it is read." = ""
   }
 
-  trait RequestDelay = Delay.traits.Delay [server] {
+  trait RequestDelay = Delay.traits.Delay [server program] {
     listens {
       HttpRequest.RETRY_WAIT -> START
       HttpRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait RequestDeadline = Delay.traits.Delay [server] {
+  trait RequestDeadline = Delay.traits.Delay [server program] {
     listens {
       HttpRequest.TIMEOUT_START -> START
       HttpRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait HttpRequest -> HttpRequestFlight [server] {
+  trait HttpRequest -> HttpRequestFlight [server program] {
     initial: ready
 
     config {

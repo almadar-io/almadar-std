@@ -28,13 +28,13 @@ orbital AgentFileToolsOrbital {
     scope : [string] @description "The workspace files a write or an edit may touch, as SCOPE_SET named them; empty lets every workspace file be written. Reads are never limited by it." = []
   }
 
-  trait PdfCli = Pdf.traits.PdfCli {
+  trait PdfCli = Pdf.traits.PdfCli [program] {
     listens {
       PdfText.PDF_EXEC -> CLI_RUN
     }
   }
 
-  trait PdfText = Pdf.traits.PdfText {
+  trait PdfText = Pdf.traits.PdfText [program] {
     listens {
       AgentFileTools.PDF_REQUEST -> PDF_READ
       PdfCli.CLI_DONE -> PDF_RAN
@@ -59,7 +59,7 @@ orbital AgentFileToolsOrbital {
     }
   }
 
-  trait AgentFileTools -> AgentFileCall [optimistic] {
+  trait AgentFileTools -> AgentFileCall [program] {
     config {
       rootDir : string!
         @label "Workspace root"

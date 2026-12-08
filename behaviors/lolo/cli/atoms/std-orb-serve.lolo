@@ -51,19 +51,19 @@ orbital OrbServeOrbital {
     sessionExpiry : string @description "--session-expiry: the minutes a session whose live stream never opened may stay quiet before the served kernel frees it; empty never frees one." = ""
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbServe.SERVE_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait MarksCli = Marks.traits.MarksCheck {
+  trait MarksCli = Marks.traits.MarksCheck [program] {
     listens {
       ServeEngine.SERVE_SEED_ASK -> MARKS_CHECK
     }
   }
 
-  trait OrbServe -> ServeRun [optimistic] {
+  trait OrbServe -> ServeRun [program] {
     initial: ready
 
     state ready {
@@ -165,7 +165,7 @@ orbital OrbServeOrbital {
     }
   }
 
-  trait ServeEngine -> ServeRun [optimistic] {
+  trait ServeEngine -> ServeRun [program] {
     initial: idle
 
     state idle {
@@ -408,7 +408,7 @@ orbital OrbServeOrbital {
     }
   }
 
-  trait ServeHandoff = Handoff.traits.ServeHandoff {
+  trait ServeHandoff = Handoff.traits.ServeHandoff [program] {
     listens {
       ServeEngine.SERVE_COMPOSE_READY -> SERVE_COMPOSE_READY
       ServeEngine.SERVE_DECLARED_READY -> SERVE_DECLARED_READY

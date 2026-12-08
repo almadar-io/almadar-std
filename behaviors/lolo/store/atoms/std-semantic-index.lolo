@@ -101,7 +101,7 @@ orbital SemanticIndexOrbital {
     anyType : boolean @description "True when the node type filter is off." @synonyms "all types" = true
   }
 
-  trait SemanticIndexLlm = Llm.traits.LlmClient {
+  trait SemanticIndexLlm = Llm.traits.LlmClient [program] {
     config {
       embedProvider: @config.embedProvider
       embedBasePath: @config.embedBasePath
@@ -116,7 +116,7 @@ orbital SemanticIndexOrbital {
     }
   }
 
-  trait SemIdxEmbedWait = Delay.traits.Delay {
+  trait SemIdxEmbedWait = Delay.traits.Delay [program] {
     events {
       ELAPSED: SEMIDX_EMBED_WAITED
     }
@@ -125,7 +125,7 @@ orbital SemanticIndexOrbital {
     }
   }
 
-  trait SemIdxEmbedRequest = Req.traits.HttpRequest {
+  trait SemIdxEmbedRequest = Req.traits.HttpRequest [program] {
     listens {
       SemIdxEmbedRequestDelay.ELAPSED -> RETRY_ELAPSED
       SemIdxEmbedRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -136,27 +136,27 @@ orbital SemanticIndexOrbital {
     }
   }
 
-  trait SemIdxEmbedRequestDelay = Req.traits.RequestDelay {
+  trait SemIdxEmbedRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       SemIdxEmbedRequest.RETRY_WAIT -> START
       SemIdxEmbedRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait SemIdxEmbedRequestDeadline = Req.traits.RequestDeadline {
+  trait SemIdxEmbedRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       SemIdxEmbedRequest.TIMEOUT_START -> START
       SemIdxEmbedRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait SemIdxEmbedHttpFrame = Frame.traits.HttpFrame {
+  trait SemIdxEmbedHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       SemIdxEmbedHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait SemIdxEmbedHttp = Http.traits.HttpClient {
+  trait SemIdxEmbedHttp = Http.traits.HttpClient [program] {
     config {
       host: "127.0.0.1"
       port: 1234
@@ -176,7 +176,7 @@ orbital SemanticIndexOrbital {
     }
   }
 
-  trait SemanticIndex -> @rebindable SemanticRow {
+  trait SemanticIndex -> @rebindable SemanticRow [program] {
     initial: idle
 
     state idle {

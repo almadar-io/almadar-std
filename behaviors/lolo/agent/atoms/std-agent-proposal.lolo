@@ -603,7 +603,7 @@ orbital AgentProposalOrbital {
         (set @entity.feedback (default ?value ""))
       ITEM_PICK -> review
         (set @entity.feedback (str/concat @entity.feedback (if (= @entity.feedback "") "" "\n") (str/join (array/filter (object/values (default (array/nth @entity.items (default (str/to-number ?id) 0)) {})) (fn v (!= @v ""))) " · ") ": "))
-        (render-ui @config.slot {
+        (when @config.painting (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -667,7 +667,8 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        })
+        }))
+        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "review", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
       PROPOSE -> review
         (set @entity.summary (default ?summary ""))
         (set @entity.items ?items)

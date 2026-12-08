@@ -145,19 +145,19 @@ orbital OrbReleaseOrbital {
     snapVerifying : boolean = false
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbRelease.REL_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait ReleaseSemver = Semver.traits.Semver {
+  trait ReleaseSemver = Semver.traits.Semver [program] {
     listens {
       OrbRelease.REL_SEMVER_BUMP -> SEMVER_BUMP
     }
   }
 
-  trait GitStepRunner = Git.traits.GitStepRunner {
+  trait GitStepRunner = Git.traits.GitStepRunner [program] {
     listens {
       OrbRelease.REL_GIT_STEP -> GIT_STEP
       GitSteps.STEPS_DONE -> GIT_STEPS_DONE
@@ -165,7 +165,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait GitSteps = Git.traits.GitSteps {
+  trait GitSteps = Git.traits.GitSteps [program] {
     listens {
       GitStepRunner.GIT_STEPS_RUN -> STEPS_RUN
       GitCli.CLI_DONE -> STEP_RAN
@@ -173,11 +173,11 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait GitCli = Git.traits.GitCli {
+  trait GitCli = Git.traits.GitCli [program] {
     listens { GitSteps.STEP_CLI_RUN -> CLI_RUN }
   }
 
-  trait NpmCli = Npm.traits.CliRunner {
+  trait NpmCli = Npm.traits.CliRunner [program] {
     listens {
       OrbRelease.REL_NPM_RUN -> CLI_RUN
     }
@@ -187,7 +187,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait WaitRetry = Retry.traits.Retry {
+  trait WaitRetry = Retry.traits.Retry [program] {
     listens {
       OrbRelease.REL_RETRY_START -> START
       OrbRelease.REL_RETRY_SUCCEEDED -> SUCCEEDED
@@ -201,7 +201,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait PnpmCli = Pnpm.traits.CliRunner {
+  trait PnpmCli = Pnpm.traits.CliRunner [program] {
     listens {
       OrbRelease.REL_PNPM_RUN -> CLI_RUN
     }
@@ -211,7 +211,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait StepCargo = Step.traits.CliRunner {
+  trait StepCargo = Step.traits.CliRunner [program] {
     listens { OrbRelease.REL_STEP_CARGO -> CLI_RUN }
     config {
       commands: ["cargo"]
@@ -221,7 +221,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait StepNode = Step.traits.CliRunner {
+  trait StepNode = Step.traits.CliRunner [program] {
     listens { OrbRelease.REL_STEP_NODE -> CLI_RUN }
     config {
       commands: ["node"]
@@ -230,7 +230,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait StepNpm = Step.traits.CliRunner {
+  trait StepNpm = Step.traits.CliRunner [program] {
     listens { OrbRelease.REL_STEP_NPM -> CLI_RUN }
     config {
       commands: ["npm"]
@@ -239,7 +239,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait StepPnpm = Step.traits.CliRunner {
+  trait StepPnpm = Step.traits.CliRunner [program] {
     listens { OrbRelease.REL_STEP_PNPM -> CLI_RUN }
     config {
       commands: ["pnpm"]
@@ -248,7 +248,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait StepGh = Step.traits.CliRunner {
+  trait StepGh = Step.traits.CliRunner [program] {
     listens { OrbRelease.REL_STEP_GH -> CLI_RUN }
     config {
       commands: ["gh"]
@@ -257,7 +257,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait StepBash = Step.traits.CliRunner {
+  trait StepBash = Step.traits.CliRunner [program] {
     listens { OrbRelease.REL_STEP_BASH -> CLI_RUN }
     config {
       commands: ["bash"]
@@ -266,7 +266,7 @@ orbital OrbReleaseOrbital {
     }
   }
 
-  trait OrbRelease -> ReleaseRun [optimistic] {
+  trait OrbRelease -> ReleaseRun [program] {
     initial: ready
 
     state ready {

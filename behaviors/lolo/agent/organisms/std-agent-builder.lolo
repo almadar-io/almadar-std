@@ -200,7 +200,7 @@ orbital AgentBuilderOrbital {
     status : "idle" | "searching" | "choosing" | "describing" | "filling" | "building" | "done" | "failed" = idle
   }
 
-  trait BuilderPipeline -> BuilderProcess [optimistic] {
+  trait BuilderPipeline -> BuilderProcess [program] {
     config {
       toolRoles : [string]!
         @label "Who may use the assistant's tools"
@@ -741,7 +741,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BuilderLintCli = Cli.traits.CliRunner {
+  trait BuilderLintCli = Cli.traits.CliRunner [program] {
     config {
       commands: [{ anchor: { env: "ORB_BIN" } }, "orb"]
       passEnv: ["PATH", "HOME"]
@@ -751,7 +751,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BuilderLlm = Llm.traits.LlmClient {
+  trait BuilderLlm = Llm.traits.LlmClient [program] {
     listens {
       BuilderPipeline.LLM_EMBED -> LLM_EMBED
       BuilderPipeline.LLM_CHOOSE -> LLM_CHOOSE
@@ -772,7 +772,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldEmbedWait = Delay.traits.Delay {
+  trait BldEmbedWait = Delay.traits.Delay [program] {
     events {
       ELAPSED: BLD_EMBED_WAITED
     }
@@ -781,7 +781,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldEmbedRequest = Req.traits.HttpRequest {
+  trait BldEmbedRequest = Req.traits.HttpRequest [program] {
     listens {
       BldEmbedRequestDelay.ELAPSED -> RETRY_ELAPSED
       BldEmbedRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -792,27 +792,27 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldEmbedRequestDelay = Req.traits.RequestDelay {
+  trait BldEmbedRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       BldEmbedRequest.RETRY_WAIT -> START
       BldEmbedRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait BldEmbedRequestDeadline = Req.traits.RequestDeadline {
+  trait BldEmbedRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       BldEmbedRequest.TIMEOUT_START -> START
       BldEmbedRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait BldEmbedHttpFrame = Frame.traits.HttpFrame {
+  trait BldEmbedHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       BldEmbedHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait BldEmbedHttp = Http.traits.HttpClient {
+  trait BldEmbedHttp = Http.traits.HttpClient [program] {
     config {
       host: "openrouter.ai"
       port: 443
@@ -831,7 +831,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldChatRequest = Req.traits.HttpRequest {
+  trait BldChatRequest = Req.traits.HttpRequest [program] {
     listens {
       BldChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       BldChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -842,27 +842,27 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldChatRequestDelay = Req.traits.RequestDelay {
+  trait BldChatRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       BldChatRequest.RETRY_WAIT -> START
       BldChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait BldChatRequestDeadline = Req.traits.RequestDeadline {
+  trait BldChatRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       BldChatRequest.TIMEOUT_START -> START
       BldChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait BldChatHttpFrame = Frame.traits.HttpFrame {
+  trait BldChatHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       BldChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait BldChatHttp = Http.traits.HttpClient {
+  trait BldChatHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.openai.com"
       port: 443
@@ -881,7 +881,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldJevRequest = Req.traits.HttpRequest {
+  trait BldJevRequest = Req.traits.HttpRequest [program] {
     listens {
       BldJevRequestDelay.ELAPSED -> RETRY_ELAPSED
       BldJevRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -891,27 +891,27 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BldJevRequestDelay = Req.traits.RequestDelay {
+  trait BldJevRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       BldJevRequest.RETRY_WAIT -> START
       BldJevRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait BldJevRequestDeadline = Req.traits.RequestDeadline {
+  trait BldJevRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       BldJevRequest.TIMEOUT_START -> START
       BldJevRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait BldJevHttpFrame = Frame.traits.HttpFrame {
+  trait BldJevHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       BldJevHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait BldJevHttp = Http.traits.HttpClient {
+  trait BldJevHttp = Http.traits.HttpClient [program] {
     config {
       host: "openrouter.ai"
       port: 443
@@ -930,7 +930,7 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  trait BuilderTools = ToolLoop.traits.AgentToolLoop {
+  trait BuilderTools = ToolLoop.traits.AgentToolLoop [program] {
     config {
       quiet: true
       maxSteps: 4

@@ -89,36 +89,36 @@ orbital VerifyWalkOrbital {
     owners : Map string [string] = {}
   }
 
-  trait WalkMachine = Machine.traits.Machine {
+  trait WalkMachine = Machine.traits.Machine [program] {
     listens {
       VerifyWalk.WALK_MACHINE_READ -> MACHINE_READ
     }
   }
 
-  trait WalkPlan = Plan.traits.Plan {
+  trait WalkPlan = Plan.traits.Plan [program] {
     listens {
       VerifyWalk.WALK_PLAN_REQUEST -> PLAN_REQUEST
       MockSeed.ROWS_BATCH_DONE -> ROWS_BATCH_DONE
     }
   }
 
-  trait MockSeed = Seed.traits.MockSeed {
+  trait MockSeed = Seed.traits.MockSeed [program] {
     listens {
       MockStream.CORPUS_IS -> CORPUS_IS
       WalkPlan.SAMPLE_BATCH -> SAMPLE_BATCH
     }
   }
 
-  trait MockStream = Seed.traits.MockStream {
+  trait MockStream = Seed.traits.MockStream [program] {
   }
 
-  trait WalkJudge = Judge.traits.Judge {
+  trait WalkJudge = Judge.traits.Judge [program] {
     listens {
       VerifyWalk.WALK_JUDGE_REQUEST -> JUDGE_REQUEST
     }
   }
 
-  trait WalkCreditor = Credit.traits.Credit {
+  trait WalkCreditor = Credit.traits.Credit [program] {
     listens {
       VerifyWalk.WALK_CREDIT_REQUEST -> CREDIT_REQUEST
     }
@@ -173,7 +173,7 @@ orbital VerifyWalkOrbital {
     }
   }
 
-  trait VerifyWalk -> VerifyReport [optimistic] {
+  trait VerifyWalk -> VerifyReport [program] {
     initial: ready
 
     state ready {

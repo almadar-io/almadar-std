@@ -44,7 +44,7 @@ orbital NpmRegistryOrbital {
     seq : number @description "Waits accepted so far; makes each retry key unique." = 0
   }
 
-  trait WaitRetry = Retry.traits.Retry {
+  trait WaitRetry = Retry.traits.Retry [program] {
     listens {
       NpmRegistry.NPM_WAIT_RETRY_START -> START
       NpmRegistry.NPM_WAIT_RETRY_SUCCEEDED -> SUCCEEDED
@@ -59,7 +59,7 @@ orbital NpmRegistryOrbital {
     }
   }
 
-  trait PackumentLookup = Lookup.traits.NpmLookup {
+  trait PackumentLookup = Lookup.traits.NpmLookup [program] {
     listens {
       NpmRegistry.NPM_LOOKUP_ASK -> NPM_LOOKUP
       NPM_LOOKUP_PACKUMENT { status : number!  headers : Map string string  body : string! }
@@ -73,7 +73,7 @@ orbital NpmRegistryOrbital {
     }
   }
 
-  trait RegHttp = Lookup.traits.LookupHttp {
+  trait RegHttp = Lookup.traits.LookupHttp [program] {
     listens {
       PackumentLookup.NPM_LOOKUP_HTTP_SEND -> HTTP_SEND
       NpmRegistry.NPM_WAIT_HTTP_SEND -> HTTP_SEND
@@ -86,7 +86,7 @@ orbital NpmRegistryOrbital {
     }
   }
 
-  trait RegTimeout = Lookup.traits.LookupTimeout {
+  trait RegTimeout = Lookup.traits.LookupTimeout [program] {
     listens {
       PackumentLookup.NPM_LOOKUP_HTTP_SEND -> START with { key: (as ?key CallKey) }
       NpmRegistry.NPM_WAIT_HTTP_SEND -> START with { key: (as ?key CallKey) }
@@ -98,7 +98,7 @@ orbital NpmRegistryOrbital {
     }
   }
 
-  trait NpmRegistry -> NpmRegistryAsk {
+  trait NpmRegistry -> NpmRegistryAsk [program] {
     initial: idle
 
     state idle {

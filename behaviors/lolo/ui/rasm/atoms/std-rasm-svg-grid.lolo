@@ -1,0 +1,137 @@
+app std-rasm-svg-grid [
+  version: "0.1.0",
+  description: "std-rasm-svg-grid — a dot grid on the Rasm canvas, drawn in a `width` by `height` space fitted to the placed rect: `cols` by `rows` dots `spacing` apart from (x, y), in the stroke of its look, faint except the dots whose index (row times cols plus col) is in `highlights`, which are larger and full."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmSvgGridOrbital {
+  entity RasmSvgGridRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmSvgGrid -> RasmSvgGridRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SVG_GRID_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SVG_GRID_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SVG_GRID_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      SVG_GRID_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((sc (math/min (default (/ @r.w @config.width) 1) (default (/ @r.h @config.height) 1)))) (let ((count (* @config.cols @config.rows))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (let ((out : [node] (array/map (array/range @count) (fn i (let ((on (array/includes @config.highlights @i))) { type: draw-shape, id: (str/concat @config.id ":" (str/concat "dot:" @i)), shape: ellipse, anchor: center, position: { x: (+ @r.x (* (+ @config.x (* (math/mod @i @config.cols) @config.spacing)) @sc)), y: (+ @r.y (* (+ @config.y (* (math/floor (default (/ @i @config.cols) 0)) @config.spacing)) @sc)), z: @config.z }, radiusX: (* (if @on (* @config.nodeRadius 1.6) @config.nodeRadius) @sc), radiusY: (* (if @on (* @config.nodeRadius 1.6) @config.nodeRadius) @sc), fill: @lk.stroke, stroke: @lk.stroke, strokeWidth: (* 0 @sc), hit: false, opacity: (* @config.opacity (if @on 1 0.4)) }))))) @out)
+          }))))
+      SVG_GRID_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      SVG_GRID_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+    }
+
+    config {
+      id : string = "svg-grid"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "svg-grid/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      width : number = 100
+        @label "width"
+        @description "The width of the drawing space in user units; the placed rect is fitted to it keeping the proportion."
+        @tier "domain"
+      height : number = 100
+        @label "height"
+        @description "The height of the drawing space in user units."
+        @tier "domain"
+      opacity : number = 1
+        @label "opacity"
+        @description "The opacity of the whole drawing, 0 to 1."
+        @tier "domain"
+      x : number = 10
+        @label "x"
+        @description "The first dot x in user units."
+        @tier "domain"
+      y : number = 10
+        @label "y"
+        @description "The first dot y."
+        @tier "domain"
+      cols : number = 4
+        @label "cols"
+        @description "Dots per row."
+        @tier "domain"
+      rows : number = 3
+        @label "rows"
+        @description "How many rows."
+        @tier "domain"
+      spacing : number = 20
+        @label "spacing"
+        @description "The distance between dots."
+        @tier "domain"
+      nodeRadius : number = 3
+        @label "nodeRadius"
+        @description "The dot radius."
+        @tier "domain"
+      highlights : [number] = []
+        @label "highlights"
+        @description "The indexes of the emphasized dots."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmSvgGridStart -> RasmSvgGrid
+}

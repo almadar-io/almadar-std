@@ -41,7 +41,7 @@ orbital VectorWriteOrbital {
     pendingDetail : string = ""
   }
 
-  trait WriteQuantize = Quantize.traits.VectorQuantize {
+  trait WriteQuantize = Quantize.traits.VectorQuantize [program] {
     listens {
       VectorWrite.QUANTIZE -> QUANTIZE
       WriteQuantizeF32.F32_ENCODED -> F32_ENCODED
@@ -51,13 +51,13 @@ orbital VectorWriteOrbital {
     }
   }
 
-  trait WriteQuantizeF32 = F32.traits.F32Encode {
+  trait WriteQuantizeF32 = F32.traits.F32Encode [program] {
     listens {
       WriteQuantize.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait WriteQuantizeSig6 = Sig6.traits.Sig6 {
+  trait WriteQuantizeSig6 = Sig6.traits.Sig6 [program] {
     listens {
       WriteQuantize.SIG6 -> SIG6
       WriteQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
@@ -66,25 +66,25 @@ orbital VectorWriteOrbital {
     }
   }
 
-  trait WriteQuantizeSig6F32 = F32.traits.F32Encode {
+  trait WriteQuantizeSig6F32 = F32.traits.F32Encode [program] {
     listens {
       WriteQuantizeSig6.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait WriteQuantizeBigCmp = BigCmp.traits.BigCmp {
+  trait WriteQuantizeBigCmp = BigCmp.traits.BigCmp [program] {
     listens {
       WriteQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
-  trait WriteDelay = Delay.traits.Delay {
+  trait WriteDelay = Delay.traits.Delay [program] {
     listens {
       VectorWrite.LOCK_WAIT -> START
     }
   }
 
-  trait WriteStore = Store.traits.VectorLookup {
+  trait WriteStore = Store.traits.VectorLookup [program] {
     listens {
       VectorWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
       WriteStoreSig6.SIG6_DONE -> SIG6_DONE
@@ -92,7 +92,7 @@ orbital VectorWriteOrbital {
     }
   }
 
-  trait WriteStoreSig6 = Sig6.traits.Sig6 {
+  trait WriteStoreSig6 = Sig6.traits.Sig6 [program] {
     listens {
       WriteStore.SIG6 -> SIG6
       WriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
@@ -101,19 +101,19 @@ orbital VectorWriteOrbital {
     }
   }
 
-  trait WriteStoreF32 = F32.traits.F32Encode {
+  trait WriteStoreF32 = F32.traits.F32Encode [program] {
     listens {
       WriteStoreSig6.F32_ENCODE -> F32_ENCODE
     }
   }
 
-  trait WriteStoreBigCmp = BigCmp.traits.BigCmp {
+  trait WriteStoreBigCmp = BigCmp.traits.BigCmp [program] {
     listens {
       WriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
-  trait VectorWrite -> VectorWriteRun [optimistic] {
+  trait VectorWrite -> VectorWriteRun [program] {
     initial: idle
 
     state idle {

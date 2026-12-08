@@ -1,0 +1,178 @@
+app std-rasm-form-section-header [
+  version: "0.1.0",
+  description: "std-rasm-form-section-header — a collapsible form section heading painted on the orbital canvas: a title and subtitle, a badge at the end of the title row, an optional icon and a chevron that flips `collapsed` and emits `toggleEvent`. Covers the form-section-header pattern; the hasErrors and isComplete states of the React component are not painted (gap)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmFormSectionHeaderOrbital {
+  entity RasmFormSectionHeaderRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    collapsed : boolean @description "The collapsed state the chevron flips." = false
+  }
+
+  trait RasmFormSectionHeader -> RasmFormSectionHeaderRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.collapsed @config.collapsed)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_HEADER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_HEADER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_HEADER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":toggle")) @config.collapsible)
+        (set @entity.collapsed (not @entity.collapsed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_HEADER_PAINT { n: @entity.paints })
+        (emit @config.toggleEvent { collapsed: @entity.collapsed })
+      FORM_SECTION_HEADER_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (bl (default (object/get @entity.looks @config.bodyLook null) {})) (ctr (= @config.align "center")) (sx (if @ctr (+ @r.x (/ @r.w 2)) (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)))) (tal (if @ctr "center" (if @rtl "right" "left"))) (reserve (if (or false @config.collapsible) 36 0)) (tw (math/max 1 (- (- @r.w (* 2 @p)) @reserve))) (ib (if (!= @config.icon "") (+ @config.iconSize 8) 0)) (ty (+ @r.y (+ @p @ib))) (hasTitle (validate/required @config.title)) (hasMsg (validate/required @config.subtitle)) (my (+ @ty (if @hasTitle @config.titleHeight 0))) (ay (+ @my (if @hasMsg @config.bodyHeight 0))))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if false [] (array/concat (if @hasTitle [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: @sx, y: @ty, z: (+ @config.z 2), align: @tal, baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @tw }] []) (if @hasMsg [{ id: (str/concat @config.id ":message"), key: (let ((kk (as { k: @config.subtitle } RasmKey))) @kk.k), x: @sx, y: @my, z: (+ @config.z 2), align: @tal, baseline: "top", color: @bl.textColor, font: @bl.font, width: @tw, wrap: true }] []) (if (validate/required @config.badge) [{ id: (str/concat @config.id ":badge"), key: (let ((kk (as { k: @config.badge } RasmKey))) @kk.k), x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @reserve))), y: @ty, z: (+ @config.z 2), align: (if @rtl "left" "right"), baseline: "top", color: @bl.textColor, font: @bl.font, maxWidth: 120 }] []))),
+            nodes: (if false [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (if (!= @config.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon"), shape: "path", anchor: "top-left", position: { x: (if @ctr (- @sx (/ @config.iconSize 2)) (if @rtl (- @sx @config.iconSize) @sx)), y: (+ @r.y @p), z: (+ @config.z 2) }, d: @config.icon, scale: (* @config.iconSize 0.041666666666666664), fill: "rgba(0,0,0,0)", stroke: @tl.textColor, strokeWidth: 1.8, hit: false }] []) (if @config.collapsible [{ type: draw-shape, id: (str/concat @config.id ":toggle"), shape: rect, anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p 24))), y: @ty, z: (+ @config.z 3) }, width: 24, height: 24, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, id: (str/concat @config.id ":toggle:mark"), shape: "path", anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p 24))), y: @ty, z: (+ @config.z 4) }, d: (if @entity.collapsed "M9 6 L15 12 L9 18" "M6 9 L12 15 L18 9"), scale: 1, fill: "rgba(0,0,0,0)", stroke: @tl.textColor, strokeWidth: 1.8, hit: false }] [])))) @out))
+          }))
+      FORM_SECTION_HEADER_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      FORM_SECTION_HEADER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.toggleEvent -> external {
+        collapsed : boolean!
+      }
+        @description "The chevron was released: the new collapsed state."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+    }
+
+    config {
+      id : string = "form-section-header"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title text."
+        @tier "presentation"
+      bodyLook : string = "text/body/idle"
+        @label "Body look"
+        @description "The theme look key of the message text."
+        @tier "presentation"
+      pad : number = 16
+        @label "Pad"
+        @description "The inset in px between the plate and its content."
+        @tier "presentation"
+      align : "start" | "center" = "start"
+        @label "Align"
+        @description "Where the content sits: from the reading start, or centred."
+        @tier "presentation"
+      surface : boolean = true
+        @label "Surface"
+        @description "Paint the plate behind the content."
+        @tier "presentation"
+      titleHeight : number = 28
+        @label "Title height"
+        @description "The room in px the title takes before the message."
+        @tier "presentation"
+      bodyHeight : number = 44
+        @label "Body height"
+        @description "The room in px the message takes before the action."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title text."
+        @tier "domain"
+      subtitle : MessageKey
+        @label "Subtitle"
+        @description "The catalog key of the message text under the title."
+        @tier "domain"
+      icon : string = ""
+        @label "Icon"
+        @description "An SVG path on a 24-unit grid, stroked in the title colour: above the title when centred, before it otherwise."
+        @tier "presentation"
+      iconSize : number = 32
+        @label "Icon size"
+        @description "The icon size in px."
+        @tier "presentation"
+      badge : MessageKey
+        @label "Badge"
+        @description "The catalog key of a small label at the end of the title row."
+        @tier "domain"
+      collapsible : boolean = true
+        @label "Collapsible"
+        @description "Paint a chevron at the end; releasing it flips collapsed and emits toggleEvent."
+        @tier "presentation"
+      collapsed : boolean = false
+        @label "Collapsed"
+        @description "The starting collapsed state."
+        @tier "presentation"
+      toggleEvent : event = RASM_TOGGLE
+        @label "Toggle event"
+        @description "The event emitted with { collapsed } when the chevron is released."
+        @tier "domain"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmFormSectionHeaderStart -> RasmFormSectionHeader
+}

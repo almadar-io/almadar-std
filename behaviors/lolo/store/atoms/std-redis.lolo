@@ -12,7 +12,7 @@ orbital RedisOrbital {
     id : string!
   }
 
-  trait RedisWire = Resp.traits.RespClient {
+  trait RedisWire = Resp.traits.RespClient [program] {
     listens {
       RedisClient.RESP_RUN -> RESP_RUN
       RESP_RUN {
@@ -52,14 +52,14 @@ orbital RedisOrbital {
     }
   }
 
-  trait RedisReplyTimer = Resp.traits.ReplyTimer {
+  trait RedisReplyTimer = Resp.traits.ReplyTimer [program] {
     listens {
       RedisWire.REPLY_WAIT -> START
       RedisWire.REPLY_WAIT_DONE -> CANCEL
     }
   }
 
-  trait RedisClient -> RedisCall [optimistic] {
+  trait RedisClient -> RedisCall [program] {
     initial: idle
 
     state idle {

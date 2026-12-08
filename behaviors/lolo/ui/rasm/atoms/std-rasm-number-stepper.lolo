@@ -1,0 +1,161 @@
+app std-rasm-number-stepper [
+  version: "0.1.0",
+  description: "std-rasm-number-stepper — a number with a minus and a plus button on the Rasm canvas: the value as data text between two buttons (the minus at the reading start), optionally bounded by min and max, with an optional label key above. A release over a button changes the value by `step` and emits the changed event with { value }; NUMBER_STEPPER_SET for its id sets it from outside. Looks number-stepper/button/<idle|disabled> and number-stepper/value/idle."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmNumberStepperOrbital {
+  entity RasmNumberStepperRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    value : number @description "The current value." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmNumberStepper -> RasmNumberStepperRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.value @config.value)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":minus")) (not @config.disabled))
+        (set @entity.value (if @config.bounded (math/max @config.min (- @entity.value @config.step)) (- @entity.value @config.step)))
+        (emit @config.changed { value: @entity.value })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":plus")) (not @config.disabled))
+        (set @entity.value (if @config.bounded (math/min @config.max (+ @entity.value @config.step)) (+ @entity.value @config.step)))
+        (emit @config.changed { value: @entity.value })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
+      NUMBER_STEPPER_SET -> ready when (= ?id @config.id)
+        (set @entity.value ?value)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
+      NUMBER_STEPPER_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (bt (default (object/get @entity.looks (str/concat "number-stepper/button/" (if @config.disabled "disabled" "idle")) null) {})) (vl (default (object/get @entity.looks "number-stepper/value/idle" null) {})) (lb : MessageKey? @config.label))
+          (let ((top (if (!= @lb null) 20 0)) (bw @config.buttonSize))
+            (let ((by (+ @r.y @top)) (bh (- @r.h @top)) (lx (if @rtl (- (+ @r.x @r.w) @bw) @r.x)) (rx (if @rtl @r.x (- (+ @r.x @r.w) @bw))))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: (if (!= @lb null) [{ id: (str/concat @config.id ":label"), key: @lb, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @vl.textColor, font: @vl.font }] []),
+                nodes: [{ type: draw-shape, id: (str/concat @config.id ":minus"), shape: rect, anchor: "top-left", position: { x: @lx, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @bt.fill, stroke: @bt.stroke, strokeWidth: @bt.strokeWidth, corners: @bt.corners, spring: @bt.spring, hit: (not @config.disabled), semantic: { role: "button", labelledBy: (str/concat @config.id ":minus:label"), disabled: @config.disabled, focused: false } }
+                  { type: draw-text, id: (str/concat @config.id ":minus:label"), text: "-", anchor: "top-left", position: { x: (+ @lx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @bt.textColor, font: @bt.font, hit: false }
+                  { type: draw-shape, id: (str/concat @config.id ":plus"), shape: rect, anchor: "top-left", position: { x: @rx, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @bt.fill, stroke: @bt.stroke, strokeWidth: @bt.strokeWidth, corners: @bt.corners, spring: @bt.spring, hit: (not @config.disabled), semantic: { role: "button", labelledBy: (str/concat @config.id ":plus:label"), disabled: @config.disabled, focused: false } }
+                  { type: draw-text, id: (str/concat @config.id ":plus:label"), text: "+", anchor: "top-left", position: { x: (+ @rx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @bt.textColor, font: @bt.font, hit: false }
+                  { type: draw-shape, id: (str/concat @config.id ":field"), shape: rect, anchor: "top-left", position: { x: (+ @r.x @bw), y: @by, z: @config.z }, width: (math/max 0 (- @r.w (* 2 @bw))), height: @bh, fill: @vl.fill, stroke: @vl.stroke, strokeWidth: @vl.strokeWidth, corners: @vl.corners, hit: false }
+                  { type: draw-text, id: (str/concat @config.id ":value"), text: (str/concat "" @entity.value), anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @vl.textColor, font: @vl.font, hit: false }]
+              }))))
+      NUMBER_STEPPER_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      NUMBER_STEPPER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.changed -> external {
+        value : number!
+      }
+        @description "A button changed the value; the payload is { value }."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A release over a button changes the value."
+      NUMBER_STEPPER_SET { id : string!  value : number! }
+        @description "Set the value for this control's id."
+    }
+
+    config {
+      id : string = "number-stepper"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      value : number = 0
+        @label "Value"
+        @description "The value before any NUMBER_STEPPER_SET."
+        @tier "domain"
+      bounded : boolean = false
+        @label "Bounded"
+        @description "On, the value is clamped to min and max."
+        @tier "presentation"
+      min : number = 0
+        @label "Min"
+        @description "The smallest value when bounded."
+        @tier "presentation"
+      max : number = 100
+        @label "Max"
+        @description "The largest value when bounded."
+        @tier "presentation"
+      step : number = 1
+        @label "Step"
+        @description "How much a release over a button changes the value."
+        @tier "presentation"
+      disabled : boolean = false
+        @label "Disabled"
+        @description "On, both buttons take no pointer and paint the disabled look."
+        @tier "presentation"
+      label : MessageKey? = null
+        @label "Label"
+        @description "The catalog key of a label painted above the value; null paints none."
+        @tier "domain"
+      buttonSize : number = 32
+        @label "Button size"
+        @description "The width of the minus and plus buttons in px."
+        @tier "presentation"
+      changed : event = NUMBER_STEPPER_CHANGED
+        @label "Changed event"
+        @description "The event emitted with { value } when a button changes the value."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmNumberStepperStart -> RasmNumberStepper
+}

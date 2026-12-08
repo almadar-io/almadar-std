@@ -1,0 +1,176 @@
+app std-rasm-code-runner-panel [
+  version: "0.1.0",
+  description: "std-rasm-code-runner-panel — a code block with a runner on the Rasm canvas: a bar with the language and, when `runnable`, a Run button (and a Reset button when `showReset`), then one line per code line with its number as meta in the look `<look>/code`, then the output lines in `<look>/output` or `<look>/error` when `failed`. A release over Run emits the run event with { runId, language }, over Reset the reset event with { runId }; while `running` the Run button paints in the running look and takes no release."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+type RasmListRow = { id : string!, text : string!, meta : string, value : string, kind : string, depth : number }
+
+orbital RasmCodeRunnerPanelOrbital {
+  entity RasmCodeRunnerPanelRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmCodeRunnerPanel -> RasmCodeRunnerPanelRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_RUNNER_PANEL_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_RUNNER_PANEL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_RUNNER_PANEL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":run")) @config.runnable (not @config.running))
+        (emit @config.runEvent { runId: @config.runId, language: @config.language })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":reset")) @config.showReset)
+        (emit @config.resetEvent { runId: @config.runId })
+      CODE_RUNNER_PANEL_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((hy (+ 32 0)) (rows : [RasmListRow] (array/concat (array/map (array/range (array/len (str/split @config.code "\n"))) (fn i { id: (str/concat "c" @i), text: (default (array/nth (str/split @config.code "\n") @i) ""), meta: (str/concat "" (+ @i 1)), kind: "code" })) (array/map (array/range (array/len @config.output)) (fn i { id: (str/concat "o" @i), text: (default (array/nth @config.output @i) ""), kind: (if @config.failed "error" "output") }))))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (array/concat (if (and @config.runnable (validate/required @config.runLabel)) [{ id: (str/concat @config.id ":run-label"), key: @config.runLabel, x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w 102) 0)) (+ @r.x (- @r.w 102))), y: (+ @r.y 16), z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] []) (if (and @config.showReset (validate/required @config.resetLabel)) [{ id: (str/concat @config.id ":reset-label"), key: @config.resetLabel, x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w 38) 0)) (+ @r.x (- @r.w 38))), y: (+ @r.y 16), z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] [])),
+            nodes: (let ((out : [node] (array/concat (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/flatten (array/map (array/range (array/len @rows)) (fn i (let ((row (default (array/nth @rows @i) { id: "", text: "" }))) (let ((rl (default (object/get @entity.looks (str/concat @config.look "/" (default @row.kind "default")) null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "bg:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (* @i @config.rowH))), z: @config.z }, width: @r.w, height: @config.rowH, fill: @rl.fill, corners: @lk.corners, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "t:" @row.id)), text: @row.text, anchor: "top-left", position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 0) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 0)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "m:" @row.id)), text: (default @row.meta ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x @config.pad) (- (+ @r.x @r.w) @config.pad)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "left" "right"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }])))))) (array/concat [{ type: draw-text, id: (str/concat @config.id ":language"), text: @config.language, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ 12 0)) (+ @r.x 12)), y: (+ @r.y 16), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }] (if (and @config.runnable (not @config.running)) [{ type: draw-shape, id: (str/concat @config.id ":run"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w 132) 60)) (+ @r.x (- @r.w 132))), y: (+ @r.y 4), z: (+ @config.z 3) }, width: 60, height: 24, hit: true, semantic: { role: "button", order: @config.order, focused: false } }] []) (if @config.showReset [{ type: draw-shape, id: (str/concat @config.id ":reset"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w 68) 60)) (+ @r.x (- @r.w 68))), y: (+ @r.y 4), z: (+ @config.z 3) }, width: 60, height: 24, hit: true, semantic: { role: "button", order: (+ @config.order 1), focused: false } }] []) (if @config.runnable [{ type: draw-shape, id: (str/concat @config.id ":run-bg"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w 132) 60)) (+ @r.x (- @r.w 132))), y: (+ @r.y 4), z: (+ @config.z 1) }, width: 60, height: 24, fill: (if @config.running @lk.stroke @lk.fill), corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] []))))) @out)
+          })))
+      CODE_RUNNER_PANEL_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      CODE_RUNNER_PANEL_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.runEvent -> external {
+        runId : string!
+        language : string!
+      }
+        @description "Run was released over."
+        @tier "domain"
+      @config.resetEvent -> external {
+        runId : string!
+      }
+        @description "Reset was released over."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "code-runner-panel"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "code-runner-panel/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      rowH : number = 22
+        @label "rowH"
+        @description "The height of one line in px."
+        @tier "domain"
+      pad : number = 12
+        @label "pad"
+        @description "The inset of a line from the rect edge in px."
+        @tier "domain"
+      code : string = ""
+        @label "code"
+        @description "The source text; each line is one row."
+        @tier "domain"
+      language : string = ""
+        @label "language"
+        @description "The language name in the bar."
+        @tier "domain"
+      runnable : boolean = false
+        @label "runnable"
+        @description "Paints the Run button."
+        @tier "domain"
+      showReset : boolean = false
+        @label "showReset"
+        @description "Paints the Reset button."
+        @tier "domain"
+      runEvent : event = "RASM_CODE_RUN"
+        @label "runEvent"
+        @description "The event emitted with { runId, language }."
+        @tier "domain"
+      resetEvent : event = "RASM_CODE_RESET"
+        @label "resetEvent"
+        @description "The event emitted with { runId }."
+        @tier "domain"
+      runId : string = ""
+        @label "runId"
+        @description "The id of the run, carried by both events."
+        @tier "domain"
+      output : [string] = []
+        @label "output"
+        @description "The output lines."
+        @tier "domain"
+      failed : boolean = false
+        @label "failed"
+        @description "The output is an error."
+        @tier "domain"
+      running : boolean = false
+        @label "running"
+        @description "A run is under way: the Run button takes no release."
+        @tier "domain"
+      runLabel : MessageKey
+        @label "runLabel"
+        @description "The catalog key of the Run button."
+        @tier "domain"
+      resetLabel : MessageKey
+        @label "resetLabel"
+        @description "The catalog key of the Reset button."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmCodeRunnerPanelStart -> RasmCodeRunnerPanel
+}

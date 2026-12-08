@@ -1,0 +1,142 @@
+app std-rasm-progress-dots [
+  version: "0.1.0",
+  description: "std-rasm-progress-dots — a row of dots marking a position in a sequence (a carousel, an onboarding), centred in the placed rect from the reading start: the dot at the current index paints the active look, the rest the idle look; a release over a dot makes it current and emits the dot event with its index. Looks progress-dots/dot/idle and progress-dots/dot/active."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmProgressDotsOrbital {
+  entity RasmProgressDotsRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    current : number @description "The active dot index." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmProgressDots -> RasmProgressDotsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.current @config.currentIndex)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/some (array/range @config.count) (fn i (= (str/concat @config.id ":dot:" @i) ?id))))
+        (let ((i (default (array/find (array/range @config.count) (fn j (= (str/concat @config.id ":dot:" @j) ?id))) 0)))
+          (do
+            (set @entity.current @i)
+            (emit @config.dotEvent { index: @i }
+            )
+            (set @entity.paints (+ @entity.paints 1))
+            (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
+))
+      PROGRESS_DOTS_SET -> ready when (= ?id @config.id)
+        (set @entity.current ?index)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
+      PROGRESS_DOTS_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (idle (default (object/get @entity.looks (str/concat @config.look "/dot/idle") null) {})) (act (default (object/get @entity.looks (str/concat @config.look "/dot/active") null) {})))
+          (let ((span (+ (* @config.count @config.size) (* (math/max 0 (- @config.count 1)) @config.gap))))
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: [],
+              nodes: (array/map (array/range @config.count) (fn i (let ((on (= @i @entity.current)) (off (* @i (+ @config.size @config.gap)))) { type: draw-shape, id: (str/concat @config.id ":dot:" @i), shape: ellipse, anchor: "top-left", position: { x: (if @rtl (- (- (+ (+ @r.x (/ @r.w 2)) (/ @span 2)) @off) @config.size) (+ (- (+ @r.x (/ @r.w 2)) (/ @span 2)) @off)), y: (- (+ @r.y (/ @r.h 2)) (/ @config.size 2)), z: @config.z }, width: @config.size, height: @config.size, fill: (if @on @act.fill @idle.fill), spring: (if @on @act.spring @idle.spring), hit: true, semantic: { role: "button", labelledBy: @config.id, disabled: false, focused: false } })))
+            })))
+      PROGRESS_DOTS_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      PROGRESS_DOTS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.dotEvent -> external {
+        index : number!
+      }
+        @description "A dot was released over; the payload is { index }."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A release over a dot makes it current."
+      PROGRESS_DOTS_SET { id : string!  index : number! }
+        @description "Make a dot current for this control's id."
+    }
+
+    config {
+      id : string = "progress-dots"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      count : number = 3
+        @label "Count"
+        @description "The number of dots."
+        @tier "domain"
+      currentIndex : number = 0
+        @label "Current index"
+        @description "The active dot before any release."
+        @tier "domain"
+      size : number = 8
+        @label "Dot size"
+        @description "The diameter of a dot in px."
+        @tier "presentation"
+      gap : number = 8
+        @label "Gap"
+        @description "The space between dots in px."
+        @tier "presentation"
+      dotEvent : event = PROGRESS_DOTS_DOT
+        @label "Dot event"
+        @description "The event emitted with { index } when a dot is released over."
+        @tier "domain"
+      look : string = "progress-dots"
+        @label "Look set"
+        @description "The prefix of the dot looks (`<look>/dot/idle`, `<look>/dot/active`)."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmProgressDotsStart -> RasmProgressDots
+}

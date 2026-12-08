@@ -52,7 +52,7 @@ orbital OrbLintOauthOrbital {
 
   }
 
-  trait OrbLintOauth -> OrbLintOauthRun [optimistic] {
+  trait OrbLintOauth -> OrbLintOauthRun [program] {
     initial: ready
 
     state ready {
@@ -185,11 +185,11 @@ orbital OrbLintOauthOrbital {
     }
   }
 
-  trait Versions = Input.traits.Versions {
+  trait Versions = Input.traits.Versions [program] {
   }
-  trait Packs = Input.traits.Packs {
+  trait Packs = Input.traits.Packs [program] {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput {
+  trait OrbLintInput = Input.traits.OrbLintInput [program] {
     listens {
       OrbLintOauthCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
@@ -203,7 +203,7 @@ orbital OrbLintOauthOrbital {
       Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
     }
   }
-  trait HostCalls = Calls.traits.HostCalls {
+  trait HostCalls = Calls.traits.HostCalls [program] {
     listens {
       OrbLintOauth.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT
       LINT_OPERATOR_SHAPES_HEARD { operators : Map string HcShape! }
@@ -220,7 +220,7 @@ orbital OrbLintOauthOrbital {
       OrbLintInput.LINT_HOST_FACTS_UNREAD -> LINT_HOST_FACTS_UNREAD_HEARD
     }
   }
-  trait OrbEmitConfig = EmitConfigUse.traits.OrbEmitConfig {
+  trait OrbEmitConfig = EmitConfigUse.traits.OrbEmitConfig [program] {
     listens {
       EMIT_CONFIG_CHECK { requestId : string!  items : [EmitItem]! }
         @description "Check each item's emit object against its allowed keys and the events its trait declares."

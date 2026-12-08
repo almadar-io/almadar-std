@@ -41,13 +41,13 @@ orbital GithubOrbital {
     id : string!
   }
 
-  trait GithubHttpFrame = Frame.traits.HttpFrame {
+  trait GithubHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       GithubHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait GithubHttp = Http.traits.HttpClient {
+  trait GithubHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.github.com"
       port: 443
@@ -66,7 +66,7 @@ orbital GithubOrbital {
     }
   }
 
-  trait GithubTimeout = Timeout.traits.Timeout {
+  trait GithubTimeout = Timeout.traits.Timeout [program] {
     config {
       timeoutMs: 30000
       cancelOnDeadline: false
@@ -78,7 +78,7 @@ orbital GithubOrbital {
     }
   }
 
-  trait GithubClient -> GithubCall [optimistic] {
+  trait GithubClient -> GithubCall [program] {
     initial: idle
 
     state idle {

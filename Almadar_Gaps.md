@@ -59,7 +59,9 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Severity: high.
   Root cause: OS11.
 
-Next code: `G-STD-592`
+Next code: `G-STD-594`
+
+- **G-STD-592** [mechanical] — The lolo-source generator (`spec/codec/lolo-source.gen`, `build.py`) no longer reproduces the atom it owns: run on 2026-12-08 it rewrote `codec/atoms/std-lolo-source.lolo` back to `@payload.result` and `{ result: ... }` payloads, while the checked-in atom reads `@payload.value` and `{ value: { data: bytes! }! }` for SRC_STD, SRC_OPERATORS, LOLO_READ, LOLO_RESOLVED and LOLO_INSPECTED, so those edits were made in the atom by hand. The run was undone by restoring the pre-run copy. Owner: almadar-std (`spec/codec/lolo-source.gen/*.in`: bring the `value`/`data` shapes over). Reproduce: `python3 build.py` in that folder, then diff the atom. Prevention rung: (3) the verifiers (an is-current check that regenerates and diffs). Severity: low. Root cause: H3. Evidence: observed. Validate-preventable: no.
 
 - **G-STD-590** [mechanical] — `orb goldens` cannot address a trait an organism composes from an atom orbital: a case on `drawing/organisms/std-drawing.lolo` with `trait: "StudioHome"` (or `Studio.StudioHome`) is refused "the program has no trait" (2026-12-08), because the step replay checks the kernel's registered trait definitions (`kernel/frames.rs` `trait_snapshot`) and the organism opened with no route has not registered the Studio orbital's traits (not traced further). So a cross-orbital edge an organism declares (here the `per @payload.key` routing of PathBuilder, CoursesEN and Lessons answers into StudioBuilder rows) cannot be pinned by a golden, only on a box. Owners: almadar-std `cli/atoms/std-orb-goldens.lolo` (open or mount what a case names) and orbital-core step replay. Reproduce: a one-step case on std-drawing naming StudioHome. Prevention rung: (3) the verifiers (the goldens runner itself). Severity: medium. Root cause: OS6. Evidence: observed. Validate-preventable: no.
 

@@ -39,19 +39,19 @@ orbital PackageRegistryOrbital {
     @read none "served only through the registry routes"
   }
 
-  trait Digest = Sha.traits.Sha256 {
+  trait Digest = Sha.traits.Sha256 [program] {
     listens {
       PackageRegistry.REG_HASH -> SHA256_DIGEST
     }
   }
 
-  trait ApiKeys = Keys.traits.ApiKeyVerifier {
+  trait ApiKeys = Keys.traits.ApiKeyVerifier [program] {
     listens {
       PackageRegistry.VERIFY_KEY -> VERIFY_KEY per (str/concat "key-" (default @payload.requestId 0))
     }
   }
 
-  trait PackageRegistry -> RegistryState [optimistic] {
+  trait PackageRegistry -> RegistryState [program] {
     initial: serving
 
     config {

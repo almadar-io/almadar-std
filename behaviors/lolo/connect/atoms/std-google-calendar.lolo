@@ -51,7 +51,7 @@ orbital CalendarOrbital {
     attempt : number @description "The std-retry attempt in flight for a list or delete; 0 for the calls that are not retried." = 0
   }
 
-  trait CalendarKeyed = Keyed.traits.HttpKeyed {
+  trait CalendarKeyed = Keyed.traits.HttpKeyed [program] {
     listens {
       CalendarCall.CALENDAR_HTTP_SEND -> HTTP_SEND
       CalendarTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
@@ -59,7 +59,7 @@ orbital CalendarOrbital {
     }
   }
 
-  trait CalendarHttp = Keyed.traits.KeyedHttp {
+  trait CalendarHttp = Keyed.traits.KeyedHttp [program] {
     config {
       host: "www.googleapis.com"
       port: 443
@@ -76,7 +76,7 @@ orbital CalendarOrbital {
     }
   }
 
-  trait CalendarTimeout = Timeout.traits.Timeout {
+  trait CalendarTimeout = Timeout.traits.Timeout [program] {
     config {
       timeoutMs: 30000
       cancelOnDeadline: false
@@ -89,7 +89,7 @@ orbital CalendarOrbital {
   }
 
   ;; list and delete retry on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries, the client stops them); 100 x 5^(n-1) capped at 1500 reproduces the schedule
-  trait CalendarRetry = Retry.traits.Retry {
+  trait CalendarRetry = Retry.traits.Retry [program] {
     config {
       maxAttempts: 4
       baseDelayMs: 100
@@ -104,7 +104,7 @@ orbital CalendarOrbital {
     }
   }
 
-  trait CalendarClient -> CalendarRequest [optimistic] {
+  trait CalendarClient -> CalendarRequest [program] {
     initial: idle
 
     state idle {
@@ -230,7 +230,7 @@ orbital CalendarOrbital {
     }
   }
 
-  trait CalendarCall -> CalendarRequest [optimistic] {
+  trait CalendarCall -> CalendarRequest [program] {
     config {
       caller : "app" | "user" = @config.callerScope
         @label "Whose Google credential"

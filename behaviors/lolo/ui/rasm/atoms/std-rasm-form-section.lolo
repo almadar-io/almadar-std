@@ -1,0 +1,204 @@
+app std-rasm-form-section [
+  version: "0.1.0",
+  description: "std-rasm-form-section — a section of a form painted on the orbital canvas: an optional title and the field atoms in `children` placed one per row, with submit and cancel buttons off by default. Covers the form-section pattern with the same limits as std-rasm-form: it lays out field atoms the owner lists and does not generate fields from an entity."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmFormSectionOrbital {
+  entity RasmFormSectionRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmFormSection -> RasmFormSectionRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_SECTION_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":submit")))
+        (emit @config.submitEvent { })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":cancel")))
+        (emit @config.cancelEvent { })
+      FORM_SECTION_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (divider (default (object/get @entity.looks @config.dividerLook null) {})) (accent (default (object/get @entity.looks @config.accentLook null) {})) (secondary (default (object/get @entity.looks @config.secondaryLook null) {})) (p @config.pad) (th @config.titleHeight) (hasSubmit (and @config.showSubmit (validate/required @config.submitLabel))) (hasCancel (and @config.showCancel (validate/required @config.cancelLabel))) (by (- (+ @r.y @r.h) (+ @p @config.buttonHeight))) (sbx (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @config.buttonWidth)))) (cbx (if @rtl (+ @r.x (+ @p (+ @config.buttonWidth 8))) (- (+ @r.x @r.w) (+ (+ @p (+ @config.buttonWidth 8)) @config.buttonWidth)))))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @title.textColor, font: @title.font, maxWidth: (math/max 1 (- @r.w (* 2 @p))) }] []) (if @hasSubmit [{ id: (str/concat @config.id ":submit:label"), key: (let ((kk (as { k: @config.submitLabel } RasmKey))) @kk.k), x: (+ @sbx (/ @config.buttonWidth 2)), y: (+ @by (/ @config.buttonHeight 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @accent.textColor, font: @accent.font, maxWidth: (- @config.buttonWidth 16) }] []) (if @hasCancel [{ id: (str/concat @config.id ":cancel:label"), key: (let ((kk (as { k: @config.cancelLabel } RasmKey))) @kk.k), x: (+ @cbx (/ @config.buttonWidth 2)), y: (+ @by (/ @config.buttonHeight 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @secondary.textColor, font: @secondary.font, maxWidth: (- @config.buttonWidth 16) }] [])))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] []) (if @config.dividers (array/map (array/range (math/max 0 (- (array/len @config.children) 1))) (fn i { type: draw-shape, id: (str/concat @config.id ":divider:" @i), shape: rect, anchor: "top-left", position: { x: (+ @r.x @p), y: (- (+ (+ @r.y (+ @p @th)) (* (+ @i 1) (+ @config.rowHeight @config.gap))) (/ @config.gap 2)), z: (+ @config.z 1) }, width: (math/max 0 (- @r.w (* 2 @p))), height: 1, fill: @divider.fill, stroke: @divider.stroke, strokeWidth: @divider.strokeWidth, hit: false })) []) (if @hasSubmit [{ type: draw-shape, id: (str/concat @config.id ":submit"), shape: rect, anchor: "top-left", position: { x: @sbx, y: @by, z: (+ @config.z 2) }, width: @config.buttonWidth, height: @config.buttonHeight, fill: @accent.fill, stroke: @accent.stroke, strokeWidth: @accent.strokeWidth, corners: @accent.corners, shadow: @accent.shadow, material: @accent.material, spring: @accent.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":" "submit:label"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }] []) (if @hasCancel [{ type: draw-shape, id: (str/concat @config.id ":cancel"), shape: rect, anchor: "top-left", position: { x: @cbx, y: @by, z: (+ @config.z 2) }, width: @config.buttonWidth, height: @config.buttonHeight, fill: @secondary.fill, stroke: @secondary.stroke, strokeWidth: @secondary.strokeWidth, corners: @secondary.corners, shadow: @secondary.shadow, material: @secondary.material, spring: @secondary.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":" "cancel:label"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }] [])))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (array/map (array/range (array/len @config.children)) (fn i { id: (default (array/nth @config.children @i) ""), rect: { x: (+ @r.x @p), y: (+ (+ @r.y (+ @p @th)) (* @i (+ @config.rowHeight @config.gap))), w: (math/max 0 (- @r.w (* 2 @p))), h: @config.rowHeight } })) []))) @out) })))
+      FORM_SECTION_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      FORM_SECTION_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.submitEvent -> external { }
+        @description "The submit button was released."
+        @tier "domain"
+      @config.cancelEvent -> external { }
+        @description "The cancel button was released."
+        @tier "domain"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+    }
+
+    config {
+      id : string = "form-section"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate behind the fields."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title."
+        @tier "presentation"
+      dividerLook : string = "panel/divider/idle"
+        @label "Divider look"
+        @description "The theme look key of the rule between rows."
+        @tier "presentation"
+      accentLook : string = "pressable/primary/idle"
+        @label "Accent look"
+        @description "The theme look key of the submit button."
+        @tier "presentation"
+      secondaryLook : string = "pressable/secondary/idle"
+        @label "Secondary look"
+        @description "The theme look key of the cancel button."
+        @tier "presentation"
+      children : [string] = []
+        @label "Children"
+        @description "The ids of the field atoms (std-rasm-textfield, std-rasm-choice ...) from the top: each is placed in its own row."
+        @tier "domain"
+      rowHeight : number = 64
+        @label "Row height"
+        @description "The height in px of one row."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The space in px between rows."
+        @tier "presentation"
+      pad : number = 16
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      dividers : boolean = false
+        @label "Dividers"
+        @description "Paint a rule between rows."
+        @tier "presentation"
+      surface : boolean = true
+        @label "Surface"
+        @description "Paint the plate behind the fields."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the form title."
+        @tier "domain"
+      titleHeight : number = 40
+        @label "Title height"
+        @description "The room in px the title takes."
+        @tier "presentation"
+      submitLabel : MessageKey
+        @label "Submit label"
+        @description "The catalog key of the submit button; unset paints none."
+        @tier "domain"
+      cancelLabel : MessageKey
+        @label "Cancel label"
+        @description "The catalog key of the cancel button; unset paints none."
+        @tier "domain"
+      showSubmit : boolean = false
+        @label "Show submit"
+        @description "Paint the submit button."
+        @tier "presentation"
+      showCancel : boolean = false
+        @label "Show cancel"
+        @description "Paint the cancel button."
+        @tier "presentation"
+      submitEvent : event = SAVE
+        @label "Submit event"
+        @description "The event emitted when the submit button is released."
+        @tier "domain"
+      cancelEvent : event = CANCEL
+        @label "Cancel event"
+        @description "The event emitted when the cancel button is released."
+        @tier "domain"
+      buttonWidth : number = 120
+        @label "Button width"
+        @description "The width in px of a button."
+        @tier "presentation"
+      buttonHeight : number = 40
+        @label "Button height"
+        @description "The height in px of a button."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmFormSectionStart -> RasmFormSection
+}

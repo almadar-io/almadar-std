@@ -37,13 +37,13 @@ orbital OrbSuperviseOrbital {
     pending : string = ""
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbSupervise.SUPERVISE_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait SupervisorRestarts = Restart.traits.RestartIntensity {
+  trait SupervisorRestarts = Restart.traits.RestartIntensity [program] {
     config {
       maxRestarts: @config.maxRestarts
       periodMs: @config.periodMs
@@ -55,7 +55,7 @@ orbital OrbSuperviseOrbital {
     }
   }
 
-  trait Supervisor = Sup.traits.Supervisor {
+  trait Supervisor = Sup.traits.Supervisor [program] {
     config {
       strategy : "one-for-one" = one-for-one
       command : string = "orb"
@@ -94,7 +94,7 @@ orbital OrbSuperviseOrbital {
     }
   }
 
-  trait OrbSupervise -> OrbSuperviseRun [optimistic] {
+  trait OrbSupervise -> OrbSuperviseRun [program] {
     initial: ready
 
     state ready {

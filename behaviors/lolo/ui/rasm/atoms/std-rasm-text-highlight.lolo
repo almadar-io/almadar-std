@@ -1,0 +1,148 @@
+app std-rasm-text-highlight [
+  version: "0.1.0",
+  description: "std-rasm-text-highlight — a highlighted span of text on the Rasm canvas: the text on a body in the look `<look>/<highlightType>` (question, note) and an underline in its stroke, with a ring in `activeLook` while isActive. A release over it emits the configured action with { annotationId }; the pointer entering and leaving emits the hover event with { hovered, annotationId }."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmTextHighlightOrbital {
+  entity RasmTextHighlightRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmTextHighlight -> RasmTextHighlightRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TEXT_HIGHLIGHT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TEXT_HIGHLIGHT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TEXT_HIGHLIGHT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.action { annotationId: @config.annotationId })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.hoverEvent { hovered: true, annotationId: @config.annotationId })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.hoverEvent { hovered: false, annotationId: @config.annotationId })
+      TEXT_HIGHLIGHT_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat @config.look "/" @config.highlightType) null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((al (default (object/get @entity.looks @config.activeLook null) @lk))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [{ id: (str/concat @config.id ":text"), key: @config.text, x: (if @rtl (- (+ @r.x @r.w) (+ 8 0)) (+ @r.x 8)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font }],
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":body"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, hit: false }, { type: draw-shape, id: (str/concat @config.id ":rule"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (- (+ @r.y @r.h) 3), z: (+ @config.z 1) }, width: @r.w, height: 3, fill: @lk.stroke, corners: @lk.corners, hit: false }] (if @config.isActive [{ type: draw-shape, id: (str/concat @config.id ":ring"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 2) }, width: @r.w, height: @r.h, fill: "transparent", corners: @lk.corners, stroke: @al.stroke, strokeWidth: 2, hit: false }] []) [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 3) }, width: @r.w, height: @r.h, hit: true, semantic: { role: "button", order: @config.order, focused: false } }]))) @out)
+          })))
+      TEXT_HIGHLIGHT_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      TEXT_HIGHLIGHT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.action -> external {
+        annotationId : string!
+      }
+        @description "The span was released over."
+        @tier "domain"
+      @config.hoverEvent -> external {
+        hovered : boolean!
+        annotationId : string!
+      }
+        @description "The pointer entered or left the span."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "text-highlight"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "text-highlight"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      text : MessageKey!
+        @label "text"
+        @description "The catalog key of the highlighted text."
+        @tier "domain"
+      highlightType : "question" | "note" = "question"
+        @label "highlightType"
+        @description "Selects the look <look>/<highlightType>."
+        @tier "domain"
+      isActive : boolean = false
+        @label "isActive"
+        @description "Paints the ring in activeLook around the span."
+        @tier "domain"
+      annotationId : string = ""
+        @label "annotationId"
+        @description "The annotation id carried by both events."
+        @tier "domain"
+      action : event = "RASM_HIGHLIGHT_CLICKED"
+        @label "action"
+        @description "The event emitted with { annotationId } on release."
+        @tier "domain"
+      hoverEvent : event = "RASM_HIGHLIGHT_HOVERED"
+        @label "hoverEvent"
+        @description "The event emitted with { hovered, annotationId } on enter and leave."
+        @tier "domain"
+      activeLook : string = "text-highlight/default/active"
+        @label "activeLook"
+        @description "The look key of the active ring."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTextHighlightStart -> RasmTextHighlight
+}

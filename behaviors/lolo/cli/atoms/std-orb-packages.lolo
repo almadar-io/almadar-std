@@ -121,13 +121,13 @@ orbital OrbPackagesOrbital {
     placeError : string = ""
   }
 
-  trait RegistryHttpFrame = Frame.traits.HttpFrame {
+  trait RegistryHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       RegistryHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait RegistryHttp = Http.traits.HttpClient {
+  trait RegistryHttp = Http.traits.HttpClient [program] {
     config {
       host: "registry.npmjs.org"
       port: 443
@@ -142,13 +142,13 @@ orbital OrbPackagesOrbital {
     }
   }
 
-  trait EnvRegistryHttpFrame = Frame.traits.HttpFrame {
+  trait EnvRegistryHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       EnvRegistryHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait EnvRegistryHttp = Http.traits.HttpClient {
+  trait EnvRegistryHttp = Http.traits.HttpClient [program] {
     config {
       host: { anchor: { env: "ORB_REGISTRY_HOST" } }
       port: { anchor: { env: "ORB_REGISTRY_PORT" } }
@@ -162,13 +162,13 @@ orbital OrbPackagesOrbital {
     }
   }
 
-  trait SourceHttpFrame = Frame.traits.HttpFrame {
+  trait SourceHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       SourceHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait SourceHttp = Http.traits.HttpClient {
+  trait SourceHttp = Http.traits.HttpClient [program] {
     config {
       host: "registry.npmjs.org"
       port: 443
@@ -183,19 +183,19 @@ orbital OrbPackagesOrbital {
     }
   }
 
-  trait Versions = Semver.traits.Semver {
+  trait Versions = Semver.traits.Semver [program] {
     listens {
       OrbPackages.PKG_SEMVER -> SEMVER_SATISFIES
     }
   }
 
-  trait ArgsCli = Args.traits.ArgsParser {
+  trait ArgsCli = Args.traits.ArgsParser [program] {
     listens {
       OrbPackages.PKG_ARGS_PARSE -> ARGS_PARSE
     }
   }
 
-  trait OrbPackages -> PackageCall [optimistic] {
+  trait OrbPackages -> PackageCall [program] {
     initial: ready
 
     state ready {

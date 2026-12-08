@@ -1,0 +1,169 @@
+app std-rasm-stat-card [
+  version: "0.1.0",
+  description: "std-rasm-stat-card — a statistic card on the Rasm canvas: a frame, the label, the value in `valueLook`, an optional icon path in `iconLook`, an optional trend line in the look `<trendLook>/<positive|negative|neutral>` (from `trend`, or computed from previousValue and currentValue when previousValue is above zero), an optional subtitle and an optional sparkline along the bottom. A release over it emits the configured action."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmStatCardOrbital {
+  entity RasmStatCardRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmStatCard -> RasmStatCardRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_CARD_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_CARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAT_CARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
+        (emit @config.action { })
+      STAT_CARD_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((vl (default (object/get @entity.looks @config.valueLook null) @lk)) (il (default (object/get @entity.looks @config.iconLook null) @lk)) (p (if @config.compact 10 16)) (pct (if (> @config.previousValue 0) (default (/ (* (- @config.currentValue @config.previousValue) 100) @config.previousValue) 0) @config.trend))) (let ((tl (default (object/get @entity.looks (str/concat @config.trendLook "/" (if (= @pct 0) "neutral" (if (= (> @pct 0) (not @config.invertTrend)) "positive" "negative"))) null) @lk)) (vh (if @config.compact 22 32)) (sd (default @config.sparklineData [])) (n (array/len @sd))) (let ((hi (if (> @n 0) (default (array/max @sd) 1) 1)) (lo (if (> @n 0) (default (array/min @sd) 0) 0))) (let ((span (math/max 1 (- @hi @lo))) (sw (- @r.w (* @p 2))) (stepx (default (/ @sw (math/max 1 (- @n 1))) 0))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }, { type: draw-text, id: (str/concat @config.id ":label"), text: @config.label, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 0)) (+ @r.x @p)), y: (+ @r.y (+ @p 8)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }, { type: draw-text, id: (str/concat @config.id ":value"), text: @config.value, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 0)) (+ @r.x @p)), y: (+ @r.y (+ @p (+ 22 (/ @vh 2)))), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @vl.textColor, font: @vl.font, hit: false }, { type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 3) }, width: @r.w, height: @r.h, hit: true, semantic: { role: "button", order: @config.order, focused: false } }] (if (!= @config.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon"), shape: path, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 24)) (+ @r.x @p)), y: (+ @r.y @p), z: @config.z }, d: @config.icon, scale: 1, fill: "transparent", stroke: @il.stroke, strokeWidth: @lk.strokeWidth, hit: false }] []) (if (!= @config.subtitle "") [{ type: draw-text, id: (str/concat @config.id ":subtitle"), text: @config.subtitle, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 0)) (+ @r.x @p)), y: (+ @r.y (+ @p (+ 30 @vh))), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }] []) (if (!= @config.trendDirection "none") [{ type: draw-text, id: (str/concat @config.id ":trend"), text: (str/concat (if (> @pct 0) "+" "") (str/concat (math/round @pct) "%")), anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 0)) (+ @r.x @p)), y: (+ @r.y (+ @p (+ 48 @vh))), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @tl.textColor, font: @tl.font, hit: false }] []) (if (> @n 1) [{ type: draw-shape, id: (str/concat @config.id ":spark"), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: (str/join (array/map (array/range @n) (fn i (str/concat (if (= @i 0) "M" "L") (+ (+ @r.x @p) (* @i @stepx)) " " (- (+ (- (+ @r.y @r.h) (+ @p 28)) 28) (* (default (/ (- (default (array/nth @sd @i) 0) @lo) @span) 0) 28))))) " "), scale: 1, fill: "transparent", stroke: @lk.stroke, strokeWidth: 2, hit: false }] [])))) @out)
+          }))))))
+      STAT_CARD_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      STAT_CARD_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.action -> external {
+      }
+        @description "The card was released over."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "stat-card"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "stat-card/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      label : string = ""
+        @label "label"
+        @description "The label line."
+        @tier "domain"
+      value : string = ""
+        @label "value"
+        @description "The value as shown."
+        @tier "domain"
+      previousValue : number = 0
+        @label "previousValue"
+        @description "The earlier value; above zero turns on the computed trend."
+        @tier "domain"
+      currentValue : number = 0
+        @label "currentValue"
+        @description "The later value for the computed trend."
+        @tier "domain"
+      trend : number = 0
+        @label "trend"
+        @description "The trend in percent when previousValue is zero."
+        @tier "domain"
+      trendDirection : "up" | "down" | "neutral" | "none" = "none"
+        @label "trendDirection"
+        @description "The trend arrow; none paints no trend line."
+        @tier "domain"
+      invertTrend : boolean = false
+        @label "invertTrend"
+        @description "A falling number is the good one."
+        @tier "domain"
+      icon : string = ""
+        @label "icon"
+        @description "The icon as a path d in a 24 by 24 box; empty paints none."
+        @tier "domain"
+      subtitle : string = ""
+        @label "subtitle"
+        @description "The line under the value."
+        @tier "domain"
+      compact : boolean = false
+        @label "compact"
+        @description "Tighter padding and a smaller value."
+        @tier "domain"
+      sparklineData : [number] = []
+        @label "sparklineData"
+        @description "The points of the sparkline; fewer than two paints none."
+        @tier "domain"
+      action : event = "RASM_STAT_CLICKED"
+        @label "action"
+        @description "The event emitted on release."
+        @tier "domain"
+      valueLook : string = "stat-card/default/value"
+        @label "valueLook"
+        @description "The look key of the value text."
+        @tier "domain"
+      iconLook : string = "stat-card/default/icon"
+        @label "iconLook"
+        @description "The look key of the icon."
+        @tier "domain"
+      trendLook : string = "stat-card/default/trend"
+        @label "trendLook"
+        @description "The look key prefix of the trend line."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmStatCardStart -> RasmStatCard
+}

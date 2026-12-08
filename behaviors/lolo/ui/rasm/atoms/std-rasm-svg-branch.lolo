@@ -1,0 +1,129 @@
+app std-rasm-svg-branch [
+  version: "0.1.0",
+  description: "std-rasm-svg-branch — a branching mark on the Rasm canvas, drawn in a `width` by `height` space fitted to the placed rect: a fork (one line splitting into `branches` curves), a merge (curves joining into one line) or a diamond, in the stroke of its look, with a dot at the junction of a fork or merge."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmSvgBranchOrbital {
+  entity RasmSvgBranchRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmSvgBranch -> RasmSvgBranchRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SVG_BRANCH_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SVG_BRANCH_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SVG_BRANCH_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      SVG_BRANCH_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((sc (math/min (default (/ @r.w @config.width) 1) (default (/ @r.h @config.height) 1)))) (let ((inn (* 30 @config.size)) (out (* 30 @config.size)) (fan (* 20 @config.size)) (dw (* 20 @config.size)) (dh (* 14 @config.size))) (let ((jx (+ @config.x @inn)) (spread @out)) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (let ((out : [node] (array/concat [(if (= @config.variant "diamond") { type: draw-shape, id: (str/concat @config.id ":mark"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, d: (str/concat "M " (+ @config.x @dw) " " @config.y " L " (+ @config.x (* @dw 2)) " " (+ @config.y @dh) " L " (+ @config.x @dw) " " (+ @config.y (* @dh 2)) " L " @config.x " " (+ @config.y @dh) " Z"), scale: @sc, fill: "transparent", stroke: @lk.stroke, strokeWidth: (* 2 @sc), hit: false, opacity: @config.opacity } (if (= @config.variant "fork") { type: draw-shape, id: (str/concat @config.id ":mark"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, d: (str/concat "M " @config.x " " @config.y " L " @jx " " @config.y " " (str/join (array/map (array/range @config.branches) (fn i (let ((fr (if (= @config.branches 1) 0 (- (* (default (/ @i (- @config.branches 1)) 0) 2) 1)))) (str/concat "M " @jx " " @config.y " C " (+ @jx (* @spread 0.75)) " " @config.y " " (+ @jx (* @spread 0.75)) " " (+ @config.y (* @fr @fan)) " " (+ @jx @out) " " (+ @config.y (* @fr @fan)))))) " ")), scale: @sc, fill: "transparent", stroke: @lk.stroke, strokeWidth: (* 2 @sc), hit: false, opacity: @config.opacity } { type: draw-shape, id: (str/concat @config.id ":mark"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, d: (str/concat (str/join (array/map (array/range @config.branches) (fn i (let ((fr (if (= @config.branches 1) 0 (- (* (default (/ @i (- @config.branches 1)) 0) 2) 1)))) (str/concat "M " @config.x " " (+ @config.y (* @fr @fan)) " C " (+ @config.x (* @inn 0.5)) " " (+ @config.y (* @fr @fan)) " " (+ @config.x (* @inn 0.5)) " " @config.y " " @jx " " @config.y)))) " ") " M " @jx " " @config.y " L " (+ @jx @out) " " @config.y), scale: @sc, fill: "transparent", stroke: @lk.stroke, strokeWidth: (* 2 @sc), hit: false, opacity: @config.opacity }))] (if (= @config.variant "diamond") [] [{ type: draw-shape, id: (str/concat @config.id ":junction"), shape: ellipse, anchor: center, position: { x: (+ @r.x (* @jx @sc)), y: (+ @r.y (* @config.y @sc)), z: @config.z }, radiusX: (* 3 @sc), radiusY: (* 3 @sc), fill: @lk.stroke, stroke: @lk.stroke, strokeWidth: (* 0 @sc), hit: false, opacity: @config.opacity }])))) @out)
+          })))))
+      SVG_BRANCH_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      SVG_BRANCH_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+    }
+
+    config {
+      id : string = "svg-branch"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "svg-branch/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      width : number = 100
+        @label "width"
+        @description "The width of the drawing space in user units; the placed rect is fitted to it keeping the proportion."
+        @tier "domain"
+      height : number = 100
+        @label "height"
+        @description "The height of the drawing space in user units."
+        @tier "domain"
+      opacity : number = 1
+        @label "opacity"
+        @description "The opacity of the whole drawing, 0 to 1."
+        @tier "domain"
+      x : number = 5
+        @label "x"
+        @description "The start x in user units."
+        @tier "domain"
+      y : number = 50
+        @label "y"
+        @description "The centre y in user units."
+        @tier "domain"
+      variant : "fork" | "merge" | "diamond" = "fork"
+        @label "variant"
+        @description "Which mark."
+        @tier "domain"
+      branches : number = 2
+        @label "branches"
+        @description "How many curves leave a fork or enter a merge."
+        @tier "domain"
+      size : number = 1
+        @label "size"
+        @description "The scale of the mark."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmSvgBranchStart -> RasmSvgBranch
+}

@@ -1,0 +1,275 @@
+{
+  "atom": "store/atoms/std-relation-include.lolo",
+  "trait": "RelationInclude",
+  "cases": [
+    {
+      "id": "a to-one relation attaches the related row under attachAs, keeps the id, and leaves an unmatched or missing id unchanged",
+      "config": {
+        "relatedEntity": "RelationIncludeRun",
+        "foreignKeyField": "customerId",
+        "attachAs": "customer",
+        "toMany": false
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RelatedLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1",
+                "name": "Acme"
+              },
+              {
+                "id": "c2",
+                "name": "Bo"
+              }
+            ]
+          },
+          "entity": {
+            "pending": [
+              {
+                "id": "o1",
+                "customerId": "c1"
+              },
+              {
+                "id": "o2",
+                "customerId": "zz"
+              },
+              {
+                "id": "o3"
+              }
+            ],
+            "wanted": [
+              "c1",
+              "zz"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RowsIncluded",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "o1",
+                      "customerId": "c1",
+                      "customer": {
+                        "id": "c1",
+                        "name": "Acme"
+                      }
+                    },
+                    {
+                      "id": "o2",
+                      "customerId": "zz"
+                    },
+                    {
+                      "id": "o3"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a to-many id list attaches the related rows that exist, in the order the relation lists them",
+      "config": {
+        "relatedEntity": "RelationIncludeRun",
+        "foreignKeyField": "memberIds",
+        "attachAs": "members",
+        "toMany": true
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RelatedLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1",
+                "name": "Acme"
+              },
+              {
+                "id": "c2",
+                "name": "Bo"
+              }
+            ]
+          },
+          "entity": {
+            "pending": [
+              {
+                "id": "t1",
+                "memberIds": [
+                  "c2",
+                  "c1",
+                  "gone"
+                ]
+              },
+              {
+                "id": "t2",
+                "memberIds": []
+              }
+            ],
+            "wanted": [
+              "c1",
+              "c2",
+              "gone"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RowsIncluded",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "t1",
+                      "memberIds": [
+                        "c2",
+                        "c1",
+                        "gone"
+                      ],
+                      "members": [
+                        {
+                          "id": "c1",
+                          "name": "Acme"
+                        },
+                        {
+                          "id": "c2",
+                          "name": "Bo"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "t2",
+                      "memberIds": [],
+                      "members": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows that point at nothing are answered unchanged without a fetch",
+      "config": {
+        "relatedEntity": "RelationIncludeRun",
+        "foreignKeyField": "customerId",
+        "attachAs": "customer",
+        "toMany": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "IncludeRows",
+          "payload": {
+            "rows": [
+              {
+                "id": "o1"
+              },
+              {
+                "id": "o2",
+                "customerId": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "collecting"
+          }
+        },
+        {
+          "from": "collecting",
+          "event": "WantedCounted",
+          "payload": {},
+          "entity": {
+            "pending": [
+              {
+                "id": "o1"
+              },
+              {
+                "id": "o2",
+                "customerId": ""
+              }
+            ],
+            "wanted": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RowsIncluded",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "o1"
+                    },
+                    {
+                      "id": "o2",
+                      "customerId": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control rows that point at related ids fetch the related entity, and a fetch that finds none returns the rows unchanged",
+      "config": {
+        "relatedEntity": "RelationIncludeRun",
+        "foreignKeyField": "customerId",
+        "attachAs": "customer",
+        "toMany": false
+      },
+      "steps": [
+        {
+          "from": "collecting",
+          "event": "WantedCounted",
+          "payload": {},
+          "entity": {
+            "pending": [
+              {
+                "id": "o1",
+                "customerId": "c1"
+              }
+            ],
+            "wanted": [
+              "c1"
+            ]
+          },
+          "expect": {
+            "state": "loading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "emits": [
+              {
+                "event": "RowsIncluded",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "o1",
+                      "customerId": "c1"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

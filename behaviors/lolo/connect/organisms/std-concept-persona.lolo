@@ -44,7 +44,7 @@ orbital ConceptPersonaOrbital {
     cachedAt : instant!
   }
 
-  trait ConceptPersonaResolver -> ConceptPersonaLookup [optimistic] {
+  trait ConceptPersonaResolver -> ConceptPersonaLookup [program] {
     initial: idle
 
     state idle {
@@ -267,7 +267,7 @@ orbital ConceptPersonaOrbital {
     }
   }
 
-  trait PersonaLlmApi = Llm.traits.LlmClient {
+  trait PersonaLlmApi = Llm.traits.LlmClient [program] {
     config {
       provider: deepseek
       basePath: "/v1"
@@ -282,7 +282,7 @@ orbital ConceptPersonaOrbital {
     }
   }
 
-  trait PersonaChatRequest = Req.traits.HttpRequest {
+  trait PersonaChatRequest = Req.traits.HttpRequest [program] {
     listens {
       PersonaChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       PersonaChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -293,27 +293,27 @@ orbital ConceptPersonaOrbital {
     }
   }
 
-  trait PersonaChatRequestDelay = Req.traits.RequestDelay {
+  trait PersonaChatRequestDelay = Req.traits.RequestDelay [program] {
     listens {
       PersonaChatRequest.RETRY_WAIT -> START
       PersonaChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait PersonaChatRequestDeadline = Req.traits.RequestDeadline {
+  trait PersonaChatRequestDeadline = Req.traits.RequestDeadline [program] {
     listens {
       PersonaChatRequest.TIMEOUT_START -> START
       PersonaChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait PersonaChatHttpFrame = Frame.traits.HttpFrame {
+  trait PersonaChatHttpFrame = Frame.traits.HttpFrame [program] {
     listens {
       PersonaChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait PersonaChatHttp = Http.traits.HttpClient {
+  trait PersonaChatHttp = Http.traits.HttpClient [program] {
     config {
       host: "api.deepseek.com"
       port: 443
@@ -332,7 +332,7 @@ orbital ConceptPersonaOrbital {
     }
   }
 
-  trait PersonaWikiFetch = WikiApi.traits.WikimediaFetch {
+  trait PersonaWikiFetch = WikiApi.traits.WikimediaFetch [program] {
     events {
       HTTP_REPLIED: PERSONA_WIKI_REPLIED
       HTTP_FAILED: PERSONA_WIKI_FAILED
@@ -342,7 +342,7 @@ orbital ConceptPersonaOrbital {
     }
   }
 
-  trait PersonaWikiApi = WikiApi.traits.WikimediaClient {
+  trait PersonaWikiApi = WikiApi.traits.WikimediaClient [program] {
     listens {
       ConceptPersonaResolver.WIKIMEDIA_GET_PAGE -> WIKIMEDIA_GET_PAGE
       WIKIMEDIA_PAGE_REPLIED {

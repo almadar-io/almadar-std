@@ -1,0 +1,196 @@
+app std-rasm-header [
+  version: "0.1.0",
+  description: "std-rasm-header — an application top bar painted on the orbital canvas: a menu toggle at the reading start, the brand name, and slot ids placed with RASM_PLACE for the logo, the navigation, the search and the actions (a std-rasm-navigation, std-rasm-textfield and std-rasm-pressable atoms). The toggle flips the open state and emits onMenuToggle; releasing the brand emits onLogoClick and navigates to brandHref. Covers the header pattern (brandName, showMenuToggle, isMenuOpen, brandHref, onLogoClick, onMenuToggle, logo, navigationItems, search and actions as slot ids); the avatar and user menu are an owner atom in the actions slot, and `variant`, `look` and `sticky` are the owner's placement."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmHeaderOrbital {
+  entity RasmHeaderRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    open : boolean @description "Whether the menu is open." = false
+  }
+
+  trait RasmHeader -> RasmHeaderRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.open @config.isMenuOpen)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEADER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEADER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEADER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":toggle")) @config.showMenuToggle)
+        (set @entity.open (not @entity.open))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEADER_PAINT { n: @entity.paints })
+        (emit @config.menuToggleEvent { open: @entity.open })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":brand")))
+        (emit @config.logoClickEvent { })
+        (navigate @config.brandHref)
+      HEADER_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (band (default (object/get @entity.looks @config.bandLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (p @config.pad) (tw (if @config.showMenuToggle 40 0)) (lw (if (!= @config.logoSlot "") (+ @config.logoSize 8) 0)) (bx (+ @p (+ @tw @lw))) (ah (- @r.h 16)))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.brandName) [{ id: (str/concat @config.id ":brandName"), key: (let ((kk (as { k: @config.brandName } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @bx) (+ @r.x @bx)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @title.textColor, font: @title.font, maxWidth: @config.brandWidth }] []) []))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":bar"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @band.fill, stroke: @band.stroke, strokeWidth: @band.strokeWidth, corners: @band.corners, shadow: @band.shadow, material: @band.material, spring: @band.spring, hit: false }] (if @config.showMenuToggle [{ type: draw-shape, id: (str/concat @config.id ":toggle"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 32)) (+ @r.x @p)), y: (+ @r.y (/ (- @r.h 32) 2)), z: (+ @config.z 4) }, width: 32, height: 32, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":brand"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, id: (str/concat @config.id ":toggle:mark"), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 24)) (+ @r.x @p)), y: (+ @r.y (/ (- @r.h 24) 2)), z: (+ @config.z 5) }, d: (if @entity.open "M6 6 L18 18 M18 6 L6 18" "M4 7 H20 M4 12 H20 M4 17 H20"), scale: 1, fill: "rgba(0,0,0,0)", stroke: @title.textColor, strokeWidth: 1.8, hit: false }] []) [{ type: draw-shape, id: (str/concat @config.id ":brand"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @bx @config.brandWidth)) (+ @r.x @bx)), y: @r.y, z: (+ @config.z 3) }, width: @config.brandWidth, height: @r.h, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "link", labelledBy: (str/concat @config.id ":brandName"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }]))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.logoSlot "") [{ id: @config.logoSlot, rect: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @p @tw) @config.logoSize)) (+ @r.x (+ @p @tw))), y: (+ @r.y (/ (- @r.h @config.logoSize) 2)), w: (math/max 0 @config.logoSize), h: (math/max 0 @config.logoSize) } }] []) (if (!= @config.navSlot "") [{ id: @config.navSlot, rect: { x: (if @rtl (+ @r.x (+ @config.actionsWidth (+ @config.searchWidth @p))) (+ @r.x (+ @bx (+ @config.brandWidth @p)))), y: (+ @r.y 8), w: (math/max 0 (- @r.w (+ (+ @bx @config.brandWidth) (+ @config.actionsWidth (+ @config.searchWidth (* 3 @p)))))), h: (math/max 0 @ah) } }] []) (if (!= @config.searchSlot "") [{ id: @config.searchSlot, rect: { x: (if @rtl (+ @r.x (+ @p (+ @config.actionsWidth @p))) (- (+ @r.x @r.w) (+ (+ @p (+ @config.actionsWidth @p)) @config.searchWidth))), y: (+ @r.y 8), w: (math/max 0 @config.searchWidth), h: (math/max 0 @ah) } }] []) (if (!= @config.actionsSlot "") [{ id: @config.actionsSlot, rect: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @config.actionsWidth))), y: (+ @r.y 8), w: (math/max 0 @config.actionsWidth), h: (math/max 0 @ah) } }] [])))) @out) })))
+      HEADER_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      HEADER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.menuToggleEvent -> external {
+        open : boolean!
+      }
+        @description "The toggle was released: whether the menu is now open."
+        @tier "domain"
+      @config.logoClickEvent -> external { }
+        @description "The brand was released."
+        @tier "domain"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+    }
+
+    config {
+      id : string = "header"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      bandLook : string = "panel/header/idle"
+        @label "Band look"
+        @description "The theme look key of a header or side band."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title text."
+        @tier "presentation"
+      brandName : MessageKey
+        @label "Brand name"
+        @description "The catalog key of the brand name."
+        @tier "domain"
+      showMenuToggle : boolean = true
+        @label "Show menu toggle"
+        @description "Paint the menu toggle at the reading start."
+        @tier "presentation"
+      isMenuOpen : boolean = false
+        @label "Is menu open"
+        @description "Whether the menu starts open: the toggle paints a close mark."
+        @tier "domain"
+      brandHref : string = "/"
+        @label "Brand href"
+        @description "Where releasing the brand navigates."
+        @tier "domain"
+      menuToggleEvent : event = RASM_MENU_TOGGLE
+        @label "Menu toggle event"
+        @description "The event emitted with { open } when the toggle is released."
+        @tier "domain"
+      logoClickEvent : event = RASM_LOGO_CLICK
+        @label "Logo click event"
+        @description "The event emitted when the brand is released."
+        @tier "domain"
+      pad : number = 12
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      brandWidth : number = 160
+        @label "Brand width"
+        @description "The width in px of the brand area."
+        @tier "presentation"
+      logoSize : number = 32
+        @label "Logo size"
+        @description "The logo slot size in px."
+        @tier "presentation"
+      actionsWidth : number = 240
+        @label "Actions width"
+        @description "The width in px of the actions slot."
+        @tier "presentation"
+      searchWidth : number = 240
+        @label "Search width"
+        @description "The width in px of the search slot."
+        @tier "presentation"
+      logoSlot : string = ""
+        @label "Logo slot"
+        @description "The id placed before the brand name; empty places none."
+        @tier "domain"
+      navSlot : string = ""
+        @label "Nav slot"
+        @description "The id placed after the brand; empty places none."
+        @tier "domain"
+      searchSlot : string = ""
+        @label "Search slot"
+        @description "The id placed before the actions; empty places none."
+        @tier "domain"
+      actionsSlot : string = ""
+        @label "Actions slot"
+        @description "The id placed at the bar end; empty places none."
+        @tier "domain"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmHeaderStart -> RasmHeader
+}

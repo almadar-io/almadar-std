@@ -201,13 +201,13 @@ orbital OrbLintInputOrbital {
     origin : LintClientOrigin @description "The kernel's client origin fact of the root program (G-CROSS-959), read once by program/read { resolve, origin }: every (trait, event) a client may send and why, and each credentialed step a client would reach and the kernel refuses." = { entries: [], credentialRefusals: [] }
   }
 
-  trait Versions = Semver.traits.Semver {
+  trait Versions = Semver.traits.Semver [program] {
     listens {
       Packs.LANG_SEMVER -> SEMVER_SATISFIES
     }
   }
 
-  trait Packs = Language.traits.OrbLanguageEngine {
+  trait Packs = Language.traits.OrbLanguageEngine [program] {
     listens {
       OrbLintInput.LINT_PACKS_RUN -> LANG_SCAN
       LANG_SAT { requestId : string!  value : boolean! }
@@ -229,7 +229,7 @@ orbital OrbLintInputOrbital {
     cache : Map string [LintExprNode] = {}
   }
 
-  trait OrbLintExprNodes -> OrbLintExprNodesRun [optimistic] {
+  trait OrbLintExprNodes -> OrbLintExprNodesRun [program] {
     initial: ready
 
     state ready {
@@ -280,7 +280,7 @@ orbital OrbLintInputOrbital {
     }
   }
 
-  trait OrbLintInput -> OrbLintInputRun [optimistic] {
+  trait OrbLintInput -> OrbLintInputRun [program] {
     initial: ready
 
     state ready {

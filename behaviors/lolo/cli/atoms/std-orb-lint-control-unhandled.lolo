@@ -72,7 +72,7 @@ orbital OrbLintControlUnhandledOrbital {
     forwards : [CuForward] = []
   }
 
-  trait OrbLintControlUnhandled -> OrbLintControlUnhandledRun [optimistic] {
+  trait OrbLintControlUnhandled -> OrbLintControlUnhandledRun [program] {
     initial: ready
 
     state ready {
@@ -216,7 +216,7 @@ orbital OrbLintControlUnhandledOrbital {
     }
   }
 
-  trait OrbFiredEvents = Fired.traits.OrbFiredEvents {
+  trait OrbFiredEvents = Fired.traits.OrbFiredEvents [program] {
     listens {
       FIRED_PROPS_HEARD { names : [string]!  maps : [string]!  listens : Map string [string]! }
         @description "std-orb-lint-input's LINT_EVENT_PROPS: the event-bearing prop names of the installed pattern registry."
@@ -232,7 +232,7 @@ orbital OrbLintControlUnhandledOrbital {
       OrbLintInput.LINT_INPUT -> FIRED_INPUT_HEARD
     }
   }
-  trait OrbEmbedChain = Chain.traits.OrbEmbedChain {
+  trait OrbEmbedChain = Chain.traits.OrbEmbedChain [program] {
     listens {
       EMBED_INPUT_HEARD { file : string!  raw : string!  latin : boolean!  program : FiredProgram  scope : string! }
         @description "std-orb-lint-input's LINT_INPUT: the lowered program."
@@ -242,11 +242,11 @@ orbital OrbLintControlUnhandledOrbital {
       OrbLintInput.LINT_EMBEDS -> EMBED_EMBEDS_HEARD
     }
   }
-  trait Versions = Input.traits.Versions {
+  trait Versions = Input.traits.Versions [program] {
   }
-  trait Packs = Input.traits.Packs {
+  trait Packs = Input.traits.Packs [program] {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput {
+  trait OrbLintInput = Input.traits.OrbLintInput [program] {
     listens {
       OrbLintControlUnhandledCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
