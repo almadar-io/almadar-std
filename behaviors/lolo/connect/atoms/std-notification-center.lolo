@@ -95,12 +95,46 @@ orbital NotificationCenterOrbital {
     lastError : string @description "Last drain failure; blank = none." @synonyms "drain error, failure" = ""
   }
 
-  trait PushSubscriber -> PushSubscription {
+  entity PushSubscribeRun [runtime] {
+    id : string!
+  }
+
+  ;; Asking the browser for a push subscription is client work; the subscription row is saved by PushSubscriber on the server.
+  trait PushSubscribeAsk -> PushSubscribeRun [client] {
     initial: idle
 
     state idle {
       SUBSCRIBE_PUSH -> idle
         (browser/push-subscribe { emit: { failure: PUSH_SUBSCRIBE_FAILED, success: PUSH_SUBSCRIBED } })
+    }
+
+    emits {
+      PUSH_SUBSCRIBED -> external {
+        kind : "webpush" | "fcm" | "apns"!
+        endpoint : string
+        p256dh : string
+        auth : string
+        token : string
+      }
+        @description "browser/push-subscribe resolved; the subscription arrives flat on the payload, webpush credentials or an fcm or apns token"
+        @tier "secondary"
+      PUSH_SUBSCRIBE_FAILED -> external {
+        error : string!
+      }
+        @description "Push API unavailable, permission denied, or the host has no VAPID key"
+        @tier "secondary"
+    }
+
+    listens {
+      SUBSCRIBE_PUSH {
+      }
+    }
+  }
+
+  trait PushSubscriber -> PushSubscription {
+    initial: idle
+
+    state idle {
       PUSH_SUBSCRIBED -> idle
         (set @entity.lastError "")
         (persist upsert PushSubscription {
@@ -124,20 +158,6 @@ orbital NotificationCenterOrbital {
     }
 
     emits {
-      PUSH_SUBSCRIBED {
-        kind : "webpush" | "fcm" | "apns"!
-        endpoint : string
-        p256dh : string
-        auth : string
-        token : string
-      }
-        @description "browser/push-subscribe resolved; the subscription arrives flat on the payload, webpush credentials or an fcm or apns token"
-        @tier "secondary"
-      PUSH_SUBSCRIBE_FAILED {
-        error : string!
-      }
-        @description "Push API unavailable, permission denied, or the host has no VAPID key"
-        @tier "secondary"
       PUSH_SAVED {
         id : string!
       }
@@ -151,8 +171,22 @@ orbital NotificationCenterOrbital {
     }
 
     listens {
-      SUBSCRIBE_PUSH {
+      PUSH_SUBSCRIBED {
+        kind : "webpush" | "fcm" | "apns"!
+        endpoint : string
+        p256dh : string
+        auth : string
+        token : string
       }
+        @description "The browser gave a push subscription; it is saved for the signed-in user."
+        @tier "secondary"
+      PUSH_SUBSCRIBE_FAILED {
+        error : string!
+      }
+        @description "The browser could not give a push subscription."
+        @tier "secondary"
+      PushSubscribeAsk.PUSH_SUBSCRIBED -> PUSH_SUBSCRIBED
+      PushSubscribeAsk.PUSH_SUBSCRIBE_FAILED -> PUSH_SUBSCRIBE_FAILED
     }
   }
 
@@ -426,6 +460,6 @@ orbital NotificationCenterOrbital {
   }
 
   page "/notifications/preferences" as NotificationPreferencesPage -> PreferenceEditor, PreferenceEditorButtonSubscribe, PreferenceEditorButtonDigest
-  page "/notifications/subscribe" as PushSubscribePage -> PushSubscriber
+  page "/notifications/subscribe" as PushSubscribePage -> PushSubscribeAsk, PushSubscriber
   page "/notifications/digest" as NotificationDigestPage -> DigestDrain, DigestMailer, DigestMailerSendgridHttp, DigestMailerResendHttp, DigestMailerTimeout
 }

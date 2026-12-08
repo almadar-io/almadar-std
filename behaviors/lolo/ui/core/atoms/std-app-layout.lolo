@@ -356,9 +356,8 @@ orbital AppLayoutOrbital {
       LOCALE_REFUSED -> composing
         (notify error (default ?error ""))
       SIGN_OUT -> composing
-        (emit SIGNED_OUT { })
+        (emit @config.signedOutEvent { })
         (when (array/includes @config.signOutNoticeRoles @user.role) (notify info @config.signOutNotice))
-        (auth/sign-out)
     }
 
     emits {
@@ -532,6 +531,10 @@ orbital AppLayoutOrbital {
         @description "Text shown under the viewer's name in the account menu in place of the email (for example the viewer's role and what it sees); empty shows the email."
         @synonyms "account menu subtitle, role label, persona caption"
         @tier "presentation"
+      signedOutEvent : event = SIGNED_OUT
+        @label "Signed out event"
+        @description "The event the layout emits as the viewer chooses Sign out; AppLayoutSignOut, the layout's client sibling, hears it and ends the session in the browser."
+        @tier "internal"
       signOutNotice : string = ""
         @label "Notice shown when the viewer signs out"
         @description "A message the viewer sees as they choose Sign out; empty shows none."
@@ -830,5 +833,26 @@ orbital AppLayoutOrbital {
     }
   }
 
-  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter
+  entity AppLayoutSignOutData [runtime] {
+    id : string!
+  }
+
+  ;; Signing out is browser work (a host ask), so it runs in a client sibling the layout pulls through signOutEvent.
+  trait AppLayoutSignOut -> AppLayoutSignOutData [client] {
+    initial: ready
+
+    state ready {
+      END_SESSION -> ready
+        (auth/sign-out)
+    }
+
+    listens {
+      END_SESSION { }
+        @description "The layout emitted SIGNED_OUT; the browser ends the session."
+        @tier "internal"
+      AppLayout.SIGNED_OUT -> END_SESSION
+    }
+  }
+
+  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter, AppLayoutSignOut
 }

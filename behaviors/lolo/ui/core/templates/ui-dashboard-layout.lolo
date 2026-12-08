@@ -79,7 +79,7 @@ orbital DashboardLayoutOrbital {
           type: dashboard-layout
         })
       SIGN_OUT -> idle
-        (auth/sign-out)
+        (emit @config.signedOutEvent { })
     }
 
     emits {
@@ -97,8 +97,11 @@ orbital DashboardLayoutOrbital {
         @description "Declarative bell click event — fires `UI:{notificationClickEvent}` on the bus with an empty payload when the user clicks the bell."
         @tier "essential"
       @config.onSignOut -> external { }
-        @description "The Sign out event. The layout's own `SIGN_OUT` arm ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
+        @description "The Sign out event. The layout's own `SIGN_OUT` arm emits SIGNED_OUT and its client sibling ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
         @tier "essential"
+      SIGNED_OUT -> external { }
+        @description "The viewer chose Sign out; DashboardLayoutSignOut, the layout's client sibling, ends the session in the browser."
+        @tier "domain"
     }
 
     config {
@@ -184,8 +187,12 @@ orbital DashboardLayoutOrbital {
         @tier "presentation"
       onSignOut : event = ""
         @label "On Sign Out"
-        @description "The Sign out event. The layout's own `SIGN_OUT` arm ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
+        @description "The Sign out event. The layout's own `SIGN_OUT` arm emits SIGNED_OUT and its client sibling ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
         @tier "presentation"
+      signedOutEvent : event = SIGNED_OUT
+        @label "Signed out event"
+        @description "The event the layout emits as the viewer chooses Sign out; DashboardLayoutSignOut, the layout's client sibling, hears it and ends the session in the browser."
+        @tier "internal"
       layoutMode : "sidebar" | "topnav" | "bottomnav" | "minimal" | "drawer" = sidebar
         @label "Layout Mode"
         @description "Layout mode. Default `'sidebar'`. - `sidebar`: Left sidebar nav + top header (classic dashboard) - `topnav`: Horizontal nav in header, no sidebar - `bottomnav`: Bottom tab bar, no sidebar - `minimal`: No nav chrome, content only - `drawer`: Sidebar nav behind a menu button at every width; content gets the full width"
@@ -201,5 +208,26 @@ orbital DashboardLayoutOrbital {
     }
   }
 
-  page "/dashboard-layout" as DashboardLayoutPage -> DashboardLayoutRender
+  entity DashboardLayoutSignOutData [runtime] {
+    id : string!
+  }
+
+  ;; Signing out is browser work (a host ask), so it runs in a client sibling the layout pulls through signedOutEvent.
+  trait DashboardLayoutSignOut -> DashboardLayoutSignOutData [client] {
+    initial: ready
+
+    state ready {
+      END_SESSION -> ready
+        (auth/sign-out)
+    }
+
+    listens {
+      END_SESSION { }
+        @description "The layout emitted SIGNED_OUT; the browser ends the session."
+        @tier "internal"
+      DashboardLayoutRender.SIGNED_OUT -> END_SESSION
+    }
+  }
+
+  page "/dashboard-layout" as DashboardLayoutPage -> DashboardLayoutRender, DashboardLayoutSignOut
 }
