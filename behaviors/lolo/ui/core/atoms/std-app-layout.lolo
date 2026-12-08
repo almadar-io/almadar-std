@@ -357,7 +357,7 @@ orbital AppLayoutOrbital {
         (notify error (default ?error ""))
       SIGN_OUT -> composing
         (emit SIGNED_OUT { })
-        (when (validate/required @config.signOutNotice) (notify info @config.signOutNotice))
+        (when (array/includes @config.signOutNoticeRoles @user.role) (notify info @config.signOutNotice))
         (auth/sign-out)
     }
 
@@ -536,6 +536,11 @@ orbital AppLayoutOrbital {
         @label "Notice shown when the viewer signs out"
         @description "A message the viewer sees as they choose Sign out; empty shows none."
         @synonyms "sign out message, goodbye notice"
+        @tier "presentation"
+      signOutNoticeRoles : [string] = []
+        @label "Who sees the sign-out notice?"
+        @description "Roles that see signOutNotice as they sign out; an empty list shows it to nobody."
+        @synonyms "sign out notice roles"
         @tier "presentation"
       viewerAvatar : string = ""
         @label "Signed-in avatar"

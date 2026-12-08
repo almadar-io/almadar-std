@@ -1661,16 +1661,32 @@
       ]
     },
     {
-      "id": "sign-out-shows-the-declared-notice",
-      "config": { "signOutNotice": "Signed out." },
+      "id": "sign-out-shows-the-declared-notice-to-a-listed-role",
+      "config": { "signOutNotice": "Signed out.", "signOutNoticeRoles": ["external_contractor"] },
       "steps": [
         {
           "trait": "AppLayout",
           "from": "composing",
           "event": "SIGN_OUT",
           "entity": { "id": "e" },
+          "identity": { "id": "u1", "role": "external_contractor" },
           "payload": {},
           "expect": { "fired": true, "state": "composing", "effects": [{ "type": "when", "status": "executed" }] }
+        }
+      ]
+    },
+    {
+      "id": "control-sign-out-notice-skips-a-role-not-listed",
+      "config": { "signOutNotice": "Signed out.", "signOutNoticeRoles": ["external_contractor"] },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SIGN_OUT",
+          "entity": { "id": "e" },
+          "identity": { "id": "u2", "role": "team_member" },
+          "payload": {},
+          "expect": { "fired": true, "state": "composing", "effects": [{ "type": "when", "status": "skipped" }] }
         }
       ]
     },
