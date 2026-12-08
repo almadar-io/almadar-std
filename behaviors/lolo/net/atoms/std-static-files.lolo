@@ -44,11 +44,26 @@ orbital StaticFilesOrbital {
         @label "Hosting prefix"
         @description "Firebase Hosting's reserved path; handled as apiPrefix."
         @tier "infra"
+      authIssuer : string = ""
+        @label "Auth issuer"
+        @description "The sign-in issuer answered at <hostingPrefix>/auth.json with authApp and googleClientId, as std-deploy-host publishes it on a box; empty answers no auth.json."
+        @tier "infra"
+      authApp : string = ""
+        @label "Auth app"
+        @description "The app id the issuer signs tokens for, written to auth.json."
+        @tier "infra"
+      googleClientId : string = ""
+        @label "Google client id"
+        @description "The Google web client id written to auth.json."
+        @tier "infra"
     }
 
     state serving {
       INIT -> serving
-      ROUTE_CLIENT -> serving
+      ROUTE_CLIENT -> serving when (and (!= @config.authIssuer "") (= @payload.path (str/concat @config.hostingPrefix "/auth.json")))
+        (emit RESPOND { requestId: @payload.requestId, status: 200, headers: (array/concat @payload.responseHeaders [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @config.authIssuer, app: @config.authApp, googleClientId: @config.googleClientId })) })
+        (emit REQUEST_ANSWERED { requestId: @payload.requestId, status: 200, headers: @payload.responseHeaders, body: "" })
+      ROUTE_CLIENT -> serving when (or (= @config.authIssuer "") (!= @payload.path (str/concat @config.hostingPrefix "/auth.json")))
         (emit STATIC_PLAN { requestId: @payload.requestId, headers: @payload.responseHeaders, ifNoneMatch: @payload.ifNoneMatch, decodedOk: (str/uri-component-valid @payload.path), decoded: (if (str/uri-component-valid @payload.path) (default (str/decode-uri-component @payload.path) "") "") })
       STATIC_PLAN -> serving when (or (not @payload.decodedOk) (str/includes @payload.decoded "\u{0}") (str/includes @payload.decoded "\\") (not (str/startsWith @payload.decoded "/")) (str/startsWith @payload.decoded "//") (array/includes (str/split @payload.decoded "/") ".."))
         (emit RESPOND { requestId: @payload.requestId, status: 404, headers: @payload.headers, body: (bytes/from-string "") })

@@ -97,6 +97,18 @@ orbital HttpServerOrbital {
       @label "Client anchor"
       @description "Where clientDir is resolved from: cwd, the working directory, or home, the user's home folder."
       @tier "domain"
+    authIssuer : string = ""
+      @label "Auth issuer"
+      @description "The sign-in issuer the web client reads from /__/auth.json, with authApp and googleClientId; empty serves none."
+      @tier "domain"
+    authApp : string = ""
+      @label "Auth app"
+      @description "The app id written to /__/auth.json."
+      @tier "domain"
+    googleClientId : string = ""
+      @label "Google client id"
+      @description "The Google web client id written to /__/auth.json."
+      @tier "domain"
     rateLimit : boolean = true
       @label "Rate limit"
       @description "Whether /api requests are counted against the per-client window and throttled; off takes the limiter out of the request path (replaces ORB_DISABLE_RATE_LIMIT)."
@@ -326,6 +338,9 @@ orbital HttpServerOrbital {
     config {
       clientDir: @config.clientDir
       clientAnchor: @config.clientAnchor
+      authIssuer: @config.authIssuer
+      authApp: @config.authApp
+      googleClientId: @config.googleClientId
     }
     listens {
       ServerRouter.ROUTE_CLIENT -> ROUTE_CLIENT per (str/concat "static-" @payload.requestId)
