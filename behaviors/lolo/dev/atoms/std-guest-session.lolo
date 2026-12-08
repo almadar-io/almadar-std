@@ -453,6 +453,7 @@ orbital GuestSessionOrbital {
         (when (and (!= @entity.guestStartRoute "") (not @entity.guestLocal) (not @config.split)) (program/navigate { mount: (= @entity.guestKernel "native"), guest: ?value.guest, route: @entity.guestStartRoute } { emit: { success: GUEST_FOLLOWED, failure: GUEST_NAVIGATE_FAILED } }))
         (when (not @entity.guestLocal) (program/live { kind: "guest", guest: ?value.guest } { key: (str/concat "guest-ticks-" ?value.guest), emit: { onMessage: GUEST_TICKED, failure: GUEST_TICKS_FAILED } }))
       GUEST_FAILED -> idle
+        (log (str/concat "guest.open-failed: " (default ?error "")) warn)
         (emit GUEST_ERROR { message: ?error })
       GUEST_PREPARE -> idle when (!= @entity.guestKernelRefusal "")
         (emit GUEST_ERROR { message: @entity.guestKernelRefusal })

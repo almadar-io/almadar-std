@@ -391,14 +391,15 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'persist/read-named': {
     module: 'program', category: 'std-program',
-    minArity: 1, maxArity: 2,
-    description: 'Read the rows of a persisted entity chosen at run time, through its `@read` policy for the current user (only the rows they may read), oldest first. The name must be one of the program\'s persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { entity, count, rows }, text }`.',
+    minArity: 1, maxArity: 3,
+    description: 'Read the rows of a persisted entity chosen at run time, through its `@read` policy for the current user (only the rows they may read), oldest first. The name must be one of the program\'s persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. With `{ guest: id }` (a session `program/open` answered, held by the session that opened it) the entity is one of that guest\'s persisted entities, read through the guest\'s own `@read` as the guest\'s program session (the signed-out viewer), or with `session` as that client session of the guest. Success carries `{ result: { entity, count, rows }, text }`.',
     hasSideEffects: true,
     runsOn: 'server',
     host: 'program',
     returnType: shape({ entity: STRING, count: NUMBER, rows: list(openShape({ id: STRING })) }),
     params: [
       { name: 'entity', type: STRING, description: 'The persisted entity to read, by name' },
+      { name: 'options', type: shape({ guest: STRING, session: STRING }, ['guest', 'session']), description: 'An optional `guest` (a session id from `program/open`) whose entity is read instead of the running program\'s, and with it `session` (a client session id of that guest) to read as', optional: true },
       EMIT_OPTIONS,
     ],
     example: '["persist/read-named", "@payload.entity", { "emit": { "success": "ROWS_READ", "failure": "ROWS_REFUSED" } }]',

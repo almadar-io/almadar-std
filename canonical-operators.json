@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-07T14:42:51.390Z",
+  "generated": "2026-12-08T06:45:42.622Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -28090,7 +28090,7 @@
     "persist/read-named": {
       "category": "std-program",
       "minArity": 1,
-      "maxArity": 2,
+      "maxArity": 3,
       "returnType": {
         "kind": "object",
         "fields": {
@@ -28108,7 +28108,7 @@
           }
         }
       },
-      "description": "Read the rows of a persisted entity chosen at run time, through its `@read` policy for the current user (only the rows they may read), oldest first. The name must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { entity, count, rows }, text }`.",
+      "description": "Read the rows of a persisted entity chosen at run time, through its `@read` policy for the current user (only the rows they may read), oldest first. The name must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. With `{ guest: id }` (a session `program/open` answered, held by the session that opened it) the entity is one of that guest's persisted entities, read through the guest's own `@read` as the guest's program session (the signed-out viewer), or with `session` as that client session of the guest. Success carries `{ result: { entity, count, rows }, text }`.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -28121,6 +28121,22 @@
           "name": "entity",
           "type": "string",
           "description": "The persisted entity to read, by name"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string",
+              "session": "string"
+            },
+            "optional": [
+              "guest",
+              "session"
+            ]
+          },
+          "description": "An optional `guest` (a session id from `program/open`) whose entity is read instead of the running program's, and with it `session` (a client session id of that guest) to read as",
+          "optional": true
         },
         {
           "name": "options",
