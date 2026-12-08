@@ -94,6 +94,7 @@ orbital ESignRequestOrbital {
               label: (i18n/t "revoke")
               variant: danger
             }] (fn action (or (= (array/len (object/get @action roles @noRoles)) 0) (array/includes (object/get @action roles @noRoles) @config.viewerRole)))))
+            itemClickEvent: @config.rowOpenEvent
             look: @config.tableLook
             pageSize: 0
           }, {
@@ -186,6 +187,12 @@ orbital ESignRequestOrbital {
         @description "Indicates a failure to load e-signature request data."
         @synonyms "error, failure, load error"
         @tier "internal"
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : ESignRequest!
+      }
+        @description "Emitted when a signature request row is clicked; the host routes it to open the request."
+        @tier "presentation"
     }
 
     listens {
@@ -236,6 +243,11 @@ orbital ESignRequestOrbital {
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
+        @tier "presentation"
+      rowOpenEvent : event = ESIGN_REQUEST_OPENED
+        @label "On row click"
+        @description "Event a row click emits; the host routes it to open the request. Never empty: every row opens."
+        @synonyms "open request, row click, select request"
         @tier "presentation"
       viewerRole : string = ""
         @label "Viewer's role"

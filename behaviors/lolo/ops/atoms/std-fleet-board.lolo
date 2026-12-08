@@ -20,6 +20,9 @@ type FbApp = { name : string!, guest : string!, release : string!, current : boo
 type FbProcess = { pid : number!, name : string!, command : string!, rssBytes : number! }
 type FbProcessRow = { id : string!, name : string!, pid : string!, memory : string!, command : string! }
 type FbAppRow = { id : string!, box : string!, name : string!, release : string!, state : "Running" | "Idle" | "Loading" | "Draining"!, memory : string!, instances : string!, cached : string!, traits : [FbTraitCount]!, disk : string!, lastUsed : string!, preview : boolean!, url : string! }
+type FbContainerRow = { id : string!, name : string!, state : string!, health : string!, restarts : string!, status : string! }
+type FbStatementRow = { id : string!, database : string!, calls : string!, total : string!, mean : string!, query : string! }
+type FbTraitRow = { id : string!, trait : string!, instances : string!, sessions : string!, states : string! }
 type FbLogRow = { id : string!, box : string!, level : string!, day : string!, size : string! }
 type FbLog = { level : string!, day : string!, bytes : number! }
 type FbContainer = { name : string!, image : string!, state : string!, status : string!, health : string!, restarts : number!, startedAt : string! }
@@ -139,6 +142,22 @@ orbital FleetBoardOrbital {
       title : string = "Fleet"
         @label "Title"
         @tier "domain"
+      containerOpenEvent : event = FB_CONTAINER_OPENED
+        @label "On container click"
+        @description "Event a container row click emits ({ id, row }); the host routes it to open the container. Never empty: every row opens."
+        @tier "presentation"
+      statementOpenEvent : event = FB_STATEMENT_OPENED
+        @label "On statement click"
+        @description "Event a Postgres statement row click emits ({ id, row }); the host routes it to open the statement. Never empty: every row opens."
+        @tier "presentation"
+      processOpenEvent : event = FB_PROCESS_OPENED
+        @label "On process click"
+        @description "Event a process row click emits ({ id, row }); the host routes it to open the process. Never empty: every row opens."
+        @tier "presentation"
+      traitOpenEvent : event = FB_TRAIT_OPENED
+        @label "On trait click"
+        @description "Event an instances-by-trait row click emits ({ id, row }); the host routes it to open the trait. Never empty: every row opens."
+        @tier "presentation"
       bodyContent : node = {
         type: stack
         direction: vertical
@@ -175,8 +194,8 @@ orbital FleetBoardOrbital {
                           (if (= @b.shippingError "") null { type: alert, variant: warning, title: "Log shipping status could not be read", message: @b.shippingError }),
                           { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
                             { type: typography, variant: h4, content: "Containers" },
-                            { type: table-view, look: dense, emptyTitle: "No containers", emptyDescription: "This box reports no containers.", emptyIcon: "container",
-                              entity: (array/map (default @r.containers []) (fn c (let ((row { id: (str/concat @b.box "|" @c.name), name: @c.name, state: @c.state, health: (if (= @c.health "") "—" @c.health), restarts: (str/concat @c.restarts), status: @c.status })) @row))),
+                            { type: table-view, look: dense, itemClickEvent: @config.containerOpenEvent, emptyTitle: "No containers", emptyDescription: "This box reports no containers.", emptyIcon: "container",
+                              entity: (array/map (default @r.containers []) (fn c (let ((row : FbContainerRow { id: (str/concat @b.box "|" @c.name), name: @c.name, state: @c.state, health: (if (= @c.health "") "—" @c.health), restarts: (str/concat @c.restarts), status: @c.status })) @row))),
                               columns: [{ key: "name", field: "name", label: "Container", className: "font-mono" }, { key: "state", field: "state", label: "State", format: badge, colorMap: { running: success, exited: danger, dead: danger, restarting: warning, paused: warning, created: neutral } }, { key: "health", field: "health", label: "Health", format: badge, colorMap: { healthy: success, unhealthy: danger, starting: warning } }, { key: "restarts", field: "restarts", label: "Restarts", align: right, className: "tabular-nums" }, { key: "status", field: "status", label: "Status" }] }] }] },
                           (if (= @b.health null) null
                             (let ((h (default @b.health (let ((e : FbDbHealth { sampledAt: null, databases: [], connections: [], maxConnections: 0, longRunning: [], top: [], topError: "", error: "" })) @e))))
@@ -188,8 +207,8 @@ orbital FleetBoardOrbital {
                                 { type: stat-card, label: "Connections", icon: "plug", value: (str/concat (array/sum @h.connections "count") " / " @h.maxConnections), subtitle: "used / max" },
                                 { type: stat-card, label: "Long running", icon: "timer", value: (str/concat (array/len @h.longRunning)), subtitle: (if (= (array/len @h.longRunning) 0) "No long query" (str/concat "Longest " (default (array/max @h.longRunning "seconds") 0) " s")) }] },
                               (if (= @h.topError "") null { type: alert, variant: warning, title: "Top statements unavailable", message: @h.topError }),
-                              { type: table-view, look: dense, emptyTitle: "No statements", emptyDescription: "The box reports no statement statistics.", emptyIcon: "database",
-                                entity: (array/map @h.top (fn t (let ((row { id: (str/concat @b.box "|" @t.database "|" @t.query), database: @t.database, calls: (str/concat @t.calls), total: (str/concat (math/round @t.totalMs)), mean: (str/concat (/ (math/round (* @t.meanMs 100)) 100)), query: @t.query })) @row))),
+                              { type: table-view, look: dense, itemClickEvent: @config.statementOpenEvent, emptyTitle: "No statements", emptyDescription: "The box reports no statement statistics.", emptyIcon: "database",
+                                entity: (array/map @h.top (fn t (let ((row : FbStatementRow { id: (str/concat @b.box "|" @t.database "|" @t.query), database: @t.database, calls: (str/concat @t.calls), total: (str/concat (math/round @t.totalMs)), mean: (str/concat (/ (math/round (* @t.meanMs 100)) 100)), query: @t.query })) @row))),
                                 columns: [{ key: "database", field: "database", label: "Database" }, { key: "calls", field: "calls", label: "Calls", align: right, className: "tabular-nums" }, { key: "total", field: "total", label: "Total ms", align: right, className: "tabular-nums" }, { key: "mean", field: "mean", label: "Mean ms", align: right, className: "tabular-nums" }, { key: "query", field: "query", label: "Query", className: "font-mono break-all" }] }] }] })),
                           { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
                             { type: typography, variant: h4, content: "Apps" },
@@ -200,7 +219,7 @@ orbital FleetBoardOrbital {
                             { type: stack, direction: horizontal, justify: between, align: center, children: [
                               { type: typography, variant: h4, content: "Processes" },
                               { type: typography, variant: caption, color: muted, className: "tabular-nums", content: (let ((total (array/sum (default @r.processes []) "rssBytes"))) (str/concat (array/len (default @r.processes [])) " · " (if (< @total 1048576) (str/concat (math/ceil (/ @total 1024)) " KB") (if (< @total 1073741824) (str/concat (math/round (/ @total 1048576)) " MB") (str/concat (/ (math/round (/ @total 107374182.4)) 10) " GB"))) " resident")) }] },
-                            { type: table-view, look: dense, emptyTitle: "No processes", emptyDescription: "This box reports no process list; deploy its runtime again to see one.", emptyIcon: "cpu",
+                            { type: table-view, look: dense, itemClickEvent: @config.processOpenEvent, emptyTitle: "No processes", emptyDescription: "This box reports no process list; deploy its runtime again to see one.", emptyIcon: "cpu",
                               entity: (array/map (default @r.processes []) (fn p (let ((row : FbProcessRow { id: (str/concat @b.box "|" @p.pid), name: @p.name, pid: (str/concat @p.pid), memory: (if (< @p.rssBytes 1048576) (str/concat (math/ceil (/ @p.rssBytes 1024)) " KB") (if (< @p.rssBytes 1073741824) (str/concat (math/round (/ @p.rssBytes 1048576)) " MB") (str/concat (/ (math/round (/ @p.rssBytes 107374182.4)) 10) " GB"))), command: @p.command })) @row))),
                               columns: [{ key: "name", field: "name", label: "Process" }, { key: "pid", field: "pid", label: "PID", align: right, className: "tabular-nums" }, { key: "memory", field: "memory", label: "Memory", align: right, className: "tabular-nums" }, { key: "command", field: "command", label: "Command", className: "font-mono break-all" }] }] }] },
                           { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
@@ -221,7 +240,7 @@ orbital FleetBoardOrbital {
                       (if (= (array/len @a.traits) 0) null
                         { type: stack, direction: vertical, gap: xs, children: [
                           { type: typography, variant: caption, color: muted, content: "Instances by trait" },
-                          { type: table-view, look: dense, entity: (array/map @a.traits (fn t (let ((row { id: @t.trait, trait: @t.trait, instances: (str/concat @t.instances), sessions: (str/concat @t.sessions), states: (str/join (array/map (default @t.states []) (fn st (str/concat @st.state " " @st.instances))) ", ") })) @row))),
+                          { type: table-view, look: dense, itemClickEvent: @config.traitOpenEvent, entity: (array/map @a.traits (fn t (let ((row : FbTraitRow { id: @t.trait, trait: @t.trait, instances: (str/concat @t.instances), sessions: (str/concat @t.sessions), states: (str/join (array/map (default @t.states []) (fn st (str/concat @st.state " " @st.instances))) ", ") })) @row))),
                             columns: [{ key: "trait", field: "trait", label: "Trait", className: "font-mono break-all" }, { key: "instances", field: "instances", label: "Instances", align: right, className: "tabular-nums" }, { key: "sessions", field: "sessions", label: "Sessions", align: right, className: "tabular-nums" }, { key: "states", field: "states", label: "States", className: "font-mono break-all" }] }] }),
                       (if @a.preview { type: stack, direction: horizontal, gap: sm, justify: end, children: [
                         { type: button, label: "Open preview", icon: "external-link", variant: secondary, size: sm, href: @a.url },
@@ -295,6 +314,14 @@ orbital FleetBoardOrbital {
         @description "Read one log file of a box."
       FB_STOP -> external { box : string!  name : string! }
         @description "Stop a preview app."
+      @config.containerOpenEvent -> external { id : string!  row : FbContainerRow! }
+        @description "A container row was clicked."
+      @config.statementOpenEvent -> external { id : string!  row : FbStatementRow! }
+        @description "A Postgres statement row was clicked."
+      @config.processOpenEvent -> external { id : string!  row : FbProcessRow! }
+        @description "A process row was clicked."
+      @config.traitOpenEvent -> external { id : string!  row : FbTraitRow! }
+        @description "An instances-by-trait row was clicked."
       REFRESH_CLICKED -> internal { }
       PICK_CLOSED -> internal { }
       STOP_CLICKED -> internal { }

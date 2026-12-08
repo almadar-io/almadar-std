@@ -1,7 +1,7 @@
 app std-llm [
   version: "1.0.0",
   env: ["LLM_PROVIDER", "LLM_BASE_PATH", "LLM_MODEL", "EMBED_PROVIDER", "EMBED_BASE_PATH", "EMBED_MODEL"],
-  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; point asks a pointing model (vision_config point) and answers its marked points as labelled 0-1000 coordinates; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0 is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it. With fromEnv the provider, base paths and models are read from LLM_PROVIDER, LLM_BASE_PATH, LLM_MODEL, EMBED_PROVIDER, EMBED_BASE_PATH and EMBED_MODEL once at INIT.",
+  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; point asks a pointing model (vision_config point) and answers its marked points as labelled 0-1000 coordinates; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0, and every embed request, is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it. With fromEnv the provider, base paths and models are read from LLM_PROVIDER, LLM_BASE_PATH, LLM_MODEL, EMBED_PROVIDER, EMBED_BASE_PATH and EMBED_MODEL once at INIT.",
 ]
 uses Spec from "almadar-std/llm-provider"
 type LlmProvider = "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" | "orbgen" | "masar" | "lmstudio"
@@ -42,7 +42,7 @@ type EmbedErrorObject = { message : string }
 type EmbedUsage = { prompt_tokens : number, total_tokens : number }
 type EmbedReply = { data : [EmbedDatum], error : EmbedErrorObject, usage : EmbedUsage }
 type LlmWirePart = { headers : Map string string!, text : string?, bytes : bytes? }
-type EmbedJob = { generic : number!, limited : number!, model : string!, texts : [string]!, callKey : string, delayMs : number, rest : [string], done : [[number]], prompt : number, total : number }
+type EmbedJob = { generic : number!, limited : number!, model : string!, texts : [string]!, callKey : string, delayMs : number, rest : [string], done : [[number]], prompt : number, total : number, ck : string }
 type JevJob = { values : [string] }
 type JevAnswer = { type : string, choice : string, confidence : number }
 type JevUsage = { input_tokens : number, output_tokens : number, cost : number }
@@ -87,6 +87,7 @@ orbital LlmOrbital {
     streamed : [LlmStreamed] = []
     fbArmed : [LlmFirstByte] = []
     cacheQueue : [string] = []
+    embedCacheQueue : [string] = []
   }
 
   entity LlmCacheRow [persistent: llm_cache] {
@@ -94,7 +95,8 @@ orbital LlmOrbital {
     @create none "The LLM step writes its own cache rows, server side, as the program; no viewer creates them."
     @update none "The LLM step writes its own cache rows, server side, as the program; no viewer updates them."
     id : string! @description "The request key: hash/sha 256 of the canonical request text."
-    result : string! @description "The validated reply text: the generated content, or the JSON the extract, classify or classify-many call answered."
+    result : string @description "The validated reply text: the generated content, or the JSON the extract, classify or classify-many call answered; empty for an embed row." = ""
+    embeddings : [[number]] @description "The vectors an embed request answered, one per input text in input order; empty for a chat row." = []
     storedAt : instant! @description "When the reply was stored; a row older than cacheTtlMs is replaced by the next call."
   }
 
@@ -319,7 +321,7 @@ orbital LlmOrbital {
         (set @entity.cacheQueue (array/drop @entity.cacheQueue 1))
         (emit LLM_CACHE_NEXT {})
       LLM_CACHE_STORE -> idle
-        (persist upsert LlmCacheRow { id: @payload.key, result: @payload.result, storedAt: @now } { emit: { success: LLM_CACHE_STORED, failure: LLM_CACHE_NOT_STORED } })
+        (persist upsert LlmCacheRow { id: @payload.key, result: @payload.result, embeddings: (default @payload.embeddings []), storedAt: @now } { emit: { success: LLM_CACHE_STORED, failure: LLM_CACHE_NOT_STORED } })
       LLM_CACHE_STORED -> idle
       LLM_CACHE_NOT_STORED -> idle
         (emit LLM_CACHE_WRITE_FAILED { message: (default @payload.error "") })
@@ -1095,7 +1097,7 @@ orbital LlmOrbital {
         (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_EMBED -> idle when (= (array/len @payload.texts) 0)
         (emit LLM_EMBED_RESULT { embeddings: [], usage: { promptTokens: 0, totalTokens: 0 }, key: (default @payload.key ""), model: (if (and (!= @payload.model null) (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envEmbedModel @config.embedModel)) })
-      LLM_EMBED -> idle when (> (array/len @payload.texts) 0)
+      LLM_EMBED -> idle when (and (> (array/len @payload.texts) 0) (not @config.cache))
         (emit LLM_EMBED_SEND {
           job: (json/stringify {
             generic: 0, limited: 0,
@@ -1106,6 +1108,43 @@ orbital LlmOrbital {
             callKey: (if (object/has @payload "key") @payload.key "")
           })
         })
+      LLM_EMBED -> idle when (and (> (array/len @payload.texts) 0) @config.cache)
+        (let ((model (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envEmbedModel @config.embedModel))))
+          (emit LLM_EMBED_CACHE_LOOKUP {
+            job: (json/stringify {
+              generic: 0, limited: 0,
+              model: @model,
+              texts: (if (> @config.embedBatchMax 0) (array/take @payload.texts @config.embedBatchMax) @payload.texts),
+              rest: (if (> @config.embedBatchMax 0) (array/drop @payload.texts @config.embedBatchMax) []),
+              done: [], prompt: 0, total: 0,
+              callKey: (if (object/has @payload "key") @payload.key ""),
+              ck: (hash/sha 256 (str/join (array/map (array/concat ["embed" @config.embedProvider @model] @payload.texts) (fn f (str/concat (str/len @f) ":" @f))) "|") "hex")
+            })
+          }))
+      LLM_EMBED_CACHE_LOOKUP -> idle when (= (array/len @entity.embedCacheQueue) 0)
+        (set @entity.embedCacheQueue (array/append @entity.embedCacheQueue @payload.job))
+        (emit LLM_EMBED_CACHE_NEXT {})
+      LLM_EMBED_CACHE_LOOKUP -> idle when (> (array/len @entity.embedCacheQueue) 0)
+        (set @entity.embedCacheQueue (array/append @entity.embedCacheQueue @payload.job))
+      LLM_EMBED_CACHE_NEXT -> idle when (> (array/len @entity.embedCacheQueue) 0)
+        (fetch LlmCacheRow { id: (object/get (default (json/parse (array/first @entity.embedCacheQueue) EmbedJob) {}) ck ""), emit: { success: LLM_EMBED_CACHE_LOADED, failure: LLM_EMBED_CACHE_ABSENT } })
+      LLM_EMBED_CACHE_NEXT -> idle when (= (array/len @entity.embedCacheQueue) 0)
+      LLM_EMBED_CACHE_LOADED -> idle when (and (> (array/len @entity.embedCacheQueue) 0) (< (time/diff @now @payload.data.storedAt "ms") @config.cacheTtlMs))
+        (emit LLM_EMBED_RESULT { embeddings: (default @payload.data.embeddings []), usage: { promptTokens: 0, totalTokens: 0 }, key: (object/get (default (json/parse (array/first @entity.embedCacheQueue) EmbedJob) {}) callKey ""), model: (object/get (default (json/parse (array/first @entity.embedCacheQueue) EmbedJob) {}) model "") })
+        (set @entity.embedCacheQueue (array/drop @entity.embedCacheQueue 1))
+        (emit LLM_EMBED_CACHE_NEXT {})
+      LLM_EMBED_CACHE_LOADED -> idle when (and (> (array/len @entity.embedCacheQueue) 0) (>= (time/diff @now @payload.data.storedAt "ms") @config.cacheTtlMs))
+        (emit LLM_EMBED_SEND { job: (array/first @entity.embedCacheQueue) })
+        (set @entity.embedCacheQueue (array/drop @entity.embedCacheQueue 1))
+        (emit LLM_EMBED_CACHE_NEXT {})
+      LLM_EMBED_CACHE_ABSENT -> idle when (and (> (array/len @entity.embedCacheQueue) 0) (= (default @payload.code "") "not-found"))
+        (emit LLM_EMBED_SEND { job: (array/first @entity.embedCacheQueue) })
+        (set @entity.embedCacheQueue (array/drop @entity.embedCacheQueue 1))
+        (emit LLM_EMBED_CACHE_NEXT {})
+      LLM_EMBED_CACHE_ABSENT -> idle when (and (> (array/len @entity.embedCacheQueue) 0) (!= (default @payload.code "") "not-found"))
+        (emit LLM_FAILED { code: "cache-read-failed", message: (str/concat "The response cache could not be read: " (default @payload.error "")), key: (object/get (default (json/parse (array/first @entity.embedCacheQueue) EmbedJob) {}) callKey "") })
+        (set @entity.embedCacheQueue (array/drop @entity.embedCacheQueue 1))
+        (emit LLM_EMBED_CACHE_NEXT {})
       LLM_EMBED_SEND -> idle when (= (json/parse @payload.job EmbedJob) null)
         (emit LLM_FAILED { code: "INVALID_JOB", message: "The embed job is not a valid EmbedJob", key: "" })
       LLM_EMBED_SEND -> idle when (> (object/get (default (json/parse @payload.job EmbedJob) {}) delayMs 0) 0)
@@ -1187,9 +1226,9 @@ orbital LlmOrbital {
           (= (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts [])))) (> (array/len (default (object/get (default (json/parse @payload.key EmbedJob) {}) rest []) [])) 0))
         (let ((j (default (json/parse @payload.key EmbedJob) {})) (u (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {})))
           (emit LLM_EMBED_SEND {
-            job: (json/stringify { generic: 0, limited: 0, model: @j.model, texts: (array/take (default @j.rest []) @config.embedBatchMax), rest: (array/drop (default @j.rest []) @config.embedBatchMax), done: (array/concat (default @j.done []) (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
+            job: (json/stringify (object/merge { generic: 0, limited: 0, model: @j.model, texts: (array/take (default @j.rest []) @config.embedBatchMax), rest: (array/drop (default @j.rest []) @config.embedBatchMax), done: (array/concat (default @j.done []) (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
             (let ((n (array/len @data)))
-              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding [])))))), prompt: (+ (default @j.prompt 0) (object/get @u prompt_tokens 0)), total: (+ (default @j.total 0) (object/get @u total_tokens 0)), callKey: (object/get @j callKey "") })
+              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding [])))))), prompt: (+ (default @j.prompt 0) (object/get @u prompt_tokens 0)), total: (+ (default @j.total 0) (object/get @u total_tokens 0)), callKey: (object/get @j callKey "") } (if (= (object/get @j ck "") "") {} { ck: @j.ck })))
           }))
         (emit LLM_USAGE_REPORTED {
           provider: (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider),
@@ -1200,14 +1239,18 @@ orbital LlmOrbital {
         (log (str/concat "llm call: provider=" @config.embedProvider " model=" (object/get (default (json/parse @payload.key EmbedJob) {}) model "") " action=embed inputTokens=" (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)) "info")
       LLM_EMBED_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body EmbedReply) null) (!= (object/get (default (json/parse @payload.body EmbedReply) {}) data null) null)
           (= (array/len (object/get (default (json/parse @payload.body EmbedReply) {}) data [])) (array/len (object/get (default (json/parse @payload.key EmbedJob) {}) texts [])))) (= (array/len (default (object/get (default (json/parse @payload.key EmbedJob) {}) rest []) [])) 0))
-        (emit LLM_EMBED_RESULT {
-          embeddings: (array/concat (default (object/get (default (json/parse @payload.key EmbedJob) {}) done []) []) (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
+        (let ((vectors (array/concat (default (object/get (default (json/parse @payload.key EmbedJob) {}) done []) []) (let ((data (object/get (default (json/parse @payload.body EmbedReply) {}) data [])))
             (let ((n (array/len @data)))
-              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding [])))))),
-          usage: { promptTokens: (+ (default (object/get (default (json/parse @payload.key EmbedJob) {}) prompt 0) 0) (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)), totalTokens: (+ (default (object/get (default (json/parse @payload.key EmbedJob) {}) total 0) 0) (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) total_tokens 0)) },
-          key: (object/get (default (json/parse @payload.key EmbedJob) {}) callKey ""),
-          model: (object/get (default (json/parse @payload.key EmbedJob) {}) model "")
-        })
+              (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding []))))))))
+          (do
+            (emit LLM_EMBED_RESULT {
+              embeddings: @vectors,
+              usage: { promptTokens: (+ (default (object/get (default (json/parse @payload.key EmbedJob) {}) prompt 0) 0) (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)), totalTokens: (+ (default (object/get (default (json/parse @payload.key EmbedJob) {}) total 0) 0) (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) total_tokens 0)) },
+              key: (object/get (default (json/parse @payload.key EmbedJob) {}) callKey ""),
+              model: (object/get (default (json/parse @payload.key EmbedJob) {}) model "")
+            })
+            (when (!= (object/get (default (json/parse @payload.key EmbedJob) {}) ck "") "")
+              (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.key EmbedJob) {}) ck ""), result: "", embeddings: @vectors }))))
         (emit LLM_USAGE_REPORTED {
           provider: (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider),
           model: (object/get (default (json/parse @payload.key EmbedJob) {}) model ""),
@@ -1433,8 +1476,29 @@ orbital LlmOrbital {
       LLM_CACHE_STORE {
         key : string!
         result : string!
+        embeddings : [[number]]?
       }
-        @description "Internal: write one validated reply to the response cache under its key."
+        @description "Internal: write one validated reply, or an embed request's vectors, to the response cache under its key."
+        @tier "secondary"
+      LLM_EMBED_CACHE_LOOKUP {
+        job : string!
+      }
+        @description "Internal: an embed request, its JSON job carrying the cache key, waits for the row lookup."
+        @tier "secondary"
+      LLM_EMBED_CACHE_NEXT {
+      }
+        @description "Internal: look up the oldest queued embed request."
+        @tier "secondary"
+      LLM_EMBED_CACHE_LOADED {
+        data : LlmCacheRow!
+      }
+        @description "Internal: the cache holds a row for the embed request at the head of the queue."
+        @tier "secondary"
+      LLM_EMBED_CACHE_ABSENT {
+        error : string
+        code : string
+      }
+        @description "Internal: no cache row for the embed request at the head of the queue, or the store failed."
         @tier "secondary"
       LLM_CACHE_STORED {
         id : string!
@@ -1848,7 +1912,7 @@ orbital LlmOrbital {
         model : string?
         key : string?
       }
-        @description "Embed texts into vectors. An optional key names the call for LLM_CANCEL and is echoed on LLM_EMBED_RESULT and on the LLM_FAILED that ends it."
+        @description "Embed texts into vectors. An optional key names the call for LLM_CANCEL and is echoed on LLM_EMBED_RESULT and on the LLM_FAILED that ends it. With the cache knob on, stored vectors for the same provider, model and texts answer LLM_EMBED_RESULT without a request."
         @synonyms "vectorize, text embedding"
       LLM_CANCEL {
         key : string!
@@ -1965,7 +2029,7 @@ orbital LlmOrbital {
         @tier "domain"
       cache : boolean = false
         @label "Response cache"
-        @description "When on, an extract, classify, classify-many or generate request at temperature 0 (only those; call-tools is never cached) is looked up in the LlmCacheRow store under a hash/sha 256 of its model, provider, action, temperature, max tokens, system prompt, text, categories and images. A row younger than cacheTtlMs answers the normal result event without a network call (a streamed request answers its final result directly, with no deltas); otherwise the request is sent and its validated reply is written to the store, replacing an expired row. A request at any other temperature is sent as usual."
+        @description "When on, every embed request is looked up in the LlmCacheRow store under a hash/sha 256 of its provider, model and texts, and a row younger than cacheTtlMs answers LLM_EMBED_RESULT with its vectors and zero usage, without a network call; otherwise the request is sent and its vectors are written to the store. An extract, classify, classify-many or generate request at temperature 0 (only those; call-tools is never cached) is looked up in the LlmCacheRow store under a hash/sha 256 of its model, provider, action, temperature, max tokens, system prompt, text, categories and images. A row younger than cacheTtlMs answers the normal result event without a network call (a streamed request answers its final result directly, with no deltas); otherwise the request is sent and its validated reply is written to the store, replacing an expired row. A request at any other temperature is sent as usual."
         @synonyms "memoize replies, reply cache"
         @tier "domain"
       cacheTtlMs : number = 604800000

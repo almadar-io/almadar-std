@@ -22,6 +22,8 @@ type DbbKey = { id : string!, table : string!, name : string!, kind : string!, c
 type DbbNode = { id : string!, label : string!, group : string!, badge : number! }
 type DbbEdge = { source : string!, target : string!, label : string!, color : string! }
 type DbbCellRow = Map string string
+type DbbCellRowRef = { id : string! }
+type DbbCell = { column : string!, value : string }
 
 orbital DbBoardOrbital {
   entity DbBoardRun [runtime] {
@@ -236,6 +238,14 @@ orbital DbBoardOrbital {
       pageSize : number = 50
         @label "Rows per page"
         @tier "policy"
+      rowOpenEvent : event = DBB_ROW_OPENED
+        @label "On row click"
+        @description "Event a click on a row of the open table or of a query result emits ({ table, index, cells }; table is empty for a query result); the host routes it to show the row. Never empty: every row opens."
+        @tier "presentation"
+      columnOpenEvent : event = DBB_COLUMN_OPENED
+        @label "On column click"
+        @description "Event a column row click emits ({ id, row }); the host routes it to open the column. Never empty: every row opens."
+        @tier "presentation"
       bodyContent : node = {
         type: stack
         direction: vertical
@@ -265,7 +275,7 @@ orbital DbBoardOrbital {
                 (if (= (array/len @entity.queryColumns) 0) null
                   { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: caption, color: muted, content: (str/concat @entity.queryCount " rows") },
-                    { type: table-view, entity: @entity.queryRows, look: dense, columns: (array/map @entity.queryColumns (fn c { key: @c, field: @c, label: @c, wrap: true })), emptyTitle: "No rows", emptyDescription: "" }] })] }
+                    { type: table-view, entity: (array/map (array/range (array/len @entity.queryRows)) (fn i (object/set (array/nth @entity.queryRows @i) "id" (str/concat "" @i)))), look: dense, itemClickEvent: QUERY_ROW_PICKED, columns: (array/map @entity.queryColumns (fn c { key: @c, field: @c, label: @c, wrap: true })), emptyTitle: "No rows", emptyDescription: "" }] })] }
               { type: stack, direction: horizontal, gap: lg, align: start, children: [
                 { type: card, className: "w-64 shrink-0", children: [{ type: stack, direction: vertical, gap: none, children: (array/concat
                   [{ type: typography, variant: caption, color: muted, content: "Tables" }]
@@ -281,11 +291,11 @@ orbital DbBoardOrbital {
                       { type: typography, variant: h4, content: @entity.table },
                       { type: table-view, entity: (array/filter @entity.columns (fn c (= @c.table @entity.table))), look: dense,
                         columns: [{ key: "position", field: "position", label: "#", width: "3rem" }, { key: "name", field: "name", label: "Column", className: "font-mono" }, { key: "type", field: "type", label: "Type" }, { key: "nullable", field: "nullable", label: "Null", width: "5rem" }],
-                        emptyTitle: "No columns", emptyDescription: "" },
+                        itemClickEvent: @config.columnOpenEvent, emptyTitle: "No columns", emptyDescription: "" },
                       (if (= (array/len (array/filter @entity.keys (fn k (= @k.table @entity.table)))) 0) null
                         { type: table-view, entity: (array/filter @entity.keys (fn k (= @k.table @entity.table))), look: dense,
                           columns: [{ key: "name", field: "name", label: "Key", className: "font-mono" }, { key: "columns", field: "columns", label: "Columns" }, { key: "refTable", field: "refTable", label: "References" }, { key: "onDelete", field: "onDelete", label: "On delete" }, { key: "validated", field: "validated", label: "Validated", format: badge }],
-                          emptyTitle: "No keys", emptyDescription: "" })] }] }),
+                          itemClickEvent: KEY_PICKED, emptyTitle: "No keys", emptyDescription: "" })] }] }),
                   (if (or (!= @entity.section "rows") (= @entity.table "")) null
                     { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
                       { type: stack, direction: horizontal, justify: between, align: center, children: [
@@ -295,7 +305,7 @@ orbital DbBoardOrbital {
                           { type: button, label: "Next", icon: "chevron-right", size: sm, variant: secondary, action: PAGE_NEXT, disabled: (< @entity.rowCount @config.pageSize) }] }] },
                       (if (and (= @entity.running "rows") (= (array/len @entity.rows) 0))
                         { type: skeleton, variant: table, rows: 6, columns: 4 }
-                        { type: table-view, entity: @entity.rows, look: dense, columns: (array/map @entity.rowColumns (fn c { key: @c, field: @c, label: @c, wrap: true })), emptyTitle: "No rows", emptyDescription: "This page of the table is empty." })] }] })] }] }))
+                        { type: table-view, entity: (array/map (array/range (array/len @entity.rows)) (fn i (object/set (array/nth @entity.rows @i) "id" (str/concat "" @i)))), look: dense, itemClickEvent: TABLE_ROW_PICKED, columns: (array/map @entity.rowColumns (fn c { key: @c, field: @c, label: @c, wrap: true })), emptyTitle: "No rows", emptyDescription: "This page of the table is empty." })] }] })] }] }))
         ]
       }
         @label "Body content tree"
@@ -350,6 +360,16 @@ orbital DbBoardOrbital {
         (set @entity.rows [])
         (when (= @entity.section "rows") (emit PAGE_ASKED { offset: 0 }))
         (render-ui main @config.bodyContent)
+      KEY_PICKED -> idle when (!= ?row.refTable "")
+        (set @entity.table ?row.refTable)
+        (set @entity.rows [])
+        (when (= @entity.section "rows") (emit PAGE_ASKED { offset: 0 }))
+        (render-ui main @config.bodyContent)
+      KEY_PICKED -> idle when (= ?row.refTable "")
+      TABLE_ROW_PICKED -> idle
+        (emit @config.rowOpenEvent { table: @entity.table, index: (default (str/to-number ?id) 0), cells: (let ((cur (default (array/nth @entity.rows (default (str/to-number ?id) 0)) {}))) (array/map @entity.rowColumns (fn c { column: @c, value: (default (object/get @cur @c) "") }))) })
+      QUERY_ROW_PICKED -> idle
+        (emit @config.rowOpenEvent { table: "", index: (default (str/to-number ?id) 0), cells: (let ((cur (default (array/nth @entity.queryRows (default (str/to-number ?id) 0)) {}))) (array/map @entity.queryColumns (fn c { column: @c, value: (default (object/get @cur @c) "") }))) })
       NODE_PICKED -> idle
         (set @entity.table ?id)
         (set @entity.rows [])
@@ -424,6 +444,10 @@ orbital DbBoardOrbital {
       QUERY_CLICKED -> internal { }
       PAGE_NEXT -> internal { }
       PAGE_PREV -> internal { }
+      @config.columnOpenEvent -> external { id : string!  row : DbbColumn! }
+        @description "A column row of the open table was clicked."
+      @config.rowOpenEvent -> external { table : string!  index : number!  cells : [DbbCell]! }
+        @description "A row of the open table, or of a query result, was clicked; index is its position on the shown page."
     }
 
     listens {
@@ -446,6 +470,10 @@ orbital DbBoardOrbital {
         @description "A database was picked."
       TABLE_PICKED { id : string! }
         @description "A table was picked in the list."
+      KEY_PICKED { id : string!  row : DbbKey! }
+      TABLE_ROW_PICKED { id : string!  row : DbbCellRowRef! }
+      QUERY_ROW_PICKED { id : string!  row : DbbCellRowRef! }
+        @description "A key row of the open table was clicked; a foreign key opens the table it references."
       NODE_PICKED { id : string! }
         @description "A table node of the schema graph was clicked."
     }

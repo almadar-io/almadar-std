@@ -466,6 +466,10 @@ orbital AgentMemoryOrbital {
     initial: browsing
 
     config {
+      rowOpenEvent : event = AGENT_MEMORY_OPENED
+        @label "On row click"
+        @description "Event a row click emits ({ id, row }); the host routes it to open the memory. Never empty: every row opens."
+        @tier "presentation"
       pageSize : number = 50
         @label "How many memories to fetch per page?"
         @description "Memories fetched from the server per page request, newest first; the list's own pager loads later pages through REFETCH_PAGE."
@@ -496,6 +500,7 @@ orbital AgentMemoryOrbital {
               type: typography
               variant: body
             })
+            itemClickEvent: @config.rowOpenEvent
             type: data-list
           }, {
             currentPage: @entity.page
@@ -535,6 +540,12 @@ orbital AgentMemoryOrbital {
     }
 
     emits {
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : AgentMemory!
+      }
+        @description "A memory row was clicked."
+        @tier "presentation"
       AgentMemoriesLoaded {
         data : [AgentMemory]!
         totalCount : number!
