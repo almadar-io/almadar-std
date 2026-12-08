@@ -6,10 +6,12 @@ app std-nav-stack [
 orbital NavStackOrbital {
   type TrailEntry = { href : string!, label : string, labelKey : MessageKey? }
   type TrailAncestor = { path : string!, page : string!, label : string }
+  type CrumbLink = { label : string!, href : string! }
 
   entity NavStack [runtime] {
     id : string!
     trail : [TrailEntry] @description "The trail walked so far, first visited first; the last entry is the current page." = []
+    tail : [TrailEntry] @description "The current page's own last crumb (the tab it opened at): none or one entry, kept beside the trail so back and revisits never see it. A route mount clears it." = []
   }
 
   trait NavStackTrail -> @rebindable NavStack [client] {
@@ -23,19 +25,23 @@ orbital NavStackOrbital {
               (do (set @entity.trail (if (< @at 0)
                 (array/append @base @own)
                 (array/append (array/take @base @at) (if (= (default ?crumb "") "") (array/nth @base @at) @own))))
-              (emit TRAIL { entries: @entity.trail })))))
+              (set @entity.tail [])
+              (emit TRAIL { entries: @entity.trail, tail: @entity.tail })))))
       BACK -> tracking when (>= (array/len @entity.trail) 2)
         (navigate (object/get (default (array/nth @entity.trail (- (array/len @entity.trail) 2)) { href: "/", label: "" }) href))
       CRUMB_NAV -> tracking
         (navigate ?href)
       RELABEL -> tracking when (and (or (!= (str/trim (default ?label "")) "") (!= ?labelKey null)) (> (array/len @entity.trail) 0))
-        (set @entity.trail (array/append (array/take @entity.trail (- (array/len @entity.trail) 1)) { href: (object/get (default (array/last @entity.trail) { href: "", label: "" }) href), label: (str/trim (default ?label "")), labelKey: ?labelKey }))
-        (emit TRAIL { entries: @entity.trail })
+        (let ((here (object/get (default (array/last @entity.trail) { href: "", label: "" }) href)))
+          (do (set @entity.trail (array/append (if (> (array/len (default ?parents [])) 0) (array/map (default ?parents []) (fn p { href: @p.href, label: @p.label })) (array/take @entity.trail (- (array/len @entity.trail) 1))) { href: @here, label: (str/trim (default ?label "")), labelKey: ?labelKey }))
+            (set @entity.tail (if (!= (str/trim (default ?tab "")) "") [{ href: @here, label: (str/trim (default ?tab "")) }] []))
+            (emit TRAIL { entries: @entity.trail, tail: @entity.tail })))
     }
 
     emits {
       TRAIL -> external {
         entries : [TrailEntry]!
+        tail : [TrailEntry]
       }
         @description "The trail after a route mount: every entry walked, the last the current page. A band that shows the trail or navigates back listens for it."
         @synonyms "navigation trail changed, breadcrumb trail"
@@ -56,8 +62,8 @@ orbital NavStackOrbital {
         @description "A trail level was picked: navigate to its href."
         @synonyms "breadcrumb click, jump to level"
         @tier "essential"
-      RELABEL { label : string  labelKey : MessageKey? }
-        @description "The current page's record has loaded: its name replaces the current crumb's label (a direct link otherwise shows only the page's generic label). A non-blank labelKey is a message key the band shows translated instead. A blank name with no key changes nothing."
+      RELABEL { label : string  labelKey : MessageKey?  parents : [CrumbLink]  tab : string }
+        @description "The current page's record has loaded: its name replaces the current crumb's label (a direct link otherwise shows only the page's generic label). A non-blank labelKey is a message key the band shows translated instead. A blank name with no key changes nothing. A non-empty parents list replaces the entries before the current one (the record's own ancestors); a non-blank tab (the id of the tab the page opened at) becomes the page's last crumb, kept beside the trail; the band names it."
         @synonyms "crumb name, record title crumb, name the breadcrumb"
         @tier "essential"
     }

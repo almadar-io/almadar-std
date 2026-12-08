@@ -1,0 +1,199 @@
+app std-film-recorder [
+  version: "1.0.0",
+  description: "std-film-recorder — records a person's click-through of the running page as replay steps. FILM_RECORD { film } follows the page with std-page-trace under the steps knob (EXEC-DIST-14) and writes each traced dispatch that began a seed as one FilmDispatch row { film, seq, at, steps } (the recorder runs in the browser beside the tracer and hands each dispatch to FilmDispatchWriter, which writes the row on the server), each step { entityId?, request } being the program/step request that replays it { orbital, trait, from, event, payload, now }; a dispatch that began no seed (a tick) writes nothing. FILM_STOP closes the trace and answers FILM_RECORDED { film, dispatches }. A trace that cannot open or a row that cannot be written answers FILM_RECORD_FAILED { film, error } and stops. The recorder listens to the tracer, so the kernel marks it an observer and its own work is never recorded. A small floating bar shows Record or Stop with the count of dispatches written. Subject-agnostic: it knows nothing of the page it records. The atom states no access policy of its own: the composing program declares who may read and write FilmDispatch rows."
+]
+;; @capabilities "record a click-through of the running page as replay steps"
+uses PageTrace from "std/behaviors/std-page-trace"
+
+type FilmJson = string | number | boolean | [FilmJson?] | Map string FilmJson?
+type FilmStepRequest = { orbital : string!, trait : string!, from : string!, event : string!, payload : Map string FilmJson?, now : number? }
+type FilmStep = { entityId : string?, request : FilmStepRequest! }
+type FilmTracedOutcome = { trait : string!, from : string!, to : string! }
+type FilmTracedDispatch = { seq : number!, outcomes : [FilmTracedOutcome]!, steps : [FilmStep]? }
+
+orbital FilmRecorderOrbital {
+  entity FilmDispatch [persistent: film_dispatches] {
+    @create none "A substrate atom: the composing program decides who may record, so this atom states no creator of its own."
+    @read none "A substrate atom: the composing program scopes who reads the recorded films."
+    id : string!
+    film : string @description "The film this dispatch was recorded for." = ""
+    seq : number @description "The dispatch's sequence number on the kernel that traced it." = 0
+    at : number @description "The stamp of the dispatch's first step (EXEC-SEED-1), which orders and times the replay." = 0
+    steps : [FilmStep] @description "Every seed the dispatch began, as the program/step request that replays it." = []
+  }
+
+  entity FilmRecording [runtime] {
+    id : string!
+    film : string = ""
+    dispatches : number = 0
+    error : string = ""
+  }
+
+  trait FilmRecorder -> FilmRecording [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui floating { type: button, label: "Record", icon: circle, action: FILM_RECORD_CLICKED, variant: secondary })
+      FILM_RECORD_CLICKED -> recording
+        (set @entity.film (str/concat "film-" @now))
+        (set @entity.dispatches 0)
+        (set @entity.error "")
+        (emit FILM_TRACE_OPEN { key: "film-recorder" })
+        (render-ui floating { type: button, label: "Stop (0)", icon: square, action: FILM_STOP, variant: danger })
+      FILM_RECORD -> recording
+        (set @entity.film ?film)
+        (set @entity.dispatches 0)
+        (set @entity.error "")
+        (emit FILM_TRACE_OPEN { key: "film-recorder" })
+        (render-ui floating { type: button, label: "Stop (0)", icon: square, action: FILM_STOP, variant: danger })
+    }
+
+    state recording {
+      INIT -> idle
+        (emit FILM_TRACE_CLOSE {})
+        (render-ui floating { type: button, label: "Record", icon: circle, action: FILM_RECORD_CLICKED, variant: secondary })
+      FILM_TRACED -> recording
+        (if (> (array/len (default ?dispatch.steps [])) 0)
+          (emit FILM_DISPATCH { film: @entity.film, seq: ?dispatch.seq, at: (default (object/get (object/get (array/first (default ?dispatch.steps [])) request) now) 0), steps: (default ?dispatch.steps []) })
+          null)
+      FILM_DISPATCH_WRITTEN -> recording
+        (set @entity.dispatches (+ @entity.dispatches 1))
+        (render-ui floating { type: button, label: (str/concat "Stop (" @entity.dispatches ")"), icon: square, action: FILM_STOP, variant: danger })
+      FILM_STOP -> idle
+        (emit FILM_TRACE_CLOSE {})
+        (emit FILM_RECORDED { film: @entity.film, dispatches: @entity.dispatches })
+        (render-ui floating { type: button, label: "Record", icon: circle, action: FILM_RECORD_CLICKED, variant: secondary })
+      FILM_TRACE_FAILED -> idle
+        (emit FILM_TRACE_CLOSE {})
+        (set @entity.error ?error)
+        (emit FILM_RECORD_FAILED { film: @entity.film, error: ?error })
+        (render-ui floating { type: button, label: "Record", icon: circle, action: FILM_RECORD_CLICKED, variant: secondary })
+      FILM_DISPATCH_FAILED -> idle
+        (emit FILM_TRACE_CLOSE {})
+        (set @entity.error ?error)
+        (emit FILM_RECORD_FAILED { film: @entity.film, error: ?error })
+        (render-ui floating { type: button, label: "Record", icon: circle, action: FILM_RECORD_CLICKED, variant: secondary })
+    }
+
+    emits {
+      FILM_TRACE_OPEN -> internal {
+        key : string!
+      }
+        @tier "internal"
+      FILM_TRACE_CLOSE -> internal {
+      }
+        @tier "internal"
+      FILM_RECORDED -> external {
+        film : string!
+        dispatches : number!
+      }
+        @description "Recording stopped: the film's dispatches are written."
+        @tier "domain"
+      FILM_RECORD_FAILED -> external {
+        film : string!
+        error : string!
+      }
+        @description "The trace could not open or a row could not be written; recording stopped."
+        @tier "domain"
+      FILM_DISPATCH -> internal {
+        film : string!
+        seq : number!
+        at : number!
+        steps : [FilmStep]!
+      }
+        @description "One traced dispatch with its replay steps, for the writer to keep as a row."
+        @tier "internal"
+    }
+
+    listens {
+      FILM_RECORD -> input {
+        film : string!
+      }
+        @description "Start recording the running page under this film's name."
+        @synonyms "record the page, start a film, capture a demo"
+      FILM_RECORD_CLICKED
+        @description "The Record button: start recording under a film named from the time."
+        @tier "internal"
+      FILM_STOP
+        @description "The Stop button: stop recording and close the trace."
+        @tier "internal"
+      FilmRecorderPageTrace.PAGE_TRACED -> FILM_TRACED
+      FilmRecorderPageTrace.PAGE_TRACE_FAILED -> FILM_TRACE_FAILED
+      FILM_TRACED {
+        key : string!
+        dispatch : FilmTracedDispatch!
+      }
+        @description "One traced dispatch, with its replay steps."
+        @tier "internal"
+      FILM_TRACE_FAILED {
+        key : string!
+        error : string!
+      }
+        @tier "internal"
+      FilmDispatchWriter.FILM_DISPATCH_WRITTEN -> FILM_DISPATCH_WRITTEN
+      FilmDispatchWriter.FILM_DISPATCH_FAILED -> FILM_DISPATCH_FAILED
+      FILM_DISPATCH_WRITTEN
+        @tier "internal"
+      FILM_DISPATCH_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  ;; the recorder runs beside the tracer in the browser; rows are written on the server
+  trait FilmDispatchWriter -> FilmDispatch {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      FILM_WRITE -> ready
+        (persist create FilmDispatch { film: ?film, seq: ?seq, at: ?at, steps: ?steps } { emit: { success: FILM_ROW_WRITTEN, failure: FILM_ROW_FAILED } })
+      FILM_ROW_WRITTEN -> ready
+        (emit FILM_DISPATCH_WRITTEN {})
+      FILM_ROW_FAILED -> ready
+        (emit FILM_DISPATCH_FAILED { error: ?error })
+    }
+
+    emits {
+      FILM_DISPATCH_WRITTEN -> internal {
+      }
+        @tier "internal"
+      FILM_DISPATCH_FAILED -> internal {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      FilmRecorder.FILM_DISPATCH -> FILM_WRITE
+      FILM_WRITE {
+        film : string!
+        seq : number!
+        at : number!
+        steps : [FilmStep]!
+      }
+        @description "Keep one traced dispatch as a FilmDispatch row."
+        @tier "internal"
+      FILM_ROW_WRITTEN
+        @tier "internal"
+      FILM_ROW_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  trait FilmRecorderPageTrace = PageTrace.traits.PageTrace {
+    config {
+      steps: true
+    }
+    listens {
+      FilmRecorder.FILM_TRACE_OPEN -> PAGE_TRACE_OPEN
+      FilmRecorder.FILM_TRACE_CLOSE -> PAGE_TRACE_CLOSE
+    }
+  }
+
+  page "/film-recorder" as FilmRecorderPage -> FilmRecorder, FilmRecorderPageTrace, FilmDispatchWriter
+}

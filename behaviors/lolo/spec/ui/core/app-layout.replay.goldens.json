@@ -1453,6 +1453,281 @@
           }
         }
       ]
+    },
+    {
+      "id": "a counted nav item shows the count a page reported as its badge",
+      "note": "NAV_COUNTED names a nav item's href and the number waiting; that item (only) carries it as its badge",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NAV_COUNTED",
+          "entity": { "id": "e" },
+          "payload": { "href": "/approvals", "count": 6 },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "rendered": [{ "slot": "main", "props": { "children.0.navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals", "badge": 6 }] } }]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control a zero count leaves the nav item without a badge",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NAV_COUNTED",
+          "entity": { "id": "e" },
+          "payload": { "href": "/approvals", "count": 0 },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "rendered": [{ "slot": "main", "props": { "children.0.navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }] } }]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control a count for a href no nav item has badges nothing",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NAV_COUNTED",
+          "entity": { "id": "e" },
+          "payload": { "href": "/elsewhere", "count": 4 },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "rendered": [{ "slot": "main", "props": { "children.0.navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }] } }]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "a nav count source reads its entity when the layout mounts",
+      "note": "navCountHref names the item and navCountEntity the rows it counts; the layout reads them itself, on every page it frames",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }],
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread",
+        "navCountField": "status",
+        "navCountValue": "submitted",
+        "navCountOwnerField": "requestedBy"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "INIT",
+          "entity": { "id": "e" },
+          "payload": {},
+          "identity": { "id": "u1", "role": "member" },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "effects": [
+              { "type": "fetch", "arg0": "AppLayoutData" },
+              { "type": "render-ui" },
+              {
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "fetch",
+                    "arg1": {
+                      "limit": 500,
+                      "filter": ["and", ["or", ["=", "status", ""], ["=", ["object/get", "@entity", "status"], "submitted"]], ["or", ["=", "requestedBy", ""], ["!=", ["object/get", "@entity", "requestedBy"], "@user.id"]]],
+                      "emit": { "failure": "NavCountFailed", "success": "NavCountRowsLoaded" }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a layout with no nav count source reads nothing extra",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }]
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "INIT",
+          "entity": { "id": "e" },
+          "payload": {},
+          "expect": { "fired": true, "state": "composing", "effects": [{ "type": "fetch", "arg0": "AppLayoutData" }, { "type": "render-ui" }] }
+        }
+      ]
+    },
+    {
+      "id": "the rows the count source read are the counted item's badge",
+      "note": "the read already left out rows that are not submitted and the viewer's own (see the mount case), so its two rows are the count",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }],
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread",
+        "navCountField": "status",
+        "navCountValue": "submitted",
+        "navCountOwnerField": "requestedBy"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NavCountRowsLoaded",
+          "entity": { "id": "e" },
+          "payload": {
+            "data": [
+              { "id": "a1", "status": "submitted", "requestedBy": "u2" },
+              { "id": "a4", "status": "submitted", "requestedBy": "u3" }
+            ]
+          },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "rendered": [{ "slot": "main", "props": { "children.0.navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals", "badge": 2 }] } }]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control no row read for the count source leaves the item without a badge",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }],
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread",
+        "navCountField": "status",
+        "navCountValue": "submitted",
+        "navCountOwnerField": "requestedBy"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NavCountRowsLoaded",
+          "entity": { "id": "e" },
+          "payload": { "data": [] },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "rendered": [{ "slot": "main", "props": { "children.0.navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }] } }]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control a nav count source with no field or owner named counts every row it read",
+      "config": {
+        "navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals" }],
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "NavCountRowsLoaded",
+          "entity": { "id": "e" },
+          "payload": { "data": [{ "id": "a1" }, { "id": "a2" }, { "id": "a3" }] },
+          "expect": {
+            "fired": true,
+            "state": "composing",
+            "rendered": [{ "slot": "main", "props": { "children.0.navItems": [{ "label": "Home", "href": "/" }, { "label": "Approvals", "href": "/approvals", "badge": 3 }] } }]
+          },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "sign-out-shows-the-declared-notice-to-a-listed-role",
+      "config": { "signOutNotice": "Signed out.", "signOutNoticeRoles": ["external_contractor"] },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SIGN_OUT",
+          "entity": { "id": "e" },
+          "identity": { "id": "u1", "role": "external_contractor" },
+          "payload": {},
+          "expect": { "fired": true, "state": "composing", "effects": [{ "type": "when", "status": "executed" }] }
+        }
+      ]
+    },
+    {
+      "id": "control-sign-out-notice-skips-a-role-not-listed",
+      "config": { "signOutNotice": "Signed out.", "signOutNoticeRoles": ["external_contractor"] },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SIGN_OUT",
+          "entity": { "id": "e" },
+          "identity": { "id": "u2", "role": "team_member" },
+          "payload": {},
+          "expect": { "fired": true, "state": "composing", "effects": [{ "type": "when", "status": "skipped" }] }
+        }
+      ]
+    },
+    {
+      "id": "control-sign-out-without-notice-shows-none",
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "from": "composing",
+          "event": "SIGN_OUT",
+          "entity": { "id": "e" },
+          "payload": {},
+          "expect": { "fired": true, "state": "composing", "effects": [{ "type": "when", "status": "skipped" }] }
+        }
+      ]
+    },
+    {
+      "id": "account-menu-caption-replaces-the-email",
+      "config": { "viewerName": "Mia", "viewerEmail": "mia@example.test", "viewerCaption": "Contractor" },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": { "fired": true, "rendered": [{ "slot": "main", "props": { "children.0.user.email": "Contractor" } }] },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control-account-menu-without-caption-keeps-the-email",
+      "config": { "viewerName": "Mia", "viewerEmail": "mia@example.test" },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": { "fired": true, "rendered": [{ "slot": "main", "props": { "children.0.user.email": "mia@example.test" } }] },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
     }
   ]
 }

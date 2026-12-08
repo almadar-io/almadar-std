@@ -105,6 +105,7 @@ orbital SignatureSessionOrbital {
             }]
             itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: data-grid
+            itemClickEvent: SESSION_PICKED
           }, {
             currentPage: @entity.page
             pageChangeEvent: REFETCH_PAGE
@@ -148,6 +149,8 @@ orbital SignatureSessionOrbital {
     }
 
     state browsing {
+      SESSION_PICKED -> browsing
+        (emit SIGNATURE_SESSION_OPENED { id: ?id, row: ?row })
       REFETCH_PAGE -> loading
         (set @entity.page ?page)
         (fetch SignatureSession {
@@ -202,6 +205,13 @@ orbital SignatureSessionOrbital {
     }
 
     emits {
+      SIGNATURE_SESSION_OPENED -> external {
+        id : string!
+        row : SignatureSession!
+      }
+        @description "A signature request's row was clicked: the host opens that request."
+        @synonyms "open request, view signature"
+        @tier "domain"
       CREATE
         @description "Indicates a new signature request has been initiated."
         @synonyms "new, initiate, start, begin"
@@ -255,6 +265,11 @@ orbital SignatureSessionOrbital {
         @description "Indicates failure to load a signature session."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+      SESSION_PICKED {
+        id : string!
+        row : SignatureSession!
+      }
+        @tier "presentation"
       SignatureSessionPersistor.SESSION_CREATED -> INIT
       SignatureSessionPersistor.SESSION_RESENT -> INIT
       SignatureSessionPersistor.SESSION_DELETED -> INIT

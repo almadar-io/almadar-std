@@ -1,0 +1,102 @@
+{
+ "atom": "flow/atoms/std-share-link-review.lolo",
+ "trait": "ColleagueGate",
+ "note": "The made or refused colleague link leaves the gate under its own event names, never the generic token events.",
+ "cases": [
+  {
+   "id": "PF-CL-05.01 the gate relays the made colleague link under its own event name",
+   "steps": [
+    {
+     "trait": "ColleagueGate",
+     "from": "idle",
+     "event": "MINT_SEEN",
+     "payload": {
+      "key": "colleague",
+      "token": "ctok",
+      "id": "i1"
+     },
+     "entity": {
+      "id": "r",
+      "email": "a@b.test",
+      "invitedBy": "T",
+      "tokenId": "h"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "COLLEAGUE_LINK_MINTED",
+        "payload": {
+         "key": "colleague",
+         "token": "ctok"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "PF-CL-05.01 control a link minted for another key is not relayed",
+   "steps": [
+    {
+     "trait": "ColleagueGate",
+     "from": "idle",
+     "event": "MINT_SEEN",
+     "payload": {
+      "key": "review",
+      "token": "x",
+      "id": "i2"
+     },
+     "entity": {
+      "id": "r",
+      "email": "a@b.test",
+      "invitedBy": "T",
+      "tokenId": "h"
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle",
+      "neverEmits": [
+       "COLLEAGUE_LINK_MINTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "PF-CL-05.03 a refused colleague link is relayed as refused",
+   "steps": [
+    {
+     "trait": "ColleagueGate",
+     "from": "idle",
+     "event": "MINT_REFUSED_SEEN",
+     "payload": {
+      "key": "colleague",
+      "code": "x",
+      "message": "m"
+     },
+     "entity": {
+      "id": "r",
+      "email": "a@b.test",
+      "invitedBy": "T",
+      "tokenId": "h"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "COLLEAGUE_LINK_REFUSED",
+        "payload": {
+         "key": "colleague"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

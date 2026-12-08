@@ -436,6 +436,132 @@
    ]
   },
   {
+   "id": "crumb-tab-names-the-opened-tab-as-the-last-crumb",
+   "note": "PF-MG-08.05 / 19.01",
+   "config": {
+    "namesCrumb": true,
+    "crumbTab": true,
+    "recordLook": "workspace",
+    "tabs": [
+     { "id": "work", "label": "Work", "fields": ["content"] },
+     { "id": "budget", "label": "Budget", "fields": ["status"] }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": { "id": "r1", "name": "n", "openTab": "budget" },
+     "event": "RecordItemLoaded",
+     "payload": { "data": { "id": "r1", "name": "Mlinar Bakery", "content": "", "status": "active" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "CRUMB_LABEL", "payload": { "label": "Mlinar Bakery", "tab": "budget" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-crumb-tab-off-names-no-tab",
+   "config": {
+    "namesCrumb": true,
+    "recordLook": "workspace",
+    "tabs": [
+     { "id": "budget", "label": "Budget", "fields": ["status"] }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": { "id": "r1", "name": "n", "openTab": "budget" },
+     "event": "RecordItemLoaded",
+     "payload": { "data": { "id": "r1", "name": "Mlinar Bakery", "content": "", "status": "active" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "CRUMB_LABEL", "payload": { "label": "Mlinar Bakery", "tab": "" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "edge-crumb-tab-with-no-opened-tab-names-none",
+   "config": {
+    "namesCrumb": true,
+    "crumbTab": true,
+    "recordLook": "workspace",
+    "tabs": [
+     { "id": "budget", "label": "Budget", "fields": ["status"] }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": { "id": "r1", "name": "n", "openTab": "" },
+     "event": "RecordItemLoaded",
+     "payload": { "data": { "id": "r1", "name": "Mlinar Bakery", "content": "", "status": "active" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "CRUMB_LABEL", "payload": { "label": "Mlinar Bakery", "tab": "" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "crumb-parents-come-from-the-loaded-row",
+   "note": "PF-MG-15.01: the project's client is the crumb before the project",
+   "config": {
+    "namesCrumb": true,
+    "crumbParents": [{ "label": "Aria Hotels", "href": "/clients/c9" }]
+   },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": { "id": "r1", "name": "n" },
+     "event": "RecordItemLoaded",
+     "payload": { "data": { "id": "r1", "name": "Spring campaign", "content": "", "status": "active" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "CRUMB_LABEL", "payload": { "label": "Spring campaign", "parents": [{ "label": "Aria Hotels", "href": "/clients/c9" }] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-crumb-parents-sends-an-empty-list",
+   "config": { "namesCrumb": true },
+   "steps": [
+    {
+     "trait": "RecordItemDetail",
+     "from": "loading",
+     "entity": { "id": "r1", "name": "n" },
+     "event": "RecordItemLoaded",
+     "payload": { "data": { "id": "r1", "name": "Spring campaign", "content": "", "status": "active" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "CRUMB_LABEL", "payload": { "label": "Spring campaign", "parents": [] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "init-with-a-tab-opens-the-record-at-that-tab",
    "config": {
     "recordLook": "workspace",

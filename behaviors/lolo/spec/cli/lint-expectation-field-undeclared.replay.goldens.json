@@ -568,6 +568,116 @@
       ]
     },
     {
+      "id": "an-expectation-on-the-orbitals-own-entity-is-satisfied-by-the-entity",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "TestApp",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "CheckoutOrbital",
+                  "entity": {
+                    "name": "OrderRecord",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Checkout",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ASK",
+                            "effects": [
+                              [
+                                "persist",
+                                "create",
+                                "OrderRecord",
+                                {
+                                  "status": "placed",
+                                  "total": 5
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [],
+                  "expects": [
+                    {
+                      "kind": "entity",
+                      "name": "OrderRecord",
+                      "shape": [
+                        {
+                          "name": "status",
+                          "type": "string"
+                        },
+                        {
+                          "name": "totalAmount",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintExpectationFieldUndeclared"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "expectation-field-undeclared",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintExpectationFieldUndeclared"
+        }
+      ]
+    },
+    {
       "id": "control-an-existence-only-expectation-opts-out",
       "steps": [
         {

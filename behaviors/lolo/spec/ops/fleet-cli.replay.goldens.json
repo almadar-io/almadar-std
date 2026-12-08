@@ -478,7 +478,7 @@
         "event": "FLEET_ANSWERED",
         "payload": {
          "status": 400,
-         "body": "usage: deploy [--target box|local] [--only <app>[,<app>…]] [--runtime]\n       preview <file> [--name <name>] [--target box|local]\n       stop <name> [--target box|local]"
+         "body": "usage: deploy [--target box|local] [--only <app>[,<app>…]] [--runtime]\n       preview <file> [--name <name>] [--app <app>] [--target box|local]\n       stop <name> [--target box|local]"
         }
        }
       ]
@@ -4884,6 +4884,465 @@
        }
       ],
       "neverEmits": [
+       "FLEET_RUNTIME_BUILD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "preview --app takes that app's env, secrets, database and auth on the target, and no Firestore database of its own",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "shop-site",
+      "staticDir": "",
+      "env": {
+       "FIRESTORE_DATABASE_ID": "shopdb",
+       "X": "1"
+      },
+      "firestoreDatabase": "shopdb"
+     },
+     {
+      "name": "blog",
+      "program": "p/blog.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     },
+     {
+      "name": "learn",
+      "program": "p/learn.lolo",
+      "site": "",
+      "staticDir": "static/learn",
+      "env": {
+       "AUTH_PROVIDER": "oidc",
+       "OIDC_AUDIENCE": "learn"
+      },
+      "firestoreDatabase": "",
+      "database": "learn",
+      "secrets": {
+       "POSTGRES_PASSWORD": "box-pg.key"
+      },
+      "auth": {
+       "issuer": "https://auth.example.test",
+       "googleClientId": "g"
+      },
+      "clientOrigin": "https://learn.example.test",
+      "origins": [
+       "https://learn.example.test"
+      ],
+      "targets": [
+       {
+        "name": "local",
+        "env": {
+         "OIDC_ISSUER_URL": "http://auth.localhost:8088"
+        },
+        "secrets": {
+         "POSTGRES_PASSWORD": "local-pg.key"
+        },
+        "auth": {
+         "issuer": "http://auth.localhost:8088",
+         "googleClientId": "g"
+        },
+        "clientOrigin": "http://learn.localhost:8088",
+        "origins": [
+         "http://learn.localhost:8088"
+        ]
+       }
+      ]
+     }
+    ],
+    "targets": [
+     {
+      "name": "box",
+      "env": {},
+      "indexes": true
+     },
+     {
+      "name": "local",
+      "env": {
+       "FIRESTORE_AUTH": "emulator",
+       "FIRESTORE_DATABASE_ID": "(default)"
+      },
+      "indexes": false,
+      "preview": {
+       "orb": "orb-dev",
+       "stage": "/w/preview",
+       "origin": "http://{name}.localhost:5065",
+       "env": {
+        "FIRESTORE_PROJECT_ID": "demo"
+       },
+       "stopSteps": [
+        "rm -rf \"/srv/apps/$1\""
+       ],
+       "server": "std/net/std-http-server.lolo"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_ARGS_DONE",
+     "from": "ready",
+     "payload": {
+      "stage": "fleet",
+      "flags": {
+       "name": [
+        "film"
+       ],
+       "app": [
+        "learn"
+       ]
+      },
+      "positionals": [
+       "preview",
+       "/w/film.lolo"
+      ],
+      "errors": [],
+      "words": []
+     },
+     "expect": {
+      "neverEmits": [
+       "FLEET_DEPLOY"
+      ],
+      "entity": {
+       "apps": [
+        {
+         "name": "preview-film",
+         "program": "/w/preview/preview-film.orb",
+         "site": "preview-film",
+         "staticDir": "static/learn",
+         "env": {
+          "AUTH_PROVIDER": "oidc",
+          "OIDC_AUDIENCE": "learn",
+          "FIRESTORE_AUTH": "emulator",
+          "FIRESTORE_DATABASE_ID": "(default)",
+          "OIDC_ISSUER_URL": "http://auth.localhost:8088",
+          "FIRESTORE_PROJECT_ID": "demo"
+         },
+         "secrets": {
+          "POSTGRES_PASSWORD": "local-pg.key"
+         },
+         "database": "learn",
+         "auth": {
+          "issuer": "http://auth.localhost:8088",
+          "googleClientId": "g",
+          "app": "learn"
+         },
+         "firestoreDatabase": "",
+         "origins": []
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a preview whose app carries secrets reads them before it deploys",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "shop-site",
+      "staticDir": "",
+      "env": {
+       "FIRESTORE_DATABASE_ID": "shopdb",
+       "X": "1"
+      },
+      "firestoreDatabase": "shopdb"
+     },
+     {
+      "name": "blog",
+      "program": "p/blog.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     },
+     {
+      "name": "learn",
+      "program": "p/learn.lolo",
+      "site": "",
+      "staticDir": "static/learn",
+      "env": {
+       "AUTH_PROVIDER": "oidc",
+       "OIDC_AUDIENCE": "learn"
+      },
+      "firestoreDatabase": "",
+      "database": "learn",
+      "secrets": {
+       "POSTGRES_PASSWORD": "box-pg.key"
+      },
+      "auth": {
+       "issuer": "https://auth.example.test",
+       "googleClientId": "g"
+      },
+      "clientOrigin": "https://learn.example.test",
+      "origins": [
+       "https://learn.example.test"
+      ],
+      "targets": [
+       {
+        "name": "local",
+        "env": {
+         "OIDC_ISSUER_URL": "http://auth.localhost:8088"
+        },
+        "secrets": {
+         "POSTGRES_PASSWORD": "local-pg.key"
+        },
+        "auth": {
+         "issuer": "http://auth.localhost:8088",
+         "googleClientId": "g"
+        },
+        "clientOrigin": "http://learn.localhost:8088",
+        "origins": [
+         "http://learn.localhost:8088"
+        ]
+       }
+      ]
+     }
+    ],
+    "targets": [
+     {
+      "name": "box",
+      "env": {},
+      "indexes": true
+     },
+     {
+      "name": "local",
+      "env": {
+       "FIRESTORE_AUTH": "emulator",
+       "FIRESTORE_DATABASE_ID": "(default)"
+      },
+      "indexes": false,
+      "preview": {
+       "orb": "orb-dev",
+       "stage": "/w/preview",
+       "origin": "http://{name}.localhost:5065",
+       "env": {
+        "FIRESTORE_PROJECT_ID": "demo"
+       },
+       "stopSteps": [
+        "rm -rf \"/srv/apps/$1\""
+       ],
+       "server": "std/net/std-http-server.lolo"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RUNTIME_BUILT",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "link": "http://film.localhost:5065",
+      "apps": [
+       {
+        "name": "preview-film",
+        "program": "/w/preview/preview-film.orb",
+        "site": "preview-film",
+        "staticDir": "static/learn",
+        "env": {
+         "AUTH_PROVIDER": "oidc",
+         "OIDC_AUDIENCE": "learn",
+         "FIRESTORE_AUTH": "emulator",
+         "FIRESTORE_DATABASE_ID": "(default)",
+         "OIDC_ISSUER_URL": "http://auth.localhost:8088",
+         "FIRESTORE_PROJECT_ID": "demo"
+        },
+        "secrets": {
+         "POSTGRES_PASSWORD": "local-pg.key"
+        },
+        "database": "learn",
+        "auth": {
+         "issuer": "http://auth.localhost:8088",
+         "googleClientId": "g",
+         "app": "learn"
+        },
+        "firestoreDatabase": "",
+        "origins": []
+       }
+      ],
+      "preview": {
+       "file": "/w/film.lolo",
+       "app": "preview-film",
+       "stage": "/w/preview",
+       "orb": "orb-dev",
+       "server": "std/net/std-http-server.lolo"
+      }
+     },
+     "payload": {
+      "requestId": "preview-film",
+      "outputs": [
+       ""
+      ],
+      "rawOuts": [
+       ""
+      ],
+      "codes": [
+       0
+      ],
+      "failures": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_APP_SECRETS_START",
+        "payload": {}
+       },
+       {
+        "event": "FLEET_APP_SECRET_NEXT",
+        "payload": {
+         "left": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_DEPLOY"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: preview --app naming no app is refused",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "shop-site",
+      "staticDir": "",
+      "env": {
+       "FIRESTORE_DATABASE_ID": "shopdb",
+       "X": "1"
+      },
+      "firestoreDatabase": "shopdb"
+     },
+     {
+      "name": "blog",
+      "program": "p/blog.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     },
+     {
+      "name": "learn",
+      "program": "p/learn.lolo",
+      "site": "",
+      "staticDir": "static/learn",
+      "env": {
+       "AUTH_PROVIDER": "oidc",
+       "OIDC_AUDIENCE": "learn"
+      },
+      "firestoreDatabase": "",
+      "database": "learn",
+      "secrets": {
+       "POSTGRES_PASSWORD": "box-pg.key"
+      },
+      "auth": {
+       "issuer": "https://auth.example.test",
+       "googleClientId": "g"
+      },
+      "clientOrigin": "https://learn.example.test",
+      "origins": [
+       "https://learn.example.test"
+      ],
+      "targets": [
+       {
+        "name": "local",
+        "env": {
+         "OIDC_ISSUER_URL": "http://auth.localhost:8088"
+        },
+        "secrets": {
+         "POSTGRES_PASSWORD": "local-pg.key"
+        },
+        "auth": {
+         "issuer": "http://auth.localhost:8088",
+         "googleClientId": "g"
+        },
+        "clientOrigin": "http://learn.localhost:8088",
+        "origins": [
+         "http://learn.localhost:8088"
+        ]
+       }
+      ]
+     }
+    ],
+    "targets": [
+     {
+      "name": "box",
+      "env": {},
+      "indexes": true
+     },
+     {
+      "name": "local",
+      "env": {
+       "FIRESTORE_AUTH": "emulator",
+       "FIRESTORE_DATABASE_ID": "(default)"
+      },
+      "indexes": false,
+      "preview": {
+       "orb": "orb-dev",
+       "stage": "/w/preview",
+       "origin": "http://{name}.localhost:5065",
+       "env": {
+        "FIRESTORE_PROJECT_ID": "demo"
+       },
+       "stopSteps": [
+        "rm -rf \"/srv/apps/$1\""
+       ],
+       "server": "std/net/std-http-server.lolo"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_ARGS_DONE",
+     "from": "ready",
+     "payload": {
+      "stage": "fleet",
+      "flags": {
+       "name": [
+        "film"
+       ],
+       "app": [
+        "nope"
+       ]
+      },
+      "positionals": [
+       "preview",
+       "/w/film.lolo"
+      ],
+      "errors": [],
+      "words": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "error: no app named nope (apps: shop, blog, learn)"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_DEPLOY",
        "FLEET_RUNTIME_BUILD"
       ]
      }

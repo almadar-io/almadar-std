@@ -1,0 +1,985 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "orbital": "ShareLinkReviewOrbital",
+  "trait": "ReviewLinkGuest",
+  "note": "Shortcut links under a waiting hub request, a set of files as tiles with their comment counts, version buttons and the decision history in a drawer; each with its default-config control.",
+  "cases": [
+    {
+      "id": "a waiting request offers shortcut links to comment, ask for changes and approve",
+      "config": {
+        "shortcuts": true
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "viewTitle": "Aria Hotels",
+        "requests": [
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "kind": "creative",
+            "title": "Banner",
+            "description": "",
+            "status": "waiting",
+            "decision": "none",
+            "body": "",
+            "mediaUrl": "/b.png",
+            "mediaType": "image",
+            "openPath": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "hub",
+          "event": "HUB_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "hub",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.1.children.2.children.0.label": "Comment on an image",
+                  "children.1.children.1.children.2.children.2.label": "Approve a version"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a hub without the shortcuts knob refuses a shortcut and stays on the hub",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "requests": [
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "status": "waiting",
+            "decision": "none",
+            "openPath": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "hub",
+          "event": "SHORTCUT_OPEN",
+          "payload": {
+            "itemId": "banner",
+            "moment": "comment"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a shortcut opens the request on its review page at that moment without leaving the page",
+      "config": {
+        "shortcuts": true
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "requests": [
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "status": "waiting",
+            "decision": "none",
+            "openPath": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "hub",
+          "event": "SHORTCUT_OPEN",
+          "payload": {
+            "itemId": "banner",
+            "moment": "comment"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loadingItem",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewRequest"
+              }
+            ],
+            "entity": {
+              "wantedItem": "banner",
+              "moment": "comment"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a request that is not waiting has no shortcut",
+      "config": {
+        "shortcuts": true
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "requests": [
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "status": "done",
+            "decision": "approved",
+            "openPath": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "hub",
+          "event": "SHORTCUT_OPEN",
+          "payload": {
+            "itemId": "banner",
+            "moment": "approve"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "the comment moment starts placing a pin once the item is open",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "viewTitle": "Banner",
+        "viewMediaUrl": "/b.png",
+        "viewMediaType": "image",
+        "viewSubject": "r1",
+        "viewOpen": true,
+        "viewVersion": 1,
+        "moment": "comment",
+        "files": []
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "MOMENT_APPLY",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "placing": true,
+              "moment": ""
+            },
+            "emits": [
+              {
+                "event": "PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control the changes moment leaves the page as it opened",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "viewTitle": "Banner",
+        "viewMediaUrl": "/b.png",
+        "viewMediaType": "image",
+        "viewSubject": "r1",
+        "viewOpen": true,
+        "viewVersion": 1,
+        "moment": "changes",
+        "files": []
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "MOMENT_APPLY",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "moment": ""
+            },
+            "neverEmits": [
+              "PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "decisions arriving with a moment ask the page to apply it",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "prevId": "",
+        "moment": "comment",
+        "files": []
+      },
+      "steps": [
+        {
+          "from": "loadingDecisions",
+          "event": "DECISIONS_READ",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "PAINT"
+              },
+              {
+                "event": "LINK_PINS_ASK",
+                "payload": {
+                  "subjects": [
+                    "r1"
+                  ]
+                }
+              },
+              {
+                "event": "MOMENT_APPLY"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a set of files shows each file as its own tile with its comment count",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "viewTitle": "Banner set",
+        "viewMediaType": "none",
+        "viewSubject": "r1",
+        "viewOpen": true,
+        "viewVersion": 1,
+        "viewFileId": "",
+        "files": [
+          {
+            "id": "f1",
+            "name": "banner-1200x628.png",
+            "url": "/1.png",
+            "mediaType": "image"
+          },
+          {
+            "id": "f2",
+            "name": "banner-story.mp4",
+            "url": "/s.mp4",
+            "mediaType": "video"
+          }
+        ],
+        "pins": [
+          {
+            "subject": "r1:f1",
+            "pins": [
+              {
+                "id": "p1",
+                "x": 1,
+                "y": 2,
+                "time": 0,
+                "label": "1 Logo",
+                "resolved": false
+              },
+              {
+                "id": "p2",
+                "x": 3,
+                "y": 4,
+                "time": 0,
+                "label": "2 Headline",
+                "resolved": false
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.0.children.0.label": "banner-1200x628.png",
+                  "children.2.children.0.children.1.label": "2 comments",
+                  "children.2.children.1.children.0.label": "banner-story.mp4",
+                  "children.2.children.1.children.1.label": "0 comments"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a request of one file shows the file itself and no tiles",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "viewTitle": "Banner",
+        "viewMediaUrl": "/b.png",
+        "viewMediaType": "image",
+        "viewSubject": "r1",
+        "viewOpen": true,
+        "viewVersion": 1,
+        "files": []
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.3.type": "annotated-media",
+                  "children.3.src": "/b.png"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "clicking a tile opens that file for commenting under its own pins",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "viewTitle": "Banner set",
+        "viewMediaType": "none",
+        "viewSubject": "r1",
+        "viewOpen": true,
+        "viewVersion": 1,
+        "viewFileId": "",
+        "files": [
+          {
+            "id": "f1",
+            "name": "banner-1200x628.png",
+            "url": "/1.png",
+            "mediaType": "image"
+          },
+          {
+            "id": "f2",
+            "name": "banner-story.mp4",
+            "url": "/s.mp4",
+            "mediaType": "video"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "FILE_PICK",
+          "payload": {
+            "fileId": "f2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "viewFileId": "f2",
+              "viewSubject": "r1:f2",
+              "viewMediaUrl": "/s.mp4",
+              "viewMediaType": "video"
+            },
+            "emits": [
+              {
+                "event": "PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a file the set does not hold opens nothing",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "curId": "r1",
+        "viewSubject": "r1",
+        "viewFileId": "",
+        "files": [
+          {
+            "id": "f1",
+            "name": "a.png",
+            "url": "/1.png",
+            "mediaType": "image"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "FILE_PICK",
+          "payload": {
+            "fileId": "zz"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "version buttons paint one button per version",
+      "config": {
+        "versionButtons": true
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r2",
+        "prevId": "r1",
+        "viewTitle": "Banner",
+        "viewVersion": 2,
+        "viewOpen": true,
+        "viewSubject": "r2",
+        "viewMediaType": "none",
+        "requests": [
+          {
+            "id": "r2",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 2,
+            "title": "Banner",
+            "status": "waiting",
+            "decision": "none"
+          },
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "title": "Banner",
+            "status": "done",
+            "decision": "changes-requested"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.0.label": "Version 1",
+                  "children.2.children.1.label": "Version 2",
+                  "children.2.children.1.variant": "primary",
+                  "children.2.children.0.variant": "secondary"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "an older version button switches the page to that version closed for decisions",
+      "config": {
+        "versionButtons": true
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r2",
+        "prevId": "r1",
+        "viewTitle": "Banner v2",
+        "viewVersion": 2,
+        "viewOpen": true,
+        "viewSubject": "r2",
+        "viewMediaType": "none",
+        "requests": [
+          {
+            "id": "r2",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 2,
+            "title": "Banner v2",
+            "mediaUrl": "/2.png",
+            "mediaType": "image",
+            "status": "waiting",
+            "decision": "none"
+          },
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "title": "Banner v1",
+            "mediaUrl": "/1.png",
+            "mediaType": "image",
+            "status": "done",
+            "decision": "changes-requested"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "VERSION_PICK",
+          "payload": {
+            "version": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "curId": "r1",
+              "prevId": "",
+              "viewVersion": 1,
+              "viewTitle": "Banner v1",
+              "viewMediaUrl": "/1.png",
+              "viewSubject": "r1",
+              "viewOpen": false
+            },
+            "emits": [
+              {
+                "event": "PAINT"
+              },
+              {
+                "event": "LINK_PINS_ASK",
+                "payload": {
+                  "subjects": [
+                    "r1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the newest version button brings the open version back",
+      "config": {
+        "versionButtons": true
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r1",
+        "prevId": "",
+        "viewVersion": 1,
+        "viewOpen": false,
+        "viewSubject": "r1",
+        "requests": [
+          {
+            "id": "r2",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 2,
+            "title": "Banner v2",
+            "mediaUrl": "/2.png",
+            "mediaType": "image",
+            "status": "waiting",
+            "decision": "none"
+          },
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "title": "Banner v1",
+            "status": "done",
+            "decision": "changes-requested"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "VERSION_PICK",
+          "payload": {
+            "version": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "curId": "r2",
+              "prevId": "r1",
+              "viewVersion": 2,
+              "viewOpen": true
+            },
+            "emits": [
+              {
+                "event": "LINK_PINS_ASK",
+                "payload": {
+                  "subjects": [
+                    "r2",
+                    "r1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control without the version buttons knob a version pick does nothing",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "curId": "r2",
+        "viewVersion": 2,
+        "requests": [
+          {
+            "id": "r2",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 2,
+            "status": "waiting",
+            "decision": "none"
+          },
+          {
+            "id": "r1",
+            "scopeId": "c1",
+            "itemId": "banner",
+            "version": 1,
+            "status": "done",
+            "decision": "approved"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "VERSION_PICK",
+          "payload": {
+            "version": 1
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a history row opens a drawer with that version's decision",
+      "config": {
+        "historyOpensIn": "drawer"
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r2",
+        "viewVersion": 2,
+        "historyId": "d1",
+        "decisions": [
+          {
+            "id": "d1",
+            "version": 1,
+            "decision": "changes-requested",
+            "reviewerName": "Petra Kos",
+            "note": "Logo bigger"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HISTORY_OPEN",
+          "payload": {
+            "id": "d1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "historyId": "d1"
+            },
+            "emits": [
+              {
+                "event": "HISTORY_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the history drawer shows that version's decision, who decided and the note",
+      "config": {
+        "historyOpensIn": "drawer"
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r2",
+        "viewVersion": 2,
+        "historyId": "d1",
+        "decisions": [
+          {
+            "id": "d1",
+            "version": 1,
+            "decision": "changes-requested",
+            "reviewerName": "Petra Kos",
+            "note": "Logo bigger"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HISTORY_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "drawer",
+                "props": {
+                  "title": "Version 1",
+                  "children.0.children.0.label": "Changes requested",
+                  "children.0.children.1.content": "Petra Kos",
+                  "children.0.children.2.content": "Logo bigger"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "the history rows are buttons when the drawer knob is on and captions when it is off",
+      "config": {
+        "historyOpensIn": "drawer"
+      },
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r2",
+        "viewTitle": "Banner",
+        "viewVersion": 2,
+        "viewOpen": true,
+        "viewMediaType": "none",
+        "decisions": [
+          {
+            "id": "d1",
+            "version": 1,
+            "decision": "changes-requested",
+            "reviewerName": "Petra Kos",
+            "note": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.6.type": "button",
+                  "children.6.action": "HISTORY_OPEN"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control with the default knob a history row is a caption and opens no drawer",
+      "entity": {
+        "id": "x",
+        "scopeId": "c1",
+        "linkKind": "hub",
+        "openHash": "h1",
+        "openToken": "tok",
+        "wantedItem": "banner",
+        "curId": "r2",
+        "viewTitle": "Banner",
+        "viewVersion": 2,
+        "viewOpen": true,
+        "viewMediaType": "none",
+        "decisions": [
+          {
+            "id": "d1",
+            "version": 1,
+            "decision": "changes-requested",
+            "reviewerName": "Petra Kos",
+            "note": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.6.type": "typography"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        },
+        {
+          "from": "open",
+          "event": "HISTORY_OPEN",
+          "payload": {
+            "id": "d1"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    }
+  ]
+}

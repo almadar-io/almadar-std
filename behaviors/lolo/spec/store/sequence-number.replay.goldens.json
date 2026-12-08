@@ -1742,6 +1742,83 @@
           "trait": "SequenceNumber"
         }
       ]
+    },
+    {
+      "id": "record-mode-update-writes-an-update-of-the-row-as-the-third-op-and-a-missing-row-fails-the-whole-batch-with-no-number",
+      "config": {
+        "recordMode": "update",
+        "numberField": "invoiceNumber"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "record": {
+              "id": "inv-7",
+              "status": "sent"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_FAILED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "error": "Batch operation [update, SequenceRecord] failed: SequenceRecord inv-7 not found"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_ISSUED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
+    },
+    {
+      "id": "control-record-mode-create-numbers-a-new-row-in-the-same-batch",
+      "config": {
+        "numberField": "invoiceNumber"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NEXT_NUMBER_REQUESTED",
+          "payload": {
+            "scope": "invoice-2026",
+            "requestId": "r1",
+            "label": "2026",
+            "record": {
+              "id": "inv-7",
+              "status": "sent"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "NEXT_NUMBER_ISSUED",
+                "payload": {
+                  "scope": "invoice-2026",
+                  "requestId": "r1",
+                  "number": 1,
+                  "formatted": "2026-0001",
+                  "id": "inv-7"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NEXT_NUMBER_FAILED"
+            ]
+          },
+          "trait": "SequenceNumber"
+        }
+      ]
     }
   ]
 }

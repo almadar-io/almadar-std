@@ -44,7 +44,7 @@ orbital OrbLintExpectationFieldUndeclaredOrbital {
  (array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi
   (let ((o (default (array/nth @orbs @oi) {})))
    (if (not (object/has @o "expects")) []
-    (let ((exps (object/get @o "expects" [])) (on (object/get @o "name" "")) (trs (object/get @o "traits" [])))
+    (let ((exps (object/get @o "expects" [])) (on (object/get @o "name" "")) (oe (default (as (object/get (default (as (object/get @o "entity" {}) LObj) {}) "name" "") LStr) "")) (trs (object/get @o "traits" [])))
      (array/flatten (array/map (array/range 0 (array/len @trs)) (fn j
       (let ((t (default (array/nth @trs @j) {})))
        (if (or (not (object/has @t "stateMachine")) (object/has @t "sourceBehavior")) []
@@ -72,7 +72,7 @@ orbital OrbLintExpectationFieldUndeclaredOrbital {
             (if (or (= @en "") (= @pd null) (and (= (+ @ei 1) (- (array/len @l) 1)) (object/has @pd "emit"))) []
               [{ e: @en, d: @pd }]))))))))
            (fn tg (let ((own (array/find @exps (fn e (and (= (object/get @e "kind" "") "entity") (= (object/get @e "name" "") (object/get @tg "e")) (not (object/get @e "strict" false)))))))
-            (if (or (= @own null) (not (object/has @own "shape"))) []
+            (if (or (= @own null) (not (object/has @own "shape")) (= @oe (object/get @tg "e"))) []
              (let ((names (array/map (object/get @own "shape" []) (fn f (object/get @f "name" "")))))
               (array/flatten (array/map (object/keys (object/get @tg "d" {})) (fn key
                (if (array/includes @names @key) []

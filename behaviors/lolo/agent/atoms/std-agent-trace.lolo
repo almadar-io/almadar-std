@@ -181,18 +181,12 @@ orbital AgentTraceOrbital {
                   content: (i18n/t "runSummary" { calls: @item.modelCalls, tokens: @item.totalTokens, steps: @item.stepCount })
                   type: typography
                   variant: caption
-                }, {
-                  action: RUN_OPENED
-                  actionPayload: { runId: @item.id, stepCount: @item.stepCount }
-                  label: (i18n/t "showSteps" { steps: @item.stepCount })
-                  size: sm
-                  type: button
-                  variant: ghost
                 }]
                 direction: vertical
                 gap: xs
                 type: stack
               })
+              itemClickEvent: RUN_OPENED
               type: data-list
           }, {
             currentPage: @entity.page
@@ -219,9 +213,9 @@ orbital AgentTraceOrbital {
         })
       RUN_OPENED -> browsing
         (fetch AgentRunStep {
-          filter: (and (= (object/get @entity runId) ?runId) (= (object/get @entity ownerId) @user.id))
+          filter: (and (= (object/get @entity runId) ?id) (= (object/get @entity ownerId) @user.id))
           emit: { failure: AgentRunsLoadFailed, success: AgentRunStepsLoaded }
-          limit: (math/max 1 ?stepCount)
+          limit: (math/max 1 (default (object/get ?row stepCount) 0))
           orderBy: "position"
         })
         (render-ui main { type: skeleton, variant: list, rows: 6 })
@@ -277,8 +271,8 @@ orbital AgentTraceOrbital {
     listens {
       AgentTraceRecorder.RUN_RECORDED -> RUN_RECORDED
       RUN_OPENED {
-        runId : string!
-        stepCount : number!
+        id : string!
+        row : AgentRun!
       }
         @description "Show the steps of one run."
         @synonyms "open run, show steps, details"

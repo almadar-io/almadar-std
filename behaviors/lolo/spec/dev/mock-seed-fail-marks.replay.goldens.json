@@ -111,7 +111,7 @@
       ]
     },
     {
-      "id": "failed-seed-with-pending-pages-writes-no-marks-and-reseeds-them",
+      "id": "failed-seed-with-nothing-written-writes-no-marks-and-re-emits-no-page",
       "steps": [
         {
           "event": "DATASET_FAILED",
@@ -119,9 +119,6 @@
           "entity": {
             "dsToMark": [
               "ServiceType"
-            ],
-            "dsPending": [
-              "Project"
             ],
             "dsMode": "failed",
             "dsActive": true
@@ -133,17 +130,8 @@
             "fired": true,
             "neverEmits": [
               "DS_FAIL_MARKED",
-              "DATASET_FAILED"
-            ],
-            "emits": [
-              {
-                "event": "SEED_PAGE",
-                "payload": {
-                  "entities": [
-                    "Project"
-                  ]
-                }
-              }
+              "DATASET_FAILED",
+              "SEED_PAGE"
             ]
           }
         }
@@ -335,7 +323,7 @@
       ]
     },
     {
-      "id": "control-a-refused-chunk-records-nothing-written-and-keeps-the-seed-going-with-the-refusal-as-its-reason",
+      "id": "a-denied-chunk-records-nothing-written-and-no-refusal-mark-so-a-viewer-who-may-create-seeds-it-later",
       "steps": [
         {
           "event": "DS_CHUNK_DONE",
@@ -396,10 +384,7 @@
             ],
             "entity": {
               "dsWrittenLabels": [],
-              "dsRefusals": {
-                "ServiceType": "denied",
-                "store:service_types": "denied"
-              }
+              "dsRefusals": {}
             },
             "neverEmits": [
               "DS_FAIL_MARKED",
@@ -477,6 +462,233 @@
             "neverEmits": [
               "DATASET_FAILED"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-chunk-dispatch-that-answered-ok-false-after-a-duplicate-id-refusal-settles-the-entity-and-the-seed-goes-on",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsRefusedCode": "duplicate-id",
+            "dsRefusedError": "ServiceType ServiceType Id 1 already exists",
+            "dsWriteAll": [
+              {
+                "store": "service_types",
+                "i": 0,
+                "label": "ServiceType",
+                "entity": "ServiceType",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "ServiceType",
+                    {
+                      "id": "s1"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [],
+              "failure": "Batch operation [create, ServiceType] failed: ServiceType ServiceType Id 1 already exists"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 0
+                }
+              }
+            ],
+            "entity": {
+              "dsRefusals": {
+                "ServiceType": "ServiceType ServiceType Id 1 already exists",
+                "store:service_types": "ServiceType ServiceType Id 1 already exists"
+              },
+              "dsRefusedCode": ""
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-chunk-dispatch-that-answered-ok-false-with-no-recorded-code-fails-the-dataset",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsRefusedCode": "",
+            "dsWriteAll": [
+              {
+                "store": "service_types",
+                "i": 0,
+                "label": "ServiceType",
+                "entity": "ServiceType",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "ServiceType",
+                    {
+                      "id": "s1"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [],
+              "failure": "store timed out"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_FAILED"
+              }
+            ],
+            "neverEmits": [
+              "DS_WRITE_NEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-chunk-dispatch-that-answered-ok-false-with-a-transient-recorded-code-fails-the-dataset",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsRefusedCode": "unavailable",
+            "dsWriteAll": [
+              {
+                "store": "service_types",
+                "i": 0,
+                "label": "ServiceType",
+                "entity": "ServiceType",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "ServiceType",
+                    {
+                      "id": "s1"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [],
+              "failure": "store timed out"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_FAILED"
+              }
+            ],
+            "neverEmits": [
+              "DS_WRITE_NEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-chunk-records-its-code-for-the-asker-because-a-failed-dispatch-drops-the-payload",
+      "steps": [
+        {
+          "event": "DS_CHUNK_REFUSED",
+          "from": "ready",
+          "payload": {
+            "error": "already exists",
+            "code": "duplicate-id"
+          },
+          "entity": {
+            "dsRefusedCode": ""
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsRefusedCode": "duplicate-id",
+              "dsRefusedError": "already exists"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-chunk-with-no-store-code-records-an-empty-code",
+      "steps": [
+        {
+          "event": "DS_CHUNK_REFUSED",
+          "from": "ready",
+          "payload": {
+            "error": "boom"
+          },
+          "entity": {
+            "dsRefusedCode": "duplicate-id"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsRefusedCode": "",
+              "dsRefusedError": "boom"
+            }
           }
         }
       ]
@@ -584,6 +796,339 @@
             "entity": {
               "dsToMark": []
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-denied-identity-chunk-drops-the-entity-and-its-store-from-the-marks-so-a-later-owner-visit-seeds-the-story-people",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [
+              "Person",
+              "store:people"
+            ],
+            "dsWriteAll": [
+              {
+                "store": "people",
+                "i": 0,
+                "label": "Person",
+                "entity": "Person",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "Person",
+                    {
+                      "id": "p1",
+                      "name": "Ana"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [
+                {
+                  "event": "DS_CHUNK_REFUSED",
+                  "payload": {
+                    "error": "denied",
+                    "code": "denied"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsToMark": []
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-denied-chunk-of-a-dispatch-that-answered-ok-false-drops-the-entity-and-its-store-from-the-marks",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [
+              "Person",
+              "store:people"
+            ],
+            "dsWriteAll": [
+              {
+                "store": "people",
+                "i": 0,
+                "label": "Person",
+                "entity": "Person",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "Person",
+                    {
+                      "id": "p1",
+                      "name": "Ana"
+                    }
+                  ]
+                ]
+              }
+            ],
+            "dsRefusedCode": "denied",
+            "dsRefusedError": "denied"
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [],
+              "failure": "denied"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsToMark": []
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-denied-chunk-keeps-the-mark-of-an-entity-an-earlier-chunk-wrote",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [
+              "Person"
+            ],
+            "dsToMark": [
+              "Person",
+              "store:people"
+            ],
+            "dsWriteAll": [
+              {
+                "store": "people",
+                "i": 0,
+                "label": "Person",
+                "entity": "Person",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "Person",
+                    {
+                      "id": "p1",
+                      "name": "Ana"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [
+                {
+                  "event": "DS_CHUNK_REFUSED",
+                  "payload": {
+                    "error": "denied",
+                    "code": "denied"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsToMark": [
+                "Person",
+                "store:people"
+              ]
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-duplicate-id-chunk-keeps-the-marks-it-settles",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [
+              "Person",
+              "store:people"
+            ],
+            "dsWriteAll": [
+              {
+                "store": "people",
+                "i": 0,
+                "label": "Person",
+                "entity": "Person",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "Person",
+                    {
+                      "id": "p1",
+                      "name": "Ana"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [
+                {
+                  "event": "DS_CHUNK_REFUSED",
+                  "payload": {
+                    "error": "duplicate-id",
+                    "code": "duplicate-id"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsToMark": [
+                "Person",
+                "store:people"
+              ]
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-denied-chunk-leaves-the-marks-of-other-entities",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [
+              "Person",
+              "store:people",
+              "Task",
+              "store:tasks"
+            ],
+            "dsWriteAll": [
+              {
+                "store": "people",
+                "i": 0,
+                "label": "Person",
+                "entity": "Person",
+                "owner": "",
+                "checked": true,
+                "runtime": false
+              }
+            ],
+            "dsWrites": [
+              {
+                "owner": "",
+                "ops": [
+                  [
+                    "create",
+                    "Person",
+                    {
+                      "id": "p1",
+                      "name": "Ana"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "payload": {
+            "value": {
+              "emittedEvents": [
+                {
+                  "event": "DS_CHUNK_REFUSED",
+                  "payload": {
+                    "error": "denied",
+                    "code": "denied"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dsToMark": [
+                "Task",
+                "store:tasks"
+              ]
+            },
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
           }
         }
       ]

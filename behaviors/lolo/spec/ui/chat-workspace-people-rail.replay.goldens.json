@@ -1,0 +1,213 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeopleRail",
+  "note": "The direct-messages list can show only the people the viewer has a conversation with (directList: conversations), with a New message button that lists everyone to start one; the default lists the whole roster.",
+  "cases": [
+    {
+      "id": "a-conversations-list-shows-only-people-the-viewer-has-chatted-with",
+      "config": { "directList": "conversations" },
+      "entity": {
+        "id": "x",
+        "directUnread": [{ "channel": "dm-u1-u2", "unread": 0 }],
+        "roster": []
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "RailPeopleLoaded",
+          "payload": {
+            "data": [
+              { "id": "u3", "name": "Jure" },
+              { "id": "u1", "name": "Ana" },
+              { "id": "u2", "name": "Luka" }
+            ]
+          },
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.entity.0.name": "Ana",
+                  "children.0.children.1.action": "NEW_MESSAGE"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-default-list-shows-the-whole-roster",
+      "entity": {
+        "id": "x",
+        "directUnread": [{ "channel": "dm-u1-u2", "unread": 0 }],
+        "roster": []
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "RailPeopleLoaded",
+          "payload": {
+            "data": [
+              { "id": "u3", "name": "Jure" },
+              { "id": "u1", "name": "Ana" },
+              { "id": "u2", "name": "Luka" }
+            ]
+          },
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.type": "typography",
+                  "children.1.entity.0.name": "Ana"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-conversations-list-with-no-conversation-says-so",
+      "config": { "directList": "conversations" },
+      "entity": { "id": "x", "directUnread": [], "roster": [] },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "RailPeopleLoaded",
+          "payload": { "data": [{ "id": "u1", "name": "Ana" }, { "id": "u2", "name": "Luka" }] },
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [{ "slot": "main", "props": { "children.1.emptyMessage": "No conversations yet" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-new-direct-message-shows-up-when-the-unread-rows-name-it",
+      "config": { "directList": "conversations" },
+      "entity": {
+        "id": "x",
+        "directUnread": [],
+        "roster": [{ "id": "u3", "name": "Jure" }, { "id": "u1", "name": "Ana" }]
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "UNREAD",
+          "payload": { "rows": [{ "channel": "dm-u1-u2", "unread": 1 }] },
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [{ "slot": "main", "props": { "children.1.entity.0.name": "Ana" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "new-message-lists-everyone-to-start-a-conversation-with",
+      "config": { "directList": "conversations" },
+      "entity": {
+        "id": "x",
+        "directUnread": [{ "channel": "dm-u1-u2", "unread": 0 }],
+        "roster": [{ "id": "u3", "name": "Jure" }, { "id": "u1", "name": "Ana" }]
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "NEW_MESSAGE",
+          "payload": {},
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "entity": { "picking": true },
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.content": "New message",
+                  "children.0.children.1.action": "NEW_MESSAGE_CANCEL",
+                  "children.1.entity.0.name": "Ana"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking-a-person-in-new-message-opens-their-direct-message",
+      "config": { "directList": "conversations" },
+      "entity": {
+        "id": "x",
+        "picking": true,
+        "directUnread": [],
+        "roster": [{ "id": "u3", "name": "Jure" }]
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "PERSON_ROW",
+          "payload": { "id": "u3", "row": { "id": "u3", "name": "Jure" } },
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "entity": { "picking": false, "openPerson": "u3" },
+            "emits": [{ "event": "PERSON_PICKED", "payload": { "id": "u3", "name": "Jure" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-cancelling-new-message-brings-the-conversations-back",
+      "config": { "directList": "conversations" },
+      "entity": {
+        "id": "x",
+        "picking": true,
+        "directUnread": [{ "channel": "dm-u1-u2", "unread": 0 }],
+        "roster": [{ "id": "u3", "name": "Jure" }, { "id": "u1", "name": "Ana" }]
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "NEW_MESSAGE_CANCEL",
+          "payload": {},
+          "identity": { "id": "u2", "name": "Luka", "role": "team_member" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "entity": { "picking": false },
+            "rendered": [{ "slot": "main", "props": { "children.1.entity.0.name": "Ana" } }]
+          }
+        }
+      ]
+    }
+  ],
+  "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker"
+  ]
+}

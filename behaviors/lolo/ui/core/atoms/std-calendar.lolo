@@ -299,9 +299,9 @@ orbital CalendarEventOrbital {
         @description "Row column holding the timestamp the calendar grid places each chip by. Rebound hosts point this at their own column (e.g. startTime, startsAt, dueAt); the chip's LABEL comes from titleBinding, not from here."
         @synonyms "start column, date column, when field, timestamp field"
         @tier "presentation"
-      onEventClick : event = ""
+      onEventClick : event = CALENDAR_EVENT_OPENED
         @label "On Event Click"
-        @description "Event emitted when a calendar chip is clicked: UI:{onEventClick} with { event } carrying the clicked row. Empty means chips are not clickable."
+        @description "Event emitted when a calendar chip ({ event }) or an agenda or upcoming row ({ id, row }) is clicked; the host routes it to open the event. Never empty: every calendar row opens."
         @synonyms "open event, event click, select event, chip click"
         @tier "presentation"
       calendarLook : "month" | "agenda-list" | "week-timeline" = month
@@ -454,6 +454,7 @@ orbital CalendarEventOrbital {
           entity: (array/sort (array/filter ?data (fn item (and @config.rowWhen (validate/required (object/get @item @config.startField)) (not (time/isBefore (time/toDate (object/get @item @config.startField)) (time/toDate (time/now))))))) @config.startField "asc")
           fields: @config.fields
           itemActions: (array/filter @config.agendaItemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+          itemClickEvent: @config.onEventClick
           look: @config.tableLook
           type: data-list
         }]
@@ -593,6 +594,7 @@ orbital CalendarEventOrbital {
             padding: md
             type: card
           })
+          itemClickEvent: @config.onEventClick
           surface: none
           type: data-list
           variant: default
