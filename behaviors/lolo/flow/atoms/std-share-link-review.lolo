@@ -6,6 +6,7 @@ app std-share-link-review [
 type ReviewLinkField = { name : string!, value : string! }
 type ReviewLinkPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
 type ReviewLinkSubjectPins = { subject : string!, pins : [ReviewLinkPin]! }
+type ReviewFile = { id : string!, name : string!, url : string!, mediaType : "image" | "video" | "none" }
 type ReviewLinkDecisionRow = { id : string!, version : number!, decision : string!, reviewerName : string!, note : string!, itemId : string }
 
 orbital ShareLinkReviewOrbital {
@@ -64,6 +65,7 @@ orbital ShareLinkReviewOrbital {
     mediaType : "image" | "video" | "none" @description "What mediaUrl is." = none
     publishAt : instant @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule"
     openPath : string @description "A path prefix (for example /questionnaire/) the hub's Open goes to as prefix + token + / + itemId; blank opens the generic review page." @synonyms "open page, own page" = ""
+    files : [ReviewFile] @description "The files of a set the request holds (a banner set); empty for a request with one file or none, which uses mediaUrl. Each file is its own tile with its own comments." @synonyms "file set, attachments, banner set" = []
   }
 
   entity ReviewDecision [persistent: review_decisions] {
@@ -119,6 +121,10 @@ orbital ShareLinkReviewOrbital {
     rowId : string @description "The hub request whose drawer is open; blank when none." = ""
     rowExpanded : boolean @description "Whether the hub row drawer is widened." = false
     confirming : boolean @description "The approval waits for the holder's confirmation." = false
+    files : [ReviewFile] @description "The files of the shown version's set; empty when it holds one file or none." = []
+    viewFileId : string @description "The file of the set open for commenting; blank shows the tiles." = ""
+    moment : string @description "The moment a hub shortcut asked the page to open at: comment, changes or approve; blank when none." = ""
+    historyId : string @description "The decision-history row whose drawer is open; blank when none." = ""
   }
 
   ;; Issues one link per request; the plain token leaves only in LINK_ISSUED.
@@ -142,7 +148,7 @@ orbital ShareLinkReviewOrbital {
           ttlMs: (* (default ?days @config.defaultDays) 86400000)
         })
       ADD_REQUEST -> idle when (and (validate/required ?scopeId) (validate/required ?itemId))
-        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, parentId: (default ?parentId ""), version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
+        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, parentId: (default ?parentId ""), version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath ""), files: (default ?files []) } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
       REQUEST_ADDED -> idle
       REQUEST_NOT_ADDED -> idle
         (notify error (str/concat (i18n/t "couldntAddRequest") " " (default ?error "")))
@@ -238,6 +244,7 @@ orbital ShareLinkReviewOrbital {
         mediaType : string?
         publishAt : instant?
         openPath : string?
+        files : [ReviewFile]?
       }
         @description "Add a request to a scope's hub (or a new version of an item): a creative to review, a post to approve, a form to fill in."
         @synonyms "ask client, send for approval, new version"
@@ -376,7 +383,11 @@ orbital ShareLinkReviewOrbital {
                 (if (!= @r.decision "none") [{ type: badge, label: (if (= @r.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) }] [])) }]
               (if (!= (default @r.description "") "") [{ type: typography, variant: caption, color: muted, content: @r.description }] [])
               (if (validate/required @r.dueAt) [{ type: typography, variant: caption, color: muted, content: (str/concat (if (!= @config.duePrefix "") @config.duePrefix (i18n/t "due")) " " (time/format-locale @r.dueAt "date")) }] [])
-              (if (= @r.status "upcoming") [] [{ type: button, variant: secondary, size: sm, label: (if (and (= (default @r.openPath "") "") (!= @config.reviewLabel "")) @config.reviewLabel (i18n/t "open")), action: OPEN_REQUEST, actionPayload: { itemId: @r.itemId } }])) }))) }))
+              (if (= @r.status "upcoming") [] [{ type: button, variant: secondary, size: sm, label: (if (and (= (default @r.openPath "") "") (!= @config.reviewLabel "")) @config.reviewLabel (i18n/t "open")), action: OPEN_REQUEST, actionPayload: { itemId: @r.itemId } }])
+              (if (and @config.shortcuts (= @r.status "waiting") (= (default @r.openPath "") "")) [{ type: stack, direction: horizontal, gap: xs, children: (array/concat
+                (if (or (= @r.mediaType "image") (array/some (default @r.files []) (fn f (= @f.mediaType "image")))) [{ type: button, variant: ghost, size: sm, icon: message-square, label: (i18n/t "commentOnImage"), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "comment" } }] [])
+                (if (or (= @r.mediaType "video") (array/some (default @r.files []) (fn f (= @f.mediaType "video")))) [{ type: button, variant: ghost, size: sm, icon: message-square, label: (i18n/t "commentOnVideo"), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "comment" } }] [])
+                [{ type: button, variant: ghost, size: sm, icon: message-square, label: (if (!= @config.requestChangesLabel "") @config.requestChangesLabel (i18n/t "requestChanges")), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "changes" } }, { type: button, variant: ghost, size: sm, icon: check, label: (i18n/t "approveAVersion"), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "approve" } }]) }] [])) }))) }))
           [{ type: stack, direction: vertical, gap: sm, children: [
             { type: typography, variant: h3, content: (i18n/t "inviteColleague") },
             { type: input, inputType: email, label: (i18n/t "colleagueEmail"), value: @entity.inviteEmail, onChange: INVITE_EMAIL_TYPED },
@@ -423,6 +434,11 @@ orbital ShareLinkReviewOrbital {
           (navigate (str/concat @req.openPath @entity.openToken "/" ?itemId)))
       OPEN_REQUEST -> hub when (and (validate/required @entity.openHash) (array/some @entity.requests (fn r (= @r.itemId ?itemId))))
         (navigate (str/concat "/review-link/" @entity.openToken "/" ?itemId))
+      SHORTCUT_OPEN -> loadingItem when (and @config.shortcuts (validate/required @entity.openHash) (array/some @entity.requests (fn r (and (= @r.itemId ?itemId) (= @r.status "waiting") (= (default @r.openPath "") "")))))
+        (set @entity.wantedItem ?itemId)
+        (set @entity.moment (default ?moment ""))
+        (set @entity.pendingTargetId ?itemId)
+        (fetch ReviewRequest { filter: (and (= (object/get @entity scopeId) @entity.scopeId) (= (object/get @entity itemId) ?itemId)), limit: @config.requestLimit, emit: { success: REQUESTS_READ, failure: REQUESTS_UNREAD } })
     }
 
     state inviting {
@@ -458,6 +474,8 @@ orbital ShareLinkReviewOrbital {
           (set @entity.viewMediaType (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.mediaType))) "none"))
           (set @entity.viewSubject (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r @r.id))) ""))
           (set @entity.viewVersion (default (array/max @versions "version") 1))
+          (set @entity.files (default (array/first (array/map (array/filter @versions (fn r (= @r.version (default (array/max @versions "version") 1)))) (fn r (default @r.files [])))) []))
+          (set @entity.viewFileId "")
           (set @entity.viewOpen (array/some @versions (fn r (and (= @r.version (default (array/max @versions "version") 1)) (= @r.status "waiting") (= @r.decision "none")))))))
         (fetch ReviewDecision { filter: (and (= (object/get @entity scopeId) @entity.scopeId) (= (object/get @entity itemId) @entity.wantedItem)), limit: @config.requestLimit, emit: { success: DECISIONS_READ, failure: DECISIONS_UNREAD } })
       REQUESTS_READ -> closed
@@ -478,11 +496,13 @@ orbital ShareLinkReviewOrbital {
       DECISIONS_READ -> open
         (set @entity.decisions (array/map (array/sort (array/filter ?data (fn d (= @d.scopeId @entity.scopeId))) "version" "desc") (fn d { id: @d.id, version: (default @d.version 1), decision: @d.decision, reviewerName: (default @d.reviewerName ""), note: (default @d.note "") })))
         (emit PAINT {})
-        (emit LINK_PINS_ASK { subjects: (array/concat [@entity.curId] (if (= @entity.prevId "") [] [@entity.prevId])) })
+        (emit LINK_PINS_ASK { subjects: (array/concat [@entity.curId] (array/map @entity.files (fn f (str/concat @entity.curId ":" @f.id))) (if (= @entity.prevId "") [] [@entity.prevId])) })
+        (emit MOMENT_APPLY {})
       DECISIONS_UNREAD -> open
         (set @entity.decisions [])
         (emit PAINT {})
-        (emit LINK_PINS_ASK { subjects: (array/concat [@entity.curId] (if (= @entity.prevId "") [] [@entity.prevId])) })
+        (emit LINK_PINS_ASK { subjects: (array/concat [@entity.curId] (array/map @entity.files (fn f (str/concat @entity.curId ":" @f.id))) (if (= @entity.prevId "") [] [@entity.prevId])) })
+        (emit MOMENT_APPLY {})
     }
 
     state open {
@@ -500,10 +520,13 @@ orbital ShareLinkReviewOrbital {
           [{ type: stack, direction: horizontal, gap: sm, children: (array/concat
             [{ type: typography, variant: h2, content: @entity.viewTitle }]
             (if (= @entity.linkKind "hub") [{ type: badge, label: (str/concat (i18n/t "version") " " @entity.viewVersion) }] [])) }]
+          (if (and @config.versionButtons (> (array/len @entity.requests) 1)) [{ type: stack, direction: horizontal, gap: sm, children: (array/map (array/sort @entity.requests "version" "asc") (fn q { type: button, variant: (if (= @q.version @entity.viewVersion) primary secondary), size: sm, label: (str/concat (i18n/t "version") " " @q.version), action: VERSION_PICK, actionPayload: { version: @q.version } })) }] [])
           (if (!= @entity.viewBody "") [{ type: typography, variant: body, content: @entity.viewBody }] [])
+          (if (and (> (array/len @entity.files) 0) (= @entity.viewFileId "")) [{ type: stack, direction: horizontal, gap: md, children: (array/map @entity.files (fn f { type: stack, direction: vertical, gap: xs, children: [{ type: button, variant: secondary, icon: (if (= @f.mediaType "video") video image), label: @f.name, action: FILE_PICK, actionPayload: { fileId: @f.id } }, { type: badge, label: (str/concat (let ((p (array/find @entity.pins (fn x (= @x.subject (str/concat @entity.curId ":" @f.id)))))) (if (= @p null) 0 (array/len @p.pins))) " " (i18n/t "commentsCount")) }] })) }] [])
+          (if (and (> (array/len @entity.files) 0) (!= @entity.viewFileId "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (i18n/t "allFiles"), action: FILE_BACK }] [])
           [{ type: input, label: (i18n/t "yourName"), value: @entity.draftName, onChange: NAME_TYPED }]
-          (if (= @entity.viewMediaType "none") [] [{ type: annotated-media, src: @entity.viewMediaUrl, mediaType: @entity.viewMediaType, title: @entity.viewTitle, pins: (let ((f (array/find @entity.pins (fn p (= @p.subject @entity.viewSubject))))) (if (= @f null) [] @f.pins)), placing: @entity.placing, placeEvent: PIN_PLACE }])
-          (if (and (!= @entity.viewMediaType "none") @entity.viewOpen) [{ type: button, variant: secondary, size: sm, icon: message-square, label: (if @entity.placing (i18n/t "cancelPin") (i18n/t "addComment")), action: PIN_START }] [])
+          (if (or (= @entity.viewMediaType "none") (and (> (array/len @entity.files) 0) (= @entity.viewFileId ""))) [] [{ type: annotated-media, src: @entity.viewMediaUrl, mediaType: @entity.viewMediaType, title: @entity.viewTitle, pins: (let ((f (array/find @entity.pins (fn p (= @p.subject @entity.viewSubject))))) (if (= @f null) [] @f.pins)), placing: @entity.placing, placeEvent: PIN_PLACE }])
+          (if (and (!= @entity.viewMediaType "none") @entity.viewOpen (or (= (array/len @entity.files) 0) (!= @entity.viewFileId ""))) [{ type: button, variant: secondary, size: sm, icon: message-square, label: (if @entity.placing (i18n/t "cancelPin") (i18n/t "addComment")), action: PIN_START }] [])
           (if @entity.pinOpen [{ type: stack, direction: vertical, gap: sm, children: [
             { type: textarea, aria-label: (i18n/t "comment"), value: @entity.pinBody, onChange: PIN_BODY_TYPED },
             { type: stack, direction: horizontal, gap: sm, children: [
@@ -524,7 +547,7 @@ orbital ShareLinkReviewOrbital {
           (if @entity.confirming [{ type: confirm-dialog, isOpen: true, title: (str/replace (str/replace @config.approveTitle "{title}" @entity.viewTitle) "{version}" (str/concat "" @entity.viewVersion)), message: (str/replace (str/replace (str/replace @config.approveMessage "{name}" @entity.draftName) "{client}" @entity.hubTitle) "{title}" @entity.viewTitle), confirmLabel: (str/replace @config.approveConfirmLabel "{version}" (str/concat "" @entity.viewVersion)), cancelLabel: (i18n/t "cancel"), onConfirm: APPROVE_CONFIRM, onClose: APPROVE_CANCEL }] [])
           (if (= (array/len @entity.decisions) 0) [] (array/concat
             [{ type: typography, variant: h3, content: (i18n/t "decisionHistory") }]
-            (array/map @entity.decisions (fn d { type: typography, variant: caption, content: (str/concat (i18n/t "version") " " @d.version " - " (if (= @d.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) " - " @d.reviewerName (if (!= (default @d.note "") "") (str/concat ": " @d.note) "")) }))))) })
+            (array/map @entity.decisions (fn d (let ((cap (str/concat (i18n/t "version") " " @d.version " - " (if (= @d.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) " - " @d.reviewerName (if (!= (default @d.note "") "") (str/concat ": " @d.note) "")))) (if (= @config.historyOpensIn "drawer") { type: button, variant: ghost, size: sm, label: @cap, action: HISTORY_OPEN, actionPayload: { id: @d.id } } { type: typography, variant: caption, content: @cap }))))))) })
       LINK_PINS -> open
         (set @entity.pins (array/concat (array/filter @entity.pins (fn p (not (array/some ?subjects (fn s (= @s.subject @p.subject)))))) ?subjects))
         (emit PAINT {})
@@ -554,6 +577,59 @@ orbital ShareLinkReviewOrbital {
         (set @entity.pinOpen false)
         (set @entity.placing false)
         (emit PAINT {})
+      VERSION_PICK -> open when (and @config.versionButtons (array/some @entity.requests (fn r (= @r.version ?version))))
+        (let ((q (array/find @entity.requests (fn r (= @r.version ?version)))) (p (array/find @entity.requests (fn r (= @r.version (- ?version 1))))))
+          (do
+          (set @entity.curId @q.id)
+          (set @entity.prevId (if (= @p null) "" @p.id))
+          (set @entity.viewTitle (default @q.title ""))
+          (set @entity.viewBody (default @q.body ""))
+          (set @entity.viewMediaUrl (default @q.mediaUrl ""))
+          (set @entity.viewMediaType (default @q.mediaType "none"))
+          (set @entity.viewSubject @q.id)
+          (set @entity.viewVersion ?version)
+          (set @entity.files (default @q.files []))
+          (set @entity.viewFileId "")
+          (set @entity.placing false)
+          (set @entity.pinOpen false)
+          (set @entity.compare false)
+          (set @entity.viewOpen (and (= ?version (default (array/max @entity.requests "version") 1)) (= @q.status "waiting") (= @q.decision "none")))
+          (emit PAINT {})
+          (emit LINK_PINS_ASK { subjects: (array/concat [@q.id] (array/map (default @q.files []) (fn f (str/concat @q.id ":" @f.id))) (if (= @p null) [] [@p.id])) })))
+      FILE_PICK -> open when (array/some @entity.files (fn f (= @f.id ?fileId)))
+        (let ((f (array/find @entity.files (fn x (= @x.id ?fileId)))))
+          (do
+          (set @entity.viewFileId ?fileId)
+          (set @entity.viewMediaUrl @f.url)
+          (set @entity.viewMediaType @f.mediaType)
+          (set @entity.viewSubject (str/concat @entity.curId ":" ?fileId))
+          (set @entity.placing false)
+          (set @entity.pinOpen false)
+          (emit PAINT {})))
+      FILE_BACK -> open
+        (set @entity.viewFileId "")
+        (set @entity.viewSubject @entity.curId)
+        (set @entity.placing false)
+        (set @entity.pinOpen false)
+        (emit PAINT {})
+      HISTORY_OPEN -> open when (and (= @config.historyOpensIn "drawer") (array/some @entity.decisions (fn d (= @d.id ?id))))
+        (set @entity.historyId ?id)
+        (emit HISTORY_PAINT {})
+      HISTORY_PAINT -> open when (!= @entity.historyId "")
+        (let ((d (array/find @entity.decisions (fn x (= @x.id @entity.historyId)))))
+          (render-ui drawer { type: drawer, isOpen: true, position: right, width: lg, closeEvent: HISTORY_CLOSE, closeOnEscape: true, closeOnOverlayClick: true, title: (str/concat (i18n/t "version") " " @d.version),
+            children: [{ type: stack, direction: vertical, gap: sm, children: (array/concat
+              [{ type: badge, label: (if (= @d.decision "approved") (i18n/t "approvedBadge") (i18n/t "changesBadge")) }, { type: typography, variant: body, content: @d.reviewerName }]
+              (if (!= (default @d.note "") "") [{ type: typography, variant: body, content: @d.note }] [])) }] }))
+      HISTORY_CLOSE -> open
+        (set @entity.historyId "")
+        (render-ui drawer null)
+      MOMENT_APPLY -> open when (and (= @entity.moment "comment") @entity.viewOpen (!= @entity.viewMediaType "none") (= (array/len @entity.files) 0))
+        (set @entity.moment "")
+        (set @entity.placing true)
+        (emit PAINT {})
+      MOMENT_APPLY -> open
+        (set @entity.moment "")
       COMPARE_TOGGLE -> open
         (set @entity.compare (not @entity.compare))
         (emit PAINT {})
@@ -695,6 +771,12 @@ orbital ShareLinkReviewOrbital {
       ROW_PAINT {
       }
         @tier "internal"
+      MOMENT_APPLY {
+      }
+        @tier "internal"
+      HISTORY_PAINT {
+      }
+        @tier "internal"
       DecisionSaved {
         id : string
         status : string
@@ -708,6 +790,37 @@ orbital ShareLinkReviewOrbital {
     }
 
     listens {
+      HISTORY_PAINT {
+      }
+        @tier "internal"
+      SHORTCUT_OPEN {
+        itemId : string!
+        moment : string
+      }
+        @description "Open a waiting request of the hub at a moment (comment, changes, approve) without leaving the page."
+        @tier "presentation"
+      VERSION_PICK {
+        version : number!
+      }
+        @description "Switch the review page to one version's files and comments."
+        @tier "presentation"
+      FILE_PICK {
+        fileId : string!
+      }
+        @description "Open one file of a set for commenting."
+        @tier "presentation"
+      FILE_BACK
+        @tier "presentation"
+      HISTORY_OPEN {
+        id : string!
+      }
+        @description "Open a decision-history row in a drawer."
+        @tier "presentation"
+      HISTORY_CLOSE
+        @tier "presentation"
+      MOMENT_APPLY {
+      }
+        @tier "internal"
       ROW_OPEN {
         id : string!
       }
@@ -884,6 +997,18 @@ orbital ShareLinkReviewOrbital {
         @label "Where a Done or Coming up row opens"
         @description "page: the row only shows its details inline; drawer: a click opens its details in a drawer on the same page, with an open-as-page icon that goes to the request's own page."
         @tier "presentation"
+      shortcuts : boolean = false
+        @label "Shortcut links under a waiting request"
+        @description "On: a waiting request of the hub offers Comment on an image / the video, Ask for changes and Approve a version, each opening the review page at that moment."
+        @tier "presentation"
+      versionButtons : boolean = false
+        @label "Version buttons on the review page"
+        @description "On: a request with several versions shows one button per version that switches the page to that version's files and comments."
+        @tier "presentation"
+      historyOpensIn : "inline" | "drawer" = inline
+        @label "Where a decision-history row opens"
+        @description "inline: the row is a caption; drawer: a click opens that version's decision in a drawer."
+        @tier "presentation"
       reviewLabel : string = ""
         @label "Button of a request with no page of its own"
         @description "The label of the button of a request that opens the generic review page; blank reads Open. A request with an open path always reads Open."
@@ -963,6 +1088,10 @@ orbital ShareLinkReviewOrbital {
         (fetch ReviewLink { id: (default (hash/sha 256 ?token "hex") ""), emit: { success: HOLDER_FOUND, failure: HOLDER_ABSENT } })
       COLLEAGUE_ASK -> idle
         (emit COLLEAGUE_DENIED { key: "colleague", code: "invalid" })
+      MINT_SEEN -> idle when (= ?key "colleague")
+        (emit COLLEAGUE_LINK_MINTED { key: ?key, token: ?token })
+      MINT_REFUSED_SEEN -> idle when (= ?key "colleague")
+        (emit COLLEAGUE_LINK_REFUSED { key: ?key })
     }
 
     state reading {
@@ -982,6 +1111,17 @@ orbital ShareLinkReviewOrbital {
     }
 
     emits {
+      COLLEAGUE_LINK_MINTED -> external {
+        key : string!
+        token : string!
+      }
+        @description "The colleague's second link was made; token is the only place it appears, so the asker must use it now."
+        @tier "internal"
+      COLLEAGUE_LINK_REFUSED -> external {
+        key : string!
+      }
+        @description "The colleague's second link could not be made."
+        @tier "internal"
       COLLEAGUE_MINT_ASK -> external {
         key : string!
         fields : [ReviewLinkField]!
@@ -1015,6 +1155,22 @@ orbital ShareLinkReviewOrbital {
         @description "Check a hub holder's token and mint a colleague's token for its scope."
         @tier "domain"
       *.COLLEAGUE_ASK -> COLLEAGUE_ASK
+      MINT_SEEN {
+        key : string!
+        token : string!
+        id : string!
+        expiresAt : instant
+      }
+        @tier "internal"
+      MINT_REFUSED_SEEN {
+        key : string!
+        code : string!
+        message : string!
+        token : string
+      }
+        @tier "internal"
+      ColleagueMint.TOKEN_MINTED -> MINT_SEEN
+      ColleagueMint.TOKEN_REFUSED -> MINT_REFUSED_SEEN
       HOLDER_FOUND {
         data : ReviewLink!
       }
@@ -1095,6 +1251,7 @@ orbital ShareLinkReviewOrbital {
     id : string!
     title : string @description "The title of the hub link to issue." = ""
     days : number @description "The days of the hub link to issue." = 0
+    managerName : string @description "The name of the person the hub link to issue is from." = ""
     key : string @description "The caller's key of the scope check in flight, echoed on its answer." = ""
   }
 
@@ -1184,6 +1341,7 @@ orbital ShareLinkReviewOrbital {
         (set @entity.key ?scopeId)
         (set @entity.title (default ?title ""))
         (set @entity.days (default ?days 0))
+        (set @entity.managerName (default ?managerName ""))
         (fetch ReviewLink { filter: { scopeId: ?scopeId, linkKind: "hub", status: "open" }, limit: 1, emit: { success: HUB_CHECKED, failure: HUB_CHECK_FAILED } })
       COMPLETE_REQUEST -> closing when (and (validate/required ?scopeId) (validate/required ?itemId) (!= @user.role "anonymous"))
         (set @entity.key ?scopeId)
@@ -1195,7 +1353,7 @@ orbital ShareLinkReviewOrbital {
       HUB_CHECKED -> idle when (> (array/len (default ?data [])) 0)
         (emit HUB_LINK_EXISTS { scopeId: @entity.key })
       HUB_CHECKED -> idle
-        (emit HUB_LINK_NEEDED { scopeId: @entity.key, title: @entity.title, days: (if (> @entity.days 0) @entity.days @config.defaultDays) })
+        (emit HUB_LINK_NEEDED { scopeId: @entity.key, title: @entity.title, days: (if (> @entity.days 0) @entity.days @config.defaultDays), managerName: @entity.managerName })
       HUB_CHECK_FAILED -> idle
         (emit HUB_LINK_FAILED { scopeId: @entity.key })
     }
@@ -1219,6 +1377,7 @@ orbital ShareLinkReviewOrbital {
         scopeId : string!
         title : string
         days : number
+        managerName : string
       }
         @description "The scope has no open hub link; the issuer issues one."
         @tier "internal"
@@ -1252,6 +1411,7 @@ orbital ShareLinkReviewOrbital {
         scopeId : string!
         title : string?
         days : number?
+        managerName : string?
       }
         @description "Make sure a scope (a client) has an open hub link: issue one only when it has none. The link's plain token appears only when it is issued (LINK_ISSUED)."
         @synonyms "ensure client portal link, give the client a link"

@@ -1,0 +1,40 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "orbital": "ShareLinkReviewOrbital",
+  "trait": "HubDesk",
+  "note": "The name of the person the hub link is from travels from the ensure request to the link issuer, so the hub's intro line can name them.",
+  "cases": [
+    {
+      "id": "ensuring a hub link keeps the manager name for the link to issue",
+      "steps": [
+        { "from": "idle", "event": "ENSURE_HUB_LINK", "entity": { "id": "h", "key": "", "title": "", "days": 0, "managerName": "" },
+          "payload": { "scopeId": "c1", "title": "Aria Hotels", "managerName": "Ana Novak" },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": { "fired": true, "state": "checking", "entity": { "key": "c1", "managerName": "Ana Novak" } } },
+        { "from": "checking", "event": "HUB_CHECKED", "payload": { "data": [] },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "HUB_LINK_NEEDED", "payload": { "scopeId": "c1", "title": "Aria Hotels", "managerName": "Ana Novak" } }] } }
+      ]
+    },
+    {
+      "id": "control an ensure request with no manager name asks for a link with a blank name",
+      "steps": [
+        { "from": "idle", "event": "ENSURE_HUB_LINK", "entity": { "id": "h", "key": "", "title": "", "days": 0, "managerName": "stale" },
+          "payload": { "scopeId": "c1", "title": "Aria Hotels" },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": { "fired": true, "state": "checking", "entity": { "managerName": "" } } },
+        { "from": "checking", "event": "HUB_CHECKED", "payload": { "data": [] },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": { "emits": [{ "event": "HUB_LINK_NEEDED", "payload": { "scopeId": "c1", "managerName": "" } }] } }
+      ]
+    },
+    {
+      "id": "control a client that already has an open link gets no new link",
+      "steps": [
+        { "from": "checking", "event": "HUB_CHECKED", "entity": { "id": "h", "key": "c1", "title": "Aria Hotels", "days": 0, "managerName": "Ana Novak" }, "payload": { "data": [{ "id": "l1" }] },
+          "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "project_manager" },
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["HUB_LINK_NEEDED"] } }
+      ]
+    }
+  ]
+}

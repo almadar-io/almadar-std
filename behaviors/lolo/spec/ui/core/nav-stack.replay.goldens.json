@@ -683,6 +683,174 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-tab-names-a-last-crumb-kept-beside-the-trail",
+   "note": "PF-MG-08.05: Clients > Mlinar Bakery > Budget; the tab crumb is not a trail entry, so back and revisits are untouched",
+   "steps": [
+    {
+     "trait": "NavStackTrail",
+     "from": "tracking",
+     "event": "RELABEL",
+     "entity": {
+      "id": "n",
+      "trail": [
+       { "href": "/clients", "label": "Clients" },
+       { "href": "/clients/c1", "label": "Client" }
+      ]
+     },
+     "payload": { "label": "Mlinar Bakery", "tab": "budget" },
+     "expect": {
+      "fired": true,
+      "state": "tracking",
+      "entity": {
+       "trail": [
+        { "href": "/clients", "label": "Clients" },
+        { "href": "/clients/c1", "label": "Mlinar Bakery", "labelKey": null }
+       ],
+       "tail": [
+        { "href": "/clients/c1", "label": "budget" }
+       ]
+      },
+      "emits": [
+       {
+        "event": "TRAIL",
+        "payload": {
+         "entries": [
+          { "href": "/clients", "label": "Clients" },
+          { "href": "/clients/c1", "label": "Mlinar Bakery", "labelKey": null }
+         ],
+         "tail": [
+          { "href": "/clients/c1", "label": "budget" }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-tab-leaves-no-tail",
+   "steps": [
+    {
+     "trait": "NavStackTrail",
+     "from": "tracking",
+     "event": "RELABEL",
+     "entity": {
+      "id": "n",
+      "trail": [
+       { "href": "/clients", "label": "Clients" },
+       { "href": "/clients/c1", "label": "Client" }
+      ]
+     },
+     "payload": { "label": "Mlinar Bakery" },
+     "expect": {
+      "fired": true,
+      "state": "tracking",
+      "entity": {
+       "trail": [
+        { "href": "/clients", "label": "Clients" },
+        { "href": "/clients/c1", "label": "Mlinar Bakery", "labelKey": null }
+       ],
+       "tail": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "named-parents-replace-the-entries-before-the-current-crumb",
+   "note": "PF-MG-15.01: Aria Hotels > Spring campaign for a project workspace",
+   "steps": [
+    {
+     "trait": "NavStackTrail",
+     "from": "tracking",
+     "event": "RELABEL",
+     "entity": {
+      "id": "n",
+      "trail": [
+       { "href": "/projects", "label": "Projects" },
+       { "href": "/projects/p1", "label": "Project" }
+      ]
+     },
+     "payload": {
+      "label": "Spring campaign",
+      "parents": [
+       { "label": "Aria Hotels", "href": "/clients/c9" }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "tracking",
+      "entity": {
+       "trail": [
+        { "href": "/clients/c9", "label": "Aria Hotels" },
+        { "href": "/projects/p1", "label": "Spring campaign", "labelKey": null }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-parents-keeps-the-walked-trail",
+   "steps": [
+    {
+     "trait": "NavStackTrail",
+     "from": "tracking",
+     "event": "RELABEL",
+     "entity": {
+      "id": "n",
+      "trail": [
+       { "href": "/projects", "label": "Projects" },
+       { "href": "/projects/p1", "label": "Project" }
+      ]
+     },
+     "payload": { "label": "Spring campaign", "parents": [] },
+     "expect": {
+      "fired": true,
+      "state": "tracking",
+      "entity": {
+       "trail": [
+        { "href": "/projects", "label": "Projects" },
+        { "href": "/projects/p1", "label": "Spring campaign", "labelKey": null }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-new-route-mount-clears-the-tail",
+   "steps": [
+    {
+     "trait": "NavStackTrail",
+     "from": "tracking",
+     "event": "MOUNTED",
+     "entity": {
+      "id": "n",
+      "trail": [
+       { "href": "/clients", "label": "Clients" },
+       { "href": "/clients/c1", "label": "Mlinar Bakery", "labelKey": null }
+      ],
+      "tail": [
+       { "href": "/clients/c1", "label": "Budget" }
+      ]
+     },
+     "payload": { "page": "Clients", "route": "/clients", "ancestors": [], "label": "Clients" },
+     "expect": {
+      "fired": true,
+      "state": "tracking",
+      "entity": {
+       "trail": [
+        { "href": "/clients", "label": "Clients" }
+       ],
+       "tail": []
+      }
+     }
+    }
+   ]
   }
  ]
 }

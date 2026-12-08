@@ -15,13 +15,15 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
   entity CalendarSyncRun [persistent: calendarSyncState] {
 
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     syncToken : string @intrinsic @description "Scratch: Google incremental-sync token from the last listEvents; in-memory per instance — a restart falls back to a full list." @synonyms "sync cursor, next token" = ""
     lastSyncedAt : instant? @intrinsic @description "When the last full push+pull cycle completed; null = never." @synonyms "last sync time"
     headId : string @intrinsic @description "Scratch: id of the target row the push loop is currently exporting." @synonyms "cursor, current row" = ""
     pending : [RemoteEvent] @intrinsic @description "Scratch: remote events remaining in the current pull-upsert loop." @synonyms "pull queue, remaining events" = []
     lastError : string @intrinsic @description "Last sync failure detail; blank = none." @synonyms "sync error, failure" = ""
+    paused : boolean @intrinsic @description "Set by SYNC_PAUSE: while true no push scan, SYNC_NOW or remote pull runs, whatever `enabled` says." @synonyms "sync paused, sync switched off" = false
+    pullPaused : boolean @intrinsic @description "Set by SYNC_PAUSE: while true the push still runs but remote events are never listed or pulled in." @synonyms "pull paused, one-way sync" = false
   }
 
   entity CalendarEvent [persistent: calendarEvents] {
@@ -133,18 +135,22 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
 
     state idle {
       INIT -> idle
-      SYNC_NOW -> idle when @config.enabled
+      SYNC_PAUSE -> idle
+        (set @entity.paused ?paused)
+        (set @entity.pullPaused (default ?pullPaused false))
+      SYNC_NOW -> idle when (and @config.enabled (not @entity.paused))
         (fetch @config.targetEntity {
           emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
           filter: (= (object/get @entity externalEventId) "")
           limit: 1
         })
-      CAL_REMOTE_CHANGED -> idle when @config.enabled
+      CAL_REMOTE_CHANGED -> idle when (and @config.enabled (not @entity.paused) (not @entity.pullPaused))
         (emit CALENDAR_LIST_EVENTS {
           calendarId: @config.calendarId
           syncToken: @entity.syncToken
         })
-      PUSH_ROWS_LOADED -> pushing when (and @config.enabled (> (array/len ?data) 0))
+      PUSH_ROWS_LOADED -> idle when @entity.paused
+      PUSH_ROWS_LOADED -> pushing when (and @config.enabled (not @entity.paused) (> (array/len ?data) 0))
         (let ((row (array/first ?data)))
           (if (= @row null)
             (emit CAL_SYNC_FAILED { error: "the push loop found no row to export" })
@@ -161,7 +167,7 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
                   end: (if (= @config.endField "") "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
                   durationMinutes: (if (= @config.durationField "") @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
                 })))))
-      PUSH_ROWS_LOADED -> idle when (= (array/len ?data) 0)
+      PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
         (emit CALENDAR_LIST_EVENTS {
           calendarId: @config.calendarId
           syncToken: @entity.syncToken
@@ -198,7 +204,11 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
           filter: (= (object/get @entity externalEventId) "")
           limit: 1
         })
-      PUSH_ROWS_LOADED -> pushing when (> (array/len ?data) 0)
+      SYNC_PAUSE -> pushing
+        (set @entity.paused ?paused)
+        (set @entity.pullPaused (default ?pullPaused false))
+      PUSH_ROWS_LOADED -> idle when @entity.paused
+      PUSH_ROWS_LOADED -> pushing when (and (not @entity.paused) (> (array/len ?data) 0))
         (let ((row (array/first ?data)))
           (if (= @row null)
             (emit CAL_SYNC_FAILED { error: "the push loop found no row to export" })
@@ -215,11 +225,14 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
                   end: (if (= @config.endField "") "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
                   durationMinutes: (if (= @config.durationField "") @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
                 })))))
-      PUSH_ROWS_LOADED -> idle when (= (array/len ?data) 0)
+      PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
         (emit CALENDAR_LIST_EVENTS {
           calendarId: @config.calendarId
           syncToken: @entity.syncToken
         })
+      PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) @entity.pullPaused (= (array/len ?data) 0))
+        (set @entity.lastSyncedAt @now)
+        (emit CAL_SYNCED { syncedAt: @now })
       CAL_SYNC_FAILED -> idle
         (set @entity.lastError ?error)
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSyncCalendar") " — " ?error) (i18n/t "couldntSyncCalendar")))
@@ -230,6 +243,9 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
 
     state pulling {
       INIT -> idle
+      SYNC_PAUSE -> pulling
+        (set @entity.paused ?paused)
+        (set @entity.pullPaused (default ?pullPaused false))
       PULL_TARGET_LOADED -> pulling when (> ?totalCount (array/len ?data))
         (emit CAL_SYNC_FAILED { error: (str/concat "CalendarEvent has " ?totalCount " rows for one remote event id, over the maxRows cap of " @config.maxRows) })
       PULL_TARGET_LOADED -> pulling
@@ -353,6 +369,13 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
       }
       SYNC_NOW {
       }
+      SYNC_PAUSE {
+        paused : boolean!
+        pullPaused : boolean
+      }
+        @description "Runtime switch for the whole sync: paused true stops every push scan and pull; pullPaused true keeps pushing but never pulls remote events in. A composer wires its own switch (a settings toggle) to this."
+        @synonyms "pause sync, resume sync, sync switch, stop syncing"
+        @tier "domain"
       CAL_REMOTE_CHANGED {
         channelId : string
         resourceId : string

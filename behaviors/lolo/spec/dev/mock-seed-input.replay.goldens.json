@@ -7522,7 +7522,7 @@
       "now": 1760531445678
     },
     {
-      "id": "a-page-asked-for-while-a-seed-runs-is-kept-for-after-it",
+      "id": "a-page-asked-for-while-a-seed-runs-is-asked-again-after-it",
       "steps": [
         {
           "event": "SEED_PAGE",
@@ -7538,10 +7538,7 @@
             ]
           },
           "entity": {
-            "dsActive": true,
-            "dsPending": [
-              "Note"
-            ]
+            "dsActive": true
           },
           "from": "ready",
           "expect": {
@@ -7550,12 +7547,15 @@
               "DATASET_DONE",
               "DATASET_FAILED"
             ],
-            "entity": {
-              "dsPending": [
-                "Note",
-                "Tag"
-              ]
-            }
+            "emits": [
+              {
+                "event": "WAIT_ARM",
+                "payload": {
+                  "key": "Note,Tag",
+                  "delayMs": 1000
+                }
+              }
+            ]
           }
         }
       ],
@@ -7564,12 +7564,13 @@
         "seedTrait": "MockSeed"
       },
       "defaults": [
-        "MockStream"
+        "MockStream",
+        "MockWait"
       ],
       "now": 1760531445678
     },
     {
-      "id": "a-finished-seed-runs-the-pages-that-waited",
+      "id": "a-finished-seed-releases-the-lock-and-re-emits-no-page-as-the-viewer-whose-seed-ended",
       "steps": [
         {
           "event": "DATASET_DONE",
@@ -7581,31 +7582,15 @@
             }
           },
           "entity": {
-            "dsActive": true,
-            "dsPending": [
-              "Note",
-              "Tag"
-            ]
+            "dsActive": true
           },
           "from": "ready",
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "SEED_PAGE",
-                "payload": {
-                  "page": "",
-                  "route": "",
-                  "traits": [],
-                  "entities": [
-                    "Note",
-                    "Tag"
-                  ]
-                }
-              }
+            "neverEmits": [
+              "SEED_PAGE"
             ],
             "entity": {
-              "dsPending": [],
               "dsActive": false
             }
           }
@@ -7621,7 +7606,7 @@
       "now": 1760531445678
     },
     {
-      "id": "a-failed-seed-still-runs-the-pages-that-waited",
+      "id": "a-failed-seed-releases-the-lock-and-re-emits-no-page-as-the-viewer-whose-seed-ended",
       "steps": [
         {
           "event": "DATASET_FAILED",
@@ -7629,29 +7614,15 @@
             "error": "x"
           },
           "entity": {
-            "dsActive": true,
-            "dsPending": [
-              "Tag"
-            ]
+            "dsActive": true
           },
           "from": "ready",
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "SEED_PAGE",
-                "payload": {
-                  "page": "",
-                  "route": "",
-                  "traits": [],
-                  "entities": [
-                    "Tag"
-                  ]
-                }
-              }
+            "neverEmits": [
+              "SEED_PAGE"
             ],
             "entity": {
-              "dsPending": [],
               "dsActive": false
             }
           }

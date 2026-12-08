@@ -319,6 +319,100 @@
      }
     }
    ]
+  },
+  {
+   "id": "sync5-a-paused-sync-exports-no-row",
+   "note": "SYNC_PAUSE paused:true, then a push scan finds a row: nothing is exported and nothing is announced",
+   "config": { "enabled": true },
+   "steps": [
+    { "from": "idle", "event": "SYNC_PAUSE", "payload": { "paused": true }, "expect": { "state": "idle", "entity": { "paused": true } } },
+    { "from": "idle", "event": "PUSH_ROWS_LOADED", "payload": { "data": [{ "id": "r1", "title": "T", "startsAt": "2026-10-30" }] }, "expect": { "state": "idle", "neverEmits": ["CALENDAR_CREATE_EVENT", "CAL_SYNCED", "CALENDAR_LIST_EVENTS"] } }
+   ]
+  },
+  {
+   "id": "sync5-control-a-resumed-sync-exports-the-row",
+   "note": "SYNC_PAUSE paused:false: the same scan exports the row",
+   "config": { "enabled": true },
+   "steps": [
+    { "from": "idle", "event": "SYNC_PAUSE", "payload": { "paused": false }, "expect": { "state": "idle", "entity": { "paused": false } } },
+    { "from": "idle", "event": "PUSH_ROWS_LOADED", "payload": { "data": [{ "id": "r1", "title": "T", "startsAt": "2026-10-30" }] }, "expect": { "state": "pushing", "emits": [{ "event": "CALENDAR_CREATE_EVENT", "payload": { "summary": "T" } }] } }
+   ]
+  },
+  {
+   "id": "sync5-a-paused-sync-lists-nothing-when-the-queue-is-empty",
+   "note": "paused: an empty push queue does not fall through to listing remote events",
+   "config": { "enabled": true },
+   "entity": { "paused": true },
+   "steps": [
+    { "from": "idle", "event": "PUSH_ROWS_LOADED", "payload": { "data": [] }, "expect": { "state": "idle", "neverEmits": ["CALENDAR_LIST_EVENTS", "CAL_SYNCED"] } }
+   ]
+  },
+  {
+   "id": "sync5-control-a-running-sync-lists-when-the-queue-is-empty",
+   "config": { "enabled": true },
+   "entity": { "paused": false },
+   "steps": [
+    { "from": "idle", "event": "PUSH_ROWS_LOADED", "payload": { "data": [] }, "expect": { "emits": [{ "event": "CALENDAR_LIST_EVENTS", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "sync5-a-paused-sync-ignores-sync-now",
+   "config": { "enabled": true },
+   "entity": { "paused": true },
+   "steps": [
+    { "from": "idle", "event": "SYNC_NOW", "payload": {}, "expect": { "state": "idle", "effects": [] } }
+   ]
+  },
+  {
+   "id": "sync5-control-a-running-sync-scans-on-sync-now",
+   "config": { "enabled": true },
+   "entity": { "paused": false },
+   "steps": [
+    { "from": "idle", "event": "SYNC_NOW", "payload": {}, "expect": { "state": "idle", "effects": [{ "type": "fetch" }] } }
+   ]
+  },
+  {
+   "id": "sync5-a-paused-sync-ignores-a-remote-change",
+   "config": { "enabled": true },
+   "entity": { "paused": true },
+   "steps": [
+    { "from": "idle", "event": "CAL_REMOTE_CHANGED", "payload": { "channelId": "c", "resourceId": "r", "resourceState": "exists" }, "expect": { "state": "idle", "neverEmits": ["CALENDAR_LIST_EVENTS"] } }
+   ]
+  },
+  {
+   "id": "sync5-control-a-running-sync-lists-on-a-remote-change",
+   "config": { "enabled": true },
+   "entity": { "paused": false },
+   "steps": [
+    { "from": "idle", "event": "CAL_REMOTE_CHANGED", "payload": { "channelId": "c", "resourceId": "r", "resourceState": "exists" }, "expect": { "emits": [{ "event": "CALENDAR_LIST_EVENTS", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "sync5-pull-paused-still-exports-but-never-lists-remote-events",
+   "note": "pullPaused: the push still runs; an empty queue and a remote change do not pull",
+   "config": { "enabled": true },
+   "steps": [
+    { "from": "idle", "event": "SYNC_PAUSE", "payload": { "paused": false, "pullPaused": true }, "expect": { "state": "idle", "entity": { "paused": false, "pullPaused": true } } },
+    { "from": "idle", "event": "PUSH_ROWS_LOADED", "payload": { "data": [{ "id": "r1", "title": "T", "startsAt": "2026-10-30" }] }, "expect": { "state": "pushing", "emits": [{ "event": "CALENDAR_CREATE_EVENT", "payload": { "summary": "T" } }] } },
+    { "from": "pushing", "event": "PUSH_ROWS_LOADED", "payload": { "data": [] }, "expect": { "state": "idle", "neverEmits": ["CALENDAR_LIST_EVENTS"], "emits": [{ "event": "CAL_SYNCED", "payload": {} }] } },
+    { "from": "idle", "event": "CAL_REMOTE_CHANGED", "payload": { "channelId": "c", "resourceId": "r", "resourceState": "exists" }, "expect": { "neverEmits": ["CALENDAR_LIST_EVENTS"] } }
+   ]
+  },
+  {
+   "id": "sync5-control-pull-not-paused-lists-after-the-push",
+   "config": { "enabled": true },
+   "steps": [
+    { "from": "idle", "event": "SYNC_PAUSE", "payload": { "paused": false, "pullPaused": false }, "expect": { "state": "idle" } },
+    { "from": "pushing", "event": "PUSH_ROWS_LOADED", "payload": { "data": [] }, "expect": { "state": "idle", "emits": [{ "event": "CALENDAR_LIST_EVENTS", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "sync5-a-pause-keeps-the-state-it-arrives-in",
+   "config": { "enabled": true },
+   "steps": [
+    { "from": "pushing", "event": "SYNC_PAUSE", "payload": { "paused": true }, "expect": { "state": "pushing", "entity": { "paused": true } } },
+    { "from": "pulling", "event": "SYNC_PAUSE", "payload": { "paused": true }, "expect": { "state": "pulling", "entity": { "paused": true } } }
+   ]
   }
  ]
 }

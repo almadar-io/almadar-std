@@ -1,6 +1,6 @@
 app std-sequence-number [
   version: "1.0.0",
-  description: "std-sequence-number — gapless sequential numbers per scope (invoices, tickets, receipts). NEXT_NUMBER_REQUESTED { scope, requestId, label?, record? } hands out the next number of the scope, 1 for a scope never used, and answers NEXT_NUMBER_ISSUED { scope, requestId, number, formatted, id? }: `formatted` is the number left-padded with zeros to the width knob, prefixed by `<label>-` when the request names a label (label 2026, number 7 gives 2026-0007). One request runs at a time; one asked while another runs is queued and served after it in the order asked, each answering with its own requestId, and a failed request does not stop the queue. Retries are bounded by the maxRetries knob; when they run out, or the store fails, the request answers NEXT_NUMBER_FAILED { scope, requestId, error }. Two modes, chosen by the request: a request WITHOUT a record (or with an empty one) takes the number at once. The counter row is read, then taken with one conditional update that only succeeds while the row still holds the number that was read, so of two concurrent requests exactly one takes it and the other retries with the next number; a first request creates the row, and a duplicate-id on that create means another writer created it first, so the request reads again. The number is consumed when it is issued. A request WITH a non-empty `record` (the row the number belongs to, as text and number fields) stays gapless across a failed save: the atom reads the counter and then writes, in ONE `persist batch` whose targets are fixed by the recordEntity and numberField knobs, the claim row named scope-number, the counter's advance (an update, or a create for a new scope) and a create of the recordEntity row, which is the record with its numberField set to `formatted` and its id set to the claim id when the record carries none. The batch lands whole or not at all, so a save that fails leaves the counter as it was; when another writer took the number first, the claim create fails the batch and the request reads again and tries the next number, within maxRetries. NEXT_NUMBER_ISSUED then follows the write, carrying the id of the created row. Headless."
+  description: "std-sequence-number — gapless sequential numbers per scope (invoices, tickets, receipts). NEXT_NUMBER_REQUESTED { scope, requestId, label?, record? } hands out the next number of the scope, 1 for a scope never used, and answers NEXT_NUMBER_ISSUED { scope, requestId, number, formatted, id? }: `formatted` is the number left-padded with zeros to the width knob, prefixed by `<label>-` when the request names a label (label 2026, number 7 gives 2026-0007). One request runs at a time; one asked while another runs is queued and served after it in the order asked, each answering with its own requestId, and a failed request does not stop the queue. Retries are bounded by the maxRetries knob; when they run out, or the store fails, the request answers NEXT_NUMBER_FAILED { scope, requestId, error }. Two modes, chosen by the request: a request WITHOUT a record (or with an empty one) takes the number at once. The counter row is read, then taken with one conditional update that only succeeds while the row still holds the number that was read, so of two concurrent requests exactly one takes it and the other retries with the next number; a first request creates the row, and a duplicate-id on that create means another writer created it first, so the request reads again. The number is consumed when it is issued. A request WITH a non-empty `record` (the row the number belongs to, as text and number fields) stays gapless across a failed save: the atom reads the counter and then writes, in ONE `persist batch` whose targets are fixed by the recordEntity and numberField knobs, the claim row named scope-number, the counter's advance (an update, or a create for a new scope) and a create of the recordEntity row, which is the record with its numberField set to `formatted` and its id set to the claim id when the record carries none. With the recordMode knob set to update, that third write is an update of the existing recordEntity row named by the id the record carries (the record must carry one) instead of a create, so a row that already exists is numbered in the same batch. The batch lands whole or not at all, so a save that fails leaves the counter as it was; when another writer took the number first, the claim create fails the batch and the request reads again and tries the next number, within maxRetries. NEXT_NUMBER_ISSUED then follows the write, carrying the id of the created row. Headless."
 ]
 
 type SequenceCell = string | number | boolean
@@ -70,6 +70,11 @@ orbital SequenceNumberOrbital {
         @description "The field of the record entity that receives the formatted number."
         @synonyms "number column, invoice number field"
         @tier "domain"
+      recordMode : "create" | "update" = "create"
+        @label "Record mode"
+        @description "What the batch of a request that carries a record does with the record entity: create writes a new row; update writes the number and the record's other fields onto the existing row named by the record's id, so a row that already exists is numbered with no gap."
+        @synonyms "number existing row, update the invoice"
+        @tier "domain"
     }
 
     state ready {
@@ -109,7 +114,7 @@ orbital SequenceNumberOrbital {
             (set @entity.seen ?data.next)
             (set @entity.formatted @formatted)
             (set @entity.recordId @rowId)
-            (persist batch [["create" "SequenceClaim" { id: @claimId }] ["update" "SequenceCounter" @entity.scope { next: (+ ?data.next 1) }] ["create" @config.recordEntity (object/set (object/set @entity.record "id" @rowId) @config.numberField @formatted)]] {
+            (persist batch [["create" "SequenceClaim" { id: @claimId }] ["update" "SequenceCounter" @entity.scope { next: (+ ?data.next 1) }] (if (= @config.recordMode "update") ["update" @config.recordEntity @rowId (object/set (object/omit @entity.record ["id"]) @config.numberField @formatted)] ["create" @config.recordEntity (object/set (object/set @entity.record "id" @rowId) @config.numberField @formatted)])] {
               emit: { success: RecordSaved, failure: RecordNotSaved }
             })))
       CounterRead -> taking when (not @entity.recording)
@@ -126,7 +131,7 @@ orbital SequenceNumberOrbital {
             (set @entity.seen 1)
             (set @entity.formatted @formatted)
             (set @entity.recordId @rowId)
-            (persist batch [["create" "SequenceClaim" { id: @claimId }] ["create" "SequenceCounter" { id: @entity.scope, next: 2 }] ["create" @config.recordEntity (object/set (object/set @entity.record "id" @rowId) @config.numberField @formatted)]] {
+            (persist batch [["create" "SequenceClaim" { id: @claimId }] ["create" "SequenceCounter" { id: @entity.scope, next: 2 }] (if (= @config.recordMode "update") ["update" @config.recordEntity @rowId (object/set (object/omit @entity.record ["id"]) @config.numberField @formatted)] ["create" @config.recordEntity (object/set (object/set @entity.record "id" @rowId) @config.numberField @formatted)])] {
               emit: { success: RecordSaved, failure: RecordNotSaved }
             })))
       CounterUnread -> creating when (and (= ?code "not-found") (not @entity.recording))

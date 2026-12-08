@@ -9,15 +9,21 @@ type ActionOption = { id : string!, label : string!, selected : boolean }
 type ItemAction = { id : string, label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr, options : [ActionOption] }
 type PageNotice = { title : string, description : string, tone : "info" | "warning" | "neutral" }
 type AppLanguage = { code : string!, label : string! }
-type NotificationSpec = { id : string, message : string, variant : string, createdAt : string, read : boolean, link : string }
+type NavCount = { href : string!, count : number! }
+type NotificationSpec ={ id : string, message : string, variant : string, createdAt : string, read : boolean, link : string }
 orbital AppLayoutOrbital {
     type AppLayoutStateLoaded = Event { data : [AppLayoutData]! }
 
     type AppLayoutStateLoadFailed = Event { error : string, code : string }
 
+    type NavCountRowsLoaded = Event { data : [AppLayoutData]! }
+
+    type NavCountFailed = Event { error : string, code : string }
+
   entity AppLayoutData [runtime] {
     id : string!
     unreadItems : [NotificationSpec] @intrinsic @description "The viewer's unread rows, shown in the bell and counted on the notifications menu item." = []
+    navCounts : [NavCount] @intrinsic @description "The waiting counts pages reported for nav items, by the item's href." = []
     layoutRoute : string @intrinsic @description "The path the route mount opened." = ""
   }
 
@@ -50,7 +56,7 @@ orbital AppLayoutOrbital {
             layoutMode: @config.layoutMode
             fullBleed: (or @config.fullBleed @config.fitWindow)
             stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
             notificationPopover: @config.bellPopover
@@ -63,9 +69,15 @@ orbital AppLayoutOrbital {
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
+        (when (!= @config.navCountHref "")
+          (fetch @config.navCountEntity {
+            limit: @config.navCountMaxRows
+            filter: (and (or (= @config.navCountField "") (= (object/get @entity @config.navCountField) @config.navCountValue)) (or (= @config.navCountOwnerField "") (!= (object/get @entity @config.navCountOwnerField) @user.id)))
+            emit: { failure: NavCountFailed, success: NavCountRowsLoaded }
+          }))
         (when (and @config.assistantContext (!= @config.currentPath ""))
           (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the page " @config.currentPath ".") label: @config.currentPath }))
       INIT -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
@@ -97,7 +109,7 @@ orbital AppLayoutOrbital {
             layoutMode: @config.layoutMode
             fullBleed: (or @config.fullBleed @config.fitWindow)
             stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
             notificationPopover: @config.bellPopover
@@ -110,7 +122,7 @@ orbital AppLayoutOrbital {
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
       LAYOUT_MOUNTED -> composing when (and (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener ""))) (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
@@ -135,7 +147,7 @@ orbital AppLayoutOrbital {
             layoutMode: @config.layoutMode
             fullBleed: (or @config.fullBleed @config.fitWindow)
             stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
             notificationPopover: @config.bellPopover
@@ -148,7 +160,7 @@ orbital AppLayoutOrbital {
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
       LAYOUT_MOUNTED -> composing when (and (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener ""))) (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))))
@@ -178,7 +190,7 @@ orbital AppLayoutOrbital {
             layoutMode: @config.layoutMode
             fullBleed: (or @config.fullBleed @config.fitWindow)
             stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
             notificationPopover: @config.bellPopover
@@ -191,7 +203,7 @@ orbital AppLayoutOrbital {
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
       AppLayoutStateLoaded -> composing
@@ -216,7 +228,7 @@ orbital AppLayoutOrbital {
             layoutMode: @config.layoutMode
             fullBleed: (or @config.fullBleed @config.fitWindow)
             stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) @item))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
             notificationClickEvent: @config.notificationClickEvent
             notificationItemEvent: @config.notificationItemEvent
             notificationPopover: @config.bellPopover
@@ -229,10 +241,88 @@ orbital AppLayoutOrbital {
             onSignOut: "SIGN_OUT",
             userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: @config.viewerEmail, name: @config.viewerName } null)
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
       UNREAD_COUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
+      NAV_COUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+        (set @entity.navCounts (array/concat (array/filter @entity.navCounts (fn c (!= @c.href ?href))) [{ href: ?href, count: ?count }]))
+        (render-ui main {
+          data-theme: @config.theme
+          className: "min-h-screen w-full"
+          fullHeight: true
+          type: box
+          children: [{
+            appName: @config.appName
+            logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
+            children: [{
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
+              className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
+              direction: vertical
+              gap: lg
+              type: stack
+            }]
+            currentPath: @config.currentPath
+            layoutMode: @config.layoutMode
+            fullBleed: (or @config.fullBleed @config.fitWindow)
+            stickyHeader: @config.stickyHeader
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
+            notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
+            searchEvent: (if @config.showSearch @config.searchEvent null)
+            showThemeToggle: @config.showThemeToggle
+            sidebarContent: @config.sidebarTrait
+            headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
+            onSignOut: "SIGN_OUT",
+            userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            type: @config.layoutPattern
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
+          }]
+        })
+      NAV_COUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
+      NavCountRowsLoaded -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+        (set @entity.navCounts (array/concat (array/filter @entity.navCounts (fn c (!= @c.href @config.navCountHref))) [{ href: @config.navCountHref, count: (array/len ?data) }]))
+        (render-ui main {
+          data-theme: @config.theme
+          className: "min-h-screen w-full"
+          fullHeight: true
+          type: box
+          children: [{
+            appName: @config.appName
+            logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
+            children: [{
+              children: (if (= @config.pageNotice.title "") [@config.contentTrait] [{ type: alert, title: @config.pageNotice.title, message: @config.pageNotice.description, variant: (if (= @config.pageNotice.tone "warning") "warning" "info") } @config.contentTrait])
+              className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
+              direction: vertical
+              gap: lg
+              type: stack
+            }]
+            currentPath: @config.currentPath
+            layoutMode: @config.layoutMode
+            fullBleed: (or @config.fullBleed @config.fitWindow)
+            stickyHeader: @config.stickyHeader
+            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) @item)))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
+            notificationClickEvent: @config.notificationClickEvent
+            notificationItemEvent: @config.notificationItemEvent
+            notificationPopover: @config.bellPopover
+            notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
+            searchEvent: (if @config.showSearch @config.searchEvent null)
+            showThemeToggle: @config.showThemeToggle
+            sidebarContent: @config.sidebarTrait
+            headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
+            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
+            onSignOut: "SIGN_OUT",
+            userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            type: @config.layoutPattern
+            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
+          }]
+        })
+      NavCountRowsLoaded -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
+      NavCountFailed -> composing
+        (emit NAV_COUNT_FAILED { message: (if (validate/required ?error) (str/concat "Couldn't count the menu item — " ?error) "Couldn't count the menu item") })
       AppLayoutStateLoadFailed -> composing
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadLayout") " — " ?error) (i18n/t "couldntLoadLayout")))
       SEARCH_PICKED -> composing when (or (= @config.searchPath "") (= (str/trim (default ?value "")) ""))
@@ -267,10 +357,16 @@ orbital AppLayoutOrbital {
         (notify error (default ?error ""))
       SIGN_OUT -> composing
         (emit SIGNED_OUT { })
+        (when (validate/required @config.signOutNotice) (notify info @config.signOutNotice))
         (auth/sign-out)
     }
 
     emits {
+      NAV_COUNT_FAILED -> external {
+        message : string!
+      }
+        @description "Reading the records behind a counted nav item failed; the item keeps its last count."
+        @tier "internal"
       ASSISTANT_PAGE_CONTEXT -> external {
         context : string!
         label : string!
@@ -308,6 +404,12 @@ orbital AppLayoutOrbital {
         @description "Indicates failure to load the layout state."
         @synonyms "error, failure, load failed"
         @tier "internal"
+      NavCountRowsLoaded
+        @description "The rows behind the counted nav item were read."
+        @tier "internal"
+      NavCountFailed
+        @description "Reading the counted nav item's rows failed; the item keeps its last count."
+        @tier "internal"
     }
 
     listens {
@@ -340,6 +442,13 @@ orbital AppLayoutOrbital {
         @synonyms "unread, notification count"
         @tier "presentation"
       UnreadCounter.UNREAD_COUNTED -> UNREAD_COUNTED
+      NAV_COUNTED {
+        href : string!
+        count : number!
+      }
+        @description "A page reports how many are waiting behind one nav item (matched by its href); the item shows that number as its badge, none when it is zero."
+        @synonyms "menu count, nav badge count, menu badge"
+        @tier "presentation"
       SEARCH_PICKED {
         value : string
       }
@@ -365,6 +474,17 @@ orbital AppLayoutOrbital {
       }
         @description "Indicates failure to load the layout state."
         @synonyms "error, failure, load failed"
+        @tier "internal"
+      NavCountRowsLoaded {
+        data : [AppLayoutData]!
+      }
+        @description "The rows behind the counted nav item were read."
+        @tier "internal"
+      NavCountFailed {
+        error : string
+        code : string
+      }
+        @description "Reading the counted nav item's rows failed."
         @tier "internal"
     }
 
@@ -406,6 +526,16 @@ orbital AppLayoutOrbital {
       viewerEmail : string = ""
         @label "Signed-in email"
         @description "Email shown under the name in the account menu — typically @user.email."
+        @tier "presentation"
+      viewerCaption : string = ""
+        @label "Line under the name in the account menu"
+        @description "Text shown under the viewer's name in the account menu in place of the email (for example the viewer's role and what it sees); empty shows the email."
+        @synonyms "account menu subtitle, role label, persona caption"
+        @tier "presentation"
+      signOutNotice : string = ""
+        @label "Notice shown when the viewer signs out"
+        @description "A message the viewer sees as they choose Sign out; empty shows none."
+        @synonyms "sign out message, goodbye notice"
         @tier "presentation"
       viewerAvatar : string = ""
         @label "Signed-in avatar"
@@ -568,6 +698,33 @@ orbital AppLayoutOrbital {
       maxRows : number = 500
         @label "Most rows per load"
         @description "Most rows one load reads."
+        @tier "policy"
+      navCountHref : string = ""
+        @label "Which nav item shows a count?"
+        @description "The href of the nav item that carries a count read by the layout itself, on every page it frames; blank reads nothing. The count is the number of navCountEntity rows that match navCountField / navCountValue and are not the viewer's own (navCountOwnerField)."
+        @synonyms "menu count, nav badge source, counted menu item"
+        @tier "presentation"
+      navCountEntity : entity = AppLayoutData
+        @label "Which records are counted?"
+        @description "The entity whose rows the counted nav item adds up."
+        @tier "presentation"
+      navCountField : string = ""
+        @label "Which records count: field"
+        @description "The field a row's value is checked on; a row counts only when it equals navCountValue. Blank checks nothing."
+        @synonyms "count filter field, badge condition"
+        @tier "presentation"
+      navCountValue : string = ""
+        @label "Which records count: value"
+        @description "The value navCountField must equal for a row to count (for example the status that means waiting)."
+        @tier "presentation"
+      navCountOwnerField : string = ""
+        @label "Leave out the viewer's own records"
+        @description "The field that names who a row belongs to; a row whose field is the signed-in viewer's id does not count. Blank leaves nobody out."
+        @synonyms "exclude own, not mine"
+        @tier "presentation"
+      navCountMaxRows : number = 500
+        @label "Most rows counted"
+        @description "Most rows one count reads."
         @tier "policy"
     }
   }

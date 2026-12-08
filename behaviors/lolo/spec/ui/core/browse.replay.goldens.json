@@ -3,6 +3,57 @@
  "trait": "BrowseItemBrowse",
  "cases": [
   {
+   "id": "exclude-match-leaves-out-the-rows-of-that-kind-on-the-first-load",
+   "config": {
+    "parentField": "clientId",
+    "excludeMatchField": "kind",
+    "excludeMatchValue": "meeting-minutes"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0},
+     "event": "INIT",
+     "payload": {"id": "c1"},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "effects": [
+       {"type": "set", "arg0": "@entity.browsePage", "arg1": 1},
+       {"type": "set", "arg0": "@entity.browseParentId"},
+       {
+        "type": "fetch",
+        "arg0": "BrowseItem",
+        "arg1": {
+         "emit": {"failure": "BrowseItemLoadFailed", "success": "BrowseItemLoaded"},
+         "filter": [
+          "and",
+          [
+           "and",
+           ["or", ["=", "clientId", null], ["=", ["object/get", "@entity", "clientId"], ["default", "@payload.id", ""]]],
+           [
+            "and",
+            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]],
+            ["or", ["=", "@config.initialFilterField", null], ["=", ["object/get", "@entity", "@config.initialFilterField"], ""]]
+           ]
+          ],
+          ["or", ["=", "@config.matchField", null], ["=", ["object/get", "@entity", "@config.matchField"], ""]],
+          ["or", ["=", "kind", null], ["!=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
+         ],
+         "include": [],
+         "limit": 10,
+         "orderBy": "",
+         "offset": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "match-filter-applies-on-the-first-load",
    "config": {
     "parentField": "clientId",
@@ -39,6 +90,7 @@
            ]
           ],
           ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeMatchField", null], ["!=", ["object/get", "@entity", "@config.excludeMatchField"], ""]],
           ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
          ],
          "include": [],
@@ -92,6 +144,7 @@
            ]
           ],
           ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeMatchField", null], ["!=", ["object/get", "@entity", "@config.excludeMatchField"], ""]],
           ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
          ],
          "include": [],
@@ -136,6 +189,7 @@
            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
           ],
           ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeMatchField", null], ["!=", ["object/get", "@entity", "@config.excludeMatchField"], ""]],
           ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
          ],
          "include": [],
@@ -182,6 +236,7 @@
            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
           ],
           ["or", ["=", "status", null], ["=", ["object/get", "@entity", "status"], "submitted"]],
+          ["or", ["=", "@config.excludeMatchField", null], ["!=", ["object/get", "@entity", "@config.excludeMatchField"], ""]],
           ["or", ["=", "requestedBy", null], ["!=", ["object/get", "@entity", "requestedBy"], "@user.id"]]
          ],
          "include": [],
@@ -225,6 +280,7 @@
            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
           ],
           ["or", ["=", "@config.matchField", null], ["=", ["object/get", "@entity", "@config.matchField"], ""]],
+          ["or", ["=", "@config.excludeMatchField", null], ["!=", ["object/get", "@entity", "@config.excludeMatchField"], ""]],
           ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
          ],
          "include": [],
@@ -269,6 +325,7 @@
            ["or", ["=", "@config.scopeField", null], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]]
           ],
           ["or", ["=", "kind", null], ["=", ["object/get", "@entity", "kind"], "meeting-minutes"]],
+          ["or", ["=", "@config.excludeMatchField", null], ["!=", ["object/get", "@entity", "@config.excludeMatchField"], ""]],
           ["or", ["=", "@config.excludeOwnField", null], ["!=", ["object/get", "@entity", "@config.excludeOwnField"], "@user.id"]]
          ],
          "include": [],

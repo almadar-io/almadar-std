@@ -204,6 +204,7 @@ orbital MeetingOrbital {
     wantsMeetLink : boolean @intrinsic = false
     eventId : string @intrinsic @description "the Google event id the create answered" = ""
     meetLink : string @intrinsic @description "the Meet link the create answered" = ""
+    syncPaused : boolean @intrinsic @description "set by SYNC_PAUSE: while true a booked meeting is not sent to Google" = false
   }
 
   entity MeetingStatusView [runtime] {
@@ -223,6 +224,7 @@ orbital MeetingOrbital {
     lastChangeAt : instant? @intrinsic @description "when the last pull that changed a meeting finished"
     statusError : string @intrinsic @description "the last pull failure shown on the status line" = ""
     statusErrorCode : string @intrinsic @description "the declared code of the last pull failure" = ""
+    syncPaused : boolean @intrinsic @description "set by SYNC_PAUSE: while true no pull runs" = false
   }
 
   entity MeetingRowAsk [runtime] {
@@ -1435,7 +1437,9 @@ orbital MeetingOrbital {
 
     state idle {
       INIT -> idle
-      MEETING_SCHEDULED -> idle when @config.syncOn
+      SYNC_PAUSE -> idle
+        (set @entity.syncPaused ?paused)
+      MEETING_SCHEDULED -> idle when (and @config.syncOn (not @entity.syncPaused))
         (set @entity.meetingId ?meetingId)
         (set @entity.title ?title)
         (set @entity.startsAt ?startsAt)
@@ -1453,7 +1457,7 @@ orbital MeetingOrbital {
             limit: @config.maxRows
             filter: (array/includes @ids (object/get @entity id))
           }))
-      MEETING_GOOGLE_RETRY -> idle when @config.syncOn
+      MEETING_GOOGLE_RETRY -> idle when (and @config.syncOn (not @entity.syncPaused))
         (let ((mid ?id))
           (fetch Meeting {
             emit: { failure: MeetingInsertFailed, success: MeetingToInsertLoaded }
@@ -1545,6 +1549,12 @@ orbital MeetingOrbital {
       }
         @tier "internal"
       MeetingSchedule.MEETING_SCHEDULED -> MEETING_SCHEDULED
+      SYNC_PAUSE {
+        paused : boolean!
+      }
+        @description "Runtime switch for the Google insert: paused true stops booked meetings being sent to Google; a composer wires its settings toggle to this."
+        @synonyms "pause sync, resume sync, sync switch"
+        @tier "domain"
       MEETING_GOOGLE_RETRY {
         id : string!
       }
@@ -1594,7 +1604,9 @@ orbital MeetingOrbital {
 
     state idle {
       INIT -> idle
-      PULL_NOW -> idle when @config.syncOn
+      SYNC_PAUSE -> idle
+        (set @entity.syncPaused ?paused)
+      PULL_NOW -> idle when (and @config.syncOn (not @entity.syncPaused))
         (fetch MeetingSyncState {
           emit: { failure: MeetingSyncFailed, success: MeetingSyncStateLoaded }
           limit: 1
@@ -1688,7 +1700,7 @@ orbital MeetingOrbital {
 
     ticks {
       pullGoogle every "*/5 * * * *" [background]
-        (when @config.syncOn
+        (when (and @config.syncOn (not @entity.syncPaused))
           (fetch MeetingSyncState {
             emit: { failure: MeetingSyncFailed, success: MeetingSyncStateLoaded }
             limit: 1
@@ -1739,6 +1751,12 @@ orbital MeetingOrbital {
         @synonyms "retry sync, sync now, pull google changes"
         @tier "domain"
       MeetingGoogleStatus.PULL_NOW -> PULL_NOW
+      SYNC_PAUSE {
+        paused : boolean!
+      }
+        @description "Runtime switch for the Google pull: paused true stops every pull, ticks included; a composer wires its settings toggle to this."
+        @synonyms "pause sync, resume sync, sync switch"
+        @tier "domain"
       PULL_LISTED {
         events : [MeetingRemoteEvent]!
         nextSyncToken : string?

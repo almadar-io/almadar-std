@@ -105,6 +105,7 @@ orbital ChatWorkspaceOrbital {
     presence : "online" | "away" | "offline" @description "Whether the person is around." @synonyms "status, availability" = offline
     roster : [WorkspacePerson] @intrinsic @description "Everyone but the viewer, kept for the direct-messages list." = []
     directUnread : [DirectUnread] @intrinsic @description "Unread counts of the viewer's direct messages." = []
+    picking : boolean @intrinsic @description "Whether the list shows everyone to start a new conversation." = false
     openPerson : string @intrinsic @description "The person whose direct message is open, so the list marks them." = ""
     pickChannel : string @intrinsic @description "The conversation people are being added to." = ""
     pickName : string @intrinsic @description "The name of the conversation people are being added to." = ""
@@ -530,19 +531,19 @@ orbital ChatWorkspaceOrbital {
           type: stack
           direction: vertical
           gap: none
-          children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle, className: "px-3 pt-4 pb-1" }, {
+          children: [(if (= @config.directList "everyone") { type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle, className: "px-3 pt-4 pb-1" } (if (default @entity.picking false) { type: stack, direction: horizontal, gap: xs, align: center, justify: between, className: "px-3 pt-4 pb-1", children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.newMessageLabel }, { type: button, variant: ghost, size: sm, icon: x, label: "", "aria-label": @config.cancelLabel, action: NEW_MESSAGE_CANCEL }] } { type: stack, direction: horizontal, gap: xs, align: center, justify: between, className: "px-3 pt-4 pb-1", children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle }, { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newMessageLabel, action: NEW_MESSAGE }] })), {
             type: data-list
             variant: compact
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map @entity.roster (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
             sortBy: name
-            emptyMessage: @config.noPeople
+            emptyMessage: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
           }]
         })
       UNREAD -> listing
@@ -551,24 +552,66 @@ orbital ChatWorkspaceOrbital {
           type: stack
           direction: vertical
           gap: none
-          children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle, className: "px-3 pt-4 pb-1" }, {
+          children: [(if (= @config.directList "everyone") { type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle, className: "px-3 pt-4 pb-1" } (if (default @entity.picking false) { type: stack, direction: horizontal, gap: xs, align: center, justify: between, className: "px-3 pt-4 pb-1", children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.newMessageLabel }, { type: button, variant: ghost, size: sm, icon: x, label: "", "aria-label": @config.cancelLabel, action: NEW_MESSAGE_CANCEL }] } { type: stack, direction: horizontal, gap: xs, align: center, justify: between, className: "px-3 pt-4 pb-1", children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle }, { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newMessageLabel, action: NEW_MESSAGE }] })), {
             type: data-list
             variant: compact
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map @entity.roster (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some ?rows (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
             sortBy: name
-            emptyMessage: @config.noPeople
+            emptyMessage: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
           }]
         })
       PeopleLoadFailed -> listing
         (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadPeople"), message: ?error })
+      NEW_MESSAGE -> listing
+        (set @entity.picking true)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: none
+          children: [{ type: stack, direction: horizontal, gap: xs, align: center, justify: between, className: "px-3 pt-4 pb-1", children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.newMessageLabel }, { type: button, variant: ghost, size: sm, icon: x, label: "", "aria-label": @config.cancelLabel, action: NEW_MESSAGE_CANCEL }] }, {
+            type: data-list
+            variant: compact
+            look: borderless
+            pageSize: 0
+            gap: none
+            entity: @entity.roster
+            fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
+            itemClickEvent: PERSON_ROW
+            surface: none
+            sortBy: name
+            emptyMessage: @config.noPeople
+          }]
+        })
+      NEW_MESSAGE_CANCEL -> listing
+        (set @entity.picking false)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: none
+          children: [{ type: stack, direction: horizontal, gap: xs, align: center, justify: between, className: "px-3 pt-4 pb-1", children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle }, { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newMessageLabel, action: NEW_MESSAGE }] }, {
+            type: data-list
+            variant: compact
+            look: borderless
+            pageSize: 0
+            gap: none
+            entity: (array/map (array/filter @entity.roster (fn person (or (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
+            itemClickEvent: PERSON_ROW
+            selectedId: @entity.openPerson
+            surface: none
+            sortBy: name
+            emptyMessage: @config.noConversations
+          }]
+        })
       PERSON_ROW -> listing
+        (set @entity.picking false)
         (set @entity.openPerson ?row.id)
         (emit PERSON_PICKED { id: ?row.id, name: ?row.name })
       OPENED -> listing when (not (default ?isDirect false))
@@ -597,6 +640,12 @@ orbital ChatWorkspaceOrbital {
         row : WorkspacePerson!
       }
         @tier "presentation"
+      NEW_MESSAGE { }
+        @description "The viewer asked to start a conversation: the list shows everyone."
+        @tier "presentation"
+      NEW_MESSAGE_CANCEL { }
+        @description "The viewer left the new-message list."
+        @tier "presentation"
       UNREAD {
         rows : [DirectUnread]!
       }
@@ -617,6 +666,19 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       noPeople : string = (i18n/t "noPeople")
         @label "Shown when nobody else is in the roster"
+        @tier "presentation"
+      directList : "everyone" | "conversations" = everyone
+        @label "Who the direct-messages list shows"
+        @description "everyone: the whole roster. conversations: only the people the viewer has a direct message with, plus a New message button that lists everyone to start one."
+        @tier "presentation"
+      newMessageLabel : string = (i18n/t "newMessage")
+        @label "Label of the new-message button and its list"
+        @tier "presentation"
+      cancelLabel : string = (i18n/t "close")
+        @label "Label of the button that leaves the new-message list"
+        @tier "presentation"
+      noConversations : string = (i18n/t "noConversations")
+        @label "Shown when the viewer has no direct message yet"
         @tier "presentation"
       maxRows : number = 500
         @label "Most rows per load"
@@ -822,7 +884,7 @@ orbital ChatWorkspaceOrbital {
           repliersField: repliers
           replyEvent: THREAD_OPEN
           fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge, hrefField: linkHref }, { name: attachmentName, variant: badge }]
-          itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] @config.extraActions)
+          itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] (if (= @config.senderActionLabel "") [] [{ label: @config.senderActionLabel, event: SENDER_OPEN, icon: user }]) @config.extraActions)
           emptyIcon: hash
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
@@ -845,6 +907,13 @@ orbital ChatWorkspaceOrbital {
       }
         @description "Pin or unpin this message."
         @synonyms "pin, unpin"
+        @tier "presentation"
+      SENDER_OPEN -> external {
+        id : string!
+        row : WorkspaceMessage!
+      }
+        @description "Open the person who sent this message; the row's sender field names them."
+        @synonyms "view sender, open profile, who sent this"
         @tier "presentation"
       FeedLoadFailed -> internal {
         error : string
@@ -895,6 +964,10 @@ orbital ChatWorkspaceOrbital {
       replyLabel : string = (i18n/t "replyInThread")
         @tier "presentation"
       pinLabel : string = (i18n/t "pin")
+        @tier "presentation"
+      senderActionLabel : string = ""
+        @label "Label of the open-sender action"
+        @description "When set, every message gets an action with this label that emits SENDER_OPEN with the row, so the consumer can open the sender (a profile drawer, for one). Blank leaves it out."
         @tier "presentation"
       emptyTitle : string = (i18n/t "conversationBeginning")
         @tier "presentation"
@@ -956,7 +1029,7 @@ orbital ChatWorkspaceOrbital {
               align: center
               children: (array/concat [{ type: emoji-picker, pickEvent: EMOJI_PICKED, position: top, triggerLabel: @config.emojiLabel }] (array/map @config.tools (fn tool { type: button, variant: ghost, size: sm, icon: @tool.icon, label: "", "aria-label": @tool.label, title: @tool.label, action: TOOL_PRESSED, actionPayload: { tool: @tool.event, tagKind: (default @tool.tagKind "") } })))
             }, { type: button, variant: primary, size: sm, icon: send, label: "", "aria-label": @config.sendLabel, action: SEND }]
-          }]
+          }, { type: typography, variant: caption, color: muted, content: @config.hint, className: (if (= @config.hint "") "hidden" "px-1") }]
         })
       TAGS_LOADED -> ready
         (set @entity.tagPool (array/concat (array/filter @entity.tagPool (fn t (!= @t.kind ?kind))) ?rows))
@@ -1091,6 +1164,10 @@ orbital ChatWorkspaceOrbital {
       placeholder : string = (i18n/t "message")
         @label "Composer placeholder"
         @description "Shown in the empty composer; forward the open conversation's name, as Slack's Message #name."
+        @tier "presentation"
+      hint : string = ""
+        @label "Hint line under the composer"
+        @description "A caption under the input that names what the tools do, such as how to mention or attach; blank leaves it out."
         @tier "presentation"
       tools : [ChatTool] = []
         @label "Composer tools"

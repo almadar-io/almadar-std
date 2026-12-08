@@ -1,0 +1,235 @@
+{
+  "atom": "dev/atoms/std-mock-seed.lolo",
+  "trait": "MockSeed",
+  "cases": [
+    {
+      "id": "a-lock-held-past-its-deadline-is-taken-over-by-the-next-page-seed",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": { "page": "/b", "route": "/b", "traits": ["T"], "entities": ["Note"] },
+          "entity": { "dsActive": true, "dsLockedAt": "2025-10-14T00:00:00.000Z" },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "neverEffects": ["program/dispatch"],
+            "entity": { "dsEntities": ["Note"], "dsMode": "seed", "dsLockedAt": "2025-10-15T12:30:45.678Z" }
+          },
+          "identity": { "id": "ana", "role": "member" }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-lock-inside-its-deadline-is-not-taken-over",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": { "page": "/b", "route": "/b", "traits": ["T"], "entities": ["Note"] },
+          "entity": { "dsActive": true, "dsLockedAt": "2025-10-15T12:30:00.000Z" },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": { "dsLockedAt": "2025-10-15T12:30:00.000Z" }
+          },
+          "identity": { "id": "ana", "role": "member" }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-page-asked-for-while-a-seed-runs-arms-a-wait-keyed-by-its-entities-instead-of-asking-at-once",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": { "page": "/b", "route": "/b", "traits": ["T"], "entities": ["Note", "Tag"] },
+          "entity": { "dsActive": true, "dsLockedAt": "2025-10-15T12:30:00.000Z" },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "neverEmits": ["DATASET_DONE", "DATASET_FAILED"],
+            "emits": [{ "event": "WAIT_ARM", "payload": { "key": "Note,Tag", "delayMs": 1000 } }],
+            "entity": { "dsWaiting": { "Note,Tag": ["Note", "Tag"] } },
+            "neverEffects": ["program/dispatch"]
+          },
+          "identity": { "id": "luka", "role": "member" }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-wait-that-ran-out-asks-for-itself-as-its-own-asker-under-a-key-its-entities-make",
+      "steps": [
+        {
+          "event": "WAIT_DUE",
+          "payload": { "key": "Note,Tag", "waitedMs": 1000 },
+          "entity": { "dsActive": true, "dsLockedAt": "2025-10-15T12:30:00.000Z", "dsWaiting": { "Note,Tag": ["Note", "Tag"], "Tag": ["Tag"] } },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "program/dispatch",
+                "arg2": { "orbital": "SeedOrbital", "targetTrait": "MockSeed", "event": "DS_WAIT" },
+                "arg3": { "key": ["str/concat", "mock-seed-wait:", "@payload.key"], "emit": { "success": "DS_WAITED", "failure": "DS_WAITED" } }
+              }
+            ],
+            "entity": { "dsWaiting": { "Tag": ["Tag"] } }
+          },
+          "identity": { "id": "luka", "role": "member" }
+        },
+        {
+          "event": "WAIT_DUE",
+          "payload": { "key": "Tag", "waitedMs": 1000 },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "program/dispatch",
+                "arg2": { "orbital": "SeedOrbital", "targetTrait": "MockSeed", "event": "DS_WAIT" },
+                "arg3": { "key": ["str/concat", "mock-seed-wait:", "@payload.key"], "emit": { "success": "DS_WAITED", "failure": "DS_WAITED" } }
+              }
+            ],
+            "entity": { "dsWaiting": {} }
+          },
+          "identity": { "id": "ana", "role": "member" }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-wait-for-a-page-nobody-armed-asks-for-nothing",
+      "steps": [
+        {
+          "event": "WAIT_DUE",
+          "payload": { "key": "Gone", "waitedMs": 1000 },
+          "entity": { "dsWaiting": {} },
+          "from": "ready",
+          "expect": { "fired": true, "neverEffects": ["program/dispatch"] }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-wait-that-comes-back-asks-for-the-same-page-seed-again",
+      "steps": [
+        {
+          "event": "DS_WAIT",
+          "payload": { "entities": ["Note", "Tag"] },
+          "entity": { "dsActive": true, "dsLockedAt": "2025-10-15T12:30:00.000Z" },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "SEED_PAGE", "payload": { "page": "", "route": "", "traits": [], "entities": ["Note", "Tag"] } }]
+          }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-finished-seed-asks-for-no-page-on-behalf-of-those-who-waited",
+      "steps": [
+        {
+          "event": "DATASET_DONE",
+          "payload": { "journal": { "viewerId": "", "stamped": [], "deferred": [] } },
+          "entity": { "dsActive": true },
+          "from": "ready",
+          "expect": { "fired": true, "neverEmits": ["SEED_PAGE"], "entity": { "dsActive": false } }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-failed-seed-asks-for-no-page-on-behalf-of-those-who-waited",
+      "steps": [
+        {
+          "event": "DATASET_FAILED",
+          "payload": { "error": "x" },
+          "entity": { "dsActive": true },
+          "from": "ready",
+          "expect": { "fired": true, "neverEmits": ["SEED_PAGE"], "entity": { "dsActive": false } }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-lock-five-minutes-old-is-not-taken-over-a-slow-seed-is-not-a-lost-one",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": { "page": "/b", "route": "/b", "traits": ["T"], "entities": ["Note"] },
+          "entity": { "dsActive": true, "dsLockedAt": "2025-10-15T12:25:45.678Z" },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": { "dsLockedAt": "2025-10-15T12:25:45.678Z" }
+          },
+          "identity": { "id": "ana", "role": "member" }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-seed-that-writes-a-chunk-refreshes-its-lock-so-only-a-seed-with-no-progress-is-taken-over",
+      "steps": [
+        {
+          "event": "DS_WRITE_NEXT",
+          "payload": { "at": 1 },
+          "entity": {
+            "dsMode": "seed",
+            "dsActive": true,
+            "dsLockedAt": "2025-10-15T12:00:00.000Z",
+            "dsWrites": [
+              { "owner": "", "ops": [["create", "Note", { "id": "n1" }]] }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": { "dsLockedAt": "2025-10-15T12:30:45.678Z" }
+          }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-resumed-seed-refreshes-its-lock",
+      "steps": [
+        {
+          "event": "DS_RESUMED",
+          "payload": { "result": { "ok": true, "emitted": [] } },
+          "entity": { "dsMode": "seed", "dsActive": true, "dsNext": "stamp", "dsLockedAt": "2025-10-15T12:00:00.000Z" },
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "entity": { "dsLockedAt": "2025-10-15T12:30:45.678Z" }
+          }
+        }
+      ],
+      "config": { "seedOrbital": "SeedOrbital", "seedTrait": "MockSeed" },
+      "defaults": ["MockStream"],
+      "now": 1760531445678
+    }
+  ]
+}
