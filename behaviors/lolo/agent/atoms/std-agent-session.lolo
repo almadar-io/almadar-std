@@ -1022,6 +1022,8 @@ orbital AgentConversationOrbital {
         })
       OPEN_MEMORY_CLICKED -> idle
         (emit ASSISTANT_MEMORIES_REQUESTED {})
+      MEMORY_PICKED -> idle
+        (emit DRAFT { message: ?row.content })
       SHOW_MEMORY -> idle when (not @config.ephemeral)
         (emit ASSISTANT_MEMORIES_REQUESTED {})
       MEMORIES_LISTED -> idle when (not @config.ephemeral)
@@ -1050,6 +1052,7 @@ orbital AgentConversationOrbital {
             entity: ?data
             fields: []
             gap: sm
+            itemClickEvent: MEMORY_PICKED
             renderItem: (fn item {
               children: [{
                 content: @item.content
@@ -1246,6 +1249,12 @@ orbital AgentConversationOrbital {
         row : AgentChatRow
       }
         @description "Reopen the picked conversation."
+        @tier "presentation"
+      MEMORY_PICKED {
+        id : string!
+        row : AgentMemoryRow!
+      }
+        @description "A remembered note was clicked: its text goes into the chat bar to ask about."
         @tier "presentation"
       ASK {
         message : string!

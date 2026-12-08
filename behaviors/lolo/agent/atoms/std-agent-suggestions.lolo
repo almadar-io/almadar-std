@@ -535,6 +535,7 @@ orbital AgentSuggestionsOrbital {
               label: @config.declineLabel
               variant: ghost
             }]
+            itemClickEvent: SUGGESTION_PICK
             type: data-list
             variant: card
           }, <Pagination currentPage={@entity.page} totalPages={(math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />, (if (not (= @config.historyLink "")) {
@@ -671,11 +672,27 @@ orbital AgentSuggestionsOrbital {
           offset: 0
           orderBy: "createdAt:desc"
         })
+      SUGGESTION_PICK -> open when (= (default ?row.href "") "")
+        (emit SUGGESTION_OPENED { id: ?id, kind: (default ?row.kind ""), action: (default ?row.action ""), href: "", subject: (default ?row.subject ""), payload: (default ?row.payload {}) })
+      SUGGESTION_PICK -> open when (not (= (default ?row.href "") ""))
+        (emit SUGGESTION_OPENED { id: ?id, kind: (default ?row.kind ""), action: (default ?row.action ""), href: ?row.href, subject: (default ?row.subject ""), payload: (default ?row.payload {}) })
+        (navigate ?row.href)
       CLOSE -> closed
         (render-ui @config.inboxSlot null)
     }
 
     emits {
+      SUGGESTION_OPENED -> external {
+        id : string!
+        kind : string
+        action : string
+        href : string
+        subject : string
+        payload : Map string string
+      }
+        @description "The person opened a suggestion from a list; one with an href has already navigated there, otherwise the app routes `action` with `payload` to show what it is about. Opening resolves nothing."
+        @synonyms "opened, viewed, clicked"
+        @tier "domain"
       SUGGESTION_ACCEPTED -> external {
         id : string!
         kind : string
@@ -759,6 +776,12 @@ orbital AgentSuggestionsOrbital {
       ANALYZE {
       }
         @description "Ask the agent to look for suggestions again."
+        @tier "presentation"
+      SUGGESTION_PICK {
+        id : string!
+        row : SuggestionRow!
+      }
+        @description "A suggestion row was clicked."
         @tier "presentation"
       ACCEPT {
         id : string!
@@ -1132,6 +1155,7 @@ orbital AgentSuggestionRecordsOrbital {
               variant: body
             }]
             gap: sm
+            itemClickEvent: SUGGESTION_PICK
             type: data-list
             variant: card
           }, <Pagination currentPage={@entity.page} totalPages={(math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />]
@@ -1145,6 +1169,11 @@ orbital AgentSuggestionRecordsOrbital {
           type: alert
           variant: error
         })
+      SUGGESTION_PICK -> browsing when (= (default ?row.href "") "")
+        (emit SUGGESTION_OPENED { id: ?id, kind: (default ?row.kind ""), action: (default ?row.action ""), href: "", subject: (default ?row.subject ""), payload: (default ?row.payload {}) })
+      SUGGESTION_PICK -> browsing when (not (= (default ?row.href "") ""))
+        (emit SUGGESTION_OPENED { id: ?id, kind: (default ?row.kind ""), action: (default ?row.action ""), href: ?row.href, subject: (default ?row.subject ""), payload: (default ?row.payload {}) })
+        (navigate ?row.href)
     }
 
     emits {
@@ -1158,9 +1187,26 @@ orbital AgentSuggestionRecordsOrbital {
         code : string
       }
         @tier "internal"
+      SUGGESTION_OPENED -> external {
+        id : string!
+        kind : string
+        action : string
+        href : string
+        subject : string
+        payload : Map string string
+      }
+        @description "The person opened a suggestion from the history; one with an href has already navigated there, otherwise the app routes `action` with `payload`."
+        @synonyms "opened, viewed, clicked"
+        @tier "domain"
     }
 
     listens {
+      SUGGESTION_PICK {
+        id : string!
+        row : SuggestionRow!
+      }
+        @description "A suggestion row was clicked."
+        @tier "presentation"
       REFETCH_PAGE {
         page : number!
       }

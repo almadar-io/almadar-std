@@ -6847,7 +6847,8 @@
             "origin": "https://site.example",
             "shellOrigin": "https://shell.example",
             "clientBuild": "pnpm --dir site build",
-            "clientDir": "site/build"
+            "clientDir": "site/build",
+            "authApp": ""
           },
           "expect": {
             "state": "building",
@@ -6920,7 +6921,8 @@
             "origin": "https://site.example",
             "shellOrigin": "https://shell.example",
             "clientBuild": "",
-            "clientDir": ""
+            "clientDir": "",
+            "authApp": ""
           },
           "expect": {
             "state": "preparing",
@@ -7157,6 +7159,146 @@
             ]
           }
         }
+      ]
+    },
+    {
+      "id": "P069 a client whose auth names another issuer client writes that client as the app in __/auth.json",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "preview-film",
+            "app": "preview-film",
+            "dir": "/w/shop/client",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "firebaseInit": "{\"projectId\":\"p\"}",
+            "authApp": "learn"
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "preview-film|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "publishing",
+            "emits": [
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "preview-film|publish",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "cd '/srv/orb/public/preview-film/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"learn\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ]
+    },
+    {
+      "id": "P069 control: a client whose auth names no issuer client writes its own app name",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "firebaseInit": "{\"projectId\":\"p\"}",
+            "authApp": ""
+          },
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "publishing",
+            "emits": [
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "shop|publish",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
       ]
     }
   ]

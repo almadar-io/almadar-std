@@ -1,6 +1,6 @@
 app std-page-trace [
   version: "1.0.0",
-  description: "std-page-trace — follows the asking session's running page through the kernel's trace (EXEC-DIST-14). PAGE_TRACE_OPEN { key } reads the mounted orbital (program/self { mounted: true }), answers PAGE_TRACE_READY { key, tree } with it, and opens one trace subscription for the traits that step in the browser and one for those that step on the server (a trace of both sites together is refused), each under its own key (<key>-browser, <key>-server) and leaving out the observer traits, so the tracer never traces its own work. Each dispatch that moved a traced trait arrives as PAGE_TRACED { key, dispatch }, in dispatch order. The cost knob asks each subscription for cost (EXEC-COST-1): each outcome and authored effect of a traced dispatch then carries cost { startNs, ns, allocs, allocBytes }. PAGE_TRACE_CLOSE cancels both subscriptions; PAGE_TRACE_OPEN while one is open re-reads the page under the new key. A page that cannot be read, or a subscription the host refuses, answers PAGE_TRACE_FAILED { key, error } and closes. Subject-agnostic: it knows nothing of the page it follows."
+  description: "std-page-trace — follows the asking session's running page through the kernel's trace (EXEC-DIST-14). PAGE_TRACE_OPEN { key } reads the mounted orbital (program/self { mounted: true }), answers PAGE_TRACE_READY { key, tree } with it, and opens one trace subscription for the traits that step in the browser and one for those that step on the server (a trace of both sites together is refused), each under its own key (<key>-browser, <key>-server) and leaving out the observer traits, so the tracer never traces its own work. Each dispatch that moved a traced trait arrives as PAGE_TRACED { key, dispatch }, in dispatch order. The cost knob asks each subscription for cost (EXEC-COST-1): each outcome and authored effect of a traced dispatch then carries cost { startNs, ns, allocs, allocBytes }. The steps knob asks each subscription for steps (EXEC-DIST-14): each traced dispatch then carries steps, every seed it began as { entityId?, request }, request being the program/step request that replays it { orbital, trait, from, event, payload, now }; a tick is no step. PAGE_TRACE_CLOSE cancels both subscriptions; PAGE_TRACE_OPEN while one is open re-reads the page under the new key. A page that cannot be read, or a subscription the host refuses, answers PAGE_TRACE_FAILED { key, error } and closes. Subject-agnostic: it knows nothing of the page it follows."
 ]
 ;; @capabilities "follow the running page's dispatches, with their cost when asked"
 uses Spec from "almadar-std/page-trace"
@@ -8,7 +8,10 @@ uses Spec from "almadar-std/page-trace"
 type PageTraceStepCost = { startNs : number!, ns : number!, allocs : number!, allocBytes : number! }
 type PageTraceEffect = { effect : SExpr?, status : string!, error : string?, cost : PageTraceStepCost? }
 type PageTraceOutcome = { trait : string!, from : string!, to : string!, event : string?, executed : boolean!, effects : [PageTraceEffect]?, cost : PageTraceStepCost? }
-type PageTraceDispatch = { seq : number!, outcomes : [PageTraceOutcome]! }
+type PageTraceJson = string | number | boolean | [PageTraceJson?] | Map string PageTraceJson?
+type PageTraceRequest = { orbital : string!, trait : string!, from : string!, event : string!, payload : Map string PageTraceJson?, now : number? }
+type PageTraceStep = { entityId : string?, request : PageTraceRequest! }
+type PageTraceDispatch = { seq : number!, outcomes : [PageTraceOutcome]!, steps : [PageTraceStep]? }
 type PageMountedState = { name : string!, isInitial : boolean!, isTerminal : boolean! }
 type PageMountedTransition = { index : number!, from : [string]!, to : string!, event : string!, guarded : boolean!, emits : [string]! }
 type PageMountedListen = { event : string!, triggers : string? }
@@ -32,6 +35,10 @@ orbital PageTraceOrbital {
         @label "Measure each traced dispatch"
         @description "Ask each subscription for cost (EXEC-COST-1): every outcome and authored effect then carries its time and allocations."
         @tier "policy"
+      steps : boolean = false
+        @label "Record each traced dispatch as replay steps"
+        @description "Ask each subscription for steps (EXEC-DIST-14): every traced dispatch then carries its seeds as the program/step requests that replay it."
+        @tier "policy"
     }
     initial: closed
 
@@ -50,8 +57,8 @@ orbital PageTraceOrbital {
       PAGE_MOUNTED -> live
         (set @entity.browser (array/map (array/filter ?result.traits (fn t (and (== @t.stepsIn "browser") (not @t.observer)))) (fn t @t.trait)))
         (set @entity.server (array/map (array/filter ?result.traits (fn t (and (== @t.stepsIn "server") (not @t.observer)))) (fn t @t.trait)))
-        (if (> (array/len @entity.browser) 0) (program/live { kind: "trace", traits: @entity.browser, cost: @config.cost } { key: (str/concat @entity.key "-browser"), emit: { onMessage: PAGE_TRACE_ITEM, failure: PAGE_TRACE_STREAM_FAILED } }) null)
-        (if (> (array/len @entity.server) 0) (program/live { kind: "trace", traits: @entity.server, cost: @config.cost } { key: (str/concat @entity.key "-server"), emit: { onMessage: PAGE_TRACE_ITEM, failure: PAGE_TRACE_STREAM_FAILED } }) null)
+        (if (> (array/len @entity.browser) 0) (program/live { kind: "trace", traits: @entity.browser, cost: @config.cost, steps: @config.steps } { key: (str/concat @entity.key "-browser"), emit: { onMessage: PAGE_TRACE_ITEM, failure: PAGE_TRACE_STREAM_FAILED } }) null)
+        (if (> (array/len @entity.server) 0) (program/live { kind: "trace", traits: @entity.server, cost: @config.cost, steps: @config.steps } { key: (str/concat @entity.key "-server"), emit: { onMessage: PAGE_TRACE_ITEM, failure: PAGE_TRACE_STREAM_FAILED } }) null)
         (emit PAGE_TRACE_READY { key: @entity.key, tree: ?result })
       PAGE_MOUNT_FAILED -> closed
         (emit PAGE_TRACE_FAILED { key: @entity.key, error: ?error })

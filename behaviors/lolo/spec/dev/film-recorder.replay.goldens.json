@@ -1,0 +1,433 @@
+{
+  "atom": "dev/atoms/std-film-recorder.lolo",
+  "trait": "FilmRecorder",
+  "store": "memory",
+  "cases": [
+    {
+      "id": "record-opens-the-trace-under-the-films-name",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "idle",
+          "event": "FILM_RECORD",
+          "payload": {
+            "film": "f1"
+          },
+          "entity": {
+            "id": "r",
+            "film": "",
+            "dispatches": 4,
+            "error": "old"
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "exactEmits": [
+              {
+                "event": "FILM_TRACE_OPEN",
+                "payload": {
+                  "key": "film-recorder"
+                }
+              }
+            ],
+            "entity": {
+              "film": "f1",
+              "dispatches": 0,
+              "error": ""
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-traced-dispatch-with-steps-is-handed-to-the-writer",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_TRACED",
+          "payload": {
+            "key": "film-recorder",
+            "dispatch": {
+              "seq": 3,
+              "outcomes": [
+                {
+                  "trait": "A",
+                  "from": "x",
+                  "to": "y"
+                }
+              ],
+              "steps": [
+                {
+                  "entityId": "row-1",
+                  "request": {
+                    "orbital": "Page",
+                    "trait": "A",
+                    "from": "x",
+                    "event": "GO",
+                    "payload": {
+                      "text": "picked",
+                      "count": 2,
+                      "tags": [
+                        "a"
+                      ]
+                    },
+                    "now": 1760531445000
+                  }
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 0,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "emits": [
+              {
+                "event": "FILM_DISPATCH",
+                "payload": {
+                  "film": "f1",
+                  "seq": 3,
+                  "at": 1760531445000,
+                  "steps": [
+                    {
+                      "entityId": "row-1",
+                      "request": {
+                        "orbital": "Page",
+                        "trait": "A",
+                        "from": "x",
+                        "event": "GO",
+                        "payload": {
+                          "text": "picked",
+                          "count": 2,
+                          "tags": [
+                            "a"
+                          ]
+                        },
+                        "now": 1760531445000
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "emitCounts": {
+              "FILM_DISPATCH": 1
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-traced-dispatch-without-steps-hands-nothing-on",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_TRACED",
+          "payload": {
+            "key": "film-recorder",
+            "dispatch": {
+              "seq": 3,
+              "outcomes": [
+                {
+                  "trait": "A",
+                  "from": "x",
+                  "to": "y"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 0,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "emitCounts": {
+              "FILM_DISPATCH": 0
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-traced-dispatch-with-empty-steps-hands-nothing-on",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_TRACED",
+          "payload": {
+            "key": "film-recorder",
+            "dispatch": {
+              "seq": 3,
+              "outcomes": [
+                {
+                  "trait": "A",
+                  "from": "x",
+                  "to": "y"
+                }
+              ],
+              "steps": []
+            }
+          },
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 0,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "emitCounts": {
+              "FILM_DISPATCH": 0
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-written-row-is-counted",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_DISPATCH_WRITTEN",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 1,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "entity": {
+              "dispatches": 2
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "stop-closes-the-trace-and-reports-the-film",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_STOP",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 2,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "FILM_TRACE_CLOSE",
+                "payload": {}
+              },
+              {
+                "event": "FILM_RECORDED",
+                "payload": {
+                  "film": "f1",
+                  "dispatches": 2
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-trace-that-fails-stops-and-names-the-error",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_TRACE_FAILED",
+          "payload": {
+            "key": "film-recorder",
+            "error": "refused"
+          },
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 0,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "FILM_TRACE_CLOSE",
+                "payload": {}
+              },
+              {
+                "event": "FILM_RECORD_FAILED",
+                "payload": {
+                  "film": "f1",
+                  "error": "refused"
+                }
+              }
+            ],
+            "entity": {
+              "error": "refused"
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-row-that-fails-stops-and-names-the-error",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "recording",
+          "event": "FILM_DISPATCH_FAILED",
+          "payload": {
+            "error": "denied"
+          },
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 0,
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "FILM_TRACE_CLOSE",
+                "payload": {}
+              },
+              {
+                "event": "FILM_RECORD_FAILED",
+                "payload": {
+                  "film": "f1",
+                  "error": "denied"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-stop-while-idle-does-nothing",
+      "steps": [
+        {
+          "trait": "FilmRecorder",
+          "from": "idle",
+          "event": "FILM_STOP",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "film": "f1",
+            "dispatches": 0,
+            "error": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "idle"
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "the-writer-keeps-a-handed-dispatch-as-a-row-and-answers",
+      "steps": [
+        {
+          "trait": "FilmDispatchWriter",
+          "from": "ready",
+          "event": "FILM_WRITE",
+          "payload": {
+            "film": "f1",
+            "seq": 3,
+            "at": 1760531445000,
+            "steps": [
+              {
+                "entityId": "row-1",
+                "request": {
+                  "orbital": "Page",
+                  "trait": "A",
+                  "from": "x",
+                  "event": "GO",
+                  "payload": {
+                    "text": "picked",
+                    "count": 2,
+                    "tags": [
+                      "a"
+                    ]
+                  },
+                  "now": 1760531445000
+                }
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emitCounts": {
+              "FILM_DISPATCH_WRITTEN": 1,
+              "FILM_DISPATCH_FAILED": 0
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-row-the-store-refuses-answers-the-failure",
+      "steps": [
+        {
+          "trait": "FilmDispatchWriter",
+          "from": "ready",
+          "event": "FILM_ROW_FAILED",
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "FILM_DISPATCH_FAILED",
+                "payload": {
+                  "error": "denied"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    }
+  ]
+}

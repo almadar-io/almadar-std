@@ -42,10 +42,6 @@ orbital BoardOrbital {
     position : number @description "The sequential order of this item within a collection." @synonyms "order, sequence, index, rank" = 0
     boards : [BoardColumn] @intrinsic = []
     currentId : string @intrinsic = ""
-    currentTitle : string @intrinsic = ""
-    currentDescription : string @intrinsic = ""
-    currentStage : string @intrinsic = ""
-    currentNotes : string @intrinsic = ""
     currentRow : BoardView @intrinsic
     errorMessage : string @intrinsic = ""
     filterSelections : [BoardFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; every reload asks the store for the cards matching all of them." = []
@@ -81,8 +77,8 @@ orbital BoardOrbital {
         (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), orderBy: @config.childRowsField, emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
         (when @config.showLinks (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } }))
         (if (= @config.boardLook kanban-classic)
-          (if @config.cardBodyOpens (render-ui main @config.kanbanClassicBodyContentOpens) (render-ui main @config.kanbanClassicBodyContent))
-          (if @config.cardBodyOpens (render-ui main @config.bodyContentOpens) (render-ui main @config.bodyContent)))
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
       BoardItemsLoadFailed -> error
         (set @entity.errorMessage ?error)
         (render-ui main {
@@ -134,10 +130,6 @@ orbital BoardOrbital {
         (render-ui main { type: skeleton, variant: card })
       OPEN_CARD -> viewing_card when @config.cardPanel
         (set @entity.currentId ?id)
-        (when (validate/required ?title) (set @entity.currentTitle ?title))
-        (when (validate/required ?description) (set @entity.currentDescription ?description))
-        (when (validate/required ?stage) (set @entity.currentStage ?stage))
-        (when (validate/required ?notes) (set @entity.currentNotes ?notes))
         (set @entity.currentRow ?row)
         (render-ui main {
           children: [{
@@ -149,11 +141,11 @@ orbital BoardOrbital {
               type: button
               variant: ghost
             }, { name: credit-card, size: lg, type: icon }, {
-              content: @entity.currentTitle
+              content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardTitleBinding))) "")
               type: typography
               variant: h3
             }, {
-              label: @entity.currentStage
+              label: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) "")
               type: badge
               variant: primary
             }]
@@ -168,7 +160,7 @@ orbital BoardOrbital {
                 type: typography
                 variant: caption
               }, {
-                content: @entity.currentDescription
+                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardDescriptionBinding))) "")
                 type: typography
                 variant: body
               }, { type: divider }, {
@@ -177,7 +169,7 @@ orbital BoardOrbital {
                 type: typography
                 variant: caption
               }, {
-                content: @entity.currentNotes
+                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardNotesBinding))) "")
                 type: typography
                 variant: body
               }]
@@ -191,7 +183,7 @@ orbital BoardOrbital {
             action: MOVE_PICKED
             label: (i18n/t "moveToStage")
             placeholder: (i18n/t "pickAStage")
-            options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value @entity.currentStage)))
+            options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) ""))))
             type: select
           }, @config.cardActionsContent]
           direction: vertical
@@ -201,10 +193,6 @@ orbital BoardOrbital {
       ADD_CARD -> viewing_board when (= @config.addForm "external")
       ADD_CARD -> adding when (= @config.addForm "board")
         (set @entity.currentId "")
-        (set @entity.currentTitle "")
-        (set @entity.currentDescription "")
-        (set @entity.currentStage "")
-        (set @entity.currentNotes "")
         (render-ui main {
           children: [{
             align: center
@@ -332,24 +320,24 @@ orbital BoardOrbital {
           variant: (object/get @col variant default)
         })))
         (if (= @config.boardLook kanban-classic)
-          (if @config.cardBodyOpens (render-ui main @config.kanbanClassicBodyContentOpens) (render-ui main @config.kanbanClassicBodyContent))
-          (if @config.cardBodyOpens (render-ui main @config.bodyContentOpens) (render-ui main @config.bodyContent)))
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
       BoardChildRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " child rows, over the maxRows cap of " @config.maxRows), code: "BOARD_CHILD_ROWS_OVER_CAP" })
       BoardChildRowsLoaded -> viewing_board
         (set @entity.childRows ?data)
         (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { childRows: (array/filter ?data (fn c (= (object/get @c @config.childRowsField) (object/get @card id)))) }))) }))))
         (if (= @config.boardLook kanban-classic)
-          (if @config.cardBodyOpens (render-ui main @config.kanbanClassicBodyContentOpens) (render-ui main @config.kanbanClassicBodyContent))
-          (if @config.cardBodyOpens (render-ui main @config.bodyContentOpens) (render-ui main @config.bodyContent)))
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
       BoardLinkRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "Link rows number " ?totalCount ", over the maxRows cap of " @config.maxRows), code: "BOARD_LINK_ROWS_OVER_CAP" })
       BoardLinkRowsLoaded -> viewing_board when @config.showLinks
         (set @entity.linkRows (let ((cards (array/concat (array/flatten (array/map @entity.boards (fn col (object/get @col items [])))) @entity.childRows))) (array/map ?data (fn r { id: @r.id, ownerId: (default @r.leftId ""), targetId: (default @r.rightId ""), title: (default (object/get (default (array/find @cards (fn c (= (object/get @c id) (default @r.rightId "")))) {}) title) "") }))))
         (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) }))) }))))
         (if (= @config.boardLook kanban-classic)
-          (if @config.cardBodyOpens (render-ui main @config.kanbanClassicBodyContentOpens) (render-ui main @config.kanbanClassicBodyContent))
-          (if @config.cardBodyOpens (render-ui main @config.bodyContentOpens) (render-ui main @config.bodyContent)))
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
       BoardItemsPageLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
@@ -588,10 +576,6 @@ orbital BoardOrbital {
       OPEN_CARD {
         id : string!
         row : BoardView!
-        title : string
-        description : string
-        stage : string
-        notes : string
       }
         @description "A card within the board has been selected or activated."
         @synonyms "select, activate, view, show"
@@ -854,11 +838,6 @@ orbital BoardOrbital {
         @label "Does the board show its own card panel?"
         @description "true lets OPEN_CARD show the board's own card panel (the default); false leaves the board where it is, for an app that hands the card to a drawer through openEvent."
         @synonyms "card panel, own card view, detached card, open in drawer"
-        @tier "presentation"
-      cardBodyOpens : boolean = false
-        @label "Does clicking a card open it?"
-        @description "true makes a click on the card's body send the same event as its Open button (openEvent, with the same payload); false keeps the Open button the only way in, the default."
-        @synonyms "card click, click to open, row opens record, open on click"
         @tier "presentation"
       cardQuickEdit : boolean = false
         @label "Show an Edit button on each card?"
@@ -1126,34 +1105,20 @@ orbital BoardOrbital {
                         title: (str/concat @g.label " (" (array/len @g.rows) ")")
                       }))
                       type: accordion
-                    }] []) [{
+                    }] []) (if @config.cardQuickEdit [{
                       align: center
-                      children: (if @config.cardQuickEdit [{
+                      children: [{
                         action: QUICK_EDIT_CARD
                         actionPayload: { id: @config.cardIdBinding, row: @item }
                         icon: edit
                         aria-label: (i18n/t "edit")
                         type: button
                         variant: ghost
-                      }, {
-                        action: @config.openEvent
-                        actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                        icon: arrow-right
-                        label: (i18n/t "open")
-                        type: button
-                        variant: ghost
-                      }] [{
-                        action: @config.openEvent
-                        actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                        icon: arrow-right
-                        label: (i18n/t "open")
-                        type: button
-                        variant: ghost
-                      }])
+                      }]
                       direction: horizontal
                       gap: xs
                       type: stack
-                    }])
+                    }] []))
                     direction: vertical
                     gap: xs
                     type: stack
@@ -1161,6 +1126,7 @@ orbital BoardOrbital {
                   look: @config.cardLook
                   type: card
                 })
+                itemClickEvent: @config.openEvent
                 reorderEvent: REORDER_CARD
                 sortable: @config.draggable
                 itemEnter: @config.cardEnter
@@ -1191,240 +1157,6 @@ orbital BoardOrbital {
       }
         @label "Body content tree"
         @description "Render-ui SExpr rendered after the board loads for boardLook='columns' — the canonical column data-grid with nested per-column data-lists. boardLook='kanban-classic' renders kanbanClassicBodyContent instead; both share this trait's state machine, emits, and listens."
-        @tier "internal"
-      bodyContentOpens : render-ui = {
-        children: [(if (and (not @config.showHeader) (or (= @config.addPlacement "inline") (array/some @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))))) {
-          children: (array/concat (array/map (array/filter @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (fn a {
-            action: @a.event
-            icon: @a.icon
-            label: @a.label
-            size: sm
-            type: button
-            variant: @a.variant
-          })) (if (= @config.addPlacement "inline") [{
-            action: ADD_CARD
-            icon: plus
-            label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addItem"))
-            size: sm
-            type: button
-            variant: secondary
-          }] []))
-          direction: horizontal
-          gap: sm
-          justify: end
-          type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), (if @config.showHeader {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [{ name: kanban-square, size: lg, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h3
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, (if (or (= @config.addPlacement "inline") (array/some @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))) {
-            children: (array/concat (array/map (array/filter @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (fn a {
-              action: @a.event
-              icon: @a.icon
-              label: @a.label
-              size: sm
-              type: button
-              variant: @a.variant
-            })) (if (= @config.addPlacement "inline") [{
-              action: ADD_CARD
-              icon: plus
-              label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addItem"))
-              size: sm
-              type: button
-              variant: secondary
-            }] []))
-            direction: horizontal
-            gap: sm
-            justify: end
-            type: stack
-            } {
-              children: []
-              gap: none
-              type: stack
-            })]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-            wrap: true
-          }, { type: divider }]
-          direction: vertical
-          gap: md
-          type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), (if @config.bodySearch {
-          children: [{
-            className: "w-full max-w-md"
-            clearable: true
-            event: REFETCH_QUERY
-            placeholder: @config.searchPlaceholder
-            type: search-input
-          }]
-          direction: horizontal
-          gap: sm
-          type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), {
-          children: (if (= @config.filterTrait null) [] [@config.filterTrait])
-          direction: vertical
-          gap: sm
-          type: stack
-        }, {
-          cols: @config.gridCols
-          dndRoot: @config.draggable
-          entity: @entity.boards
-          fields: []
-          gap: md
-          renderItem: (fn (col colIndex) {
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: @col.icon, type: icon }, {
-                  content: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @colIndex))
-                  type: typography
-                  variant: h4
-                }, {
-                  label: @col.count
-                  type: badge
-                  variant: @col.variant
-                }]
-                direction: horizontal
-                gap: xs
-                type: stack
-              }, {
-                accepts: (if @config.draggable "*" "")
-                dragGroup: (if @config.draggable @col.key "")
-                dropEvent: MOVE_CARD
-                entity: @col.items
-                fields: []
-                gap: sm
-                positionEvent: REORDER_POSITION
-                renderItem: (fn item {
-                  children: [{
-                  children: [{
-                    children: (array/concat [{
-                      content: @config.cardTitleBinding
-                      type: typography
-                      variant: h4
-                    }, {
-                      color: muted
-                      content: @config.cardDescriptionBinding
-                      type: typography
-                      variant: caption
-                    }] (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
-                      items: (array/map (array/filter @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) (fn g {
-                        content: {
-                          children: (array/map @g.rows (fn r {
-                            children: [{
-                              content: (default @r.title "")
-                              type: typography
-                              variant: caption
-                            }, {
-                              color: muted
-                              content: (default @r.detail "")
-                              type: typography
-                              variant: caption
-                            }]
-                            direction: horizontal
-                            gap: xs
-                            type: stack
-                          }))
-                          direction: vertical
-                          gap: xs
-                          type: stack
-                        }
-                        id: @g.label
-                        title: (str/concat @g.label " (" (array/len @g.rows) ")")
-                      }))
-                      type: accordion
-                    }] []) [{
-                      align: center
-                      children: (if @config.cardQuickEdit [{
-                        action: QUICK_EDIT_CARD
-                        actionPayload: { id: @config.cardIdBinding, row: @item }
-                        icon: edit
-                        aria-label: (i18n/t "edit")
-                        type: button
-                        variant: ghost
-                      }, {
-                        action: @config.openEvent
-                        actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                        icon: arrow-right
-                        label: (i18n/t "open")
-                        type: button
-                        variant: ghost
-                      }] [{
-                        action: @config.openEvent
-                        actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                        icon: arrow-right
-                        label: (i18n/t "open")
-                        type: button
-                        variant: ghost
-                      }])
-                      direction: horizontal
-                      gap: xs
-                      type: stack
-                    }])
-                    direction: vertical
-                    gap: xs
-                    type: stack
-                  }]
-                  look: @config.cardLook
-                  type: card
-                }]
-                action: @config.openEvent
-                actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                type: box
-                })
-                reorderEvent: REORDER_CARD
-                sortable: @config.draggable
-                itemEnter: @config.cardEnter
-                type: data-list
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          })
-          type: data-grid
-        }, (if (= @config.addPlacement "floating") {
-          action: ADD_CARD
-          icon: plus
-          label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addItem"))
-          type: floating-action-button
-          variant: primary
-        } {
-          children: []
-          gap: none
-          type: stack
-        })]
-        direction: vertical
-        gap: md
-        type: stack
-      }
-        @label "Body content tree with a clickable card body"
-        @description "Used instead of bodyContent when cardBodyOpens is true; the same tree whose cards carry action and actionPayload so a body click sends openEvent."
         @tier "internal"
       kanbanClassicBodyContent : render-ui = {
         children: [(if (and (not @config.showHeader) (or (= @config.addPlacement "inline") (array/some @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))))) {
@@ -1628,15 +1360,6 @@ orbital BoardOrbital {
                         size: sm
                         type: badge
                         variant: @config.cardStageVariantBinding
-                      }, {
-                        action: @config.openEvent
-                        actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                        className: ml-auto
-                        icon: arrow-right
-                        label: (i18n/t "open")
-                        size: sm
-                        type: button
-                        variant: ghost
                       }]
                       className: pt-1
                       direction: horizontal
@@ -1652,6 +1375,7 @@ orbital BoardOrbital {
                   padding: sm
                   type: card
                 })
+                itemClickEvent: @config.openEvent
                 reorderEvent: REORDER_CARD
                 sortable: @config.draggable
                 itemEnter: @config.cardEnter
@@ -1689,275 +1413,6 @@ orbital BoardOrbital {
       }
         @label "Kanban classic body content tree"
         @description "Render-ui SExpr for boardLook='kanban-classic' — Trello-style wide elevated columns with sticky headers, dense cards with a status badge; per-item cards honor config.cardLook (the column wrapper stays elevated — it is column chrome, not a card)."
-        @tier "internal"
-      kanbanClassicBodyContentOpens : render-ui = {
-        children: [(if (and (not @config.showHeader) (or (= @config.addPlacement "inline") (array/some @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))))) {
-          children: (array/concat (array/map (array/filter @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (fn a {
-            action: @a.event
-            icon: @a.icon
-            label: @a.label
-            size: sm
-            type: button
-            variant: @a.variant
-          })) (if (= @config.addPlacement "inline") [{
-            action: ADD_CARD
-            icon: plus
-            label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addCard"))
-            size: sm
-            type: button
-            variant: secondary
-          }] []))
-          direction: horizontal
-          gap: sm
-          justify: end
-          type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), (if @config.showHeader {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [{ name: kanban-square, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h1
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, (if (or (= @config.addPlacement "inline") (array/some @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))) {
-            children: (array/concat (array/map (array/filter @config.toolbarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (fn a {
-              action: @a.event
-              icon: @a.icon
-              label: @a.label
-              size: sm
-              type: button
-              variant: @a.variant
-            })) (if (= @config.addPlacement "inline") [{
-              action: ADD_CARD
-              icon: plus
-              label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addCard"))
-              size: sm
-              type: button
-              variant: secondary
-            }] []))
-            direction: horizontal
-            gap: sm
-            justify: end
-            type: stack
-            } {
-              children: []
-              gap: none
-              type: stack
-            })]
-            className: px-card-md
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-            wrap: true
-          }, { type: divider }]
-          direction: vertical
-          gap: md
-          type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), (if @config.bodySearch {
-          children: [{
-            className: "w-full max-w-md"
-            clearable: true
-            event: REFETCH_QUERY
-            placeholder: @config.searchPlaceholder
-            type: search-input
-          }]
-          className: px-card-md
-          direction: horizontal
-          gap: sm
-          type: stack
-        } {
-          children: []
-          gap: none
-          type: stack
-        }), {
-          children: (if (= @config.filterTrait null) [] [@config.filterTrait])
-          className: px-card-md
-          direction: vertical
-          gap: sm
-          type: stack
-        }, {
-          className: "w-full pb-2"
-          dndRoot: @config.draggable
-          entity: @entity.boards
-          fields: []
-          gap: lg
-          minCardWidth: 300
-          renderItem: (fn (col colIndex) {
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: @col.icon, type: icon }, {
-                  className: flex-1
-                  content: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @colIndex))
-                  type: typography
-                  variant: h4
-                }, {
-                  label: @col.count
-                  size: sm
-                  type: badge
-                  variant: primary
-                }]
-                className: "p-card-md border-b border-[var(--color-border)] sticky top-0 bg-[var(--color-surface)]"
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                accepts: (if @config.draggable "*" "")
-                className: "p-card-md min-h-[120px] flex-1 overflow-y-auto"
-                dragGroup: (if @config.draggable @col.key "")
-                dropEvent: MOVE_CARD
-                entity: @col.items
-                fields: []
-                gap: sm
-                positionEvent: REORDER_POSITION
-                renderItem: (fn item {
-                  children: [{
-                  children: [{
-                    children: (array/concat [{
-                      align: start
-                      children: (if @config.cardQuickEdit [{
-                        className: "flex-1 min-w-0"
-                        content: @config.cardTitleBinding
-                        type: typography
-                        variant: body
-                        weight: medium
-                      }, {
-                        action: QUICK_EDIT_CARD
-                        actionPayload: { id: @config.cardIdBinding, row: @item }
-                        aria-label: (i18n/t "edit")
-                        icon: edit
-                        size: sm
-                        type: button
-                        variant: ghost
-                      }] [{
-                        className: "flex-1 min-w-0"
-                        content: @config.cardTitleBinding
-                        type: typography
-                        variant: body
-                        weight: medium
-                      }])
-                      direction: horizontal
-                      gap: xs
-                      justify: between
-                      type: stack
-                    }, {
-                      className: line-clamp-2
-                      color: muted
-                      content: @config.cardDescriptionBinding
-                      type: typography
-                      variant: caption
-                    }] (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
-                      items: (array/map (array/filter @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) (fn g {
-                        content: {
-                          children: (array/map @g.rows (fn r {
-                            children: [{
-                              content: (default @r.title "")
-                              type: typography
-                              variant: caption
-                            }, {
-                              color: muted
-                              content: (default @r.detail "")
-                              type: typography
-                              variant: caption
-                            }]
-                            direction: horizontal
-                            gap: xs
-                            type: stack
-                          }))
-                          direction: vertical
-                          gap: xs
-                          type: stack
-                        }
-                        id: @g.label
-                        title: (str/concat @g.label " (" (array/len @g.rows) ")")
-                      }))
-                      type: accordion
-                    }] []) [{
-                      align: center
-                      children: [{
-                        label: @config.cardStageBinding
-                        size: sm
-                        type: badge
-                        variant: @config.cardStageVariantBinding
-                      }, {
-                        action: @config.openEvent
-                        actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                        className: ml-auto
-                        icon: arrow-right
-                        label: (i18n/t "open")
-                        size: sm
-                        type: button
-                        variant: ghost
-                      }]
-                      className: pt-1
-                      direction: horizontal
-                      gap: xs
-                      type: stack
-                    }])
-                    direction: vertical
-                    gap: xs
-                    type: stack
-                  }]
-                  className: "cursor-grab hover:shadow-lg transition-shadow"
-                  look: @config.cardLook
-                  padding: sm
-                  type: card
-                }]
-                action: @config.openEvent
-                actionPayload: { description: @config.cardDescriptionBinding, id: @config.cardIdBinding, notes: @config.cardNotesBinding, row: @item, stage: @config.cardStageBinding, title: @config.cardTitleBinding }
-                type: box
-                })
-                reorderEvent: REORDER_CARD
-                sortable: @config.draggable
-                itemEnter: @config.cardEnter
-                type: data-list
-                emptyTitle: (i18n/t "nothingHereYet")
-              }]
-              className: "flex min-h-0 flex-1 flex-col"
-              direction: vertical
-              gap: none
-              type: stack
-            }]
-            className: "w-[300px] max-h-full min-h-0 flex flex-col bg-[var(--color-surface-subtle)] rounded-lg overflow-hidden"
-            look: elevated
-            padding: none
-            type: card
-          })
-          fillHeight: true
-          scrollX: true
-          type: data-grid
-        }, (if (= @config.addPlacement "floating") {
-          action: ADD_CARD
-          icon: plus
-          label: (if (validate/required @config.addLabel) @config.addLabel (i18n/t "addCard"))
-          type: floating-action-button
-          variant: primary
-        } {
-          children: []
-          gap: none
-          type: stack
-        })]
-        className: h-full
-        direction: vertical
-        gap: md
-        type: stack
-      }
-        @label "Kanban classic body content tree with a clickable card body"
-        @description "Used instead of kanbanClassicBodyContent when cardBodyOpens is true; the same tree whose cards carry action and actionPayload so a body click sends openEvent."
         @tier "internal"
     }
   }

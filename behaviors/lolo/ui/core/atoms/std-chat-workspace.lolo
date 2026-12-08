@@ -871,6 +871,7 @@ orbital ChatWorkspaceOrbital {
         (render-ui main {
           type: data-list
           variant: feed
+          itemClickEvent: THREAD_OPEN
           entity: (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) })))
           pageSize: 0
           sortBy: timestamp
@@ -1373,6 +1374,7 @@ orbital ChatWorkspaceOrbital {
               senderLabelField: senderName
               senderAvatarField: senderAvatar
               fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }]
+              itemClickEvent: THREAD_SHOW
               emptyIcon: pin
               emptyTitle: @config.noPinned
             }]
