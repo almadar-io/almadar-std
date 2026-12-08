@@ -214,6 +214,7 @@ orbital DataErasureOrbital {
             gap: sm
             itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             look: @config.tableLook
+            itemClickEvent: @config.rowOpenEvent
             type: data-grid
           }, <Pagination currentPage={@entity.page} totalPages={(math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />]
           direction: vertical
@@ -284,6 +285,12 @@ orbital DataErasureOrbital {
     }
 
     emits {
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : ErasureRequest!
+      }
+        @description "A erasure request row was clicked."
+        @tier "presentation"
       CANCEL_ERASURE {
         id : string!
         row : ErasureRequest
@@ -436,6 +443,10 @@ orbital DataErasureOrbital {
     }
 
     config {
+      rowOpenEvent : event = ERASURE_REQUEST_OPENED
+        @label "On row click"
+        @description "Event a row click emits ({ id, row }); the host routes it to open the erasure request. Never empty: every row opens."
+        @tier "presentation"
       enabled : boolean = false
         @label "Allow data erasure (GDPR)"
         @description "Let people request that their data be permanently removed. Off by default."

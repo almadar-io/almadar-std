@@ -1,0 +1,920 @@
+{
+  "atom": "dev/atoms/std-film.lolo",
+  "trait": "FilmPlayer",
+  "store": "memory",
+  "note": "std-film replays a recorded film on a live guest: rows in seq order, each dispatch sent once its trait is on the guest's page and its recorded gap has passed.",
+  "cases": [
+    {
+      "id": "play-reads-the-films-rows-in-seq-order",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_PLAY",
+          "payload": {
+            "film": "f1",
+            "behavior": "std/a",
+            "route": "/lesson"
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "FILM_READ",
+                "payload": {
+                  "film": "f1",
+                  "limit": 5000
+                }
+              }
+            ]
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-film-with-no-rows-fails-by-name",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_LOADED",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_PLAY_FAILED",
+                "payload": {
+                  "film": "f1",
+                  "error": "Film f1 has no recorded dispatches"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_STAGE_OPEN"
+            ]
+          },
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-film-over-the-cap-is-refused-never-truncated",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_LOADED",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "film": "f1",
+                "seq": 0,
+                "at": 1000,
+                "steps": []
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_PLAY_FAILED",
+                "payload": {
+                  "error": "Film f1 has 2 dispatches, over the maxDispatches cap of 5000"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_STAGE_OPEN"
+            ]
+          },
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "loaded-rows-open-the-behavior-as-a-live-guest-at-the-route",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_LOADED",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "film": "f1",
+                "seq": 0,
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "opening",
+            "entity": {
+              "cues": [
+                {
+                  "at": 1000,
+                  "steps": [
+                    {
+                      "request": {
+                        "orbital": "Main",
+                        "trait": "Board",
+                        "from": "idle",
+                        "event": "OPEN"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "FILM_STAGE_ROUTE",
+                "payload": {
+                  "route": "/lesson"
+                }
+              },
+              {
+                "event": "FILM_STAGE_OPEN",
+                "payload": {
+                  "integrations": "live"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_STEPS_SEND"
+            ]
+          },
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "behavior": "std/a"
+          }
+        }
+      ],
+      "defaults": [
+        "FilmGuestOpener",
+        "FilmGuestSession"
+      ]
+    },
+    {
+      "id": "the-first-paint-showing-the-head-trait-sends-the-cue-and-waits-the-recorded-gap",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_GUEST_PAINTS",
+          "payload": {
+            "guest": "g1",
+            "route": "/lesson",
+            "page": [
+              "Board",
+              "Ask"
+            ]
+          },
+          "expect": {
+            "state": "holding",
+            "emits": [
+              {
+                "event": "FILM_STEPS_SEND",
+                "payload": {
+                  "guest": "g1",
+                  "steps": [
+                    {
+                      "request": {
+                        "orbital": "Main",
+                        "trait": "Board",
+                        "from": "idle",
+                        "event": "OPEN"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "FILM_WAIT",
+                "payload": {
+                  "delayMs": 750
+                }
+              }
+            ],
+            "entity": {
+              "played": 1,
+              "cues": [
+                {
+                  "at": 1750,
+                  "steps": [
+                    {
+                      "request": {
+                        "orbital": "Main",
+                        "trait": "Ask",
+                        "from": "idle",
+                        "event": "SUBMIT",
+                        "payload": {
+                          "q": "why"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "from": "opening",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ],
+      "note": "the step answers the state its own transition took; the self-emitted check and go that follow are asserted by their emits"
+    },
+    {
+      "id": "control-a-paint-without-the-head-trait-holds-the-cue",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_GUEST_PAINTS",
+          "payload": {
+            "guest": "g1",
+            "route": "/home",
+            "page": [
+              "Home"
+            ]
+          },
+          "expect": {
+            "state": "holding",
+            "neverEmits": [
+              "FILM_STEPS_SEND",
+              "FILM_WAIT"
+            ]
+          },
+          "from": "opening",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-paint-of-another-guest-is-ignored",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_GUEST_PAINTS",
+          "payload": {
+            "guest": "g2",
+            "route": "/lesson",
+            "page": [
+              "Board"
+            ]
+          },
+          "expect": {
+            "state": "opening",
+            "neverEmits": [
+              "FILM_STEPS_SEND"
+            ]
+          },
+          "from": "opening",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-held-cue-is-sent-when-a-later-paint-shows-its-trait",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_GUEST_PAINTS",
+          "payload": {
+            "guest": "g1",
+            "route": "/lesson",
+            "page": [
+              "Board"
+            ]
+          },
+          "expect": {
+            "state": "holding",
+            "emits": [
+              {
+                "event": "FILM_STEPS_SEND"
+              }
+            ]
+          },
+          "from": "holding",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ],
+      "note": "the step answers the state its own transition took; the self-emitted check and go that follow are asserted by their emits"
+    },
+    {
+      "id": "the-gap-elapsing-with-the-trait-on-the-page-sends-the-last-cue-and-the-film-is-played",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_WAITED",
+          "payload": {
+            "waitedMs": 750
+          },
+          "expect": {
+            "state": "holding",
+            "emits": [
+              {
+                "event": "FILM_STEPS_SEND",
+                "payload": {
+                  "guest": "g1",
+                  "steps": [
+                    {
+                      "request": {
+                        "orbital": "Main",
+                        "trait": "Ask",
+                        "from": "idle",
+                        "event": "SUBMIT",
+                        "payload": {
+                          "q": "why"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "FILM_PLAYED",
+                "payload": {
+                  "film": "f1",
+                  "dispatches": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_WAIT"
+            ]
+          },
+          "from": "waiting",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [
+              "Ask"
+            ],
+            "cues": [
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 1
+          }
+        }
+      ],
+      "note": "the step answers the state its own transition took; the self-emitted check and go that follow are asserted by their emits"
+    },
+    {
+      "id": "control-the-gap-elapsing-before-the-trait-paints-holds-the-cue",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_WAITED",
+          "payload": {
+            "waitedMs": 750
+          },
+          "expect": {
+            "state": "holding",
+            "neverEmits": [
+              "FILM_STEPS_SEND",
+              "FILM_PLAYED"
+            ]
+          },
+          "from": "waiting",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [
+              "Board"
+            ],
+            "cues": [
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-the-guest-refuses-fails-the-film-and-closes-the-guest",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_GUEST_NOTICE",
+          "payload": {
+            "message": "no transition"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_STAGE_CLOSE"
+              },
+              {
+                "event": "FILM_PLAY_FAILED",
+                "payload": {
+                  "film": "f1",
+                  "error": "no transition"
+                }
+              }
+            ]
+          },
+          "from": "holding",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "stop-while-waiting-disarms-the-timer-and-closes-the-guest",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_STOP",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_WAIT_CANCEL"
+              },
+              {
+                "event": "FILM_STAGE_CLOSE"
+              },
+              {
+                "event": "FILM_STOPPED",
+                "payload": {
+                  "film": "f1",
+                  "played": 1
+                }
+              }
+            ]
+          },
+          "from": "waiting",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-guest-that-cannot-open-fails-the-film",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_GUEST_ERROR",
+          "payload": {
+            "message": "resolve failed"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_PLAY_FAILED",
+                "payload": {
+                  "error": "resolve failed"
+                }
+              }
+            ]
+          },
+          "from": "opening",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "g1",
+            "page": [],
+            "cues": [
+              {
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 1750,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Ask",
+                      "from": "idle",
+                      "event": "SUBMIT",
+                      "payload": {
+                        "q": "why"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-stepper-sends-every-step-of-a-dispatch-in-recorded-order",
+      "steps": [
+        {
+          "trait": "FilmStepper",
+          "event": "FILM_STEPS",
+          "payload": {
+            "guest": "g1",
+            "steps": [
+              {
+                "request": {
+                  "orbital": "Main",
+                  "trait": "Board",
+                  "from": "idle",
+                  "event": "OPEN"
+                }
+              },
+              {
+                "request": {
+                  "orbital": "Lesson",
+                  "trait": "Ask",
+                  "from": "idle",
+                  "event": "TYPE",
+                  "payload": {
+                    "value": "x"
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FILM_SEND",
+                "payload": {
+                  "guest": "g1",
+                  "address": "Main.Board.OPEN",
+                  "event": "OPEN",
+                  "payload": {}
+                }
+              },
+              {
+                "event": "FILM_SEND",
+                "payload": {
+                  "guest": "g1",
+                  "address": "Lesson.Ask.TYPE",
+                  "event": "TYPE",
+                  "payload": {
+                    "value": "x"
+                  }
+                }
+              }
+            ],
+            "emitCounts": {
+              "FILM_SEND": 2
+            }
+          },
+          "from": "ready"
+        }
+      ]
+    },
+    {
+      "id": "control-the-stepper-sends-nothing-for-no-steps",
+      "steps": [
+        {
+          "trait": "FilmStepper",
+          "event": "FILM_STEPS",
+          "payload": {
+            "guest": "g1",
+            "steps": []
+          },
+          "expect": {
+            "emitCounts": {
+              "FILM_SEND": 0
+            }
+          },
+          "from": "ready"
+        }
+      ]
+    }
+  ]
+}

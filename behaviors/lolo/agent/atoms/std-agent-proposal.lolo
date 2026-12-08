@@ -46,6 +46,7 @@ type ProposalField = {
   label : string
   variant : string
 }
+type ProposalItemRow = { id : string! }
 type ProposalPayload = {
   summary : string
   items : [Map string string]!
@@ -429,9 +430,10 @@ orbital AgentProposalOrbital {
             type: typography
             variant: h4
           }, {
-            entity: @entity.items
+            entity: (array/map (array/range (array/len @entity.items)) (fn i (object/set (array/nth @entity.items @i) "id" (str/concat "" @i))))
             fields: @config.fieldsForItems
             gap: sm
+            itemClickEvent: ITEM_PICK
             type: @config.patternForItems
           }, { type: divider }, {
             label: @config.feedbackText
@@ -576,6 +578,73 @@ orbital AgentProposalOrbital {
         (render-ui @config.slot null)
       FEEDBACK_CHANGED -> review
         (set @entity.feedback ?value)
+      ITEM_PICK -> review
+        (set @entity.feedback (str/concat @entity.feedback (if (= @entity.feedback "") "" "\n") (str/join (array/filter (object/values (default (array/nth @entity.items (default (str/to-number ?id) 0)) {})) (fn v (!= @v ""))) " · ") ": "))
+        (render-ui @config.slot {
+          children: [{
+            align: center
+            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
+              content: @config.heading
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            content: @config.summaryTitle
+            type: typography
+            variant: h4
+          }, {
+            content: @entity.summary
+            type: typography
+            variant: body
+          }, {
+            content: @config.itemsTitle
+            type: typography
+            variant: h4
+          }, {
+            entity: (array/map (array/range (array/len @entity.items)) (fn i (object/set (array/nth @entity.items @i) "id" (str/concat "" @i))))
+            fields: @config.fieldsForItems
+            gap: sm
+            itemClickEvent: ITEM_PICK
+            type: @config.patternForItems
+          }, { type: divider }, {
+            label: @config.feedbackText
+            onChange: FEEDBACK_CHANGED
+            rows: 3
+            type: textarea
+            value: @entity.feedback
+          }, {
+            align: center
+            children: [{
+              action: APPROVE
+              icon: check
+              label: @config.approveButton
+              type: button
+              variant: primary
+            }, {
+              action: REVISE
+              icon: refresh-cw
+              label: @config.reviseButton
+              type: button
+              variant: secondary
+            }, {
+              action: DISCARD
+              icon: x
+              label: @config.discardButton
+              type: button
+              variant: ghost
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+            wrap: true
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       PROPOSE -> review
         (set @entity.summary (default ?summary ""))
         (set @entity.items ?items)
@@ -698,6 +767,11 @@ orbital AgentProposalOrbital {
         value : string
       }
         @description "The revision feedback changed."
+      ITEM_PICK {
+        id : string!
+        row : ProposalItemRow!
+      }
+        @description "A proposed item was clicked (its id is its position in the list); it is put into the revision feedback so the person can say what should change about it."
       AgentProposalLoop.PROPOSAL_LOOP_REPLIED -> PROPOSAL_LOOP_REPLIED
       AgentProposalLoop.PROPOSAL_LOOP_FAILED -> PROPOSAL_LOOP_FAILED
       PROPOSAL_LOOP_REPLIED {

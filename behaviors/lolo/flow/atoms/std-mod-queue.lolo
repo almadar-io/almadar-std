@@ -189,6 +189,7 @@ orbital ModQueueItemOrbital {
             gap: sm
             itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             look: @config.tableLook
+            itemClickEvent: @config.rowOpenEvent
             type: data-grid
           }, {
             currentPage: @entity.page
@@ -295,6 +296,12 @@ orbital ModQueueItemOrbital {
     }
 
     emits {
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : ModQueueItem!
+      }
+        @description "A flagged item row was clicked."
+        @tier "presentation"
       APPROVE {
         id : string!
         row : ModQueueItem
@@ -423,6 +430,10 @@ orbital ModQueueItemOrbital {
     }
 
     config {
+      rowOpenEvent : event = MOD_QUEUE_ITEM_OPENED
+        @label "On row click"
+        @description "Event a row click emits ({ id, row }); the host routes it to open the flagged item. Never empty: every row opens."
+        @tier "presentation"
       enabled : boolean = false
         @label "Enable moderation queue"
         @description "Send submissions to a review queue before they go live. Off by default."

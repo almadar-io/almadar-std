@@ -11,6 +11,7 @@ type HttpHeader = { name : string!, value : string! }
 type StorageFile = { name : string, size : number, type : string, content : string }
 type StorageKey = { key : string!, size : number!, lastModified : number! }
 type BuPrefix = { prefix : string!, objects : number!, bytes : number! }
+type BuPrefixRow = { id : string!, prefix : string!, objects : string!, size : string! }
 type BuBucket = { bucket : string!, objects : number!, bytes : number!, prefixes : [BuPrefix]!, error : string! }
 
 orbital BucketUsageOrbital {
@@ -146,6 +147,10 @@ orbital BucketUsageOrbital {
       title : string = "Storage usage"
         @label "Title"
         @tier "domain"
+      prefixOpenEvent : event = BUCKET_PREFIX_OPENED
+        @label "On prefix click"
+        @description "Event a key-prefix row click emits ({ id, row }); the host routes it to open the prefix. Never empty: every row opens."
+        @tier "presentation"
       bodyContent : node = {
         type: stack
         direction: vertical
@@ -167,8 +172,8 @@ orbital BucketUsageOrbital {
                       { type: simple-grid, minChildWidth: 200, gap: md, children: [
                         { type: stat-card, label: "Objects", icon: "files", value: (str/concat @b.objects) },
                         { type: stat-card, label: "Total size", icon: "hard-drive", value: (default (format/bytes @b.bytes) "") }] },
-                      { type: table-view, look: dense, emptyTitle: "No objects", emptyDescription: "This bucket holds no objects.", emptyIcon: "database",
-                        entity: (array/map (array/sort @b.prefixes "bytes" "desc") (fn p { id: (str/concat @b.bucket "|" @p.prefix), prefix: (if (= @p.prefix "") "(root)" @p.prefix), objects: (str/concat @p.objects), size: (default (format/bytes @p.bytes) "") })),
+                      { type: table-view, look: dense, itemClickEvent: @config.prefixOpenEvent, emptyTitle: "No objects", emptyDescription: "This bucket holds no objects.", emptyIcon: "database",
+                        entity: (array/map (array/sort @b.prefixes "bytes" "desc") (fn p (let ((row : BuPrefixRow { id: (str/concat @b.bucket "|" @p.prefix), prefix: (if (= @p.prefix "") "(root)" @p.prefix), objects: (str/concat @p.objects), size: (default (format/bytes @p.bytes) "") })) @row))),
                         columns: [{ key: "prefix", field: "prefix", label: "Prefix", className: "font-mono break-all" }, { key: "objects", field: "objects", label: "Objects", align: right, className: "tabular-nums" }, { key: "size", field: "size", label: "Size", align: right, className: "tabular-nums" }] }] })] }] })) }))
         ]
       }
@@ -195,6 +200,8 @@ orbital BucketUsageOrbital {
     emits {
       BUCKET_USAGE_READ -> external { }
         @description "Read every bucket afresh."
+      @config.prefixOpenEvent -> external { id : string!  row : BuPrefixRow! }
+        @description "A key-prefix row was clicked."
       REFRESH_CLICKED -> internal { }
     }
 

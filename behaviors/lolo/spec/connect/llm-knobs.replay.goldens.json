@@ -3106,6 +3106,334 @@
           }
         }
       ]
+    },
+    {
+      "id": "an-embed-cache-miss-sends-the-request-carrying-the-request-key",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_EMBED",
+          "payload": {
+            "texts": [
+              "a",
+              "b"
+            ],
+            "key": "e1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_CACHE_LOOKUP",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e1\",\"ck\":\"f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d\"}"
+                }
+              },
+              {
+                "event": "LLM_EMBED_SEND",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e1\",\"ck\":\"f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d\"}"
+                }
+              },
+              {
+                "event": "LLM_EMBED_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_EMBED_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-embed-reply-for-a-keyed-request-answers-the-vectors-and-writes-them-under-the-key",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_EMBED_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"data\": [{\"index\": 0, \"embedding\": [1]}, {\"index\": 1, \"embedding\": [2]}], \"usage\": {\"prompt_tokens\": 2, \"total_tokens\": 2}}",
+            "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e1\",\"ck\":\"f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_RESULT",
+                "payload": {
+                  "embeddings": [
+                    [
+                      1
+                    ],
+                    [
+                      2
+                    ]
+                  ],
+                  "key": "e1"
+                }
+              },
+              {
+                "event": "LLM_CACHE_STORE",
+                "payload": {
+                  "key": "f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d",
+                  "result": "",
+                  "embeddings": [
+                    [
+                      1
+                    ],
+                    [
+                      2
+                    ]
+                  ]
+                }
+              },
+              {
+                "event": "LLM_CACHE_STORED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-embed-cache-hit-within-the-ttl-answers-the-vectors-with-no-request",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_CACHE_STORE",
+          "payload": {
+            "key": "f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d",
+            "result": "",
+            "embeddings": [
+              [
+                1
+              ],
+              [
+                2
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CACHE_STORED"
+              }
+            ]
+          },
+          "now": 1700000000000
+        },
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_EMBED",
+          "payload": {
+            "texts": [
+              "a",
+              "b"
+            ],
+            "key": "e1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_RESULT",
+                "payload": {
+                  "embeddings": [
+                    [
+                      1
+                    ],
+                    [
+                      2
+                    ]
+                  ],
+                  "usage": {
+                    "promptTokens": 0,
+                    "totalTokens": 0
+                  },
+                  "key": "e1",
+                  "model": "baai/bge-base-en-v1.5"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_EMBED_WIRE",
+              "LLM_CACHE_STORE"
+            ]
+          },
+          "now": 1700604799999
+        }
+      ]
+    },
+    {
+      "id": "edge-an-embed-row-exactly-ttl-old-is-expired-and-the-request-is-sent",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_CACHE_STORE",
+          "payload": {
+            "key": "f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d",
+            "result": "",
+            "embeddings": [
+              [
+                1
+              ],
+              [
+                2
+              ]
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CACHE_STORED"
+              }
+            ]
+          },
+          "now": 1700000000000
+        },
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_EMBED",
+          "payload": {
+            "texts": [
+              "a",
+              "b"
+            ],
+            "key": "e1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_EMBED_RESULT"
+            ]
+          },
+          "now": 1700604800000
+        }
+      ]
+    },
+    {
+      "id": "control-with-the-cache-knob-off-an-embed-is-sent-with-no-request-key",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_EMBED",
+          "payload": {
+            "texts": [
+              "a",
+              "b"
+            ],
+            "key": "e1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_SEND",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e1\"}"
+                }
+              },
+              {
+                "event": "LLM_EMBED_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_EMBED_CACHE_LOOKUP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unkeyed-embed-reply-writes-no-cache-row",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "CacheLlm",
+          "event": "LLM_EMBED_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"data\": [{\"index\": 0, \"embedding\": [1]}], \"usage\": {\"prompt_tokens\": 1, \"total_tokens\": 1}}",
+            "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e1\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_RESULT",
+                "payload": {
+                  "embeddings": [
+                    [
+                      1
+                    ]
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_CACHE_STORE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-embed-batch-with-texts-left-carries-the-request-key-to-the-next",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "BatchLlm",
+          "event": "LLM_EMBED_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"data\": [{\"index\": 0, \"embedding\": [1]}, {\"index\": 1, \"embedding\": [2]}], \"usage\": {\"prompt_tokens\": 2, \"total_tokens\": 2}}",
+            "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"a\",\"b\"],\"rest\":[\"c\"],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"e1\",\"ck\":\"f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_EMBED_SEND",
+                "payload": {
+                  "job": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"c\"],\"rest\":[],\"done\":[[1],[2]],\"prompt\":2,\"total\":2,\"callKey\":\"e1\",\"ck\":\"f08b433adbb94e45a8247ed7b36b32059032fa000f1093b9c8de29dbbede5e9d\"}"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_CACHE_STORE"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

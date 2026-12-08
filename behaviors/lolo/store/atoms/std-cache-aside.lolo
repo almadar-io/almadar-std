@@ -156,6 +156,7 @@ orbital CacheEntryOrbital {
               gap: sm
               type: stack
             })
+            itemClickEvent: @config.rowOpenEvent
             type: data-grid
           }]
           direction: vertical
@@ -294,6 +295,12 @@ orbital CacheEntryOrbital {
         @description "Indicates a failure to update a cached entry."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : CacheEntry!
+      }
+        @description "A cache entry row was clicked."
+        @tier "presentation"
     }
 
     listens {
@@ -320,6 +327,10 @@ orbital CacheEntryOrbital {
     }
 
     config {
+      rowOpenEvent : event = CACHE_ENTRY_OPENED
+        @label "On row click"
+        @description "Event a row click emits ({ id, row }); the host routes it to open the cache entry. Never empty: every row opens."
+        @tier "presentation"
       emptyLook : "illustrated" | "icon-only" | "text-only" | "mascot" = icon-only
         @label "Empty-state look"
         @description "Layer 2 visual treatment for the empty-state placeholder."

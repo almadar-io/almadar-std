@@ -131,6 +131,7 @@ orbital TagTaxonomyOrbital {
               padding: sm
               type: card
             })
+            itemClickEvent: TAG_ROW_OPENED
             look: @config.tableLook
             type: data-grid
           }, {
@@ -171,6 +172,8 @@ orbital TagTaxonomyOrbital {
         })
       REFETCH_PAGE -> loading
         (emit LEVEL_RELOAD { tagId: @entity.id, page: ?page })
+      TAG_ROW_OPENED -> browsing
+        (emit SELECT_TAG { tagId: ?id })
       SELECT_TAG -> editing
         (set @entity.id ?tagId)
         (set @entity.parentId ?tagId)
@@ -280,6 +283,7 @@ orbital TagTaxonomyOrbital {
               padding: sm
               type: card
             })
+            itemClickEvent: TAG_ROW_OPENED
             look: @config.tableLook
             type: data-grid
           }, {
@@ -420,6 +424,8 @@ orbital TagTaxonomyOrbital {
         })
       REFETCH_PAGE -> loading
         (emit LEVEL_RELOAD { tagId: @entity.id, page: ?page })
+      TAG_ROW_OPENED -> editing
+        (emit SELECT_TAG { tagId: ?id })
       SELECT_TAG -> editing
         (set @entity.id ?tagId)
         (set @entity.parentId ?tagId)
@@ -503,6 +509,7 @@ orbital TagTaxonomyOrbital {
               padding: sm
               type: card
             })
+            itemClickEvent: TAG_ROW_OPENED
             look: @config.tableLook
             type: data-grid
           }, {
@@ -602,6 +609,13 @@ orbital TagTaxonomyOrbital {
     }
 
     listens {
+      TAG_ROW_OPENED {
+        id : string!
+        row : Tag!
+      }
+        @description "A tag card was clicked; the atom announces SELECT_TAG for it."
+        @synonyms "row click, open tag"
+        @tier "internal"
       REFETCH_PAGE {
         page : number!
       }

@@ -1292,6 +1292,7 @@ orbital ChatWorkspaceOrbital {
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
+              itemClickEvent: REPLY_QUOTE
               fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }]
             }]
           }, {
@@ -1305,6 +1306,13 @@ orbital ChatWorkspaceOrbital {
         })
       REPLY_DRAFT -> thread
         (set @entity.threadDraft ?value)
+      REPLY_QUOTE -> thread
+        (set @entity.threadDraft (str/concat "> " (default ?row.content "") " "))
+        (fetch WorkspaceMessage {
+          limit: @config.maxRows
+          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
+          filter: (or (= (object/get @entity id) @entity.threadRoot) (= (object/get @entity threadRootId) @entity.threadRoot))
+        })
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
         (emit SEND_MESSAGE { data: { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot, isReply: true } })
         (set @entity.threadDraft "")
@@ -1435,6 +1443,12 @@ orbital ChatWorkspaceOrbital {
       REPLY_DRAFT {
         value : string
       }
+        @tier "presentation"
+      REPLY_QUOTE {
+        id : string!
+        row : WorkspaceMessage!
+      }
+        @description "A thread message was clicked; it is quoted into the reply box."
         @tier "presentation"
       REPLY_SEND {
         value : string

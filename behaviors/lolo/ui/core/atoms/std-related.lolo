@@ -14,6 +14,8 @@ app std-related [
 ;;
 ;; Paired with std-browse via @trait.X this gives a one-line master-detail
 ;; layout: hstack [ @trait.ParentList, @trait.ParentRelated ].
+type RelatedRow = { id : string!, name : string }
+
 orbital RelatedItemOrbital {
     type RelatedItemLoaded = Event { data : [RelatedItem]!, totalCount : number! } "Fired when RelatedItem finishes loading; payload.data holds the list"
 
@@ -75,6 +77,7 @@ orbital RelatedItemOrbital {
           }, { type: divider }, {
             entity: (array/map ?data (fn row { id: @row.id, name: (object/get @row @config.labelField) }))
             fields: []
+            itemClickEvent: RELATED_ROW_OPENED
             look: @config.tableLook
             renderItem: (fn item {
               align: center
@@ -154,6 +157,9 @@ orbital RelatedItemOrbital {
         })
       SELECT_RELATED -> loaded
         (set @entity.id ?id)
+      RELATED_ROW_OPENED -> loaded
+        (set @entity.id ?id)
+        (emit SELECT_RELATED { id: ?id, name: (default ?row.name "") })
       REFETCH_PAGE -> loading
         (set @entity.page ?page)
         (fetch RelatedItem {
@@ -245,6 +251,13 @@ orbital RelatedItemOrbital {
     }
 
     listens {
+      RELATED_ROW_OPENED {
+        id : string!
+        row : RelatedRow!
+      }
+        @description "A related row was clicked; the atom records it as the active row and announces SELECT_RELATED with the row's name."
+        @synonyms "row click, open row"
+        @tier "internal"
       SELECT_RELATED {
         id : string!
         name : string
