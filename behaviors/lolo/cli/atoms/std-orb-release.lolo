@@ -623,7 +623,7 @@ orbital OrbReleaseOrbital {
         (emit REL_STEP_NEXT { })
       REL_STEP_NEXT -> running when (< @entity.stepAt (array/len @entity.steps))
         (set @entity.step (default (if (>= @entity.stepAt 0) (array/nth @entity.steps @entity.stepAt) null) { phase: "build", tool: "node", args: [], env: {} }))
-        (set @entity.lines (array/append @entity.lines (str/concat "     " @entity.stepPhase " step " (+ @entity.stepAt 1) ": " (default (object/get @entity.step "tool") "node") " " (str/join (array/map (default (object/get @entity.step "args") []) (fn a (str/replaceAll (str/replaceAll @a "{version}" @entity.target) "{root}" @entity.root))) " "))))
+        (set @entity.lines (array/append @entity.lines (str/concat "     " @entity.stepPhase " step " (+ @entity.stepAt 1) ": " (default (object/get @entity.step "tool") "node") " " (str/join (array/map (default (object/get @entity.step "args") []) (fn a (str/replaceAll (str/replaceAll (str/replaceAll @a "{version}" @entity.target) "{root}" @entity.root) "{mode}" (if @entity.publish "publish" "check")))) " "))))
         (emit REL_STEP_GO { })
       REL_STEP_NEXT -> running when (and (>= @entity.stepAt (array/len @entity.steps)) (= @entity.stepPhase "build"))
         (set @entity.cursor (+ @entity.cursor 1))
@@ -634,8 +634,8 @@ orbital OrbReleaseOrbital {
       REL_STEP_NEXT -> running when (and (>= @entity.stepAt (array/len @entity.steps)) (= @entity.stepPhase "publish"))
         (emit REL_RETRY_START { key: (as (str/concat "rel-wait:" @entity.cursor) CallKey) })
       REL_STEP_GO -> running
-        (let ((argv (array/map (default (object/get @entity.step "args") []) (fn a (str/replaceAll (str/replaceAll @a "{version}" @entity.target) "{root}" @entity.root))))
-              (env (object/fromEntries (array/map (object/entries (default (object/get @entity.step "env") {})) (fn kv [(default (array/nth @kv 0) ""), (str/replaceAll (str/replaceAll (default (array/nth @kv 1) "") "{version}" @entity.target) "{root}" @entity.root)]))))
+        (let ((argv (array/map (default (object/get @entity.step "args") []) (fn a (str/replaceAll (str/replaceAll (str/replaceAll @a "{version}" @entity.target) "{root}" @entity.root) "{mode}" (if @entity.publish "publish" "check")))))
+              (env (object/fromEntries (array/map (object/entries (default (object/get @entity.step "env") {})) (fn kv [(default (array/nth @kv 0) ""), (str/replaceAll (str/replaceAll (str/replaceAll (default (array/nth @kv 1) "") "{version}" @entity.target) "{root}" @entity.root) "{mode}" (if @entity.publish "publish" "check"))]))))
               (stage (str/concat "step:" @entity.stepAt))
               (tool (object/get @entity.step "tool")))
           (do

@@ -9459,6 +9459,248 @@
         "GitSteps",
         "GitCli"
       ]
+    },
+    {
+      "id": "a check names its mode to a build step, so a step that holds a publish to a bumped version file lets the check through",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_CARGO_LOCK_READ",
+          "payload": {
+            "data": "IyBsb2NrCg=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_CARGO",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "zigbuild",
+                    "--release-mode",
+                    "check"
+                  ],
+                  "env": {
+                    "MODE": "check"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "repo": "orbital-rust",
+            "name": "@almadar/orb",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "19.1.0",
+            "root": "/w",
+            "cursor": 0,
+            "mode": "release",
+            "target": "19.2.0",
+            "next": "19.2.0",
+            "bump": "minor",
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "build",
+                  "tool": "cargo",
+                  "args": [
+                    "zigbuild",
+                    "--release-mode",
+                    "{mode}"
+                  ],
+                  "env": {
+                    "MODE": "{mode}"
+                  }
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "args": [
+                    "publish",
+                    "stage/orb-{version}",
+                    "--tag",
+                    "next"
+                  ],
+                  "env": {}
+                }
+              ]
+            },
+            "publish": false,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs",
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "cargo",
+                    "args": [
+                      "zigbuild",
+                      "--release-mode",
+                      "{mode}"
+                    ],
+                    "env": {
+                      "MODE": "{mode}"
+                    }
+                  },
+                  {
+                    "phase": "publish",
+                    "tool": "npm",
+                    "args": [
+                      "publish",
+                      "stage/orb-{version}",
+                      "--tag",
+                      "next"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "repo": "orbital-rust/crates/orbital-shell-typescript",
+                "package": "@almadar/core",
+                "file": "core/package.json",
+                "tag": "core-v",
+                "registry": "npmjs"
+              }
+            ],
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a publish names its mode to the same build step",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_CARGO_LOCK_READ",
+          "payload": {
+            "data": "IyBsb2NrCg=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_CARGO",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "zigbuild",
+                    "--release-mode",
+                    "publish"
+                  ],
+                  "env": {
+                    "MODE": "publish"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "repo": "orbital-rust",
+            "name": "@almadar/orb",
+            "file": "Cargo.toml",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "19.1.0",
+            "root": "/w",
+            "cursor": 0,
+            "mode": "release",
+            "target": "19.2.0",
+            "next": "19.2.0",
+            "bump": "minor",
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs",
+              "steps": [
+                {
+                  "phase": "build",
+                  "tool": "cargo",
+                  "args": [
+                    "zigbuild",
+                    "--release-mode",
+                    "{mode}"
+                  ],
+                  "env": {
+                    "MODE": "{mode}"
+                  }
+                },
+                {
+                  "phase": "publish",
+                  "tool": "npm",
+                  "args": [
+                    "publish",
+                    "stage/orb-{version}",
+                    "--tag",
+                    "next"
+                  ],
+                  "env": {}
+                }
+              ]
+            },
+            "publish": true,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs",
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "cargo",
+                    "args": [
+                      "zigbuild",
+                      "--release-mode",
+                      "{mode}"
+                    ],
+                    "env": {
+                      "MODE": "{mode}"
+                    }
+                  },
+                  {
+                    "phase": "publish",
+                    "tool": "npm",
+                    "args": [
+                      "publish",
+                      "stage/orb-{version}",
+                      "--tag",
+                      "next"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "repo": "orbital-rust/crates/orbital-shell-typescript",
+                "package": "@almadar/core",
+                "file": "core/package.json",
+                "tag": "core-v",
+                "registry": "npmjs"
+              }
+            ],
+            "check": false
+          }
+        }
+      ]
     }
   ]
 }
