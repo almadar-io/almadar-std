@@ -117,6 +117,11 @@ orbital HttpServerOrbital {
       @label "Token key TLS"
       @description "Whether the key set is fetched over TLS; off for an issuer on the same orb, reached over loopback."
       @tier "infra"
+    keysMaxAge : number = 3600
+      @label "Token key cache time"
+      @description "Seconds to keep the key set when its response names no max-age, as std-auth-issuer's jwks hook (Firebase sends its own). A token with an unknown kid refetches at once, so a rotated key is picked up."
+      @synonyms "jwks cache"
+      @tier "infra"
     keysPath : string = "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
       @label "Token key path"
       @description "The path of the key set on the key host: Firebase's securetoken JWK set, or std-auth-issuer's jwks hook."
@@ -352,6 +357,7 @@ orbital HttpServerOrbital {
     config {
       issuerFromEnv: true
       jwksPath: @config.keysPath
+      keysMaxAgeSeconds: @config.keysMaxAge
       jwksMethod: @config.keysMethod
     }
     listens {

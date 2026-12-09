@@ -1,1171 +1,1287 @@
 {
- "atom": "auth/atoms/std-bearer-verify.lolo",
- "trait": "BearerVerifier",
- "cases": [
-  {
-   "id": "emulator set: an unsigned token goes to jws/verify with allowUnsigned",
-   "entity": {
-    "emulator": true,
-    "queue": [
-     {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     }
-    ],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
+  "atom": "auth/atoms/std-bearer-verify.lolo",
+  "trait": "BearerVerifier",
+  "cases": [
     {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_CHECK",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "emulator set: jws/verify accepts an unsigned token whose iss is the call issuer",
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "TOKEN_VERIFIED",
-        "payload": {
-         "requestId": 7,
-         "verified": {
-          "subject": "u1",
-          "issuer": "firebase-auth-emulator@example.com",
-          "audience": "demo",
-          "claims": [
-           {
-            "name": "iss",
-            "value": "firebase-auth-emulator@example.com"
-           },
-           {
-            "name": "aud",
-            "value": "demo"
-           },
-           {
-            "name": "sub",
-            "value": "u1"
-           },
-           {
-            "name": "exp",
-            "value": 4102444800
-           }
-          ],
-          "expiresAt": 4102444800000
-         }
-        }
-       },
-       {
-        "event": "BEARER_VERIFIED",
-        "payload": {
-         "requestId": 7,
-         "verified": {
-          "subject": "u1",
-          "issuer": "firebase-auth-emulator@example.com",
-          "audience": "demo",
-          "claims": [
-           {
-            "name": "iss",
-            "value": "firebase-auth-emulator@example.com"
-           },
-           {
-            "name": "aud",
-            "value": "demo"
-           },
-           {
-            "name": "sub",
-            "value": "u1"
-           },
-           {
-            "name": "exp",
-            "value": 4102444800
-           }
-          ],
-          "expiresAt": 4102444800000
-         }
-        }
-       }
-      ],
-      "neverEmits": [
-       "BEARER_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL emulator unset: an unsigned token is not handed to jws/verify as an emulator token",
-   "entity": {
-    "emulator": false,
-    "queue": [
-     {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     }
-    ],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "neverEmits": [
-       "BEARER_CHECK",
-       "BEARER_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL emulator host read empty: an unsigned token is still not accepted",
-   "entity": {
-    "emulator": true,
-    "queue": [
-     {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     }
-    ],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "EMULATOR_READ",
-     "payload": {
-      "value": ""
-     },
-     "expect": {}
-    },
-    {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "neverEmits": [
-       "BEARER_CHECK",
-       "BEARER_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "x509 format: the last certificate's key is handed to jws/verify as a base64url JWK",
-   "config": {
-    "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-    "issuer": "",
-    "audience": "",
-    "clockSkewSeconds": 0,
-    "requireAuthTime": false,
-    "allowedTenants": [],
-    "keyPrefix": "sk_live_",
-    "maxQueue": 256,
-    "keysFormat": "x509"
-   },
-   "entity": {
-    "kid": "fb-key-1",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_REPLIED",
-     "payload": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "X509_PARSE",
-        "payload": {
-         "pem": "-----BEGIN CERTIFICATE-----\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\n-----END CERTIFICATE-----\n"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "certifying",
-     "event": "X509_PARSED",
-     "payload": {
-      "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
-      "e": "AQAB"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_CHECK",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "x509 format: a two-certificate document parses the second certificate after the first",
-   "config": {
-    "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-    "issuer": "",
-    "audience": "",
-    "clockSkewSeconds": 0,
-    "requireAuthTime": false,
-    "allowedTenants": [],
-    "keyPrefix": "sk_live_",
-    "maxQueue": 256,
-    "keysFormat": "x509"
-   },
-   "entity": {
-    "kid": "943a3a5d7d919625a454e489b75c29adab57acba",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_REPLIED",
-     "payload": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"9e7b714e8bfb4ef03bac2570eb322bfb7d686ee9\": \"-----BEGIN CERTIFICATE-----\\nMIIDJjCCAg6gAwIBAgIIFxwzgZBjiV4wDQYJKoZIhvcNAQEFBQAwNjE0MDIGA1UE\\nAwwrZmVkZXJhdGVkLXNpZ25vbi5zeXN0ZW0uZ3NlcnZpY2VhY2NvdW50LmNvbTAe\\nFw0yNjEwMjcwODA3MDVaFw0yODEwMjYwODA3MDVaMDYxNDAyBgNVBAMMK2ZlZGVy\\nYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20wggEiMA0GCSqG\\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDs7/GCR7nwOGlIMlGYgyb67h9yDHLJtyqG\\nQosd6yNW9G6FzFhYVQORvh6VMKARkYffklccrQENnMDUgO4126brCccUL16YK0TS\\nPvzVk9V2krjSoEH+0KTTmImsFp4v3YSngDOfCAJQjQRNCRkedFwcOfa75cOUAG7V\\nr2d+Ldk0v4lhkQGKiJ6VFa8hJPrhDsQAOnxWCW8tBNM1whhdhKjJIGUjhguKkzAl\\niXDj1KRpzYi6eh28kHrPxnxVxkq8zzu4LTQJkx+Lpm4g3tCO9qXroEiBqYziwnpb\\nppQcMV8KIM64RC2xejki1aDvR8i0t5OmyzX+kl3GQzSfN/HpxyZBAgMBAAGjODA2\\nMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBYGA1UdJQEB/wQMMAoGCCsG\\nAQUFBwMCMA0GCSqGSIb3DQEBBQUAA4IBAQDMiABRdfGeo+3FH2jk5oqHTslqeHYJ\\nsXbPrDqo/qoM6ImHsSp8IFLHR3Qc+ywDAyy5hxPsmTQwAKmHWQ7dtmgroPwT6AKN\\nKTWffIz4ofQAHvULllCpO50ChBQL2LsojqSG78ys2TR1zSQWMZcdVIAQmYDv6qiV\\nT7OsvFaEKBWM1a1osQ2vXoVaAkDlZ2pR1gJP49+1nOjEzzoDXzz2l3J//WFdobjv\\nG4TlipnAaC/+zDWCm4Y65fs6o5i2vtr4hQjtPw4DXg//zRQPkl8iIB0TQpJ2Phf2\\nbfHU1Xg6vYKl1DELiPIbQnByJlHhZl8HPgKW+ksl4ZpqZ5QzE8kwrn1O\\n-----END CERTIFICATE-----\\n\", \"943a3a5d7d919625a454e489b75c29adab57acba\": \"-----BEGIN CERTIFICATE-----\\nMIIDJzCCAg+gAwIBAgIJAJv8YZctwxPMMA0GCSqGSIb3DQEBBQUAMDYxNDAyBgNV\\nBAMMK2ZlZGVyYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20w\\nHhcNMjYwMzMxMjI0OTEwWhcNMjcwMzMxMjI0OTEwWjA2MTQwMgYDVQQDDCtmZWRl\\ncmF0ZWQtc2lnbm9uLnN5c3RlbS5nc2VydmljZWFjY291bnQuY29tMIIBIjANBgkq\\nhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApIpnzA2ezyEERJSxiqpLBmMeIqATH+V6\\niuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V/iWYFxzXY1BqK9IfcAmj\\ng0XUDoyTVkoyLsF0gj299LH+zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl+6vVL+\\ni2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7/DM0cuS5U1SfbCZMCpKhh0nrS\\nlYds240oxpCJOV2rBahs/Ea5c7tezS1nwVC9W/E+bR9TF6BHkC/fv+E8DcWfkI/6\\ngeaJzBhINNxBfjx+w1+WUp2Jz3YYFWEfeQjxMqu+Fg6cGxwk7V16uQIDAQABozgw\\nNjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggr\\nBgEFBQcDAjANBgkqhkiG9w0BAQUFAAOCAQEAM775NpEtQ5iTVgLNZmzkwy1fgi9d\\nCAkZdJs0K14rR+4VBGhrua0HOSS7dZv+3MBkLIP/2B6s+enQgW26nuNx3xlJKQmk\\nD82sGZ0eGmXSS0U6Lzwr31zRKVm0wFbJU7Q/0LDpQ9gfnheZ7K9hrkuHOlr+EQtG\\njFJRHidxK7m+e/ogbEWgqzLNSAv60USs8mcZmBNLRWTKuAfisVm3v6FKALCv3bSC\\nNc1d1kzytBRaDsgZgy5IxOpbvy79vD9FbMjB6ZcjRrIKaU8TFAkLY1D14EZSB5oQ\\nGVqAoYmgQ6xs6Im9HRFfLPTyL54D/narTMqIGR6G6jcV4/Y0MQqJP1M7yQ==\\n-----END CERTIFICATE-----\\n\"}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "X509_PARSE",
-        "payload": {
-         "pem": "-----BEGIN CERTIFICATE-----\nMIIDJjCCAg6gAwIBAgIIFxwzgZBjiV4wDQYJKoZIhvcNAQEFBQAwNjE0MDIGA1UE\nAwwrZmVkZXJhdGVkLXNpZ25vbi5zeXN0ZW0uZ3NlcnZpY2VhY2NvdW50LmNvbTAe\nFw0yNjEwMjcwODA3MDVaFw0yODEwMjYwODA3MDVaMDYxNDAyBgNVBAMMK2ZlZGVy\nYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20wggEiMA0GCSqG\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDs7/GCR7nwOGlIMlGYgyb67h9yDHLJtyqG\nQosd6yNW9G6FzFhYVQORvh6VMKARkYffklccrQENnMDUgO4126brCccUL16YK0TS\nPvzVk9V2krjSoEH+0KTTmImsFp4v3YSngDOfCAJQjQRNCRkedFwcOfa75cOUAG7V\nr2d+Ldk0v4lhkQGKiJ6VFa8hJPrhDsQAOnxWCW8tBNM1whhdhKjJIGUjhguKkzAl\niXDj1KRpzYi6eh28kHrPxnxVxkq8zzu4LTQJkx+Lpm4g3tCO9qXroEiBqYziwnpb\nppQcMV8KIM64RC2xejki1aDvR8i0t5OmyzX+kl3GQzSfN/HpxyZBAgMBAAGjODA2\nMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBYGA1UdJQEB/wQMMAoGCCsG\nAQUFBwMCMA0GCSqGSIb3DQEBBQUAA4IBAQDMiABRdfGeo+3FH2jk5oqHTslqeHYJ\nsXbPrDqo/qoM6ImHsSp8IFLHR3Qc+ywDAyy5hxPsmTQwAKmHWQ7dtmgroPwT6AKN\nKTWffIz4ofQAHvULllCpO50ChBQL2LsojqSG78ys2TR1zSQWMZcdVIAQmYDv6qiV\nT7OsvFaEKBWM1a1osQ2vXoVaAkDlZ2pR1gJP49+1nOjEzzoDXzz2l3J//WFdobjv\nG4TlipnAaC/+zDWCm4Y65fs6o5i2vtr4hQjtPw4DXg//zRQPkl8iIB0TQpJ2Phf2\nbfHU1Xg6vYKl1DELiPIbQnByJlHhZl8HPgKW+ksl4ZpqZ5QzE8kwrn1O\n-----END CERTIFICATE-----\n"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "certifying",
-     "event": "X509_PARSED",
-     "payload": {
-      "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
-      "e": "AQAB"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "X509_PARSE",
-        "payload": {
-         "pem": "-----BEGIN CERTIFICATE-----\nMIIDJzCCAg+gAwIBAgIJAJv8YZctwxPMMA0GCSqGSIb3DQEBBQUAMDYxNDAyBgNV\nBAMMK2ZlZGVyYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20w\nHhcNMjYwMzMxMjI0OTEwWhcNMjcwMzMxMjI0OTEwWjA2MTQwMgYDVQQDDCtmZWRl\ncmF0ZWQtc2lnbm9uLnN5c3RlbS5nc2VydmljZWFjY291bnQuY29tMIIBIjANBgkq\nhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApIpnzA2ezyEERJSxiqpLBmMeIqATH+V6\niuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V/iWYFxzXY1BqK9IfcAmj\ng0XUDoyTVkoyLsF0gj299LH+zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl+6vVL+\ni2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7/DM0cuS5U1SfbCZMCpKhh0nrS\nlYds240oxpCJOV2rBahs/Ea5c7tezS1nwVC9W/E+bR9TF6BHkC/fv+E8DcWfkI/6\ngeaJzBhINNxBfjx+w1+WUp2Jz3YYFWEfeQjxMqu+Fg6cGxwk7V16uQIDAQABozgw\nNjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggr\nBgEFBQcDAjANBgkqhkiG9w0BAQUFAAOCAQEAM775NpEtQ5iTVgLNZmzkwy1fgi9d\nCAkZdJs0K14rR+4VBGhrua0HOSS7dZv+3MBkLIP/2B6s+enQgW26nuNx3xlJKQmk\nD82sGZ0eGmXSS0U6Lzwr31zRKVm0wFbJU7Q/0LDpQ9gfnheZ7K9hrkuHOlr+EQtG\njFJRHidxK7m+e/ogbEWgqzLNSAv60USs8mcZmBNLRWTKuAfisVm3v6FKALCv3bSC\nNc1d1kzytBRaDsgZgy5IxOpbvy79vD9FbMjB6ZcjRrIKaU8TFAkLY1D14EZSB5oQ\nGVqAoYmgQ6xs6Im9HRFfLPTyL54D/narTMqIGR6G6jcV4/Y0MQqJP1M7yQ==\n-----END CERTIFICATE-----\n"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "x509 format: a kid the document lacks is unknown-key",
-   "config": {
-    "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-    "issuer": "",
-    "audience": "",
-    "clockSkewSeconds": 0,
-    "requireAuthTime": false,
-    "allowedTenants": [],
-    "keyPrefix": "sk_live_",
-    "maxQueue": 256,
-    "keysFormat": "x509"
-   },
-   "entity": {
-    "kid": "other",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_REPLIED",
-     "payload": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "X509_PARSE",
-        "payload": {}
-       }
-      ]
-     }
-    },
-    {
-     "from": "certifying",
-     "event": "X509_PARSED",
-     "payload": {
-      "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
-      "e": "AQAB"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 3,
-         "reason": "unknown-key"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "x509 format: std-x509 refusing a certificate is keys-unavailable",
-   "config": {
-    "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-    "issuer": "",
-    "audience": "",
-    "clockSkewSeconds": 0,
-    "requireAuthTime": false,
-    "allowedTenants": [],
-    "keyPrefix": "sk_live_",
-    "maxQueue": 256,
-    "keysFormat": "x509"
-   },
-   "entity": {
-    "kid": "fb-key-1",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_REPLIED",
-     "payload": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "X509_PARSE",
-        "payload": {}
-       }
-      ]
-     }
-    },
-    {
-     "from": "certifying",
-     "event": "X509_REFUSED",
-     "payload": {
-      "reason": "der"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 3,
-         "reason": "keys-unavailable"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL jwks format: a certificate document never reaches std-x509",
-   "entity": {
-    "kid": "fb-key-1",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_REPLIED",
-     "payload": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-     },
-     "expect": {
-      "neverEmits": [
-       "X509_PARSE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a token segment that is not base64 is refused malformed",
-   "entity": {
-    "queue": [
-     {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.%%%%.sig"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "malformed"
-        }
-       }
-      ],
-      "neverEmits": [
-       "BEARER_CHECK",
-       "BV_GET"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a token segment that decodes to bytes that are not text is refused malformed",
-   "entity": {
-    "queue": [
-     {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0._w.sig"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "malformed"
-        }
-       }
-      ],
-      "neverEmits": [
-       "BEARER_CHECK"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a token with no cached key asks the HTTP client for the key set",
-   "entity": {
-    "queue": [
-     {
-      "requestId": 9,
-      "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BV_GET",
-        "payload": {
-         "key": "jwks",
-         "method": "GET",
-         "target": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-         "headers": [
-          {
-           "name": "Accept",
-           "value": "application/json"
-          }
-         ],
-         "stream": "none"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the client's reply body is read as text and handed on as the key document reply",
-   "entity": {
-    "kid": "k1",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_RAW",
-     "payload": {
-      "status": 200,
-      "headers": {
-       "cache-control": "max-age=60"
-      },
-      "body": "eyJrZXlzIjpbXX0=",
-      "key": "jwks"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "JWKS_REPLIED",
-        "payload": {
-         "status": 200,
-         "headers": {
-          "cache-control": "max-age=60"
-         },
-         "body": "{\"keys\":[]}"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a reply body that is not UTF-8 is handed on as an empty document",
-   "entity": {
-    "kid": "k1",
-    "token": "a.b.c",
-    "requestId": 3
-   },
-   "steps": [
-    {
-     "from": "fetching",
-     "event": "JWKS_RAW",
-     "payload": {
-      "status": 200,
-      "headers": {},
-      "body": "//4=",
-      "key": "jwks"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "JWKS_REPLIED",
-        "payload": {
-         "status": 200,
-         "body": ""
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an unsigned token of another issuer is refused algorithm",
-   "note": "jws/verify accepts an unsigned token only for the emulator issuer",
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUiLCJhdWQiOiJkZW1vIiwic3ViIjoidTEiLCJleHAiOjQxMDI0NDQ4MDB9.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "algorithm"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOKEN_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a token that is not marked unsigned is refused algorithm even from the emulator issuer",
-   "note": "",
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": false,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "algorithm"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOKEN_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an unsigned token whose audience differs is refused audience",
-   "note": "",
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoib3RoZXIiLCJzdWIiOiJ1MSIsImV4cCI6NDEwMjQ0NDgwMH0.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "audience"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an expired unsigned token is refused expired",
-   "note": "",
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjoxMDAwfQ.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "expired"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an API key answers BEARER_KEY_VERIFIED with its owner and claims",
-   "note": "",
-   "entity": {
-    "requestId": 3,
-    "queue": []
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "API_KEY_VERIFIED",
-     "payload": {
-      "requestId": 3,
-      "owner": "o1",
-      "claims": [
-       {
-        "name": "scope",
-        "value": "read"
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEY_VERIFIED",
-        "payload": {
-         "requestId": 3,
-         "owner": "o1",
-         "claims": [
-          {
-           "name": "scope",
-           "value": "read"
-          }
-         ]
-        }
-       }
-      ],
-      "neverEmits": [
-       "BEARER_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a verifier with no issuer or audience configured refuses unconfigured",
-   "note": "",
-   "entity": {
-    "requestId": 7,
-    "unsigned": false,
-    "token": "a.b.c",
-    "keys": [],
-    "issuer": "",
-    "audience": "",
-    "queue": []
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "unconfigured"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an emulator issuer knob replaces the issuer for an unsigned token",
-   "config": {
-    "jwksPath": "/p",
-    "issuer": "",
-    "audience": "",
-    "clockSkewSeconds": 0,
-    "requireAuthTime": false,
-    "allowedTenants": [],
-    "keyPrefix": "sk_live_",
-    "maxQueue": 256,
-    "keysFormat": "jwks",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "emu-aud",
-    "issuerFromEnv": false,
-    "epoch": "1970-01-01T00:00:00.000Z"
-   },
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZW11LWF1ZCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-    "keys": [],
-    "issuer": "https://securetoken.google.com/demo",
-    "audience": "demo",
-    "queue": []
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "TOKEN_VERIFIED",
-        "payload": {
-         "requestId": 7,
-         "verified": {
-          "subject": "u1",
-          "issuer": "firebase-auth-emulator@example.com",
-          "audience": "emu-aud",
-          "claims": [
-           {
-            "name": "iss",
-            "value": "firebase-auth-emulator@example.com"
-           },
-           {
-            "name": "aud",
-            "value": "emu-aud"
-           },
-           {
-            "name": "sub",
-            "value": "u1"
-           },
-           {
-            "name": "exp",
-            "value": 4102444800
-           }
-          ],
-          "expiresAt": 4102444800000
-         }
-        }
-       },
-       {
-        "event": "BEARER_VERIFIED",
-        "payload": {
-         "requestId": 7,
-         "verified": {
-          "subject": "u1",
-          "issuer": "firebase-auth-emulator@example.com",
-          "audience": "emu-aud",
-          "claims": [
-           {
-            "name": "iss",
-            "value": "firebase-auth-emulator@example.com"
-           },
-           {
-            "name": "aud",
-            "value": "emu-aud"
-           },
-           {
-            "name": "sub",
-            "value": "u1"
-           },
-           {
-            "name": "exp",
-            "value": 4102444800
-           }
-          ],
-          "expiresAt": 4102444800000
-         }
-        }
-       }
-      ],
-      "neverEmits": [
-       "BEARER_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "G-STD-351: an instance that never read its settings reads them before it judges a bearer",
-   "note": "A client session's instance never ran INIT (EXEC-DIST-9): the first bearer is held, the settings are read, and only then is it pumped.",
-   "entity": {},
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_VERIFY",
-     "payload": {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "SETTINGS_READ"
-       },
-       {
-        "event": "HELD_DRAIN"
-       },
-       {
-        "event": "BEARER_PUMP"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL G-STD-351: an instance that has read its settings pumps the bearer at once",
-   "entity": {
-    "ready": true,
-    "reading": true,
-    "emulator": true,
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_VERIFY",
-     "payload": {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_PUMP"
-       }
-      ],
-      "neverEmits": [
-       "SETTINGS_READ"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "G-STD-351: a second bearer that arrives while the settings are being read is held, not refused",
-   "entity": {
-    "reading": true,
-    "pendingReads": 2,
-    "held": [
-     {
-      "requestId": 7,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_VERIFY",
-     "payload": {
-      "requestId": 8,
-      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     },
-     "expect": {
-      "neverEmits": [
-       "BEARER_REFUSED",
-       "BEARER_PUMP",
-       "HELD_DRAIN"
-      ],
+      "id": "emulator set: an unsigned token goes to jws/verify with allowUnsigned",
       "entity": {
-       "held": [
+        "emulator": true,
+        "queue": [
+          {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          }
+        ],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
         {
-         "requestId": 7,
-         "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_CHECK",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "emulator set: jws/verify accepts an unsigned token whose iss is the call issuer",
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "TOKEN_VERIFIED",
+                "payload": {
+                  "requestId": 7,
+                  "verified": {
+                    "subject": "u1",
+                    "issuer": "firebase-auth-emulator@example.com",
+                    "audience": "demo",
+                    "claims": [
+                      {
+                        "name": "iss",
+                        "value": "firebase-auth-emulator@example.com"
+                      },
+                      {
+                        "name": "aud",
+                        "value": "demo"
+                      },
+                      {
+                        "name": "sub",
+                        "value": "u1"
+                      },
+                      {
+                        "name": "exp",
+                        "value": 4102444800
+                      }
+                    ],
+                    "expiresAt": 4102444800000
+                  }
+                }
+              },
+              {
+                "event": "BEARER_VERIFIED",
+                "payload": {
+                  "requestId": 7,
+                  "verified": {
+                    "subject": "u1",
+                    "issuer": "firebase-auth-emulator@example.com",
+                    "audience": "demo",
+                    "claims": [
+                      {
+                        "name": "iss",
+                        "value": "firebase-auth-emulator@example.com"
+                      },
+                      {
+                        "name": "aud",
+                        "value": "demo"
+                      },
+                      {
+                        "name": "sub",
+                        "value": "u1"
+                      },
+                      {
+                        "name": "exp",
+                        "value": 4102444800
+                      }
+                    ],
+                    "expiresAt": 4102444800000
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "BEARER_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL emulator unset: an unsigned token is not handed to jws/verify as an emulator token",
+      "entity": {
+        "emulator": false,
+        "queue": [
+          {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          }
+        ],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "neverEmits": [
+              "BEARER_CHECK",
+              "BEARER_VERIFIED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL emulator host read empty: an unsigned token is still not accepted",
+      "entity": {
+        "emulator": true,
+        "queue": [
+          {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          }
+        ],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "EMULATOR_READ",
+          "payload": {
+            "value": ""
+          },
+          "expect": {}
         },
         {
-         "requestId": 8,
-         "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-         "attempt": 1
-        }
-       ],
-       "pendingReads": 2
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a token whose aud is one of the audiences knob is verified",
-   "note": "",
-   "config": {
-    "audiences": [
-     "ios-client"
-    ]
-   },
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaW9zLWNsaWVudCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "TOKEN_VERIFIED"
-       }
-      ],
-      "neverEmits": [
-       "BEARER_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL a token whose aud is in neither audience nor audiences is refused audience",
-   "note": "",
-   "config": {
-    "audiences": [
-     "ios-client"
-    ]
-   },
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoic3RyYW5nZXIiLCJzdWIiOiJ1MSIsImV4cCI6NDEwMjQ0NDgwMH0.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 7,
-         "reason": "audience"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOKEN_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "CONTROL the primary audience still verifies when audiences is set",
-   "note": "",
-   "config": {
-    "audiences": [
-     "ios-client"
-    ]
-   },
-   "entity": {
-    "emulator": true,
-    "requestId": 7,
-    "unsigned": true,
-    "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-    "keys": [],
-    "queue": [],
-    "issuer": "firebase-auth-emulator@example.com",
-    "audience": "demo"
-   },
-   "steps": [
-    {
-     "from": "verifying",
-     "event": "BEARER_CHECK",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "TOKEN_VERIFIED"
-       }
-      ],
-      "neverEmits": [
-       "BEARER_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a verifier whose key set is an inbound hook asks for it with POST",
-   "note": "control: the GET case above, with jwksMethod at its default",
-   "config": {
-    "jwksMethod": "POST",
-    "jwksPath": "/apps/almadar-auth/api/hooks/jwks"
-   },
-   "entity": {
-    "queue": [
-     {
-      "requestId": 9,
-      "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "BEARER_PUMP",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "BV_GET",
-        "payload": {
-         "key": "jwks",
-         "method": "POST",
-         "target": "/apps/almadar-auth/api/hooks/jwks",
-         "headers": [
-          {
-           "name": "Accept",
-           "value": "application/json"
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "neverEmits": [
+              "BEARER_CHECK",
+              "BEARER_VERIFIED"
+            ]
           }
-         ],
-         "stream": "none"
         }
-       }
       ]
-     }
+    },
+    {
+      "id": "x509 format: the last certificate's key is handed to jws/verify as a base64url JWK",
+      "config": {
+        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "x509"
+      },
+      "entity": {
+        "kid": "fb-key-1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "X509_PARSE",
+                "payload": {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\n-----END CERTIFICATE-----\n"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "certifying",
+          "event": "X509_PARSED",
+          "payload": {
+            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
+            "e": "AQAB"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_CHECK",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "x509 format: a two-certificate document parses the second certificate after the first",
+      "config": {
+        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "x509"
+      },
+      "entity": {
+        "kid": "943a3a5d7d919625a454e489b75c29adab57acba",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"9e7b714e8bfb4ef03bac2570eb322bfb7d686ee9\": \"-----BEGIN CERTIFICATE-----\\nMIIDJjCCAg6gAwIBAgIIFxwzgZBjiV4wDQYJKoZIhvcNAQEFBQAwNjE0MDIGA1UE\\nAwwrZmVkZXJhdGVkLXNpZ25vbi5zeXN0ZW0uZ3NlcnZpY2VhY2NvdW50LmNvbTAe\\nFw0yNjEwMjcwODA3MDVaFw0yODEwMjYwODA3MDVaMDYxNDAyBgNVBAMMK2ZlZGVy\\nYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20wggEiMA0GCSqG\\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDs7/GCR7nwOGlIMlGYgyb67h9yDHLJtyqG\\nQosd6yNW9G6FzFhYVQORvh6VMKARkYffklccrQENnMDUgO4126brCccUL16YK0TS\\nPvzVk9V2krjSoEH+0KTTmImsFp4v3YSngDOfCAJQjQRNCRkedFwcOfa75cOUAG7V\\nr2d+Ldk0v4lhkQGKiJ6VFa8hJPrhDsQAOnxWCW8tBNM1whhdhKjJIGUjhguKkzAl\\niXDj1KRpzYi6eh28kHrPxnxVxkq8zzu4LTQJkx+Lpm4g3tCO9qXroEiBqYziwnpb\\nppQcMV8KIM64RC2xejki1aDvR8i0t5OmyzX+kl3GQzSfN/HpxyZBAgMBAAGjODA2\\nMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBYGA1UdJQEB/wQMMAoGCCsG\\nAQUFBwMCMA0GCSqGSIb3DQEBBQUAA4IBAQDMiABRdfGeo+3FH2jk5oqHTslqeHYJ\\nsXbPrDqo/qoM6ImHsSp8IFLHR3Qc+ywDAyy5hxPsmTQwAKmHWQ7dtmgroPwT6AKN\\nKTWffIz4ofQAHvULllCpO50ChBQL2LsojqSG78ys2TR1zSQWMZcdVIAQmYDv6qiV\\nT7OsvFaEKBWM1a1osQ2vXoVaAkDlZ2pR1gJP49+1nOjEzzoDXzz2l3J//WFdobjv\\nG4TlipnAaC/+zDWCm4Y65fs6o5i2vtr4hQjtPw4DXg//zRQPkl8iIB0TQpJ2Phf2\\nbfHU1Xg6vYKl1DELiPIbQnByJlHhZl8HPgKW+ksl4ZpqZ5QzE8kwrn1O\\n-----END CERTIFICATE-----\\n\", \"943a3a5d7d919625a454e489b75c29adab57acba\": \"-----BEGIN CERTIFICATE-----\\nMIIDJzCCAg+gAwIBAgIJAJv8YZctwxPMMA0GCSqGSIb3DQEBBQUAMDYxNDAyBgNV\\nBAMMK2ZlZGVyYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20w\\nHhcNMjYwMzMxMjI0OTEwWhcNMjcwMzMxMjI0OTEwWjA2MTQwMgYDVQQDDCtmZWRl\\ncmF0ZWQtc2lnbm9uLnN5c3RlbS5nc2VydmljZWFjY291bnQuY29tMIIBIjANBgkq\\nhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApIpnzA2ezyEERJSxiqpLBmMeIqATH+V6\\niuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V/iWYFxzXY1BqK9IfcAmj\\ng0XUDoyTVkoyLsF0gj299LH+zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl+6vVL+\\ni2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7/DM0cuS5U1SfbCZMCpKhh0nrS\\nlYds240oxpCJOV2rBahs/Ea5c7tezS1nwVC9W/E+bR9TF6BHkC/fv+E8DcWfkI/6\\ngeaJzBhINNxBfjx+w1+WUp2Jz3YYFWEfeQjxMqu+Fg6cGxwk7V16uQIDAQABozgw\\nNjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggr\\nBgEFBQcDAjANBgkqhkiG9w0BAQUFAAOCAQEAM775NpEtQ5iTVgLNZmzkwy1fgi9d\\nCAkZdJs0K14rR+4VBGhrua0HOSS7dZv+3MBkLIP/2B6s+enQgW26nuNx3xlJKQmk\\nD82sGZ0eGmXSS0U6Lzwr31zRKVm0wFbJU7Q/0LDpQ9gfnheZ7K9hrkuHOlr+EQtG\\njFJRHidxK7m+e/ogbEWgqzLNSAv60USs8mcZmBNLRWTKuAfisVm3v6FKALCv3bSC\\nNc1d1kzytBRaDsgZgy5IxOpbvy79vD9FbMjB6ZcjRrIKaU8TFAkLY1D14EZSB5oQ\\nGVqAoYmgQ6xs6Im9HRFfLPTyL54D/narTMqIGR6G6jcV4/Y0MQqJP1M7yQ==\\n-----END CERTIFICATE-----\\n\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "X509_PARSE",
+                "payload": {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIDJjCCAg6gAwIBAgIIFxwzgZBjiV4wDQYJKoZIhvcNAQEFBQAwNjE0MDIGA1UE\nAwwrZmVkZXJhdGVkLXNpZ25vbi5zeXN0ZW0uZ3NlcnZpY2VhY2NvdW50LmNvbTAe\nFw0yNjEwMjcwODA3MDVaFw0yODEwMjYwODA3MDVaMDYxNDAyBgNVBAMMK2ZlZGVy\nYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20wggEiMA0GCSqG\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDs7/GCR7nwOGlIMlGYgyb67h9yDHLJtyqG\nQosd6yNW9G6FzFhYVQORvh6VMKARkYffklccrQENnMDUgO4126brCccUL16YK0TS\nPvzVk9V2krjSoEH+0KTTmImsFp4v3YSngDOfCAJQjQRNCRkedFwcOfa75cOUAG7V\nr2d+Ldk0v4lhkQGKiJ6VFa8hJPrhDsQAOnxWCW8tBNM1whhdhKjJIGUjhguKkzAl\niXDj1KRpzYi6eh28kHrPxnxVxkq8zzu4LTQJkx+Lpm4g3tCO9qXroEiBqYziwnpb\nppQcMV8KIM64RC2xejki1aDvR8i0t5OmyzX+kl3GQzSfN/HpxyZBAgMBAAGjODA2\nMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBYGA1UdJQEB/wQMMAoGCCsG\nAQUFBwMCMA0GCSqGSIb3DQEBBQUAA4IBAQDMiABRdfGeo+3FH2jk5oqHTslqeHYJ\nsXbPrDqo/qoM6ImHsSp8IFLHR3Qc+ywDAyy5hxPsmTQwAKmHWQ7dtmgroPwT6AKN\nKTWffIz4ofQAHvULllCpO50ChBQL2LsojqSG78ys2TR1zSQWMZcdVIAQmYDv6qiV\nT7OsvFaEKBWM1a1osQ2vXoVaAkDlZ2pR1gJP49+1nOjEzzoDXzz2l3J//WFdobjv\nG4TlipnAaC/+zDWCm4Y65fs6o5i2vtr4hQjtPw4DXg//zRQPkl8iIB0TQpJ2Phf2\nbfHU1Xg6vYKl1DELiPIbQnByJlHhZl8HPgKW+ksl4ZpqZ5QzE8kwrn1O\n-----END CERTIFICATE-----\n"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "certifying",
+          "event": "X509_PARSED",
+          "payload": {
+            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
+            "e": "AQAB"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "X509_PARSE",
+                "payload": {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIDJzCCAg+gAwIBAgIJAJv8YZctwxPMMA0GCSqGSIb3DQEBBQUAMDYxNDAyBgNV\nBAMMK2ZlZGVyYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20w\nHhcNMjYwMzMxMjI0OTEwWhcNMjcwMzMxMjI0OTEwWjA2MTQwMgYDVQQDDCtmZWRl\ncmF0ZWQtc2lnbm9uLnN5c3RlbS5nc2VydmljZWFjY291bnQuY29tMIIBIjANBgkq\nhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApIpnzA2ezyEERJSxiqpLBmMeIqATH+V6\niuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V/iWYFxzXY1BqK9IfcAmj\ng0XUDoyTVkoyLsF0gj299LH+zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl+6vVL+\ni2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7/DM0cuS5U1SfbCZMCpKhh0nrS\nlYds240oxpCJOV2rBahs/Ea5c7tezS1nwVC9W/E+bR9TF6BHkC/fv+E8DcWfkI/6\ngeaJzBhINNxBfjx+w1+WUp2Jz3YYFWEfeQjxMqu+Fg6cGxwk7V16uQIDAQABozgw\nNjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggr\nBgEFBQcDAjANBgkqhkiG9w0BAQUFAAOCAQEAM775NpEtQ5iTVgLNZmzkwy1fgi9d\nCAkZdJs0K14rR+4VBGhrua0HOSS7dZv+3MBkLIP/2B6s+enQgW26nuNx3xlJKQmk\nD82sGZ0eGmXSS0U6Lzwr31zRKVm0wFbJU7Q/0LDpQ9gfnheZ7K9hrkuHOlr+EQtG\njFJRHidxK7m+e/ogbEWgqzLNSAv60USs8mcZmBNLRWTKuAfisVm3v6FKALCv3bSC\nNc1d1kzytBRaDsgZgy5IxOpbvy79vD9FbMjB6ZcjRrIKaU8TFAkLY1D14EZSB5oQ\nGVqAoYmgQ6xs6Im9HRFfLPTyL54D/narTMqIGR6G6jcV4/Y0MQqJP1M7yQ==\n-----END CERTIFICATE-----\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "x509 format: a kid the document lacks is unknown-key",
+      "config": {
+        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "x509"
+      },
+      "entity": {
+        "kid": "other",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "X509_PARSE",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "certifying",
+          "event": "X509_PARSED",
+          "payload": {
+            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
+            "e": "AQAB"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 3,
+                  "reason": "unknown-key"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "x509 format: std-x509 refusing a certificate is keys-unavailable",
+      "config": {
+        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "x509"
+      },
+      "entity": {
+        "kid": "fb-key-1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "X509_PARSE",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "certifying",
+          "event": "X509_REFUSED",
+          "payload": {
+            "reason": "der"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 3,
+                  "reason": "keys-unavailable"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL jwks format: a certificate document never reaches std-x509",
+      "entity": {
+        "kid": "fb-key-1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
+          },
+          "expect": {
+            "neverEmits": [
+              "X509_PARSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a token segment that is not base64 is refused malformed",
+      "entity": {
+        "queue": [
+          {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.%%%%.sig"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "malformed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BEARER_CHECK",
+              "BV_GET"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a token segment that decodes to bytes that are not text is refused malformed",
+      "entity": {
+        "queue": [
+          {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0._w.sig"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "malformed"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BEARER_CHECK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a token with no cached key asks the HTTP client for the key set",
+      "entity": {
+        "queue": [
+          {
+            "requestId": 9,
+            "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BV_GET",
+                "payload": {
+                  "key": "jwks",
+                  "method": "GET",
+                  "target": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+                  "headers": [
+                    {
+                      "name": "Accept",
+                      "value": "application/json"
+                    }
+                  ],
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the client's reply body is read as text and handed on as the key document reply",
+      "entity": {
+        "kid": "k1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_RAW",
+          "payload": {
+            "status": 200,
+            "headers": {
+              "cache-control": "max-age=60"
+            },
+            "body": "eyJrZXlzIjpbXX0=",
+            "key": "jwks"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "JWKS_REPLIED",
+                "payload": {
+                  "status": 200,
+                  "headers": {
+                    "cache-control": "max-age=60"
+                  },
+                  "body": "{\"keys\":[]}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a reply body that is not UTF-8 is handed on as an empty document",
+      "entity": {
+        "kid": "k1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_RAW",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "//4=",
+            "key": "jwks"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "JWKS_REPLIED",
+                "payload": {
+                  "status": 200,
+                  "body": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an unsigned token of another issuer is refused algorithm",
+      "note": "jws/verify accepts an unsigned token only for the emulator issuer",
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUiLCJhdWQiOiJkZW1vIiwic3ViIjoidTEiLCJleHAiOjQxMDI0NDQ4MDB9.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "algorithm"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOKEN_VERIFIED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a token that is not marked unsigned is refused algorithm even from the emulator issuer",
+      "note": "",
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": false,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "algorithm"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOKEN_VERIFIED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an unsigned token whose audience differs is refused audience",
+      "note": "",
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoib3RoZXIiLCJzdWIiOiJ1MSIsImV4cCI6NDEwMjQ0NDgwMH0.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "audience"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expired unsigned token is refused expired",
+      "note": "",
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjoxMDAwfQ.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "expired"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an API key answers BEARER_KEY_VERIFIED with its owner and claims",
+      "note": "",
+      "entity": {
+        "requestId": 3,
+        "queue": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "API_KEY_VERIFIED",
+          "payload": {
+            "requestId": 3,
+            "owner": "o1",
+            "claims": [
+              {
+                "name": "scope",
+                "value": "read"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_KEY_VERIFIED",
+                "payload": {
+                  "requestId": 3,
+                  "owner": "o1",
+                  "claims": [
+                    {
+                      "name": "scope",
+                      "value": "read"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "BEARER_VERIFIED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a verifier with no issuer or audience configured refuses unconfigured",
+      "note": "",
+      "entity": {
+        "requestId": 7,
+        "unsigned": false,
+        "token": "a.b.c",
+        "keys": [],
+        "issuer": "",
+        "audience": "",
+        "queue": []
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "unconfigured"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an emulator issuer knob replaces the issuer for an unsigned token",
+      "config": {
+        "jwksPath": "/p",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "jwks",
+        "emulatorIssuer": "firebase-auth-emulator@example.com",
+        "emulatorAudience": "emu-aud",
+        "issuerFromEnv": false,
+        "epoch": "1970-01-01T00:00:00.000Z"
+      },
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZW11LWF1ZCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+        "keys": [],
+        "issuer": "https://securetoken.google.com/demo",
+        "audience": "demo",
+        "queue": []
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "TOKEN_VERIFIED",
+                "payload": {
+                  "requestId": 7,
+                  "verified": {
+                    "subject": "u1",
+                    "issuer": "firebase-auth-emulator@example.com",
+                    "audience": "emu-aud",
+                    "claims": [
+                      {
+                        "name": "iss",
+                        "value": "firebase-auth-emulator@example.com"
+                      },
+                      {
+                        "name": "aud",
+                        "value": "emu-aud"
+                      },
+                      {
+                        "name": "sub",
+                        "value": "u1"
+                      },
+                      {
+                        "name": "exp",
+                        "value": 4102444800
+                      }
+                    ],
+                    "expiresAt": 4102444800000
+                  }
+                }
+              },
+              {
+                "event": "BEARER_VERIFIED",
+                "payload": {
+                  "requestId": 7,
+                  "verified": {
+                    "subject": "u1",
+                    "issuer": "firebase-auth-emulator@example.com",
+                    "audience": "emu-aud",
+                    "claims": [
+                      {
+                        "name": "iss",
+                        "value": "firebase-auth-emulator@example.com"
+                      },
+                      {
+                        "name": "aud",
+                        "value": "emu-aud"
+                      },
+                      {
+                        "name": "sub",
+                        "value": "u1"
+                      },
+                      {
+                        "name": "exp",
+                        "value": 4102444800
+                      }
+                    ],
+                    "expiresAt": 4102444800000
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "BEARER_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-351: an instance that never read its settings reads them before it judges a bearer",
+      "note": "A client session's instance never ran INIT (EXEC-DIST-9): the first bearer is held, the settings are read, and only then is it pumped.",
+      "entity": {},
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_VERIFY",
+          "payload": {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SETTINGS_READ"
+              },
+              {
+                "event": "HELD_DRAIN"
+              },
+              {
+                "event": "BEARER_PUMP"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL G-STD-351: an instance that has read its settings pumps the bearer at once",
+      "entity": {
+        "ready": true,
+        "reading": true,
+        "emulator": true,
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_VERIFY",
+          "payload": {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_PUMP"
+              }
+            ],
+            "neverEmits": [
+              "SETTINGS_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-351: a second bearer that arrives while the settings are being read is held, not refused",
+      "entity": {
+        "reading": true,
+        "pendingReads": 2,
+        "held": [
+          {
+            "requestId": 7,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_VERIFY",
+          "payload": {
+            "requestId": 8,
+            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+          },
+          "expect": {
+            "neverEmits": [
+              "BEARER_REFUSED",
+              "BEARER_PUMP",
+              "HELD_DRAIN"
+            ],
+            "entity": {
+              "held": [
+                {
+                  "requestId": 7,
+                  "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+                },
+                {
+                  "requestId": 8,
+                  "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+                  "attempt": 1
+                }
+              ],
+              "pendingReads": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a token whose aud is one of the audiences knob is verified",
+      "note": "",
+      "config": {
+        "audiences": [
+          "ios-client"
+        ]
+      },
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaW9zLWNsaWVudCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "TOKEN_VERIFIED"
+              }
+            ],
+            "neverEmits": [
+              "BEARER_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a token whose aud is in neither audience nor audiences is refused audience",
+      "note": "",
+      "config": {
+        "audiences": [
+          "ios-client"
+        ]
+      },
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoic3RyYW5nZXIiLCJzdWIiOiJ1MSIsImV4cCI6NDEwMjQ0NDgwMH0.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BEARER_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "audience"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOKEN_VERIFIED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL the primary audience still verifies when audiences is set",
+      "note": "",
+      "config": {
+        "audiences": [
+          "ios-client"
+        ]
+      },
+      "entity": {
+        "emulator": true,
+        "requestId": 7,
+        "unsigned": true,
+        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+        "keys": [],
+        "queue": [],
+        "issuer": "firebase-auth-emulator@example.com",
+        "audience": "demo"
+      },
+      "steps": [
+        {
+          "from": "verifying",
+          "event": "BEARER_CHECK",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "TOKEN_VERIFIED"
+              }
+            ],
+            "neverEmits": [
+              "BEARER_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a verifier whose key set is an inbound hook asks for it with POST",
+      "note": "control: the GET case above, with jwksMethod at its default",
+      "config": {
+        "jwksMethod": "POST",
+        "jwksPath": "/apps/almadar-auth/api/hooks/jwks"
+      },
+      "entity": {
+        "queue": [
+          {
+            "requestId": 9,
+            "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BEARER_PUMP",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "BV_GET",
+                "payload": {
+                  "key": "jwks",
+                  "method": "POST",
+                  "target": "/apps/almadar-auth/api/hooks/jwks",
+                  "headers": [
+                    {
+                      "name": "Accept",
+                      "value": "application/json"
+                    }
+                  ],
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a key set answered with no cache header is kept for keysMaxAgeSeconds",
+      "note": "an inbound hook answer (std-auth-issuer's jwks) carries no headers",
+      "config": {
+        "jwksPath": "/k",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "jwks",
+        "keysMaxAgeSeconds": 3600
+      },
+      "entity": {
+        "kid": "k1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "now": 1765000000000,
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"keys\": [{\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"a\", \"y\": \"b\", \"kid\": \"other\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
+          },
+          "expect": {
+            "entity": {
+              "expiresAt": "2025-12-06T06:46:40.000Z"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with keysMaxAgeSeconds 0 a key set with no cache header expires at once",
+      "note": "the atom's default",
+      "config": {
+        "jwksPath": "/k",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "jwks",
+        "keysMaxAgeSeconds": 0
+      },
+      "entity": {
+        "kid": "k1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "now": 1765000000000,
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {},
+            "body": "{\"keys\": [{\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"a\", \"y\": \"b\", \"kid\": \"other\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
+          },
+          "expect": {
+            "entity": {
+              "expiresAt": "2025-12-06T05:46:40.000Z"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a sent max-age wins over keysMaxAgeSeconds",
+      "note": "Firebase sends Cache-Control",
+      "config": {
+        "jwksPath": "/k",
+        "issuer": "",
+        "audience": "",
+        "clockSkewSeconds": 0,
+        "requireAuthTime": false,
+        "allowedTenants": [],
+        "keyPrefix": "sk_live_",
+        "maxQueue": 256,
+        "keysFormat": "jwks",
+        "keysMaxAgeSeconds": 3600
+      },
+      "entity": {
+        "kid": "k1",
+        "token": "a.b.c",
+        "requestId": 3
+      },
+      "now": 1765000000000,
+      "steps": [
+        {
+          "from": "fetching",
+          "event": "JWKS_REPLIED",
+          "payload": {
+            "status": 200,
+            "headers": {
+              "Cache-Control": "public, max-age=60"
+            },
+            "body": "{\"keys\": [{\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"a\", \"y\": \"b\", \"kid\": \"other\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
+          },
+          "expect": {
+            "entity": {
+              "expiresAt": "2025-12-06T05:47:40.000Z"
+            }
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

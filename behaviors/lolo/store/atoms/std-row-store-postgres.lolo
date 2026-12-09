@@ -82,6 +82,7 @@ orbital RowStorePostgresOrbital {
   type PgSeen = { pos : number!, err : boolean!, nd : number!, nb : number!, na : number! }
   type PgScan = { pos : number!, cols : [PgCol]!, raw : [PgRaw]!, err : PgErr!, auth : [PgAuth]!, done : boolean!, stop : boolean!, bad : boolean!, tag : string! }
   type PgPooled = { sock : number!, uses : number!, schema : SchemaCache?, types : SchemaCache? }
+  type PgKindsCached = { kinds : ColumnKinds!, types : ColumnKinds! }
   type PgProof = { frame : bytes?, sig : bytes?, error : string! }
   type PgWrapped = { sql : string!, binds : [PgBind]! }
   type PgWhere = { sqls : [string]!, binds : [PgBind]! }
@@ -118,6 +119,7 @@ orbital RowStorePostgresOrbital {
     lease : number @description "The pooled socket this ask is taking, -1 when none" = -1
     parked : number @description "The socket being put back in the pool, -1 when none" = -1
     uses : number @description "How many asks the session in flight has answered before this one" = 0
+    unprobed : boolean @description "A read running on a pooled session it took without the Sync check; if that session turns out closed, the read connects fresh and runs again" = false
     txn : number @description "The transaction status byte of the last ReadyForQuery when nothing followed it (73 idle); 0 otherwise" = 0
     closing : number @description "The socket a finished ask sent Terminate on, closed once that send settles; below zero otherwise" = -1
     connUrl : string @description "The connection URL the opening ask named; empty when the held session was opened on the url knob" = ""
@@ -149,6 +151,7 @@ orbital RowStorePostgresOrbital {
     needKinds : boolean @description "Whether the statement needs column kinds" = false
     fresh : boolean @description "Column kinds were read for the op in flight" = false
     covered : boolean @description "The cached column kinds know every field the statement names" = false
+    kindsTried : boolean @description "The pool's kept column kinds for the table were already asked for this op" = false
     fields : [string] @description "Every field the statement names" = []
     kinds : ColumnKinds @description "The column kinds the statement is built with" = {}
     where : PgWhere @description "The compiled predicates" = { sqls: [], binds: [] }
@@ -202,11 +205,11 @@ orbital RowStorePostgresOrbital {
         @tier "infra"
       pool : string = ""
         @label "Connection pool"
-        @description "The kv store idle sessions go back to, shared by every ask of the program, the same contract as std-http-client's pool: a finished read, list, query, write or ensure whose session the server reports idle (ReadyForQuery I, nothing after it) puts the socket there under its connection URL, and the next such ask takes one (kv/scan for the first, kv/delete to take it, which only one ask wins), sends Sync and runs on it only when ReadyForQuery I comes back; anything else closes it and connects fresh, so nothing but Sync is ever sent on a stale session. ROWS_SQL never borrows. Empty: every ask signs in and terminates its own session. The program grants the store (kv: { <name>: [read, write] })."
+        @description "The kv store idle sessions go back to, shared by every ask of the program, the same contract as std-http-client's pool: a finished read, list, query, write or ensure whose session the server reports idle (ReadyForQuery I, nothing after it) puts the socket there under its connection URL, and the next such ask takes one (kv/scan for the first, kv/delete to take it, which only one ask wins). A write or ensure sends Sync and runs on it only when ReadyForQuery I comes back; anything else closes it and connects fresh, so a write is never sent on a stale session. A read, list or query runs on it at once, since a read can run twice: if the session turns out closed (the stream ends, or the send fails), it connects fresh and runs again, once; a read that timed out still fails as a timeout. Each table's column kinds read from information_schema are kept there too, under `<url>~kinds~<table>`, so a fresh session reads them from the pool instead of asking the server again; a statement naming a column they lack still asks. ROWS_SQL never borrows. Empty: every ask signs in and terminates its own session. The program grants the store (kv: { <name>: [read, write] })."
         @tier "infra"
       poolIdleMs : number = 60000
         @label "Pooled session idle limit (ms)"
-        @description "With a pool, sent as the session's idle_session_timeout in the startup message: the server closes a session left idle this long, so a pool never holds sessions for good (a replaced release's pool included); the next ask's Sync check then finds it closed and connects fresh. 0 sends none."
+        @description "With a pool, sent as the session's idle_session_timeout in the startup message: the server closes a session left idle this long, so a pool never holds sessions for good (a replaced release's pool included); the next ask then finds it closed and connects fresh. 0 sends none."
         @tier "infra"
       poolUses : number = 256
         @label "Asks per pooled session"
@@ -227,10 +230,17 @@ orbital RowStorePostgresOrbital {
       writeCapabilities : WriteCapabilities = { guards: { leaves: ["compare", "member", "hasElement", "contains", "isNull"], combinators: ["all", "any", "not"], compareOps: ["==", "!=", "<", "<=", ">", ">="] }, conditional: true, returnsRow: true, stopRuns: true, atomicBatch: true }
         @description "What write the store honours: every guard form, the row before an update or delete, stop runs and atomic batches."
         @tier "infra"
+      readCacheMs : number = 0
+        @label "Read cache time"
+        @description "How long, in milliseconds, the kernel keeps a read this driver answered and answers an identical read with it without running the driver (EXEC-STORE-8). A write through the kernel to the entity drops its kept reads at once; a write made outside this program is seen only after this time. 0 keeps none."
+        @synonyms "row cache, query cache"
+        @tier "infra"
     }
 
     state ready {
       INIT -> ready
+      PG_KINDS_KEPT -> ready
+      PG_KINDS_UNKEPT -> ready
       PG_BROKEN -> ready
         (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
         (set @entity.sock -1)
@@ -1170,7 +1180,13 @@ orbital RowStorePostgresOrbital {
         (kv/delete @config.pool (default (object/get (array/first @payload.entries) "key") "") { emit: { success: PG_POOL_TAKEN, failure: PG_POOL_FAILED } })
       PG_POOL_LISTED -> connecting when (= (array/len @payload.entries) 0)
         (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
-      PG_POOL_TAKEN -> probing when @payload.existed
+      PG_POOL_TAKEN -> running when (and @payload.existed (array/includes ["read", "list", "query"] @entity.op))
+        (set @entity.sock @entity.lease)
+        (set @entity.lease -1)
+        (set @entity.unprobed true)
+        (set @entity.stage "start")
+        (emit PG_PLAN)
+      PG_POOL_TAKEN -> probing when (and @payload.existed (not (array/includes ["read", "list", "query"] @entity.op)))
         (set @entity.sock @entity.lease)
         (set @entity.lease -1)
         (os/send @entity.sock (bytes/from-string "S\u{0}\u{0}\u{0}\u{4}") { key: "ping" emit: { success: PG_PING_SENT, failure: PG_PING_FAILED } })
@@ -1423,7 +1439,33 @@ orbital RowStorePostgresOrbital {
       REPLY_TIMER_ELAPSED -> discovering when (!= (default @payload.key "") "recv")
       REPLY_SHUT -> discovering
 
-      PG_IO_FAILED -> ready
+      PG_IO_FAILED -> connecting when (and @entity.unprobed (not @entity.timedOut))
+        (emit REPLY_WAIT_DONE { key: "recv" })
+        (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
+        (set @entity.sock -1)
+        (set @entity.unprobed false)
+        (set @entity.uses 0)
+        (set @entity.inbox (bytes/from-string ""))
+        (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
+        (set @entity.cols [])
+        (set @entity.raw [])
+        (set @entity.rows [])
+        (set @entity.err { present: false, code: "", message: "" })
+        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
+      PG_RECEIVED -> connecting when (and @payload.eof (and @entity.unprobed (not @entity.timedOut)))
+        (emit REPLY_WAIT_DONE { key: "recv" })
+        (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
+        (set @entity.sock -1)
+        (set @entity.unprobed false)
+        (set @entity.uses 0)
+        (set @entity.inbox (bytes/from-string ""))
+        (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
+        (set @entity.cols [])
+        (set @entity.raw [])
+        (set @entity.rows [])
+        (set @entity.err { present: false, code: "", message: "" })
+        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
+      PG_IO_FAILED -> ready when (not (and @entity.unprobed (not @entity.timedOut)))
         (emit REPLY_WAIT_DONE { key: "recv" })
         (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
         (set @entity.sock -1)
@@ -1431,7 +1473,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (if @entity.timedOut (if (= @entity.op "sql") (emit SQL_FAILED { key: @entity.key, kind: "timeout", code: "", message: (str/concat "the server did not reply within " @config.replyTimeoutMs " ms") }) (emit STORE_FAILED { key: @entity.key, message: (str/concat "the server did not reply within " @config.replyTimeoutMs " ms") })) (emit STORE_FAILED { key: @entity.key, message: @payload.error }))
         (set @entity.timedOut false)
-      PG_RECEIVED -> ready when @payload.eof
+      PG_RECEIVED -> ready when (and @payload.eof (not (and @entity.unprobed (not @entity.timedOut))))
         (emit REPLY_WAIT_DONE { key: "recv" })
         (set @entity.timedOut (and @entity.timedOut @payload.eof))
         (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
@@ -1609,6 +1651,8 @@ orbital RowStorePostgresOrbital {
 
     state running {
       INIT -> ready
+      PG_KINDS_KEPT -> running
+      PG_KINDS_UNKEPT -> running
       PG_BROKEN -> ready
         (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
         (set @entity.sock -1)
@@ -1696,7 +1740,7 @@ orbital RowStorePostgresOrbital {
         (emit PG_OP)
       PG_PLAN -> running when (and (= @entity.stage "discover") (not @entity.err.present))
         (set @entity.types (default (object/set @entity.types @entity.table (object/fromEntries (array/map @entity.raw (fn tr [(object/get @tr.cells "0.text" ""), (object/get @tr.cells "1.text" "")])))) @entity.types))
-        (let ((kmap (object/fromEntries (array/map @entity.raw (fn kr [(object/get @kr.cells "0.text" ""), (let ((dt (object/get @kr.cells "1.text" ""))) (if (array/includes ["text", "character varying", "character"] @dt) "text" (if (= @dt "jsonb") "jsonb" (if (= @dt "ARRAY") "array" "other"))))]))))) (if (= @kmap null) (emit PG_BROKEN { message: "the column list the server answered names a column this driver refuses" }) (let ((schn (object/set @entity.schema @entity.table @kmap))) (if (= @schn null) (emit PG_BROKEN { message: "the column list cannot be recorded under the table name" }) (do (set @entity.schema @schn) (set @entity.fresh true) (emit PG_BUILD))))))
+        (let ((kmap (object/fromEntries (array/map @entity.raw (fn kr [(object/get @kr.cells "0.text" ""), (let ((dt (object/get @kr.cells "1.text" ""))) (if (array/includes ["text", "character varying", "character"] @dt) "text" (if (= @dt "jsonb") "jsonb" (if (= @dt "ARRAY") "array" "other"))))]))))) (if (= @kmap null) (emit PG_BROKEN { message: "the column list the server answered names a column this driver refuses" }) (let ((schn (object/set @entity.schema @entity.table @kmap))) (if (= @schn null) (emit PG_BROKEN { message: "the column list cannot be recorded under the table name" }) (do (set @entity.schema @schn) (set @entity.fresh true) (when (and (!= @config.pool "") (!= @entity.op "ensure") (> (array/len (object/keys @kmap)) 0)) (kv/put @config.pool (str/concat (if (= @entity.connUrl "") @config.url @entity.connUrl) "~kinds~" @entity.table) { kinds: @kmap, types: (object/get @entity.types @entity.table {}) } { emit: { success: PG_KINDS_KEPT, failure: PG_KINDS_UNKEPT } })) (emit PG_BUILD))))))
       PG_PLAN -> running when (and (= @entity.stage "begin") (not @entity.err.present))
         (emit PG_OP)
       PG_PLAN -> running when (and (= @entity.stage "statement") (= @entity.op "query"))
@@ -1715,7 +1759,18 @@ orbital RowStorePostgresOrbital {
         (set @entity.fields (array/unique (array/concat (array/concat (array/flatten (array/map @entity.preds (fn pp (let ((fl (tree/fold @pp (fn (pn pk) (let ((pkind (object/get @pn "kind" ""))) (if (or (= @pkind "all") (= @pkind "any")) { fields: (array/flatten (array/map (object/get @pk "of" []) (fn x @x.fields))) } (if (= @pkind "not") @pk.of { fields: (if (= @pkind "const") [] [(object/get @pn "field" "")]) })))) "RowPredicate"))) @fl.fields)))) @entity.extra) @entity.written)))
         (set @entity.covered (let ((ce (object/get @entity.schema @entity.table {}))) (and (> (array/len (object/keys @ce)) 0) (array/every @entity.fields (fn cf (or (array/includes (object/keys @ce) @cf) (array/includes ["createdAt", "updatedAt"] @cf)))))))
         (emit PG_KINDED)
-      PG_KINDED -> running when (and @entity.needKinds (not @entity.fresh) (or (not @entity.covered) (and (= @entity.op "ensure") (> (array/len @entity.columns) 0))))
+      PG_KINDED -> running when (and (and @entity.needKinds (not @entity.fresh) (or (not @entity.covered) (and (= @entity.op "ensure") (> (array/len @entity.columns) 0)))) (!= @config.pool "") (!= @entity.op "ensure") (not @entity.kindsTried))
+        (set @entity.kindsTried true)
+        (kv/get @config.pool (str/concat (if (= @entity.connUrl "") @config.url @entity.connUrl) "~kinds~" @entity.table) { emit: { success: PG_KINDS_CACHED, failure: PG_KINDS_UNCACHED } })
+      PG_KINDS_CACHED -> running when (and ?found (!= ?value null))
+        (set @entity.schema (default (object/set @entity.schema @entity.table (object/get (default ?value { kinds: {}, types: {} }) "kinds")) @entity.schema))
+        (set @entity.types (default (object/set @entity.types @entity.table (object/get (default ?value { kinds: {}, types: {} }) "types")) @entity.types))
+        (emit PG_KINDS)
+      PG_KINDS_CACHED -> running when (not (and ?found (!= ?value null)))
+        (emit PG_KINDS)
+      PG_KINDS_UNCACHED -> running
+        (emit PG_KINDS)
+      PG_KINDED -> running when (and (and @entity.needKinds (not @entity.fresh) (or (not @entity.covered) (and (= @entity.op "ensure") (> (array/len @entity.columns) 0)))) (not (and (and @entity.needKinds (not @entity.fresh) (or (not @entity.covered) (and (= @entity.op "ensure") (> (array/len @entity.columns) 0)))) (!= @config.pool "") (!= @entity.op "ensure") (not @entity.kindsTried))))
         (set @entity.stage "discover")
         (set @entity.sql "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1")
         (set @entity.binds [{ isNull: false, text: @entity.table }])
@@ -1825,7 +1880,33 @@ orbital RowStorePostgresOrbital {
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
         (emit ROWS_WRITTEN { key: @entity.key, outcomes: (array/append @entity.outcomes @payload.outcome) })
-      PG_IO_FAILED -> ready
+      PG_IO_FAILED -> connecting when (and @entity.unprobed (not @entity.timedOut))
+        (emit REPLY_WAIT_DONE { key: "recv" })
+        (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
+        (set @entity.sock -1)
+        (set @entity.unprobed false)
+        (set @entity.uses 0)
+        (set @entity.inbox (bytes/from-string ""))
+        (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
+        (set @entity.cols [])
+        (set @entity.raw [])
+        (set @entity.rows [])
+        (set @entity.err { present: false, code: "", message: "" })
+        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
+      PG_RECEIVED -> connecting when (and @payload.eof (and @entity.unprobed (not @entity.timedOut)))
+        (emit REPLY_WAIT_DONE { key: "recv" })
+        (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
+        (set @entity.sock -1)
+        (set @entity.unprobed false)
+        (set @entity.uses 0)
+        (set @entity.inbox (bytes/from-string ""))
+        (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
+        (set @entity.cols [])
+        (set @entity.raw [])
+        (set @entity.rows [])
+        (set @entity.err { present: false, code: "", message: "" })
+        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
+      PG_IO_FAILED -> ready when (not (and @entity.unprobed (not @entity.timedOut)))
         (emit REPLY_WAIT_DONE { key: "recv" })
         (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
         (set @entity.sock -1)
@@ -1833,7 +1914,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (if @entity.timedOut (if (= @entity.op "sql") (emit SQL_FAILED { key: @entity.key, kind: "timeout", code: "", message: (str/concat "the server did not reply within " @config.replyTimeoutMs " ms") }) (emit STORE_FAILED { key: @entity.key, message: (str/concat "the server did not reply within " @config.replyTimeoutMs " ms") })) (emit STORE_FAILED { key: @entity.key, message: @payload.error }))
         (set @entity.timedOut false)
-      PG_RECEIVED -> ready when @payload.eof
+      PG_RECEIVED -> ready when (and @payload.eof (not (and @entity.unprobed (not @entity.timedOut))))
         (emit REPLY_WAIT_DONE { key: "recv" })
         (set @entity.timedOut (and @entity.timedOut @payload.eof))
         (os/close @entity.sock { key: "close" emit: { success: PG_CLOSED, failure: PG_CLOSED } })
@@ -2005,6 +2086,25 @@ orbital RowStorePostgresOrbital {
       PG_KINDED -> internal { }
         @tier "internal"
       PG_KINDS -> internal { }
+        @tier "internal"
+      PG_KINDS_CACHED -> internal {
+        found : boolean!
+        value : PgKindsCached?
+        key : string
+      }
+        @tier "internal"
+      PG_KINDS_UNCACHED -> internal {
+        error : string
+        kind : string
+      }
+        @tier "internal"
+      PG_KINDS_KEPT -> internal {
+        storedKey : string
+      }
+        @tier "internal"
+      PG_KINDS_UNKEPT -> internal {
+        error : string
+      }
         @tier "internal"
       PG_NONCE_DRAWN -> internal {
         value : string!

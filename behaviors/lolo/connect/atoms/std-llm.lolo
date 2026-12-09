@@ -845,7 +845,7 @@ orbital LlmOrbital {
               (object/merge
                 {
                   model: @s.model,
-                  messages: (if (and @config.cacheControl (= @config.provider "openrouter")) (array/map @s.messages (fn m (if (= (object/get @m role "") "system") (object/merge @m { content: [{ type: "text", text: (object/get @m content ""), cache_control: { type: "ephemeral" } }] }) @m))) @s.messages),
+                  messages: (let ((hist (if @config.replayReasoning @s.messages (array/map @s.messages (fn m (object/omit @m ["reasoning_content", "reasoning"])))))) (if (and @config.cacheControl (= @config.provider "openrouter")) (array/map @hist (fn m (if (= (object/get @m role "") "system") (object/merge @m { content: [{ type: "text", text: (object/get @m content ""), cache_control: { type: "ephemeral" } }] }) @m))) @hist)),
                   parallel_tool_calls: @config.parallelToolCalls,
                   temperature: (if (>= @config.toolTemperature 0) @config.toolTemperature (if (= @config.provider "kimi") 0.6 0.7))
                 }
@@ -1899,6 +1899,11 @@ orbital LlmOrbital {
         @description "The temperature of a call-tools request. -1 keeps today's value (0.7, 0.6 for kimi); 0 or more is sent as written."
         @synonyms "agent temperature"
         @tier "domain"
+      replayReasoning : boolean = true
+        @label "Send reasoning back"
+        @description "On an OpenAI-compatible call-tools run, whether each earlier assistant message goes back to the model with its reasoning (reasoning_content). Off sends only its content and tool calls, so a small-context model's thinking does not fill its window; the reasoning stays in the run's recorded steps. Leave on for a provider that requires it back (DeepSeek thinking with tools)."
+        @synonyms "keep thinking, strip reasoning, reasoning in history"
+        @tier "policy"
       parallelToolCalls : boolean = false
         @label "Parallel tool calls"
         @description "Sent as parallel_tool_calls on an OpenAI-compatible call-tools request: true lets the model ask for several tool calls in one turn."

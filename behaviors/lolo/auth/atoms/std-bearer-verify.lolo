@@ -221,14 +221,14 @@ orbital BearerVerifyOrbital {
         (let ((keys (object/get (default (json/parse @payload.body BearerJwks) { keys: [] }) "keys" [])))
           (do
             (set @entity.keys @keys)
-            (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) 0 (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) 0 (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
+            (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) @config.keysMaxAgeSeconds (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) @config.keysMaxAgeSeconds (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
             (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (if (> (array/len @keys) 0) "unknown-key" "keys-unavailable") })))
         (emit BEARER_PUMP {})
       JWKS_REPLIED -> verifying when (and (= @payload.status 200) (json/valid @payload.body) (= @config.keysFormat "jwks") (> (array/len (array/filter (object/get (default (json/parse @payload.body BearerJwks) { keys: [] }) "keys" []) (fn k (and (or (= @entity.kid "") (= (object/get @k "kid" "") @entity.kid)) (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig")))))) 0))
         (let ((keys (object/get (default (json/parse @payload.body BearerJwks) { keys: [] }) "keys" [])))
           (do
             (set @entity.keys @keys)
-            (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) 0 (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) 0 (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
+            (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) @config.keysMaxAgeSeconds (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) @config.keysMaxAgeSeconds (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
             (set @entity.unsigned false)
             (emit BEARER_CHECK {})))
       JWKS_REPLIED -> idle when (and (= @payload.status 200) (json/valid @payload.body) (= @config.keysFormat "x509") (let ((none : BearerCerts {})) (= (array/len (object/keys (default (json/parse @payload.body BearerCerts) @none))) 0)))
@@ -237,7 +237,7 @@ orbital BearerVerifyOrbital {
       JWKS_REPLIED -> certifying when (and (= @payload.status 200) (json/valid @payload.body) (= @config.keysFormat "x509") (let ((none : BearerCerts {})) (> (array/len (object/keys (default (json/parse @payload.body BearerCerts) @none))) 0)))
         (let ((none : BearerCerts {}) (certs (default (json/parse @payload.body BearerCerts) @none)))
           (do
-            (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) 0 (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) 0 (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
+            (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) @config.keysMaxAgeSeconds (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) @config.keysMaxAgeSeconds (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
             (set @entity.certKeys [])
             (set @entity.certQueue (array/map (object/entries @certs) (fn t { kid: (default (array/nth @t 0) ""), pem: (default (array/nth @t 1) "") })))
             (emit X509_PARSE { pem: (default (array/nth (default (array/first (object/entries @certs)) []) 1) "") })))
@@ -514,6 +514,11 @@ orbital BearerVerifyOrbital {
         @description "jwks reads a JWK Set (OIDC jwks_uri; Firebase securetoken JWK endpoint); x509 reads a document of kid to PEM certificate (Firebase /robot/v1/metadata/x509/securetoken@system.gserviceaccount.com), each certificate read through std-x509."
         @synonyms "key source, certificate keys"
         @tier "domain"
+      keysMaxAgeSeconds : number = 0
+        @label "Key cache time"
+        @description "Seconds to keep a key set whose response names no Cache-Control max-age (an inbound hook answer carries no headers). A token naming a kid the cache lacks still refetches at once."
+        @synonyms "jwks cache, key max-age"
+        @tier "infra"
       jwksPath : string = "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
         @label "JWKS path"
         @description "The path of the key set on the host the composed HTTP client trait is configured with (OIDC jwks_uri path)."
