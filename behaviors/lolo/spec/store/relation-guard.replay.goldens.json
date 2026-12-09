@@ -269,6 +269,394 @@
           }
         }
       ]
+    },
+    {
+      "id": "guarded write with every reference valid is persisted and answers WRITTEN",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "ReferenceLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1"
+              }
+            ]
+          },
+          "entity": {
+            "held": {
+              "id": "o1",
+              "customerId": "c1"
+            },
+            "wanted": [
+              "c1"
+            ],
+            "writing": true
+          },
+          "expect": {
+            "state": "committing",
+            "neverEmits": [
+              "WRITE_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "guarded write of an id-less row persists it as a create",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "ReferenceLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1"
+              }
+            ]
+          },
+          "entity": {
+            "held": {
+              "customerId": "c1"
+            },
+            "wanted": [
+              "c1"
+            ],
+            "writing": true
+          },
+          "expect": {
+            "state": "committing",
+            "neverEmits": [
+              "WRITE_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control guarded write with a broken reference is refused and not persisted",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "ReferenceLoaded",
+          "payload": {
+            "data": []
+          },
+          "entity": {
+            "held": {
+              "id": "o1",
+              "customerId": "c1"
+            },
+            "wanted": [
+              "c1"
+            ],
+            "writing": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WRITE_REFUSED",
+                "payload": {
+                  "row": {
+                    "id": "o1",
+                    "customerId": "c1"
+                  },
+                  "missing": [
+                    "c1"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "WRITTEN",
+              "ReferenceBroken"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a check-only reference check still answers ReferenceValid, never WRITTEN",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "checking",
+          "event": "ReferenceLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1"
+              }
+            ]
+          },
+          "entity": {
+            "held": {
+              "id": "o1",
+              "customerId": "c1"
+            },
+            "wanted": [
+              "c1"
+            ],
+            "writing": false
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ReferenceValid",
+                "payload": {
+                  "row": {
+                    "id": "o1",
+                    "customerId": "c1"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "WRITE_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the commit answers WRITTEN",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "committing",
+          "event": "WriteCommitted",
+          "payload": {},
+          "entity": {
+            "held": {
+              "id": "o1",
+              "customerId": "c1"
+            },
+            "writing": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WRITTEN",
+                "payload": {
+                  "row": {
+                    "id": "o1",
+                    "customerId": "c1"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "guarded delete with no dependents is applied",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "restricting",
+          "event": "DependentsLoaded",
+          "payload": {
+            "data": []
+          },
+          "entity": {
+            "parentId": "p1",
+            "deleting": true
+          },
+          "expect": {
+            "state": "committing",
+            "neverEmits": [
+              "DELETE_REFUSED",
+              "RestrictClear"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control guarded delete with a dependent is refused",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "restricting",
+          "event": "DependentsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "parentId": "p1"
+              }
+            ]
+          },
+          "entity": {
+            "parentId": "p1",
+            "deleting": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DELETE_REFUSED",
+                "payload": {
+                  "id": "p1",
+                  "count": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DELETED",
+              "RestrictBlocked"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the delete commit answers DELETED",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "committing",
+          "event": "DeleteCommitted",
+          "payload": {},
+          "entity": {
+            "parentId": "p1",
+            "deleting": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DELETED",
+                "payload": {
+                  "id": "p1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a guarded write for another entity is ignored",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GUARDED_WRITE",
+          "payload": {
+            "entity": "Other",
+            "row": {
+              "id": "o1",
+              "customerId": "c1"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "WRITTEN",
+              "WRITE_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a guarded delete for another entity is ignored",
+      "config": {
+        "relatedEntity": "RelationGuardRun",
+        "foreignKeyField": "customerId",
+        "required": false,
+        "dependentEntity": "RelationGuardRun",
+        "dependentKeyField": "parentId",
+        "writeEntity": "RelationGuardRun"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GUARDED_DELETE",
+          "payload": {
+            "entity": "Other",
+            "id": "p1"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "DELETED",
+              "DELETE_REFUSED"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

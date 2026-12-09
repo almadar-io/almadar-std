@@ -30,7 +30,7 @@ orbital GroundedAnswerOrbital {
     status           : "idle" | "asking" | "done" = idle
   }
 
-  trait GroundedLlm = Llm.traits.LlmClient [program] {
+  trait GroundedLlm = Llm.traits.LlmClient {
     listens {
       GroundedRun.LLM_GENERATE -> LLM_GENERATE
       GroundedChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
@@ -40,7 +40,7 @@ orbital GroundedAnswerOrbital {
     }
   }
 
-  trait GroundedChatRequest = Req.traits.HttpRequest [program] {
+  trait GroundedChatRequest = Req.traits.HttpRequest {
     listens {
       GroundedChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       GroundedChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -51,27 +51,27 @@ orbital GroundedAnswerOrbital {
     }
   }
 
-  trait GroundedChatRequestDelay = Req.traits.RequestDelay [program] {
+  trait GroundedChatRequestDelay = Req.traits.RequestDelay {
     listens {
       GroundedChatRequest.RETRY_WAIT -> START
       GroundedChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait GroundedChatRequestDeadline = Req.traits.RequestDeadline [program] {
+  trait GroundedChatRequestDeadline = Req.traits.RequestDeadline {
     listens {
       GroundedChatRequest.TIMEOUT_START -> START
       GroundedChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait GroundedChatHttpFrame = Frame.traits.HttpFrame [program] {
+  trait GroundedChatHttpFrame = Frame.traits.HttpFrame {
     listens {
       GroundedChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait GroundedChatHttp = Http.traits.HttpClient [program] {
+  trait GroundedChatHttp = Http.traits.HttpClient {
     config {
       host: "api.openai.com"
       port: 443

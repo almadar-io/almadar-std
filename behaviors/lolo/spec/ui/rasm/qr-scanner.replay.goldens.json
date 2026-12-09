@@ -1,0 +1,201 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-qr-scanner.lolo",
+ "trait": "RasmQrScanner",
+ "cases": [
+  {
+   "id": "releasing-the-plate-asks-the-scan-trait-for-a-code",
+   "config": {
+    "id": "q",
+    "formats": [
+     "qr_code",
+     "ean_13"
+    ],
+    "facing": "user"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "q",
+      "x": 5,
+      "y": 5
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "QR_SCAN_REQUEST",
+        "payload": {
+         "facing": "user",
+         "formats": [
+          "qr_code",
+          "ean_13"
+         ]
+        }
+       }
+      ],
+      "entity": {
+       "scanning": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-release-over-a-paused-plate-asks-nothing",
+   "config": {
+    "id": "q",
+    "paused": true
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "q",
+      "x": 5,
+      "y": 5
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "QR_SCAN_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-release-over-another-control-asks-nothing",
+   "config": {
+    "id": "q"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "other",
+      "x": 5,
+      "y": 5
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "QR_SCAN_REQUEST"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-read-code-is-stored-and-emitted-on-the-configured-event",
+   "config": {
+    "id": "q",
+    "onScan": "GOT_CODE"
+   },
+   "entity": {
+    "id": "x",
+    "scanning": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CODE_SCANNED",
+     "payload": {
+      "text": "hello",
+      "format": "qr_code"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "GOT_CODE",
+        "payload": {
+         "text": "hello",
+         "format": "qr_code"
+        }
+       }
+      ],
+      "entity": {
+       "scanning": false,
+       "text": "hello"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-scan-emits-no-code-and-keeps-the-failure-kind",
+   "config": {
+    "id": "q",
+    "onScan": "GOT_CODE"
+   },
+   "entity": {
+    "id": "x",
+    "scanning": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SCAN_FAILED",
+     "payload": {
+      "error": "no detector",
+      "kind": "unavailable"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "GOT_CODE"
+      ],
+      "entity": {
+       "scanning": false,
+       "problem": "unavailable",
+       "text": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-cancelled-scan-emits-no-code",
+   "config": {
+    "id": "q",
+    "onScan": "GOT_CODE"
+   },
+   "entity": {
+    "id": "x",
+    "scanning": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SCAN_CANCELLED",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "GOT_CODE"
+      ],
+      "entity": {
+       "scanning": false
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

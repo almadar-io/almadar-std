@@ -24,6 +24,7 @@ import { YAML_OPERATORS } from './modules/yaml.js';
 import { TIME_OPERATORS } from './modules/time.js';
 import { VALIDATE_OPERATORS } from './modules/validate.js';
 import { FORMAT_OPERATORS } from './modules/format.js';
+import { ENTITY_OPERATORS } from './modules/entity.js';
 import { I18N_OPERATORS } from './modules/i18n.js';
 import { PROB_OPERATORS } from './modules/prob.js';
 import { OS_OPERATORS } from './modules/os.js';
@@ -74,6 +75,7 @@ export const STD_OPERATORS: Record<string, StdOperatorMeta> = {
   ...TIME_OPERATORS,
   ...VALIDATE_OPERATORS,
   ...FORMAT_OPERATORS,
+  ...ENTITY_OPERATORS,
   ...I18N_OPERATORS,
   ...PROB_OPERATORS,
   ...OS_OPERATORS,
@@ -140,6 +142,7 @@ export const STD_OPERATORS_BY_MODULE: Record<string, Record<string, StdOperatorM
   time: TIME_OPERATORS,
   validate: VALIDATE_OPERATORS,
   format: FORMAT_OPERATORS,
+  entity: ENTITY_OPERATORS,
   i18n: I18N_OPERATORS,
   prob: PROB_OPERATORS,
   os: OS_OPERATORS,

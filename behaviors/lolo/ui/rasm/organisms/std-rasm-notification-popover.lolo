@@ -1,0 +1,187 @@
+app std-rasm-notification-popover [
+  version: "0.1.0",
+  description: "std-rasm-notification-popover — the dashboard header's notification bell on one orbital canvas: a bell button and, released, a popover anchored under it that lists the notifications as std-rasm-detail-panel lines (a call site overrides the Notes face's `rows`). RASM_BELL_PRESSED leaves the button, so an app that sends the bell straight to a page (the `notificationPopover` false of the dashboard-layout pattern) listens to it and the popover is simply never opened: this organism opens the popover only through its own Popover trait. RASM_NOTE_PICKED { id } leaves the list when a line is chosen.",
+  locales: [en, ar, sl]
+]
+
+uses ThemeAtom from "std/behaviors/std-rasm-theme"
+uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses DetailAtom from "std/behaviors/std-rasm-detail-panel"
+uses AnchorAtom from "std/behaviors/std-rasm-anchor"
+uses FocusAtom from "std/behaviors/std-rasm-focus"
+uses TrendAtom from "std/behaviors/std-rasm-trend"
+uses PresenceAtom from "std/behaviors/std-rasm-presence"
+
+orbital RasmNotificationPopover {
+  entity RasmNotificationPopoverView [runtime] {
+    id : string!
+  }
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 480
+      height: 360
+      rootChild: "header"
+      rootRect: { x: 0, y: 0, w: 480, h: 360 }
+      margin: 0
+      align: "center"
+    }
+    listens {
+      Anchor.RASM_PLACE -> RASM_PLACE
+      HeaderStack.RASM_PLACE -> RASM_PLACE
+      Popover.RASM_PLACE -> RASM_PLACE
+      HeaderStack.RASM_ORIGIN -> RASM_ORIGIN
+      HeaderStack.RASM_EXTENT -> RASM_EXTENT
+      Theme.RASM_THEME -> RASM_THEME
+      HeaderStack.RASM_PAINT -> RASM_PAINT
+      Bell.RASM_PAINT -> RASM_PAINT
+      Popover.RASM_PAINT -> RASM_PAINT
+      Popover.RASM_VISIBLE -> RASM_VISIBLE
+      Notes.RASM_PAINT -> RASM_PAINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+    }
+  }
+
+  trait HeaderStack = StackAtom.traits.RasmStack {
+    config {
+      id: "header"
+      axis: "horizontal"
+      gap: 8
+      padding: 8
+      look: "panel/header/idle"
+      fallbackLook: "stack/panel/idle"
+      z: 1
+      children: [{ id: "bell", size: "fixed", main: 96 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Bell = PressAtom.traits.RasmPressable {
+    config {
+      id: "bell"
+      label: "bell"
+      intent: "secondary"
+      action: RASM_BELL_PRESSED
+      order: 1
+      z: 2
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      HeaderStack.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Popover = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "popover"
+      labelledBy: "notes"
+      placement: "anchor"
+      anchor: "bell"
+      side: "below"
+      width: 320
+      height: 240
+      padding: 8
+      content: "notes"
+      contents: ["notes"]
+      surfaceWidth: 480
+      surfaceHeight: 360
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Bell.RASM_BELL_PRESSED -> RASM_OVERLAY_OPEN with { id: "popover" }
+      Anchor.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Notes = DetailAtom.traits.RasmDetailPanel {
+    config {
+      id: "notes"
+      title: "notes-title"
+      action: RASM_NOTE_PICKED
+      z: 102
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Popover.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait Anchor = AnchorAtom.traits.RasmAnchor {
+    config {
+      width: 480
+      height: 360
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      HeaderStack.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Popover.RASM_ANCHOR -> RASM_ANCHOR
+    }
+  }
+
+  trait Trend = TrendAtom.traits.RasmTrend {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Enter = PresenceAtom.traits.RasmPresence {
+    config {
+      order: ["bell"]
+      staggerMs: 70
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+    }
+  }
+
+  trait Focus = FocusAtom.traits.RasmFocus {
+    config {
+      order: ["bell"]
+    }
+    listens {
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      Surface.RASM_KEY -> RASM_KEY
+      Surface.RASM_ACCESS -> RASM_ACCESS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Popover.RASM_FOCUS_TRAP -> RASM_FOCUS_TRAP
+      Popover.RASM_FOCUS_RELEASE -> RASM_FOCUS_RELEASE
+    }
+  }
+
+  page "/rasm-notification-popover" as RasmNotificationPopoverPage -> Theme, Trend, Surface, HeaderStack, Bell, Popover, Notes, Anchor, Enter, Focus
+}

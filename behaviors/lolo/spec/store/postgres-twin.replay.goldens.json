@@ -12877,7 +12877,7 @@
    "note": "A statement the server refuses still ends the ask: the session is closed, not kept."
   },
   {
-   "id": "good-a-to-one-reference-gets-its-target-table-and-a-deferred-not-valid-foreign-key",
+   "id": "good-a-to-one-relation-is-a-text-column-and-the-driver-adds-no-foreign-key",
    "steps": [
     {
      "event": "ROWS_ENSURE_INDEXES",
@@ -12898,11 +12898,7 @@
        },
        {
         "name": "ownerId",
-        "type": "string",
-        "references": {
-         "entityType": "Person",
-         "onDelete": "cascade"
-        }
+        "type": "string"
        }
       ]
      },
@@ -13058,34 +13054,7 @@
         "event": "PG_WIRE_SENT",
         "payload": {
          "stage": "statement",
-         "sql": "CREATE TABLE IF NOT EXISTS \"persons\" (\"id\" text PRIMARY KEY)",
-         "params": []
-        }
-       }
-      ],
-      "neverEmits": [
-       "ROWS_INDEXES_ENSURED",
-       "STORE_FAILED"
-      ]
-     }
-    },
-    {
-     "event": "PG_RECEIVED",
-     "payload": {
-      "value": {
-       "data": "MQAAAAQyAAAABG4AAAAEQwAAABBBTFRFUiBUQUJMRQBaAAAABUk=",
-       "eof": false
-      },
-      "key": "recv"
-     },
-     "expect": {
-      "state": "running",
-      "emits": [
-       {
-        "event": "PG_WIRE_SENT",
-        "payload": {
-         "stage": "statement",
-         "sql": "DO $fk$ DECLARE n bigint; BEGIN PERFORM set_config('client_min_messages', 'error', true); UPDATE \"tickets\" SET \"ownerId\" = NULL WHERE \"ownerId\" = ''; IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '\"tickets\"'::regclass AND conname = 'tickets_ownerId_fkey' AND confdeltype <> 'c') THEN ALTER TABLE \"tickets\" DROP CONSTRAINT \"tickets_ownerId_fkey\"; END IF; IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '\"tickets\"'::regclass AND conname = 'tickets_ownerId_fkey') THEN ALTER TABLE \"tickets\" ADD CONSTRAINT \"tickets_ownerId_fkey\" FOREIGN KEY (\"ownerId\") REFERENCES \"persons\" (\"id\") ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED NOT VALID; END IF; BEGIN ALTER TABLE \"tickets\" VALIDATE CONSTRAINT \"tickets_ownerId_fkey\"; EXCEPTION WHEN foreign_key_violation THEN SELECT count(*) INTO n FROM \"tickets\" s WHERE s.\"ownerId\" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM \"persons\" r WHERE r.\"id\" = s.\"ownerId\"); RAISE WARNING 'foreign key % is not validated: % rows of %.% name a missing row of %', 'tickets_ownerId_fkey', n, '\"tickets\"', 'ownerId', 'persons'; END; EXCEPTION WHEN others THEN RAISE WARNING 'foreign key % was not added: %', 'tickets_ownerId_fkey', SQLERRM; END $fk$",
+         "sql": "CREATE INDEX IF NOT EXISTS \"tickets_ownerId_idx\" ON \"tickets\" (\"ownerId\", \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
          "params": []
         }
        }
@@ -13121,11 +13090,7 @@
        {
         "name": "tagIds",
         "type": "string",
-        "many": true,
-        "references": {
-         "entityType": "Tag",
-         "onDelete": "restrict"
-        }
+        "many": true
        }
       ]
      },

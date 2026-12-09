@@ -1,520 +1,516 @@
 {
-  "atom": "../ui/core/atoms/std-board.lolo",
-  "trait": "BoardItemBoard",
-  "cases": [
+ "atom": "../ui/core/atoms/std-board.lolo",
+ "trait": "BoardItemBoard",
+ "cases": [
+  {
+   "id": "moving-a-card-writes-the-field-the-board-groups-by",
+   "config": {
+    "groupByField": "status"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
     {
-      "id": "moving-a-card-writes-the-field-the-board-groups-by",
-      "config": {
-        "groupByField": "status"
-      },
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "MOVE_CARD",
-          "payload": {
-            "id": "c1",
-            "targetGroup": "done"
-          },
-          "expect": {
-            "state": "viewing_board",
-            "effects": [
-              {
-                "type": "persist",
-                "arg0": "update",
-                "arg1": "BoardView",
-                "arg2": [
-                  "object/set",
-                  {
-                    "id": "@payload.id"
-                  },
-                  "status",
-                  "@payload.targetGroup"
-                ]
-              }
-            ]
-          }
-        }
+     "from": "viewing_board",
+     "event": "MOVE_CARD",
+     "payload": {
+      "id": "c1",
+      "targetGroup": "done"
+     },
+     "expect": {
+      "state": "viewing_board",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "BoardView",
+        "arg2": [
+         "object/set",
+         {
+          "id": "@payload.id"
+         },
+         "status",
+         "@payload.targetGroup"
+        ]
+       }
       ]
-    },
-    {
-      "id": "control-default-grouping-still-writes-stage",
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "MOVE_CARD",
-          "payload": {
-            "id": "c1",
-            "targetGroup": "done"
-          },
-          "expect": {
-            "state": "viewing_board",
-            "effects": [
-              {
-                "type": "persist",
-                "arg0": "update",
-                "arg1": "BoardView",
-                "arg2": [
-                  "object/set",
-                  {
-                    "id": "@payload.id"
-                  },
-                  "stage",
-                  "@payload.targetGroup"
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the-open-card-move-also-writes-the-grouping-field",
-      "config": {
-        "groupByField": "status"
-      },
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_card",
-          "event": "MOVE_CARD",
-          "payload": {
-            "id": "c1",
-            "targetGroup": "review"
-          },
-          "expect": {
-            "state": "loading",
-            "effects": [
-              {
-                "type": "persist",
-                "arg0": "update",
-                "arg1": "BoardView",
-                "arg2": [
-                  "object/set",
-                  {
-                    "id": "@payload.id"
-                  },
-                  "status",
-                  "@payload.targetGroup"
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-no-match-field-leaves-the-fetch-unfiltered",
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "INIT",
-          "payload": {},
-          "expect": {
-            "state": "loading",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "BoardView",
-                "arg1": {
-                  "emit": {
-                    "failure": "BoardItemsLoadFailed",
-                    "success": "BoardItemsLoaded"
-                  },
-                  "include": [],
-                  "limit": 500,
-                  "filter": [
-                    "and",
-                    [
-                      "or",
-                      [
-                        "=",
-                        "@config.matchField",
-                        null
-                      ],
-                      [
-                        "=",
-                        [
-                          "default",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.matchField"
-                          ],
-                          ""
-                        ],
-                        ""
-                      ]
-                    ],
-                    [
-                      "and",
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.scopeField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.scopeField"
-                          ],
-                          "@user.id"
-                        ]
-                      ],
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.parentField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.parentField"
-                          ],
-                          "@entity.boardParentId"
-                        ]
-                      ]
-                    ]
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "match-field-narrows-the-board-fetch",
-      "config": {
-        "matchField": "parentTaskId",
-        "matchValue": ""
-      },
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "INIT",
-          "payload": {},
-          "expect": {
-            "state": "loading",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "BoardView",
-                "arg1": {
-                  "emit": {
-                    "failure": "BoardItemsLoadFailed",
-                    "success": "BoardItemsLoaded"
-                  },
-                  "include": [],
-                  "limit": 500,
-                  "filter": [
-                    "and",
-                    [
-                      "or",
-                      [
-                        "=",
-                        "parentTaskId",
-                        null
-                      ],
-                      [
-                        "=",
-                        [
-                          "default",
-                          [
-                            "object/get",
-                            "@entity",
-                            "parentTaskId"
-                          ],
-                          ""
-                        ],
-                        ""
-                      ]
-                    ],
-                    [
-                      "and",
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.scopeField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.scopeField"
-                          ],
-                          "@user.id"
-                        ]
-                      ],
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.parentField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.parentField"
-                          ],
-                          "@entity.boardParentId"
-                        ]
-                      ]
-                    ]
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "scope-field-narrows-the-board-fetch",
-      "config": {
-        "scopeField": "assignee"
-      },
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "INIT",
-          "payload": {},
-          "expect": {
-            "state": "loading",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "BoardView",
-                "arg1": {
-                  "emit": {
-                    "failure": "BoardItemsLoadFailed",
-                    "success": "BoardItemsLoaded"
-                  },
-                  "include": [],
-                  "limit": 500,
-                  "filter": [
-                    "and",
-                    [
-                      "or",
-                      [
-                        "=",
-                        "@config.matchField",
-                        null
-                      ],
-                      [
-                        "=",
-                        [
-                          "default",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.matchField"
-                          ],
-                          ""
-                        ],
-                        ""
-                      ]
-                    ],
-                    [
-                      "and",
-                      [
-                        "or",
-                        [
-                          "=",
-                          "assignee",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "assignee"
-                          ],
-                          "@user.id"
-                        ]
-                      ],
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.parentField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.parentField"
-                          ],
-                          "@entity.boardParentId"
-                        ]
-                      ]
-                    ]
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-refetched-board-draws-the-new-columns",
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "BoardItemsLoaded",
-          "payload": {
-            "data": [
-              {
-                "id": "c1",
-                "stage": "todo",
-                "title": "One"
-              }
-            ],
-            "totalCount": 1
-          },
-          "expect": {
-            "state": "viewing_board",
-            "effects": [
-              {
-                "type": "set",
-                "arg0": "@entity.boards"
-              },
-              {
-                "type": "if"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-non-blank-match-value-still-matches-exactly",
-      "config": {
-        "matchField": "parentTaskId",
-        "matchValue": "x"
-      },
-      "entity": {
-        "id": "b"
-      },
-      "steps": [
-        {
-          "from": "viewing_board",
-          "event": "INIT",
-          "payload": {},
-          "expect": {
-            "state": "loading",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "BoardView",
-                "arg1": {
-                  "emit": {
-                    "failure": "BoardItemsLoadFailed",
-                    "success": "BoardItemsLoaded"
-                  },
-                  "include": [],
-                  "limit": 500,
-                  "filter": [
-                    "and",
-                    [
-                      "or",
-                      [
-                        "=",
-                        "parentTaskId",
-                        null
-                      ],
-                      [
-                        "=",
-                        [
-                          "default",
-                          [
-                            "object/get",
-                            "@entity",
-                            "parentTaskId"
-                          ],
-                          ""
-                        ],
-                        "x"
-                      ]
-                    ],
-                    [
-                      "and",
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.scopeField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.scopeField"
-                          ],
-                          "@user.id"
-                        ]
-                      ],
-                      [
-                        "or",
-                        [
-                          "=",
-                          "@config.parentField",
-                          null
-                        ],
-                        [
-                          "=",
-                          [
-                            "object/get",
-                            "@entity",
-                            "@config.parentField"
-                          ],
-                          "@entity.boardParentId"
-                        ]
-                      ]
-                    ]
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "control-default-grouping-still-writes-stage",
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "viewing_board",
+     "event": "MOVE_CARD",
+     "payload": {
+      "id": "c1",
+      "targetGroup": "done"
+     },
+     "expect": {
+      "state": "viewing_board",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "BoardView",
+        "arg2": [
+         "object/set",
+         {
+          "id": "@payload.id"
+         },
+         "stage",
+         "@payload.targetGroup"
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-open-card-move-also-writes-the-grouping-field",
+   "config": {
+    "groupByField": "status"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "viewing_card",
+     "event": "MOVE_CARD",
+     "payload": {
+      "id": "c1",
+      "targetGroup": "review"
+     },
+     "expect": {
+      "state": "loading",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "BoardView",
+        "arg2": [
+         "object/set",
+         {
+          "id": "@payload.id"
+         },
+         "status",
+         "@payload.targetGroup"
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-match-field-leaves-the-fetch-unfiltered",
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "viewing_board",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "loading",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "BoardView",
+        "arg1": {
+         "emit": {
+          "failure": "BoardItemsLoadFailed",
+          "success": "BoardItemsLoadedFetched"
+         },
+         "limit": 500,
+         "filter": [
+          "and",
+          [
+           "or",
+           [
+            "=",
+            "@config.matchField",
+            null
+           ],
+           [
+            "=",
+            [
+             "default",
+             [
+              "object/get",
+              "@entity",
+              "@config.matchField"
+             ],
+             ""
+            ],
+            ""
+           ]
+          ],
+          [
+           "and",
+           [
+            "or",
+            [
+             "=",
+             "@config.scopeField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.scopeField"
+             ],
+             "@user.id"
+            ]
+           ],
+           [
+            "or",
+            [
+             "=",
+             "@config.parentField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.parentField"
+             ],
+             "@entity.boardParentId"
+            ]
+           ]
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "match-field-narrows-the-board-fetch",
+   "config": {
+    "matchField": "parentTaskId",
+    "matchValue": ""
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "viewing_board",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "loading",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "BoardView",
+        "arg1": {
+         "emit": {
+          "failure": "BoardItemsLoadFailed",
+          "success": "BoardItemsLoadedFetched"
+         },
+         "limit": 500,
+         "filter": [
+          "and",
+          [
+           "or",
+           [
+            "=",
+            "parentTaskId",
+            null
+           ],
+           [
+            "=",
+            [
+             "default",
+             [
+              "object/get",
+              "@entity",
+              "parentTaskId"
+             ],
+             ""
+            ],
+            ""
+           ]
+          ],
+          [
+           "and",
+           [
+            "or",
+            [
+             "=",
+             "@config.scopeField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.scopeField"
+             ],
+             "@user.id"
+            ]
+           ],
+           [
+            "or",
+            [
+             "=",
+             "@config.parentField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.parentField"
+             ],
+             "@entity.boardParentId"
+            ]
+           ]
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "scope-field-narrows-the-board-fetch",
+   "config": {
+    "scopeField": "assignee"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "viewing_board",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "loading",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "BoardView",
+        "arg1": {
+         "emit": {
+          "failure": "BoardItemsLoadFailed",
+          "success": "BoardItemsLoadedFetched"
+         },
+         "limit": 500,
+         "filter": [
+          "and",
+          [
+           "or",
+           [
+            "=",
+            "@config.matchField",
+            null
+           ],
+           [
+            "=",
+            [
+             "default",
+             [
+              "object/get",
+              "@entity",
+              "@config.matchField"
+             ],
+             ""
+            ],
+            ""
+           ]
+          ],
+          [
+           "and",
+           [
+            "or",
+            [
+             "=",
+             "assignee",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "assignee"
+             ],
+             "@user.id"
+            ]
+           ],
+           [
+            "or",
+            [
+             "=",
+             "@config.parentField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.parentField"
+             ],
+             "@entity.boardParentId"
+            ]
+           ]
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refetched-board-draws-the-new-columns",
+   "steps": [
+    {
+     "from": "viewing_board",
+     "event": "BoardItemsLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "c1",
+        "stage": "todo",
+        "title": "One"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "viewing_board",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.boards"
+       },
+       {
+        "type": "if"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-non-blank-match-value-still-matches-exactly",
+   "config": {
+    "matchField": "parentTaskId",
+    "matchValue": "x"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "viewing_board",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "loading",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "BoardView",
+        "arg1": {
+         "emit": {
+          "failure": "BoardItemsLoadFailed",
+          "success": "BoardItemsLoadedFetched"
+         },
+         "limit": 500,
+         "filter": [
+          "and",
+          [
+           "or",
+           [
+            "=",
+            "parentTaskId",
+            null
+           ],
+           [
+            "=",
+            [
+             "default",
+             [
+              "object/get",
+              "@entity",
+              "parentTaskId"
+             ],
+             ""
+            ],
+            "x"
+           ]
+          ],
+          [
+           "and",
+           [
+            "or",
+            [
+             "=",
+             "@config.scopeField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.scopeField"
+             ],
+             "@user.id"
+            ]
+           ],
+           [
+            "or",
+            [
+             "=",
+             "@config.parentField",
+             null
+            ],
+            [
+             "=",
+             [
+              "object/get",
+              "@entity",
+              "@config.parentField"
+             ],
+             "@entity.boardParentId"
+            ]
+           ]
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }

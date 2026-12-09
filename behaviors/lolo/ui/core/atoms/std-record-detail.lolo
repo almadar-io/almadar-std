@@ -20,13 +20,27 @@ orbital RecordItemOrbital {
   type RecordValue = string | number | boolean | [RecordValue?] | Map string RecordValue?
   type RecordRow = Map string RecordValue?
 
+  type IncludeRows = Event { rows : [RecordItem]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+
+  type RowsIncluded = Event { rows : [RecordItem]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
+
   type RecordItemLoaded = Event { data : RecordItem!, totalCount : number } "Fired when the single record finishes loading; payload.data holds the record. totalCount is accepted so a fetch emitter shared with collection atoms still validates."
 
+
+  type RecordItemLoadedFetched = Event { data : RecordItem!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
+
   type RecordItemSlugLoaded = Event { data : [RecordItem]!, totalCount : number } "Fired when a slug-routed record finishes loading. The fetch filters on the slug field, so the payload is a collection — (array/first ?data) is the record, and an empty array means no record matches the address."
+
+
+  type RecordItemSlugLoadedFetched = Event { data : [RecordItem]!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
 
   type RecordItemLoadFailed = Event { error : string, code : string } "Fired when the record fails to load; drives the error state so a failed load shows an alert with a retry instead of an empty page."
 
   entity RecordItem [runtime] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
+    includeFor : string @intrinsic @description "Scratch: the load whose rows are passing through the relation includes." = ""
     id : string!
     name : string! @description "The record's title or identifier." @synonyms "title, label, heading"
     description : string @description "A textual explanation or summary of the record." @synonyms "summary, details, notes"
@@ -35,7 +49,7 @@ orbital RecordItemOrbital {
     content : string @description "The record's rich-text body as HTML, edited in place by the document look." @synonyms "body, text, document, article body" = ""
     coverUrl : string @intrinsic @description "The document look's cover/hero image URL, stamped from the loaded row's coverField." = ""
     iconName : string @intrinsic @description "The document look's icon name, stamped from the loaded row's iconField." = ""
-    loadedRow : RecordRow @intrinsic @description "The full row exactly as last fetched (relations hydrated when config.include asks). The details drawer binds it, and hosts that need it (e.g. a settings modal) stash it from RecordItemLoaded — the document panel itself takes only scalar props and emits scalar payloads ({ id, title })." = {}
+    loadedRow : RecordRow @intrinsic @description "The full row exactly as last fetched (relations attached when config.relationsIncluded passes the load through std-relation-include). The details drawer binds it, and hosts that need it (e.g. a settings modal) stash it from RecordItemLoaded — the document panel itself takes only scalar props and emits scalar payloads ({ id, title })." = {}
     openTab : string @intrinsic @description "The id of the tab the surface was opened at (INIT tab); empty = the first tab." = ""
     openDraft : string @intrinsic @description "Set from the navigate payload when the surface was opened on a record that was JUST minted blank; read once the row loads to decide whether the document body opens authoring (draft) or read-only. Absent on a refresh or a normal open, so the draft entry never repeats." @synonyms "new document, just created, draft open" = ""
     createdAt : string
@@ -56,9 +70,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       ;; Slug-routed open (/things/:slug): no id on the payload, so fetch by
@@ -71,8 +84,7 @@ orbital RecordItemOrbital {
         (fetch RecordItem {
           limit: @config.maxRows
           filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       ;; Fallback: an init-opened surface whose INIT carried neither key —
@@ -83,9 +95,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       ;; Event-opened overlay (openOn: event): stays blank until OPEN_VIEW,
@@ -108,9 +119,8 @@ orbital RecordItemOrbital {
       OPEN_VIEW -> loading when (or (= (default ?kind "") "") (= ?kind @config.recordKind))
         (set @entity.id ?id)
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
     }
@@ -121,9 +131,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         ;; Skeleton, not a blank frame: the hand-authored detail traits this
         ;; atom replaces rendered nothing until the record arrived.
@@ -135,14 +144,21 @@ orbital RecordItemOrbital {
         (fetch RecordItem {
           limit: @config.maxRows
           filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       ;; A record minted blank by a document-first create arrives with
       ;; draft=1 and lands straight in the editor — a distinct target state,
       ;; not a flag on the render, so the machine stays honest about being
       ;; in an editing session.
+      RecordItemLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemLoaded")
+        (emit IncludeRows { rows: [?data] })
+      RecordItemLoadedFetched -> loading
+        (emit RecordItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when (and @config.relationsIncluded (= @entity.includeFor "RecordItemLoaded"))
+        (emit RecordItemLoaded { data: (default (array/first ?rows) {}), totalCount: @entity.fetchedTotal })
       RecordItemLoaded -> editing when (and (validate/object ?data) (= @config.detailLook document) (= (default (object/get @entity openDraft) "") "1"))
         ;; the typed empty base copies the fetched row into loadedRow's Map type
         (set @entity.loadedRow (default (as ?data RecordRow) @entity.loadedRow))
@@ -173,6 +189,14 @@ orbital RecordItemOrbital {
             (if (= @config.detailLook page)
               (render-ui main @config.pageBodyContent)
               (render-ui main @config.bodyContent))))
+      RecordItemSlugLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemSlugLoaded")
+        (emit IncludeRows { rows: ?data })
+      RecordItemSlugLoadedFetched -> loading
+        (emit RecordItemSlugLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when (and @config.relationsIncluded (= @entity.includeFor "RecordItemSlugLoaded"))
+        (emit RecordItemSlugLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       RecordItemSlugLoaded -> editing when (and (> (array/len ?data) 0) (validate/object (array/first ?data)) (= @config.detailLook document) (= (default (object/get @entity openDraft) "") "1"))
         (set @entity.loadedRow (default (as (array/first ?data) RecordRow) @entity.loadedRow))
         (set @entity.id (object/get (array/first ?data) id))
@@ -227,9 +251,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       INIT -> loading when (and (= (default ?id "") "") (!= (default ?slug "") "") (validate/required @config.slugField) (!= ?slug @entity.slug))
@@ -239,8 +262,7 @@ orbital RecordItemOrbital {
         (fetch RecordItem {
           limit: @config.maxRows
           filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       CONTENT_CHANGE -> editing
@@ -272,9 +294,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
       INIT -> loading when (and (= (default ?id "") "") (!= (default ?slug "") "") (validate/required @config.slugField))
         (set @entity.slug ?slug)
@@ -283,9 +304,16 @@ orbital RecordItemOrbital {
         (fetch RecordItem {
           limit: @config.maxRows
           filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
+      RecordItemLoadedFetched -> viewing when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemLoaded")
+        (emit IncludeRows { rows: [?data] })
+      RecordItemLoadedFetched -> viewing
+        (emit RecordItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> viewing when (and @config.relationsIncluded (= @entity.includeFor "RecordItemLoaded"))
+        (emit RecordItemLoaded { data: (default (array/first ?rows) {}), totalCount: @entity.fetchedTotal })
       RecordItemLoaded -> viewing when (validate/object ?data)
         ;; the typed empty base copies the fetched row into loadedRow's Map type
         (set @entity.loadedRow (default (as ?data RecordRow) @entity.loadedRow))
@@ -304,6 +332,14 @@ orbital RecordItemOrbital {
             (if (= @config.detailLook page)
               (render-ui main @config.pageBodyContent)
               (render-ui main @config.bodyContent))))
+      RecordItemSlugLoadedFetched -> viewing when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemSlugLoaded")
+        (emit IncludeRows { rows: ?data })
+      RecordItemSlugLoadedFetched -> viewing
+        (emit RecordItemSlugLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> viewing when (and @config.relationsIncluded (= @entity.includeFor "RecordItemSlugLoaded"))
+        (emit RecordItemSlugLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       RecordItemSlugLoaded -> viewing when (and (> (array/len ?data) 0) (validate/object (array/first ?data)))
         (set @entity.loadedRow (default (as (array/first ?data) RecordRow) @entity.loadedRow))
         (set @entity.id (object/get (array/first ?data) id))
@@ -340,9 +376,8 @@ orbital RecordItemOrbital {
       OPEN_VIEW -> loading when (or (= (default ?kind "") "") (= ?kind @config.recordKind))
         (set @entity.id ?id)
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
       CLOSE_VIEW -> idle
         (render-ui main null)
@@ -354,9 +389,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       INIT -> loading when (and (= (default ?id "") "") (!= (default ?slug "") "") (validate/required @config.slugField))
@@ -366,8 +400,7 @@ orbital RecordItemOrbital {
         (fetch RecordItem {
           limit: @config.maxRows
           filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       ;; The hand-authored traits sent a failed load back to `loading` with no
@@ -375,14 +408,24 @@ orbital RecordItemOrbital {
       ;; way out.
       RETRY -> loading
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: @entity.id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [RecordItem]!
+      }
+      RecordItemLoadedFetched {
+        data : RecordItem!
+        totalCount : number
+      }
+      RecordItemSlugLoadedFetched {
+        data : [RecordItem]!
+        totalCount : number
+      }
       CRUMB_LABEL -> external {
         label : string
         labelKey : MessageKey?
@@ -450,6 +493,17 @@ orbital RecordItemOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [RecordItem]!
+      }
+      RecordItemLoadedFetched {
+        data : RecordItem!
+        totalCount : number
+      }
+      RecordItemSlugLoadedFetched {
+        data : [RecordItem]!
+        totalCount : number
+      }
       INIT {
         id : string
         slug : string
@@ -591,16 +645,16 @@ orbital RecordItemOrbital {
         @tier "presentation"
       subtitleRelation : (field @entity (@entity @config.subtitleEntity))? = null
         @label "Subtitle through a relation"
-        @description "A relation field whose related row supplies the subtitle (list it in include so it is hydrated). When set it replaces subtitleField."
+        @description "A relation field whose related row supplies the subtitle (attach it with a std-relation-include trait). When set it replaces subtitleField."
         @tier "presentation"
       subtitleRelatedField : (field (@entity @config.subtitleEntity) string)?
         @label "Related subtitle field"
         @description "Field of the related row shown as the subtitle when subtitleRelation is set."
         @tier "presentation"
-      include : [string] = []
-        @label "Which relation fields to hydrate?"
-        @description "Entity relation field names to hydrate on fetch, so panel fields can use dot-paths like owner.name. Empty = no hydration, the default."
-        @synonyms "relation hydration, populate relations, joined fields"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the record as the store read it. true hands every load to IncludeRows { rows } (the one record, in a list) and paints what RowsIncluded { rows } answers, so related rows reach the panel fields and the line-item and thread looks. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
         @tier "internal"
       namesCrumb : boolean = false
         @label "Name the breadcrumb after the record?"
@@ -677,7 +731,7 @@ orbital RecordItemOrbital {
         @tier "presentation"
       lineItemsField : field @entity
         @label "Which relation holds the line items?"
-        @description "Name of the hydrated relation (list it in include) whose rows the ledger look tables."
+        @description "Name of the hydrated relation (attach it with a std-relation-include trait) whose rows the ledger look tables."
         @synonyms "line items field, order lines, invoice lines, child rows"
         @tier "presentation"
       lineItemColumns : [LineItemColumn] = []
@@ -691,7 +745,7 @@ orbital RecordItemOrbital {
         @tier "presentation"
       threadField : field @entity
         @label "Which relation holds the thread?"
-        @description "Name of the hydrated relation (list it in include) whose messages the conversation look shows."
+        @description "Name of the hydrated relation (attach it with a std-relation-include trait) whose messages the conversation look shows."
         @synonyms "messages field, replies field, comments field, thread field"
         @tier "presentation"
       tabs : [RecordTab] = []

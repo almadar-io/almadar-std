@@ -1,0 +1,59 @@
+{
+ "atom": "../ui/core/atoms/std-board.lolo",
+ "trait": "BoardItemBoard",
+ "note": "A board delete asks the std-relation-guard trait the app composes for the entity; the guard's DELETED paints the same as the old delete success, its DELETE_REFUSED only warns.",
+ "cases": [
+  {
+   "id": "guarded-delete-asks-the-guard-instead-of-deleting",
+   "config": {},
+   "steps": [
+    {
+     "from": "viewing_card",
+     "entity": {
+      "id": "b"
+     },
+     "event": "DELETE_CARD",
+     "payload": {
+      "id": "c1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "viewing_card",
+      "effects": [
+       {
+        "type": "emit",
+        "arg0": "GUARDED_DELETE"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-refused-delete-warns-and-does-not-reload",
+   "config": {},
+   "steps": [
+    {
+     "from": "viewing_card",
+     "entity": {
+      "id": "b"
+     },
+     "event": "DELETE_REFUSED",
+     "payload": {
+      "id": "c1",
+      "count": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "viewing_card",
+      "effects": [
+       {
+        "type": "render-ui"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

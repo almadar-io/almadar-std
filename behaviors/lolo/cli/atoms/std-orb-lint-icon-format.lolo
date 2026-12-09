@@ -35,7 +35,7 @@ orbital OrbLintIconFormatOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintIconFormat -> OrbLintIconFormatRun [program] {
+  trait OrbLintIconFormat -> OrbLintIconFormatRun {
     initial: ready
 
     state ready {
@@ -72,7 +72,7 @@ orbital OrbLintIconFormatOrbital {
                                                   (array/flatten (array/map @cs (fn c
                                                     (let ((v (object/get @c "v")))
                                                       (if (not (validate/string @v))
-                                                        [{ p: (object/get @c "p"), code: @config.codes.uiIconInvalidFormat.code, msg: "Icon value must be a string" }]
+                                                        (if (validate/array @v) [] [{ p: (object/get @c "p"), code: @config.codes.uiIconInvalidFormat.code, msg: "Icon value must be a string" }])
                                                         (if (str/startsWith @v (quote "@")) []
                                                           (if (= (str/trim @v) "")
                                                             [{ p: (object/get @c "p"), code: @config.codes.uiIconEmpty.code, msg: "Icon name cannot be empty" }]
@@ -172,11 +172,11 @@ orbital OrbLintIconFormatOrbital {
     }
   }
 
-  trait Versions = Input.traits.Versions [program] {
+  trait Versions = Input.traits.Versions {
   }
-  trait Packs = Input.traits.Packs [program] {
+  trait Packs = Input.traits.Packs {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput [program] {
+  trait OrbLintInput = Input.traits.OrbLintInput {
     listens {
       OrbLintIconFormatCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

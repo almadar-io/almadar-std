@@ -1,0 +1,194 @@
+{
+ "atom": "connect/atoms/std-camera-capture.lolo",
+ "trait": "CameraCapture",
+ "cases": [
+  {
+   "id": "capture-photo-asks-the-host-and-waits",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CAPTURE_PHOTO",
+     "payload": {
+      "facing": "user"
+     },
+     "expect": {
+      "fired": true,
+      "state": "capturing",
+      "effects": [
+       {
+        "type": "browser/camera-capture"
+       }
+      ],
+      "entity": {
+       "busy": true,
+       "facing": "user"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-second-capture-photo-while-waiting-asks-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "capturing",
+     "event": "CAPTURE_PHOTO",
+     "payload": {
+      "facing": "user"
+     },
+     "expect": {
+      "fired": true,
+      "state": "capturing",
+      "neverEffects": [
+       "browser/camera-capture"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "photo-captured-returns-to-idle",
+   "config": {},
+   "entity": {
+    "id": "x",
+    "busy": true
+   },
+   "steps": [
+    {
+     "from": "capturing",
+     "event": "PHOTO_CAPTURED",
+     "payload": {
+      "dataUrl": "data:image/jpeg;base64,AA==",
+      "mime": "image/jpeg",
+      "width": 2,
+      "height": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-photo-captured-while-idle-does-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PHOTO_CAPTURED",
+     "payload": {
+      "dataUrl": "data:image/jpeg;base64,AA==",
+      "mime": "image/jpeg",
+      "width": 2,
+      "height": 2
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "photo-failed-returns-to-idle",
+   "config": {},
+   "entity": {
+    "id": "x",
+    "busy": true
+   },
+   "steps": [
+    {
+     "from": "capturing",
+     "event": "PHOTO_FAILED",
+     "payload": {
+      "error": "no camera",
+      "kind": "unavailable"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-photo-failed-while-idle-does-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PHOTO_FAILED",
+     "payload": {
+      "error": "no camera",
+      "kind": "unavailable"
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "photo-cancelled-returns-to-idle",
+   "config": {},
+   "entity": {
+    "id": "x",
+    "busy": true
+   },
+   "steps": [
+    {
+     "from": "capturing",
+     "event": "PHOTO_CANCELLED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-photo-cancelled-while-idle-does-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PHOTO_CANCELLED",
+     "payload": {},
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  }
+ ]
+}

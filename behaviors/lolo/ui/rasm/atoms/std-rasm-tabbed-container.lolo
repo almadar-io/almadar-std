@@ -33,6 +33,8 @@ orbital RasmTabbedContainerOrbital {
     state ready {
       INIT -> ready
         (set @entity.active @config.active)
+        (when (> (array/len (object/keys @config.panels)) 0)
+          (emit RASM_VISIBLE { owner: @config.id, shown: (default (object/get @config.panels @config.active null) []), hidden: (array/filter (array/flatten (object/values @config.panels)) (fn x (not (array/includes (default (object/get @config.panels @config.active null) []) @x)))), forward: true }))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -60,6 +62,8 @@ orbital RasmTabbedContainerOrbital {
         (set @entity.active ?active)
         (set @entity.paints (+ @entity.paints 1))
         (emit TABBED_CONTAINER_PAINT { n: @entity.paints })
+        (when (> (array/len (object/keys @config.panels)) 0)
+          (emit RASM_VISIBLE { owner: @config.id, shown: (default (object/get @config.panels ?active null) []), hidden: (array/filter (array/flatten (object/values @config.panels)) (fn x (not (array/includes (default (object/get @config.panels ?active null) []) @x)))), forward: true }))
       TABBED_CONTAINER_PAINT -> ready when @entity.hasRect
         (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks @config.itemLook null) {})) (al (default (object/get @entity.looks @config.activeLook null) {})) (items : [RasmNavItem] @config.items) (cnt (array/len @items)) (n (math/max 1 @cnt)) (cols (if (> @config.columns 0) @config.columns (if (= @config.orientation "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (> @config.itemHeight 0) @config.itemHeight (default (/ @bodyH @rows) 0))) (pad @config.pad) (ctr (= @config.labelAlign "center")))
           (emit RASM_PAINT {

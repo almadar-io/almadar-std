@@ -8,11 +8,18 @@ type GanttLinkSpec = { from : string!, to : string! }
 type GanttFilterSelection = { field : string!, value : string! }
 orbital GanttScheduleOrbital {
   type BarColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
+    type IncludeRows = Event { rows : [GanttItem]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+    type RowsIncluded = Event { rows : [GanttItem]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
     type TaskLoaded = Event { data : [GanttItem]! } "Fired when GanttItem finishes loading; payload.data holds the tasks"
+
+    type TaskLoadedFetched = Event { data : [GanttItem]! } "Internal: the rows as the store read them, before any relation is attached."
 
     type TaskLoadFailed = Event { error : string, code : string } "Fired when GanttItem fails to load"
 
   entity GanttItem [runtime] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     id : string!
     title : string @description "task label shown on the bar" @synonyms "name, label, summary, subject" = ""
     start : datetime @description "task start timestamp the bar is placed from" @synonyms "starts, begins, start date, from"
@@ -33,8 +40,7 @@ orbital GanttScheduleOrbital {
         (set @entity.ganttParentId (default ?id ""))
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
         (render-ui main {
@@ -43,6 +49,12 @@ orbital GanttScheduleOrbital {
           gap: lg
           children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }]
         })
+      TaskLoadedFetched -> loading when @config.relationsIncluded
+        (emit IncludeRows { rows: ?data })
+      TaskLoadedFetched -> loading
+        (emit TaskLoaded { data: ?data })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (emit TaskLoaded { data: ?rows })
       TaskLoaded -> chart
         (set @entity.rows ?data)
         (render-ui main {
@@ -151,8 +163,7 @@ orbital GanttScheduleOrbital {
         (set @entity.ganttParentId (default ?id ""))
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
         (render-ui main {
@@ -164,8 +175,7 @@ orbital GanttScheduleOrbital {
       RETRY -> loading
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId))
         })
       SET_ZOOM -> chart when (and @config.zoomable (!= ?zoom null))
@@ -244,10 +254,15 @@ orbital GanttScheduleOrbital {
         (set @entity.filterSelections ?selections)
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (and (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))
         })
+      TaskLoadedFetched -> chart when @config.relationsIncluded
+        (emit IncludeRows { rows: ?data })
+      TaskLoadedFetched -> chart
+        (emit TaskLoaded { data: ?data })
+      RowsIncluded -> chart when @config.relationsIncluded
+        (emit TaskLoaded { data: ?rows })
       TaskLoaded -> chart
         (set @entity.rows ?data)
         (render-ui main {
@@ -356,8 +371,7 @@ orbital GanttScheduleOrbital {
         (set @entity.ganttParentId (default ?id ""))
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
         (render-ui main {
@@ -369,8 +383,7 @@ orbital GanttScheduleOrbital {
       RETRY -> loading
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId))
         })
         (render-ui main {
@@ -382,6 +395,12 @@ orbital GanttScheduleOrbital {
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [GanttItem]!
+      }
+      TaskLoadedFetched {
+        data : [GanttItem]!
+      }
       TaskLoaded
         @description "Indicates that schedule tasks have been successfully retrieved."
         @synonyms "loaded, fetched, retrieved, populated"
@@ -398,6 +417,12 @@ orbital GanttScheduleOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [GanttItem]!
+      }
+      TaskLoadedFetched {
+        data : [GanttItem]!
+      }
       APPLY_FILTERS {
         selections : [GanttFilterSelection]!
       }
@@ -485,10 +510,10 @@ orbital GanttScheduleOrbital {
         @description "Dependency arrows between task ids ({ from, to }); the host derives them from its own relation field and passes them here."
         @synonyms "dependencies, dependency arrows, precedences"
         @tier "presentation"
-      include : [string] = []
-        @label "Which relation fields to hydrate?"
-        @description "Entity relation field names to hydrate on fetch, so field mappings can use dot-paths like assignee.name. Empty = no hydration, the default."
-        @synonyms "relation hydration, populate relations, joined fields"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
         @tier "internal"
       onBarClick : event = ""
         @label "On bar click"

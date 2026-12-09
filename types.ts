@@ -30,6 +30,7 @@ export const OPERATOR_CATEGORIES = [
   'std-csv',
   'std-time',
   'std-format',
+  'std-entity',
   'std-i18n',
   'std-prob',
   'std-os',
@@ -264,6 +265,7 @@ export const STD_MODULES = [
   'time',
   'validate',
   'format',
+  'entity',
   'i18n',
   'prob',
   'os',
@@ -327,6 +329,7 @@ export const STD_OPERATOR_CATEGORIES = [
   'std-time',
   'std-validate',
   'std-format',
+  'std-entity',
   'std-i18n',
   'std-prob',
   'std-os',
@@ -433,6 +436,7 @@ export type OperatorFailureName =
   | 'host-keyed'
   | 'identity'
   | 'kind'
+  | 'camera'
   | 'credential-admin'
   | 'persist'
   | 'fetch'

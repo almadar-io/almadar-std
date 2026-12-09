@@ -43,7 +43,7 @@ orbital LogShipOrbital {
     lastError : string @description "The last failed upload's reason, cleared when a pass ends without a problem." = ""
   }
 
-  trait LogShip -> LogShipRun [program] {
+  trait LogShip -> LogShipRun {
     config {
       dir : string = "/srv/orb/logs/"
         @label "Log folder"
@@ -271,7 +271,7 @@ orbital LogShipOrbital {
     }
   }
 
-  trait StorageClient = Storage.traits.StorageClient [program] {
+  trait StorageClient = Storage.traits.StorageClient {
     listens {
       LogShip.STORAGE_UPLOAD -> STORAGE_DO_UPLOAD
       LogShip.STORAGE_LIST -> STORAGE_DO_LIST
@@ -363,7 +363,7 @@ orbital LogShipOrbital {
       StorageCall.STORAGE_BATCH_DONE -> STORAGE_BATCH_NEXT
     }
   }
-  trait StorageGate = Storage.traits.StorageGate [program] {
+  trait StorageGate = Storage.traits.StorageGate {
     config {
       hostEnv: "LOGS_S3_HOST"
       regionEnv: "LOGS_S3_REGION"
@@ -371,14 +371,14 @@ orbital LogShipOrbital {
       publicUrlEnv: "LOGS_S3_PUBLIC_URL"
     }
   }
-  trait StorageCall = Storage.traits.StorageCall [program] {}
-  trait StorageSigner = Storage.traits.StorageSigner [program] {
+  trait StorageCall = Storage.traits.StorageCall {}
+  trait StorageSigner = Storage.traits.StorageSigner {
     config {
       secretAccessKey: "LOGS_S3_SECRET_ACCESS_KEY"
     }
   }
-  trait StorageKeyed = Storage.traits.StorageKeyed [program] {}
-  trait StorageHttp = Storage.traits.StorageHttp [program] {
+  trait StorageKeyed = Storage.traits.StorageKeyed {}
+  trait StorageHttp = Storage.traits.StorageHttp {
     config {
       host: { anchor: { env: "LOGS_S3_HOST" } }
       port: 443
@@ -386,8 +386,8 @@ orbital LogShipOrbital {
       signatureHeaders: ["authorization"]
     }
   }
-  trait StorageTimeout = Storage.traits.StorageTimeout [program] {}
-  trait StorageRetry = Storage.traits.StorageRetry [program] {}
+  trait StorageTimeout = Storage.traits.StorageTimeout {}
+  trait StorageRetry = Storage.traits.StorageRetry {}
 
 
   page boot as LogShipBoot -> LogShip, StorageClient, StorageGate, StorageCall, StorageSigner, StorageKeyed, StorageHttp, StorageTimeout, StorageRetry

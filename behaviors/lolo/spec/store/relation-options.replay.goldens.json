@@ -1,0 +1,133 @@
+{
+  "atom": "store/atoms/std-relation-include.lolo",
+  "trait": "RelationOptions",
+  "cases": [
+    {
+      "id": "the options of the asked entity are one id and label per row",
+      "config": {
+        "relatedEntity": "RelationIncludeRun"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "OptionsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1",
+                "name": "Acme"
+              },
+              {
+                "id": "c2",
+                "name": "Bo"
+              }
+            ]
+          },
+          "entity": {
+            "optionsEntity": "RelationIncludeRun",
+            "labelField": "name"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RELATION_OPTIONS",
+                "payload": {
+                  "entity": "RelationIncludeRun",
+                  "options": [
+                    {
+                      "id": "c1",
+                      "label": "Acme"
+                    },
+                    {
+                      "id": "c2",
+                      "label": "Bo"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "RELATION_OPTIONS_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the ask for the composed entity starts the fetch",
+      "config": {
+        "relatedEntity": "RelationIncludeRun"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RELATION_OPTIONS_ASK",
+          "payload": {
+            "entity": "RelationIncludeRun",
+            "labelField": "name"
+          },
+          "expect": {
+            "state": "loading"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an ask for another entity is left to its own trait",
+      "config": {
+        "relatedEntity": "RelationIncludeRun"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RELATION_OPTIONS_ASK",
+          "payload": {
+            "entity": "Other",
+            "labelField": "name"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RELATION_OPTIONS",
+              "RELATION_OPTIONS_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed fetch answers RELATION_OPTIONS_FAILED",
+      "config": {
+        "relatedEntity": "RelationIncludeRun"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "OptionsFailed",
+          "payload": {
+            "error": "offline"
+          },
+          "entity": {
+            "optionsEntity": "RelationIncludeRun"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RELATION_OPTIONS_FAILED",
+                "payload": {
+                  "entity": "RelationIncludeRun",
+                  "error": "offline"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RELATION_OPTIONS"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

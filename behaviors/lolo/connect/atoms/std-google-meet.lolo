@@ -42,14 +42,14 @@ orbital MeetOrbital {
     names : [MeetNameRow] @description "The display names read so far, by participant resource name." = []
   }
 
-  trait MeetKeyed = Keyed.traits.HttpKeyed [program] {
+  trait MeetKeyed = Keyed.traits.HttpKeyed {
     listens {
       MeetCall.MEET_HTTP_SEND -> HTTP_SEND
       MeetKeyed.DELIVERY_REJECTED -> KEY_REFUSED
     }
   }
 
-  trait MeetHttp = Keyed.traits.KeyedHttp [program] {
+  trait MeetHttp = Keyed.traits.KeyedHttp {
     config {
       host: "meet.googleapis.com"
       port: 443
@@ -66,7 +66,7 @@ orbital MeetOrbital {
   }
 
   ;; every step retries on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries); 100 x 5^(n-1) capped at 1500 reproduces the schedule
-  trait MeetRetry = Retry.traits.Retry [program] {
+  trait MeetRetry = Retry.traits.Retry {
     config {
       maxAttempts: 4
       baseDelayMs: 100
@@ -81,7 +81,7 @@ orbital MeetOrbital {
     }
   }
 
-  trait MeetClient -> MeetRequest [program] {
+  trait MeetClient -> MeetRequest {
     initial: idle
 
     state idle {
@@ -129,7 +129,7 @@ orbital MeetOrbital {
     }
   }
 
-  trait MeetCall -> MeetRequest [program] {
+  trait MeetCall -> MeetRequest {
     initial: idle
 
     state idle {

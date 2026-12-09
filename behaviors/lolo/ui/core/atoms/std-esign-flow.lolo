@@ -6,6 +6,12 @@ app std-esign-flow [
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital SignatureSessionOrbital {
+    type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
+
+    type DELETED = Event { id : string! } "The guarded row was deleted."
+
+    type DELETE_REFUSED = Event { id : string!, count : number! } "The guarded row was not deleted: dependent rows still point at it."
+
   uses StoredFile from "std/behaviors/std-file-store"
 
   uses ESignRequest from "std/behaviors/std-esign-request"
@@ -397,14 +403,25 @@ orbital SignatureSessionOrbital {
           emit: { failure: SESSION_WRITE_FAILED, success: SESSION_RESENT }
         })
       DO_DELETE -> idle
-        (persist delete SignatureSession ?id {
-          emit: { failure: SESSION_WRITE_FAILED, success: SESSION_DELETED }
-        })
+        (emit GUARDED_DELETE { entity: "SignatureSession", id: (default ?id "") })
+      DELETED -> idle
+        (emit SESSION_DELETED { id: ?id })
+      DELETE_REFUSED -> idle
+        (notify error "This cannot be deleted while other rows still point at it")
       SESSION_WRITE_FAILED -> idle
         (notify error (str/concat (i18n/t "couldntSave") " " (default ?error "")))
     }
 
+    config {
+    }
+
     emits {
+      GUARDED_DELETE -> external {
+        entity : string!
+        id : string!
+      }
+        @description "Asks the std-relation-guard trait composed for this entity to delete the row only when no dependent row points at it."
+        @tier "domain"
       SESSION_CREATED -> external {
         id : string
       }
@@ -433,6 +450,17 @@ orbital SignatureSessionOrbital {
     }
 
     listens {
+      DELETED {
+        id : string!
+      }
+        @description "The guard deleted the row."
+        @tier "domain"
+      DELETE_REFUSED {
+        id : string!
+        count : number!
+      }
+        @description "The guard refused the delete: dependent rows still point at the row."
+        @tier "domain"
       DO_CREATE {
         data : @entity!
       }

@@ -1,6 +1,6 @@
 app std-seed-instances [
   version: "1.0.0",
-  description: "std-seed-instances — writes the rows an app declares as an entity's authored `instances`, once, at boot. INIT reads the running program with program/self, builds one create per declared instance (an id-less instance takes `<Entity> Id N`, N counting the entity's id-less instances), and writes them one at a time. A row whose id already exists answers duplicate-id, which is counted as skipped and never overwrites the stored row. Stamps, `@now` defaults and field defaults are the ones a persist create gives. The store port is the kernel's; the decision to seed lives here, so a program that composes no seeding carries no authored rows.",
+  description: "std-seed-instances — writes the rows an app declares as an entity's authored `instances`, once, at boot. INIT reads the running program with program/self, builds one create per declared instance (an id-less instance takes `<Entity> Id N`, N counting the entity's id-less instances), and writes them one at a time. A row whose id already exists answers duplicate-id, which is counted as skipped and never overwrites the stored row. Stamps, `@now` defaults and field defaults are the ones a persist create gives. The store port is the kernel's; the decision to seed lives here, so a program that composes no seeding carries no authored rows. It needs no config: it seeds every entity of the program that declares `instances`. Compose once per program on a `boot` page: `uses SeedInstances from std/behaviors/std-seed-instances`, then `trait Seed = SeedInstances.traits.SeedInstances { }` (no entity rebind). InstancesSeeded { written, skipped, failed } fires when done; SeedInstancesFailed { error } fires when the program could not be read. It paints nothing, so it may sit on a boot page.",
   egress: []
 ]
 ;; @capabilities "seed authored entity instances at boot, once by id, never overwrite an existing row"
@@ -25,6 +25,8 @@ orbital SeedInstancesOrbital {
   type InstanceSeeding = Event { entity : string!, id : string! } "Fired as each declared instance is sent to the store."
 
   type SeedFailed = Event { error : string, errors : [string] } "Internal: the program could not be read."
+
+  type SeedInstancesFailed = Event { error : string! } "Fired when the running program could not be read, so nothing was seeded."
 
   type InstancesSeeded = Event { written : number!, skipped : number!, failed : number! } "Fired once every declared instance has been written or skipped."
 
@@ -63,7 +65,7 @@ orbital SeedInstancesOrbital {
       SeedProgramRead -> idle
         (emit InstancesSeeded { written: 0, skipped: 0, failed: 0 })
       SeedFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't seed the declared rows — " ?error) "Couldn't seed the declared rows"))
+        (emit SeedInstancesFailed { error: (default ?error "the program could not be read") })
     }
 
     state writing {
@@ -106,6 +108,9 @@ orbital SeedInstancesOrbital {
         written : number!
         skipped : number!
         failed : number!
+      }
+      SeedInstancesFailed -> external {
+        error : string!
       }
       InstanceSeeding -> external {
         entity : string!

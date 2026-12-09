@@ -4,7 +4,7 @@ app std-orb-lint-filter-field-never-written [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-filter-field-never-written — the `orb lint filter-field-never-written <file>` command, the port of ORB_X_FILTER_FIELD_NEVER_WRITTEN (circuit/cross_orbital/filter_field_written.rs). A fetch in a client-bound trait (a trait a route page mounts, plus its @trait embed closure) whose filter reads a literal (object/get @entity <field>) that no persist create/update/upsert (a single op or a statically readable persist batch) of the fetched entity or a persistent-collection mate ever supplies. An [identity] entity, an unresolved entity, an @intrinsic field, a declared field of an entity nothing in the program creates, and a declared field with a default stay silent; a default only exempts when an equality comparand is undecidable or folds to the default, a comparand folding as a literal or an @config.<knob> default and anything else as undecidable. The program is the resolved program the lint input reads. Findings carry the Rust path, message and suggestion (status 500, exit 1). Clean answers `lint filter-field-never-written: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-filter-field-never-written — the `orb lint filter-field-never-written <file>` command, the port of ORB_X_FILTER_FIELD_NEVER_WRITTEN (circuit/cross_orbital/filter_field_written.rs). A fetch in a client-bound trait (a trait a route page mounts, plus its @trait embed closure) whose filter reads a literal (object/get @entity <field>) that no persist create/update/upsert (a single op or a statically readable persist batch) of the fetched entity or a persistent-collection mate ever supplies. An [identity] entity, an unresolved entity, the `id` field (the store supplies it on every create), an @intrinsic field, a declared field of an entity nothing in the program creates, and a declared field with a default stay silent; a default only exempts when an equality comparand is undecidable or folds to the default, a comparand folding as a literal or an @config.<knob> default and anything else as undecidable. The program is the resolved program the lint input reads. Findings carry the Rust path, message and suggestion (status 500, exit 1). Clean answers `lint filter-field-never-written: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-filter-field-never-written"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -52,7 +52,7 @@ orbital OrbLintFilterFieldNeverWrittenOrbital {
     embedded : boolean = false
   }
 
-  trait OrbLintFilterFieldNeverWritten -> OrbLintFilterFieldNeverWrittenRun [program] {
+  trait OrbLintFilterFieldNeverWritten -> OrbLintFilterFieldNeverWrittenRun {
     initial: ready
 
     state ready {
@@ -136,7 +136,7 @@ orbital OrbLintFilterFieldNeverWrittenOrbital {
                      (fn field
                       (let ((supplied (array/some @ws (fn w (and (array/includes @fam (object/get @w "e")) (or (object/get @w "any") (array/includes (object/get @w "k") @field))))))
                             (declared (array/find (object/get @edef "fields" []) (fn f (= (object/get @f "name" "") @field)))))
-                       (if (or @supplied (and (!= @declared null) (object/get @declared "intrinsic" false)) (and (!= @declared null) (not @hasCreator))) []
+                       (if (or @supplied (= @field "id") (and (!= @declared null) (object/get @declared "intrinsic" false)) (and (!= @declared null) (not @hasCreator))) []
                         (let ((dflt (if (= @declared null) null (object/get @declared "default" null))) (cmps (array/concat (array/flatten (array/map @fnodes
   (fn n (let ((q (default (as @n LNodes) [])))
     (if (and (= (array/len @q) 3) (= (default (as (if (> (array/len @q) 0) (array/nth @q 0) null) LStr) "") "="))
@@ -251,11 +251,11 @@ orbital OrbLintFilterFieldNeverWrittenOrbital {
     }
   }
 
-  trait Versions = Input.traits.Versions [program] {
+  trait Versions = Input.traits.Versions {
   }
-  trait Packs = Input.traits.Packs [program] {
+  trait Packs = Input.traits.Packs {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput [program] {
+  trait OrbLintInput = Input.traits.OrbLintInput {
     listens {
       OrbLintFilterFieldNeverWrittenCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

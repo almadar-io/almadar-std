@@ -162,7 +162,7 @@ orbital KnowledgeBaseOrbital {
     status : "idle" | "looking" | "clearing" | "chunking" | "storing" | "indexing" | "rollingBack" | "searching" | "fetching" | "answering" | "listing" | "removeLooking" | "removeClearing" | "reindexFetching" | "reindexing" = idle
   }
 
-  trait KbChunkParagraph = Chunker.traits.ChunkerRun [program] {
+  trait KbChunkParagraph = Chunker.traits.ChunkerRun {
     events {
       CHUNKED: PAGE_CHUNKED
       CHUNK_REFUSED: PAGE_REFUSED
@@ -182,7 +182,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbIndexLlm = Index.traits.SemanticIndexLlm [program] {
+  trait KbIndexLlm = Index.traits.SemanticIndexLlm {
     config {
       embedProvider: openrouter
       embedBasePath: "/api/v1"
@@ -197,11 +197,11 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbEmbedWait = Index.traits.SemIdxEmbedWait [program] {}
+  trait KbEmbedWait = Index.traits.SemIdxEmbedWait {}
 
-  trait KbEmbedRequest = Index.traits.SemIdxEmbedRequest [program] {}
+  trait KbEmbedRequest = Index.traits.SemIdxEmbedRequest {}
 
-  trait KbEmbedHttp = Index.traits.SemIdxEmbedHttp [program] {
+  trait KbEmbedHttp = Index.traits.SemIdxEmbedHttp {
     config {
       host: "openrouter.ai"
       port: 443
@@ -213,7 +213,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbIndex = Index.traits.SemanticIndex -> KbChunk [program] {
+  trait KbIndex = Index.traits.SemanticIndex -> KbChunk {
     events {
       LLM_EMBED: KB_LLM_EMBED
     }
@@ -234,7 +234,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbGroundedLlm = GroundedAnswer.traits.GroundedLlm [program] {
+  trait KbGroundedLlm = GroundedAnswer.traits.GroundedLlm {
     config {
       provider: openrouter
       basePath: "/api/v1"
@@ -249,7 +249,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbGroundedRequest = GroundedAnswer.traits.GroundedChatRequest [program] {
+  trait KbGroundedRequest = GroundedAnswer.traits.GroundedChatRequest {
     listens {
       KbGroundedLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
       KbGroundedLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
@@ -258,7 +258,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbGroundedHttp = GroundedAnswer.traits.GroundedChatHttp [program] {
+  trait KbGroundedHttp = GroundedAnswer.traits.GroundedChatHttp {
     config {
       host: "openrouter.ai"
       port: 443
@@ -274,7 +274,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbGroundedRun = GroundedAnswer.traits.GroundedRun [program] {
+  trait KbGroundedRun = GroundedAnswer.traits.GroundedRun {
     events {
       LLM_GENERATE: KB_LLM_GENERATE
     }
@@ -309,7 +309,7 @@ orbital KnowledgeBaseOrbital {
     ids : [string] @description "The ids of a clear still to be removed, in batches of writeBatchMax." = []
   }
 
-  trait KbStore -> KbStoreRun [server program] {
+  trait KbStore -> KbStoreRun [server] {
     @description "Keeps the knowledge base's chunk rows: reads a document's rows, deletes rows, writes new rows with their source, page, fetch time and hash, reads rows by id, and reads every row of some kinds in document, page and chunk order."
     initial: idle
 
@@ -497,7 +497,7 @@ orbital KnowledgeBaseOrbital {
     }
   }
 
-  trait KbCoordinator -> KbRun [server program] {
+  trait KbCoordinator -> KbRun [server] {
     @description "Runs the knowledge base's requests one at a time, in arrival order: a request that arrives while another runs waits in the queue and starts when that one ends, so no request is refused for being early. KB_LIST reads every chunk of some kinds in order; KB_REMOVE deletes one document's chunks. KB_ADD looks the document up, skips it when its hash is unchanged, clears a changed one, cuts each page into paragraph chunks, stores them and indexes them, undoing the stored rows when the index fails. KB_SEARCH asks the meaning index for the nearest chunks and answers them with their source and page. KB_ASK does the same search, then asks the grounded answer step with those chunks and maps the cited passages back to document, source and page."
     initial: idle
 

@@ -19,13 +19,23 @@ orbital BrowseItemOrbital {
     when : SExpr
   }
 
+    type IncludeRows = Event { rows : [BrowseItem]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+
+    type RowsIncluded = Event { rows : [BrowseItem]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
+
     type BrowseItemLoaded = Event { data : [BrowseItem]!, totalCount : number } "Fired when the BrowseItem collection finishes loading; payload.data holds the (possibly paginated) slice and totalCount holds the unsliced filter total. totalCount is optional so compiled-path emitters that haven't been migrated yet still validate"
+
+
+    type BrowseItemLoadedFetched = Event { data : [BrowseItem]!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
 
     type BrowseItemLoadFailed = Event { error : string, code : string } "Fired when the BrowseItem collection fails to load"
 
     type BrowseItemRelatedLoaded = Event { data : [BrowseItemRelatedRow]! } "Related rows whose text matches the query loaded"
 
   entity BrowseItem [runtime] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     id : string!
     name : string! @description "The item's identifier or title." @synonyms "title, label, itemName"
     description : string @description "A textual explanation or summary of the item." @synonyms "summary, details, notes, explanation"
@@ -77,9 +87,8 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage 1)
         (set @entity.browseParentId (default ?id ""))
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id ""))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
@@ -89,6 +98,13 @@ orbital BrowseItemOrbital {
           (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
             (render-ui main { type: skeleton, variant: list, rows: 6 })
             (render-ui main { type: skeleton, variant: table, rows: 6 })))
+      BrowseItemLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (emit IncludeRows { rows: ?data })
+      BrowseItemLoadedFetched -> loading
+        (emit BrowseItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
         (render-ui main {
@@ -127,9 +143,8 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage 1)
         (set @entity.browseParentId (default ?id ""))
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id ""))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
@@ -143,10 +158,9 @@ orbital BrowseItemOrbital {
       REFETCH_QUERY -> browsing when (or (not (validate/required @config.searchRelation)) (= ?searchTerm ""))
         (set @entity.browsePage 1)
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           ;; no search field means nothing matches the term
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower ?searchTerm)))))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
@@ -161,9 +175,8 @@ orbital BrowseItemOrbital {
       BrowseItemRelatedLoaded -> browsing
         (set @entity.browsePage 1)
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower @entity.browseTerm))) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation)))))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
@@ -171,9 +184,8 @@ orbital BrowseItemOrbital {
       REFETCH_FILTER -> browsing
         (set @entity.browsePage 1)
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?value "") (= (object/get @entity ?field) ?value)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
@@ -181,9 +193,8 @@ orbital BrowseItemOrbital {
       REFETCH_PAGE -> browsing
         (set @entity.browsePage ?page)
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.browseParentId)) (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: (* (- ?page 1) @config.pageSize)
@@ -208,6 +219,13 @@ orbital BrowseItemOrbital {
           gap: md
           type: stack
         })
+      BrowseItemLoadedFetched -> browsing when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (emit IncludeRows { rows: ?data })
+      BrowseItemLoadedFetched -> browsing
+        (emit BrowseItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> browsing when @config.relationsIncluded
+        (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
         (render-ui main {
@@ -244,9 +262,8 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage 1)
         (set @entity.browseParentId (default ?id ""))
         (fetch BrowseItem {
-          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoadedFetched }
           filter: (and (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) (default ?id ""))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
-          include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: 0
@@ -259,6 +276,13 @@ orbital BrowseItemOrbital {
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [BrowseItem]!
+      }
+      BrowseItemLoadedFetched {
+        data : [BrowseItem]!
+        totalCount : number
+      }
       BrowseItemRelatedLoaded
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
@@ -301,6 +325,17 @@ orbital BrowseItemOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [BrowseItem]!
+      }
+        @description "The loaded rows with their related rows attached, answered by the last std-relation-include of the chain the app composes (relationsIncluded: true)."
+        @tier "internal"
+      BrowseItemLoadedFetched {
+        data : [BrowseItem]!
+        totalCount : number
+      }
+        @description "Internal: the rows as the store read them, before any relation is attached."
+        @tier "internal"
       INIT {
         id : string
       }
@@ -406,9 +441,9 @@ orbital BrowseItemOrbital {
         @description "Rows visible per client-side page inside the loaded server page. 0 (default) shows the whole server page under the list's own pager; a positive value stacks a second pager on it."
         @synonyms "visible rows, items per page, display limit, show per page"
         @tier "presentation"
-      include : [string] = []
-        @label "Which relation fields to hydrate?"
-        @description "Entity relation field names to hydrate on fetch (e.g. a `tag : Category` field named `tag`), so grid columns can use dot-paths like tag.name. Empty = no hydration, the default."
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
         @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
         @tier "internal"
       filters : [FilterSpec] = []

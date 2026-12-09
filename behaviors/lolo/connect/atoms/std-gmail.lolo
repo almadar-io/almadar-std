@@ -40,14 +40,14 @@ orbital GmailOrbital {
     tag : string @description "The caller's own mark for the call in flight, returned with its answer so a caller tells its answers from another's; empty when the caller gave none." = ""
   }
 
-  trait GmailKeyed = Keyed.traits.HttpKeyed [program] {
+  trait GmailKeyed = Keyed.traits.HttpKeyed {
     listens {
       GmailCall.GMAIL_HTTP_SEND -> HTTP_SEND
       GmailKeyed.DELIVERY_REJECTED -> KEY_REFUSED
     }
   }
 
-  trait GmailHttp = Keyed.traits.KeyedHttp [program] {
+  trait GmailHttp = Keyed.traits.KeyedHttp {
     config {
       host: "gmail.googleapis.com"
       port: 443
@@ -64,7 +64,7 @@ orbital GmailOrbital {
   }
 
   ;; inbox reads retry on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries, the call stops them); the draft POST is never retried so a draft is not created twice
-  trait GmailRetry = Retry.traits.Retry [program] {
+  trait GmailRetry = Retry.traits.Retry {
     config {
       maxAttempts: 4
       baseDelayMs: 100
@@ -79,7 +79,7 @@ orbital GmailOrbital {
     }
   }
 
-  trait GmailClient -> GmailRequest [program] {
+  trait GmailClient -> GmailRequest {
     initial: idle
 
     state idle {
@@ -141,7 +141,7 @@ orbital GmailOrbital {
     }
   }
 
-  trait GmailCall -> GmailRequest [program] {
+  trait GmailCall -> GmailRequest {
     initial: idle
 
     state idle {

@@ -48,13 +48,13 @@ orbital StorageOrbital {
     batch : StorageBatch? @description "The batch a batch put belongs to." = null
   }
 
-  trait StorageSigner = SigV4.traits.SigV4Signer [program] {
+  trait StorageSigner = SigV4.traits.SigV4Signer {
     listens {
       StorageCall.STORAGE_SIGV4 -> SIGV4_SIGN
     }
   }
 
-  trait StorageKeyed = Keyed.traits.HttpKeyed [program] {
+  trait StorageKeyed = Keyed.traits.HttpKeyed {
     events {
       HTTP_SEND: STORAGE_NET_SEND
       HTTP_CANCEL: STORAGE_NET_CANCEL
@@ -67,7 +67,7 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageHttp = Keyed.traits.KeyedHttp [program] {
+  trait StorageHttp = Keyed.traits.KeyedHttp {
     events {
       HTTP_SEND: STORAGE_NET_ROW_SEND
       HTTP_CANCEL: STORAGE_NET_ROW_CANCEL
@@ -86,7 +86,7 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageTimeout = Timeout.traits.Timeout [program] {
+  trait StorageTimeout = Timeout.traits.Timeout {
     events {
       START: STORAGE_CLOCK_START
       SUCCEEDED: STORAGE_CLOCK_SUCCEEDED
@@ -110,7 +110,7 @@ orbital StorageOrbital {
   }
 
   ;; the live host policy retry {max 2, on [500,502,503,504,429,timeout,failed], backoffMs 100}: two retries, 100 x 2^(n-1) ms (100, 200), so three attempts in all
-  trait StorageRetry = Retry.traits.Retry [program] {
+  trait StorageRetry = Retry.traits.Retry {
     events {
       START: STORAGE_RUN_START
       SUCCEEDED: STORAGE_RUN_SUCCEEDED
@@ -136,7 +136,7 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageClient -> @rebindable StorageObject [program] {
+  trait StorageClient -> @rebindable StorageObject {
     initial: idle
 
     state idle {
@@ -549,7 +549,7 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageGate -> StorageObject [program] {
+  trait StorageGate -> StorageObject {
     initial: idle
 
     state idle {
@@ -706,7 +706,7 @@ orbital StorageOrbital {
     }
   }
 
-  trait StorageCall -> StorageObject [program] {
+  trait StorageCall -> StorageObject {
     initial: idle
 
     state idle {

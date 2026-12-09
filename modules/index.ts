@@ -18,6 +18,7 @@ export { YAML_OPERATORS, getYamlOperators } from './yaml.js';
 export { TIME_OPERATORS, getTimeOperators } from './time.js';
 export { VALIDATE_OPERATORS, getValidateOperators } from './validate.js';
 export { FORMAT_OPERATORS, getFormatOperators } from './format.js';
+export { ENTITY_OPERATORS, getEntityOperators } from './entity.js';
 export { I18N_OPERATORS, getI18nOperators } from './i18n.js';
 
 // Probabilistic programming module

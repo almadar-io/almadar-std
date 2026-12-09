@@ -4,7 +4,7 @@ app std-orb-lint-page-unreachable [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-page-unreachable — the `orb lint page-unreachable <file>` command, the port of the inline-page half of validate_page_reachability. It lowers the file with program/read and reports ORB_PAGE_UNREACHABLE for every route page (a page with a protocol is an endpoint and is skipped) that nothing can route a viewer to: not the boot page (the first route page in declaration order), not a parameterized page (any :name segment), not the literal path of an href, navigatesTo or primaryHref (std-app-layout's home link) value (a str/concat of literals counts) in a trait config default or a render-ui payload, not the target or static str/concat prefix of a navigate effect anywhere in a trait, not the app signIn route, and not a labelled page when the program mentions @pages. Findings carry the page location orbitals[i].pages[j] (status 500, exit 1). Clean answers `lint page-unreachable: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500. A `uses lazy` page (the program's lazyPages[], each with its path and the links its own behavior carries) is reached by an href, a navigate target or a navigate prefix longer than one character; every reached lazy page adds its links to the hrefs until nothing grows, so an unreached lazy page's links reach nothing, and a parameterized lazy page is skipped. An unreached one reports at lazyPages[k]."
+  description: "std-orb-lint-page-unreachable — the `orb lint page-unreachable <file>` command, the port of the inline-page half of validate_page_reachability. It lowers the file with program/read and reports ORB_PAGE_UNREACHABLE for every route page (a page with a protocol is an endpoint and is skipped, and so is a lazy-loaded page with an empty path, a lazy program's boot page) that nothing can route a viewer to: not the boot page (the first route page in declaration order), not a parameterized page (any :name segment), not the literal path of an href, navigatesTo or primaryHref (std-app-layout's home link) value (a str/concat of literals counts) in a trait config default or a render-ui payload, not the target or static str/concat prefix of a navigate effect anywhere in a trait, not the app signIn route, and not a labelled page when the program mentions @pages. Findings carry the page location orbitals[i].pages[j] (status 500, exit 1). Clean answers `lint page-unreachable: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500. A `uses lazy` page (the program's lazyPages[], each with its path and the links its own behavior carries) is reached by an href, a navigate target or a navigate prefix longer than one character; every reached lazy page adds its links to the hrefs until nothing grows, so an unreached lazy page's links reach nothing, and a parameterized lazy page is skipped. An unreached one reports at lazyPages[k]."
 ]
 uses Spec from "almadar-std/lint-page-unreachable"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -46,7 +46,7 @@ orbital OrbLintPageUnreachableOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintPageUnreachable -> OrbLintPageUnreachableRun [program] {
+  trait OrbLintPageUnreachable -> OrbLintPageUnreachableRun {
     initial: ready
 
     state ready {
@@ -143,7 +143,7 @@ orbital OrbLintPageUnreachableOrbital {
                               (array/map (array/range 0 (array/len @lzs)) (fn k
                                 (let ((lz (array/nth @lzs @k)))
                                   (let ((lpth (object/get @lz "path" "")))
-                                    { loc: (str/concat "lazyPages[" @k "]"), path: (array/first (str/split @lpth "?")), full: @lpth, lazy: true, skip: (array/some (str/split @lpth "/") (fn seg (str/startsWith @seg ":"))), root: false,
+                                    { loc: (str/concat "lazyPages[" @k "]"), path: (array/first (str/split @lpth "?")), full: @lpth, lazy: true, skip: (or (= @lpth "") (array/some (str/split @lpth "/") (fn seg (str/startsWith @seg ":")))), root: false,
                                       pre: (or (array/includes @navs @lpth) (array/some @navs (fn tg (and (> (str/len @tg) 1) (str/startsWith @lpth @tg))))),
                                       links: (array/map (object/get @lz "links" []) (fn q (default (array/first (str/split @q "?")) ""))) }))))))) 
                         (let ((reached (array/reduce (array/range 0 (+ (array/len @items) 1))
@@ -245,11 +245,11 @@ orbital OrbLintPageUnreachableOrbital {
     }
   }
 
-  trait Versions = Input.traits.Versions [program] {
+  trait Versions = Input.traits.Versions {
   }
-  trait Packs = Input.traits.Packs [program] {
+  trait Packs = Input.traits.Packs {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput [program] {
+  trait OrbLintInput = Input.traits.OrbLintInput {
     listens {
       OrbLintPageUnreachableCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

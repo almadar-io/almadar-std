@@ -27,6 +27,7 @@ export const CATEGORY_META: Record<string, { description: string; target: string
     'std-time': { description: 'Date/time utilities', target: ['ts', 'rust'] },
     'std-validate': { description: 'Validation utilities', target: ['ts', 'rust'] },
     'std-format': { description: 'Formatting utilities', target: ['ts', 'rust'] },
+    'std-entity': { description: 'The program\'s declared entities', target: ['ts', 'rust'] },
     'std-i18n': { description: 'Message catalogs', target: ['ts', 'rust'] },
     'std-prob': { description: 'Probabilistic programming', target: ['ts', 'rust'] },
     'std-os': { description: 'OS-level event watchers for system triggers', target: ['ts'] },

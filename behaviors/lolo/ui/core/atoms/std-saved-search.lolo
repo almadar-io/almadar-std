@@ -4,6 +4,12 @@ app std-saved-search [
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital SavedSearchOrbital {
+    type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
+
+    type DELETED = Event { id : string! } "The guarded row was deleted."
+
+    type DELETE_REFUSED = Event { id : string!, count : number! } "The guarded row was not deleted: dependent rows still point at it."
+
     type SavedSearchLoaded = Event { data : [SavedSearch], totalCount : number! } "Fired when the saved-search collection finishes loading"
 
     type SavedSearchLoadFailed = Event { error : string, code : string } "Fired when the saved-search collection fails to load"
@@ -131,6 +137,12 @@ orbital SavedSearchOrbital {
         (persist update SavedSearch @entity {
           emit: { failure: SavedSearchLoadFailed, success: SavedSearchUpdated }
         })
+      DELETE -> browsing when @config.guardedDelete
+        (set @entity.id ?id)
+        ;; `persist delete` takes an ID, not a row — passing @entity handed the
+        ;; whole object to the id slot and failed at runtime while validating
+        ;; clean. Matches the corpus idiom (std-board, std-esign-flow, …).
+        (emit GUARDED_DELETE { entity: "SavedSearch", id: ?id })
       DELETE -> browsing
         (set @entity.id ?id)
         ;; `persist delete` takes an ID, not a row — passing @entity handed the
@@ -139,6 +151,10 @@ orbital SavedSearchOrbital {
         (persist delete SavedSearch ?id {
           emit: { failure: SavedSearchLoadFailed, success: SavedSearchDeleted }
         })
+      DELETED -> browsing
+        (emit SavedSearchDeleted { id: ?id })
+      DELETE_REFUSED -> browsing
+        (notify error "This cannot be deleted while other rows still point at it")
       ;; The page's live search, fed by whichever search/filter traits the
       ;; consumer wires in, so SAVE_CURRENT captures what the viewer sees.
       TRACK_QUERY -> browsing when (!= ?query null)
@@ -337,6 +353,12 @@ orbital SavedSearchOrbital {
     }
 
     emits {
+      GUARDED_DELETE -> external {
+        entity : string!
+        id : string!
+      }
+        @description "Asks the std-relation-guard trait composed for this entity to delete the row only when no dependent row points at it."
+        @tier "domain"
       TOGGLE_ALERT {
         id : string!
         enabled : boolean!
@@ -408,6 +430,17 @@ orbital SavedSearchOrbital {
     }
 
     listens {
+      DELETED {
+        id : string!
+      }
+        @description "The guard deleted the row."
+        @tier "domain"
+      DELETE_REFUSED {
+        id : string!
+        count : number!
+      }
+        @description "The guard refused the delete: dependent rows still point at the row."
+        @tier "domain"
       TOGGLE_ALERT {
         id : string!
         enabled : boolean!
@@ -501,6 +534,10 @@ orbital SavedSearchOrbital {
     }
 
     config {
+      guardedDelete : boolean = false
+        @label "Is a delete checked against dependent rows?"
+        @description "false deletes the row at once. true sends GUARDED_DELETE { entity, id } and deletes only when the std-relation-guard trait the app composes for this entity (writeEntity, dependentEntity, dependentKeyField) answers DELETED; DELETE_REFUSED shows an error. Set it for an entity other entities point at; a delete is restricted only where the app composes a guard."
+        @tier "policy"
       pageSize : number = 50
         @label "How many saved searches to fetch per page?"
         @description "Saved searches fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."

@@ -333,18 +333,18 @@ orbital Launchpad {
     }
   }
   trait FleetSummaryView = Fleet.traits.FleetSummaryView {}
-  trait BucketUsage = Bucket.traits.BucketUsage [program] {
+  trait BucketUsage = Bucket.traits.BucketUsage {
     config {
       buckets: ["almadar-files", "almadar-public"]
     }
   }
   trait BucketUsageView = Bucket.traits.BucketUsageView {}
-  trait StorageClient = Bucket.traits.StorageClient [program] {
+  trait StorageClient = Bucket.traits.StorageClient {
     listens {
       BucketUsage.STORAGE_LIST -> STORAGE_DO_LIST
     }
   }
-  trait StorageGate = Bucket.traits.StorageGate [program] {
+  trait StorageGate = Bucket.traits.StorageGate {
     config {
       hostEnv: "LAUNCHPAD_STORAGE_S3_HOST"
       regionEnv: "LAUNCHPAD_STORAGE_S3_REGION"
@@ -352,14 +352,14 @@ orbital Launchpad {
       publicUrlEnv: "LAUNCHPAD_STORAGE_PUBLIC_URL"
     }
   }
-  trait StorageCall = Bucket.traits.StorageCall [program] {}
-  trait StorageSigner = Bucket.traits.StorageSigner [program] {
+  trait StorageCall = Bucket.traits.StorageCall {}
+  trait StorageSigner = Bucket.traits.StorageSigner {
     config {
       secretAccessKey: "LAUNCHPAD_STORAGE_SECRET_ACCESS_KEY"
     }
   }
-  trait StorageKeyed = Bucket.traits.StorageKeyed [program] {}
-  trait StorageHttp = Bucket.traits.StorageHttp [program] {
+  trait StorageKeyed = Bucket.traits.StorageKeyed {}
+  trait StorageHttp = Bucket.traits.StorageHttp {
     config {
       host: { anchor: { env: "LAUNCHPAD_STORAGE_S3_HOST" } }
       port: 443
@@ -367,8 +367,8 @@ orbital Launchpad {
       signatureHeaders: ["authorization"]
     }
   }
-  trait StorageTimeout = Bucket.traits.StorageTimeout [program] {}
-  trait StorageRetry = Bucket.traits.StorageRetry [program] {}
+  trait StorageTimeout = Bucket.traits.StorageTimeout {}
+  trait StorageRetry = Bucket.traits.StorageRetry {}
   trait DiskBoard = Disk.traits.DiskBoard {
     listens {
       DiskBoardView.DB_SCAN -> DB_SCAN_ASKED
@@ -486,7 +486,7 @@ orbital Launchpad {
     }
   }
 
-  trait SystemStatsMeter = Stats.traits.SystemStatsMeter [program] {
+  trait SystemStatsMeter = Stats.traits.SystemStatsMeter {
     listens {
       LaunchpadHome.STATS_START -> STATS_START
     }
@@ -817,7 +817,7 @@ orbital Launchpad {
               { type: typography, variant: h3, weight: bold, content: "This Mac" },
               { type: simple-grid, minChildWidth: 230, gap: md, children: [
                 { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: cpu, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "CPU" }] }, { type: status-dot, status: (if (> @entity.cpuPercent 85) critical (if (> @entity.cpuPercent 60) warning online)), pulse: true, size: sm }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: sm, children: [{ type: animated-counter, value: (math/round @entity.cpuPercent 0), suffix: "%", className: "text-4xl font-semibold tabular-nums tracking-tight" }, { type: sparkline, data: @entity.cpuHistory, color: primary, fill: true, height: 44, strokeWidth: 2, className: "w-full" }] } { type: skeleton, variant: text, rows: 2 })] }] },
-                { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: memory-stick, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "Memory" }] }, { type: typography, variant: caption, color: muted, content: (let ((used (format/bytes @entity.memoryUsed)) (total (format/bytes @entity.memoryTotal))) (if (and @entity.statsReady (!= @used null) (!= @total null)) (str/concat @used " of " @total) "")) }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: sm, children: [{ type: animated-counter, value: (math/round @entity.memoryPercent 0), suffix: "%", className: "text-4xl font-semibold tabular-nums tracking-tight" }, { type: progress-bar, value: @entity.memoryPercent, max: 100, size: sm, color: (if (> @entity.memoryPercent 85) warning primary) }] } { type: skeleton, variant: text, rows: 2 })] }] },
+                { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: memory-stick, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "Memory" }] }, { type: typography, variant: caption, color: muted, content: (let ((used (format/bytes @entity.memoryUsed)) (total (format/bytes @entity.memoryTotal))) (if (and @entity.statsReady (!= @used null) (!= @total null)) (str/concat @used " of " @total) "")) }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: sm, children: [{ type: animated-counter, value: (math/round @entity.memoryPercent 0), suffix: "%", className: "text-4xl font-semibold tabular-nums tracking-tight" }, { type: progress-bar, value: @entity.memoryPercent, max: 100, size: sm, variant: (if (> @entity.memoryPercent 85) warning primary) }] } { type: skeleton, variant: text, rows: 2 })] }] },
                 { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: gauge, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "Load" }] }, { type: typography, variant: caption, color: muted, content: "1-minute average" }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: sm, children: [{ type: typography, variant: h2, weight: semibold, className: "text-4xl tabular-nums tracking-tight", content: (str/concat (math/round @entity.load1 2)) }, { type: sparkline, data: @entity.loadHistory, color: info, fill: true, height: 44, strokeWidth: 2, className: "w-full" }] } { type: skeleton, variant: text, rows: 2 })] }] },
                 { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/70 border-border hover:border-primary/40 transition-colors", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: stack, direction: horizontal, justify: between, align: center, children: [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: box, rounded: lg, className: "w-9 h-9 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: clock, size: sm, color: primary }] }, { type: typography, variant: overline, color: muted, className: "uppercase tracking-widest", content: "Uptime" }] }, { type: typography, variant: caption, color: muted, content: "this machine" }] }, (if @entity.statsReady { type: stack, direction: vertical, gap: xs, children: [{ type: typography, variant: h3, size: xl, weight: semibold, className: "tracking-tight", content: (time/duration (* 1000 @entity.machineUptime)) }, { type: typography, variant: caption, color: muted, content: (str/concat "orb " (if @entity.orbUptimeReady (str/concat "up " (time/duration @entity.orbUptimeMs)) "starting")) }] } { type: skeleton, variant: text, rows: 2 })] }] }
               ] },

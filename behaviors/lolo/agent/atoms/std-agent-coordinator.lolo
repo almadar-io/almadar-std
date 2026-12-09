@@ -183,7 +183,7 @@ orbital AgentCoordinatorOrbital {
     tools : [string] @description "For a limited step: the event addresses and entity names of the configured tools it may use." = []
   }
 
-  trait CoordLlm = Llm.traits.LlmClient [program] {
+  trait CoordLlm = Llm.traits.LlmClient {
     listens {
       AgentCoordinator.LLM_EXTRACT -> LLM_EXTRACT
       AgentCoordinator.LLM_GENERATE -> LLM_GENERATE
@@ -198,7 +198,7 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordChatRequest = Req.traits.HttpRequest [program] {
+  trait CoordChatRequest = Req.traits.HttpRequest {
     listens {
       CoordChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       CoordChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -209,27 +209,27 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordChatRequestDelay = Req.traits.RequestDelay [program] {
+  trait CoordChatRequestDelay = Req.traits.RequestDelay {
     listens {
       CoordChatRequest.RETRY_WAIT -> START
       CoordChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait CoordChatRequestDeadline = Req.traits.RequestDeadline [program] {
+  trait CoordChatRequestDeadline = Req.traits.RequestDeadline {
     listens {
       CoordChatRequest.TIMEOUT_START -> START
       CoordChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait CoordChatHttpFrame = Frame.traits.HttpFrame [program] {
+  trait CoordChatHttpFrame = Frame.traits.HttpFrame {
     listens {
       CoordChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait CoordChatHttp = Http.traits.HttpClient [program] {
+  trait CoordChatHttp = Http.traits.HttpClient {
     config {
       host: "api.openai.com"
       port: 443
@@ -248,7 +248,7 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  trait CoordContext = Context.traits.AgentContextCompactor [server program] {
+  trait CoordContext = Context.traits.AgentContextCompactor [server] {
     config {
       keepMessages: @config.keepMessages
     }
@@ -256,18 +256,10 @@ orbital AgentCoordinatorOrbital {
       AgentCoordinator.COMPACT -> COMPACT
       CoordLlm.LLM_SUMMARIZE_RESULT -> ContextSummarized
       CoordLlm.LLM_FAILED -> ContextSummarizeFailed when (= ?key "agent-context")
-      ContextSummarized {
-        summary : string!
-        keyPoints : [string]!
-      }
-      ContextSummarizeFailed {
-        code : string
-        message : string!
-      }
     }
   }
 
-  trait CoordLoop = Loop.traits.AgentToolLoop [program] {
+  trait CoordLoop = Loop.traits.AgentToolLoop {
     config {
       quiet: true
       caller: @config.caller
@@ -280,29 +272,10 @@ orbital AgentCoordinatorOrbital {
       CoordLlm.LLM_FAILED -> ToolsFailed
       AgentCoordinator.STEP_CANCEL -> CANCEL
       CoordLlm.LLM_CANCELLED -> ToolsCancelled
-      ToolsRequested {
-        session : string!
-        calls : [ToolCall]!
-      }
-      ToolsStep {
-        activity : AgentActivity!
-      }
-      ToolsReplied {
-        reply : string!
-        steps : [AgentActivity]!
-        usage : AgentUsage!
-      }
-      ToolsFailed {
-        code : string
-        message : string!
-      }
-      ToolsCancelled {
-        key : string!
-      }
     }
   }
 
-  trait AgentCoordinator -> AgentCoordinatorRun [program] {
+  trait AgentCoordinator -> AgentCoordinatorRun {
     config {
       maxSteps : number = 6
         @label "Most steps one plan may have"

@@ -1,0 +1,186 @@
+{
+  "atom": "cli/atoms/std-orb-lint-fetch-include-retired.lolo",
+  "trait": "OrbLintFetchIncludeRetired",
+  "note": "A fetch with an include option is refused; the same fetch without it is clean.",
+  "cases": [
+    {
+      "id": "a-fetch-with-include-is-refused",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "E",
+                    "fields": []
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "fetch",
+                                "E",
+                                {
+                                  "include": [
+                                    "parent"
+                                  ],
+                                  "limit": 10
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintFetchIncludeRetired"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "fetch-include-retired",
+                  "findings": [
+                    {
+                      "code": "ORB_FETCH_INCLUDE_RETIRED",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                      "message": "`fetch` with `include:` reads relations the kernel no longer populates: the related rows are never attached",
+                      "suggestion": "Compose std-relation-include (RelationInclude, one trait per relation) and route the fetched rows through IncludeRows",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintFetchIncludeRetired"
+        }
+      ]
+    },
+    {
+      "id": "a-fetch-without-include-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "E",
+                    "fields": []
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "fetch",
+                                "E",
+                                {
+                                  "limit": 10
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintFetchIncludeRetired"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "fetch-include-retired",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintFetchIncludeRetired"
+        }
+      ]
+    }
+  ]
+}

@@ -33,14 +33,14 @@ orbital ZoomOrbital {
     stepReady : boolean @description "True once the reply of the step in flight was read and std-retry's completion of its run starts the next step." = false
   }
 
-  trait ZoomApiKeyed = Keyed.traits.HttpKeyed [program] {
+  trait ZoomApiKeyed = Keyed.traits.HttpKeyed {
     listens {
       ZoomCall.ZOOM_API_HTTP_SEND -> HTTP_SEND
       ZoomApiKeyed.DELIVERY_REJECTED -> KEY_REFUSED
     }
   }
 
-  trait ZoomApiHttp = Keyed.traits.KeyedHttp [program] {
+  trait ZoomApiHttp = Keyed.traits.KeyedHttp {
     config {
       host: "api.zoom.us"
       port: 443
@@ -59,7 +59,7 @@ orbital ZoomOrbital {
   }
 
   ;; every step retries on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries); 100 x 5^(n-1) capped at 1500 reproduces the schedule
-  trait ZoomRetry = Retry.traits.Retry [program] {
+  trait ZoomRetry = Retry.traits.Retry {
     config {
       maxAttempts: 4
       baseDelayMs: 100
@@ -74,7 +74,7 @@ orbital ZoomOrbital {
     }
   }
 
-  trait ZoomClient -> ZoomRequest [program] {
+  trait ZoomClient -> ZoomRequest {
     initial: idle
 
     state idle {
@@ -123,7 +123,7 @@ orbital ZoomOrbital {
     }
   }
 
-  trait ZoomCall -> ZoomRequest [program] {
+  trait ZoomCall -> ZoomRequest {
     initial: idle
 
     state idle {

@@ -97,7 +97,7 @@ orbital AuthIssuerOrbital {
     app : string @description "The app the token was issued for." = ""
   }
 
-  trait AuthIssuer -> IssuerRun [program] {
+  trait AuthIssuer -> IssuerRun {
     initial: idle
 
     state idle {
@@ -1041,14 +1041,14 @@ orbital AuthIssuerOrbital {
   }
 
 
-  trait GoogleBearer = Bearer.traits.BearerVerifier [program] {
+  trait GoogleBearer = Bearer.traits.BearerVerifier {
     listens {
       AuthIssuer.GOOGLE_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
       GoogleBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
     }
   }
 
-  trait GoogleBearerKeys = Bearer.traits.BearerKeys [program] {
+  trait GoogleBearerKeys = Bearer.traits.BearerKeys {
     config {
       issuer: "https://accounts.google.com"
       audience: @config.googleClientId
@@ -1065,13 +1065,13 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait GoogleHttpFrame = Frame.traits.HttpFrame [program] {
+  trait GoogleHttpFrame = Frame.traits.HttpFrame {
     listens {
       GoogleHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait GoogleHttp = Http.traits.HttpClient [program] {
+  trait GoogleHttp = Http.traits.HttpClient {
     config {
       host: "www.googleapis.com"
       port: 443
@@ -1086,13 +1086,13 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait GoogleX509 = X509.traits.X509Parse [program] {
+  trait GoogleX509 = X509.traits.X509Parse {
     listens {
       GoogleBearerKeys.X509_PARSE -> X509_PARSE
     }
   }
 
-  trait CodeMint = Opaque.traits.OpaqueTokenMint [program] {
+  trait CodeMint = Opaque.traits.OpaqueTokenMint {
     config {
       tokenEntity: AuthCode
       expiresAtField: expiresAt
@@ -1102,7 +1102,7 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait CodeTake = Opaque.traits.OpaqueTokenResolve [program] {
+  trait CodeTake = Opaque.traits.OpaqueTokenResolve {
     config {
       tokenEntity: AuthCode
       expiresAtField: expiresAt
@@ -1113,7 +1113,7 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait RefreshMint = Opaque.traits.OpaqueTokenMint [program] {
+  trait RefreshMint = Opaque.traits.OpaqueTokenMint {
     config {
       tokenEntity: AuthRefresh
       expiresAtField: expiresAt
@@ -1123,7 +1123,7 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait RefreshTake = Opaque.traits.OpaqueTokenResolve [program] {
+  trait RefreshTake = Opaque.traits.OpaqueTokenResolve {
     config {
       tokenEntity: AuthRefresh
       expiresAtField: expiresAt
@@ -1134,7 +1134,7 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait Mailer = Email.traits.EmailSender [program] {
+  trait Mailer = Email.traits.EmailSender {
     config {
       vendor: resend
       fromEmail: @config.mailFrom
@@ -1150,21 +1150,21 @@ orbital AuthIssuerOrbital {
     }
   }
 
-  trait MailerSendgridHttp = Email.traits.EmailSendgridHttp [program] {
+  trait MailerSendgridHttp = Email.traits.EmailSendgridHttp {
     listens {
       Mailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
       MailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "sendgrid")
     }
   }
 
-  trait MailerResendHttp = Email.traits.EmailResendHttp [program] {
+  trait MailerResendHttp = Email.traits.EmailResendHttp {
     listens {
       Mailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
       MailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "resend")
     }
   }
 
-  trait MailerTimeout = Email.traits.EmailTimeout [program] {
+  trait MailerTimeout = Email.traits.EmailTimeout {
     listens {
       Mailer.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
       MailerSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }

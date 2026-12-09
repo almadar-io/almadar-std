@@ -1,0 +1,170 @@
+app std-orb-lint-relation-options-unbound [
+  version: "1.0.0",
+  inbound: ["cli-lint-relation-options-unbound"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-relation-options-unbound — the `orb lint relation-options-unbound <file>` command, a validate rule (P-074): the kernel injects no relation options, so a form field over a relation field is offered options only when the form binds them explicitly. For every `form` or `form-section` painted by a render-ui of an inline trait, it reports ORB_RUI_RELATION_OPTIONS_UNBOUND (error) for each listed field whose entity field is a relation when the form has no `relationsData` binding for it (no `relationsData`, or a literal map without the field's key; a binding expression counts as bound). The form's entity is its literal `entity` prop when that names an entity, else the trait's linked entity, else the orbital's primary. The fix is to bind `relationsData` to options something fills: compose std-modal or std-form-advanced, which read their entity's relation fields with entity/relations and fetch each target with `entityName`, or std-relation-include's RelationOptions trait asked with RELATION_OPTIONS_ASK. Clean answers `lint relation-options-unbound: clean` (status 200, exit 0); findings are status 500, exit 1. Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-relation-options-unbound"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type XVal = string | number | boolean | [XVal?] | Map string XVal?
+type XCall = { path : string!, node : [XVal?]! }
+type XOpts = Map string XVal?
+type XIndex = Map string [XCall]
+type RuField = { name : string, type : string }
+type RuEntity = { name : string, fields : [RuField] }
+type RuTrait = { name : string, linkedEntity : string }
+type RuOrbital = { name : string, entity : RuEntity, auxiliaryEntities : [RuEntity], traits : [RuTrait] }
+type RuFieldObj = { name : string, field : string }
+type RuFieldRef = string | RuFieldObj
+type RuRdMap = Map string XVal?
+type RuRd = string | RuRdMap
+type RuForm = { type : string, entity : string, fields : [RuFieldRef], relationsData : RuRd }
+type RuProgram = { orbitals : [RuOrbital] }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintRelationOptionsUnboundCodes = { unbound : LintCodeDecl }
+
+orbital OrbLintRelationOptionsUnboundOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintRelationOptionsUnboundRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintRelationOptionsUnbound -> OrbLintRelationOptionsUnboundRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
+          (let ((ents (array/flatten (array/map @orbitals (fn o (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])))))) (hits (object/get (default (as (tree/index @payload.program ["render-ui"]) XIndex) {}) "render-ui" [])))
+            (array/flatten (array/map @hits (fn c
+              (let ((path (object/get @c "path" "")) (parts (str/split (object/get @c "path" "") "[")))
+      (let ((oi (default (str/to-int (default (array/first (str/split (default (array/nth @parts 1) "") "]")) "")) 0)) (ti (default (str/to-int (default (array/first (str/split (default (array/nth @parts 2) "") "]")) "")) 0)))
+        (let ((pre (str/concat "orbitals[" @oi "].traits[" @ti "].")))
+                (if (not (str/startsWith @path @pre))
+                  []
+                  (let ((orb (default (array/nth @orbitals @oi) {})))
+                    (let ((tr (default (array/nth (object/get @orb "traits" []) @ti) {})))
+                      (let ((dflt (default (object/get @tr "linkedEntity" null) (object/get (object/get @orb "entity" {}) "name" ""))))
+                        (array/flatten (array/map (array/filter (array/map (json/nodes (object/get @c "node" [])) (fn n (default (as @n RuForm) { type: "" }))) (fn n (or (= (object/get @n "type" "") "form") (= (object/get @n "type" "") "form-section"))))
+                          (fn f
+                            (let ((lit (object/get @f "entity" "")))
+                              (let ((en (if (array/some @ents (fn x (= (object/get @x "name" "") @lit))) @lit @dflt)))
+                                (let ((ent (default (array/find @ents (fn x (= (object/get @x "name" "") @en))) {})) (rd (object/get @f "relationsData" null)))
+                                 (let ((rdm (as @rd RuRdMap)))
+                                  (array/flatten (array/map (object/get @f "fields" [])
+                                    (fn fl
+                                      (let ((fname (let ((fo (as @fl RuFieldObj))) (if (!= @fo null) (default (object/get @fo "name" (object/get @fo "field" "")) "") (default (as @fl string) "")))))
+                                        (let ((fd (array/find (object/get @ent "fields" []) (fn x (= (object/get @x "name" "") @fname)))))
+                                          (if (or (= @fd null) (!= (object/get @fd "type" "") "relation") (and (!= @rdm null) (object/has @rdm @fname)) (and (!= @rd null) (= @rdm null)))
+                                            []
+                                            [{ code: @config.codes.unbound.code, path: @path, message: (str/concat "Form field '" @fname "' of '" @en "' is a relation but the form binds no options for it: the kernel offers none") , suggestion: (str/concat "Compose std-relation-include (RelationOptions, relatedEntity: the field's target), raise RELATION_OPTIONS_ASK, and bind `relationsData." @fname "` to the options it answers"), severity: "error", entity: @en, field: @fname }]))))))))))))))))))))))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "relation-options-unbound", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : RuProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintRelationOptionsUnboundCodes = { unbound: { code: "ORB_RUI_RELATION_OPTIONS_UNBOUND", category: "render_ui", description: "A form field over a relation has no explicit options binding" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintRelationOptionsUnboundCli -> OrbLintRelationOptionsUnboundRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint relation-options-unbound <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint relation-options-unbound <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "relation-options-unbound") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint relation-options-unbound: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "relation-options-unbound") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint relation-options-unbound: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-relation-options-unbound" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint relation-options-unbound` with its arguments and working directory."
+        @synonyms "orb lint relation-options-unbound"
+      OrbLintRelationOptionsUnbound.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintRelationOptionsUnboundCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintRelationOptionsUnboundOrbitalStart -> OrbLintRelationOptionsUnbound, OrbLintRelationOptionsUnboundCli, OrbLintInput, Packs, Versions
+}

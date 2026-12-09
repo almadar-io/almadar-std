@@ -1,0 +1,203 @@
+{
+  "atom": "../ui/core/atoms/std-form-advanced.lolo",
+  "trait": "FormEntryFormAdvanced",
+  "note": "A form's relation picker is bound to the rows the form reads itself: one fetch per relation field (entityName), keyed by the field, answered as FormOptionsLoaded.",
+  "cases": [
+    {
+      "id": "rows-read-for-a-field-become-its-options",
+      "config": {
+        "relationFields": [
+          {
+            "field": "categoryId",
+            "entity": "Category",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "editing",
+          "entity": {
+            "id": "",
+            "relationPlan": [
+              {
+                "field": "categoryId",
+                "entity": "Category",
+                "labelField": "name"
+              }
+            ]
+          },
+          "event": "FormOptionsLoaded",
+          "payload": {
+            "key": "categoryId",
+            "data": [
+              {
+                "id": "k1",
+                "name": "Books"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "editing",
+            "entity": {
+              "relationsData": {
+                "categoryId": [
+                  {
+                    "value": "k1",
+                    "label": "Books"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-row-without-the-label-field-is-labelled-by-its-id",
+      "config": {
+        "relationFields": [
+          {
+            "field": "categoryId",
+            "entity": "Category",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "editing",
+          "entity": {
+            "id": "",
+            "relationPlan": [
+              {
+                "field": "categoryId",
+                "entity": "Category",
+                "labelField": "name"
+              }
+            ]
+          },
+          "event": "FormOptionsLoaded",
+          "payload": {
+            "key": "categoryId",
+            "data": [
+              {
+                "id": "k2"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "editing",
+            "entity": {
+              "relationsData": {
+                "categoryId": [
+                  {
+                    "value": "k2",
+                    "label": "k2"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-relation-scope-stamps-each-option",
+      "config": {
+        "relationFields": [
+          {
+            "field": "categoryId",
+            "entity": "Category",
+            "labelField": "name"
+          }
+        ],
+        "relationScopes": {
+          "categoryId": "team"
+        }
+      },
+      "steps": [
+        {
+          "from": "editing",
+          "entity": {
+            "id": "",
+            "relationPlan": [
+              {
+                "field": "categoryId",
+                "entity": "Category",
+                "labelField": "name"
+              }
+            ]
+          },
+          "event": "FormOptionsLoaded",
+          "payload": {
+            "key": "categoryId",
+            "data": [
+              {
+                "id": "k1",
+                "name": "Books",
+                "team": "red"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "editing",
+            "entity": {
+              "relationsData": {
+                "categoryId": [
+                  {
+                    "value": "k1",
+                    "label": "Books",
+                    "scope": "red"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-read-leaves-the-options-as-they-were",
+      "config": {
+        "relationFields": [
+          {
+            "field": "categoryId",
+            "entity": "Category",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "editing",
+          "entity": {
+            "id": "",
+            "relationPlan": [
+              {
+                "field": "categoryId",
+                "entity": "Category",
+                "labelField": "name"
+              }
+            ]
+          },
+          "event": "FormOptionsFailed",
+          "payload": {
+            "key": "categoryId",
+            "error": "offline"
+          },
+          "expect": {
+            "fired": true,
+            "state": "editing",
+            "entity": {
+              "relationsData": {}
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

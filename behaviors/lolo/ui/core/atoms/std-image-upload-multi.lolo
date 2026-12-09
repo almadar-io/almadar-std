@@ -9,6 +9,12 @@ type StorageFile = { name : string, size : number, type : string, content : stri
 type StorageItem = { id : string, key : string, url : string, name : string, sizeBytes : number, mimeType : string }
 type StorageBatch = { files : [StorageFile]!, idx : number!, acl : string!, maxSize : number!, bucket : string!, items : [StorageItem]! }
 orbital UploadedImageOrbital {
+    type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
+
+    type DELETED = Event { id : string! } "The guarded row was deleted."
+
+    type DELETE_REFUSED = Event { id : string!, count : number! } "The guarded row was not deleted: dependent rows still point at it."
+
   uses Storage from "std/behaviors/std-storage"
     type UploadBatchFile = { name : string!, size : number, type : string, content : string }
 
@@ -135,10 +141,16 @@ orbital UploadedImageOrbital {
           gap: md
           type: stack
         })
+      DELETE -> browsing when @config.guardedDelete
+        (emit GUARDED_DELETE { entity: "UploadedImage", id: ?id })
       DELETE -> browsing
         (persist delete UploadedImage ?id {
           emit: { failure: UploadedImageDeleteFailed, success: UploadedImageDeleted }
         })
+      DELETED -> browsing
+        (emit UploadedImageDeleted { id: ?id })
+      DELETE_REFUSED -> browsing
+        (notify error "This cannot be deleted while other rows still point at it")
       REFETCH_PAGE -> loading
         (set @entity.page ?page)
         (fetch UploadedImage {
@@ -270,6 +282,12 @@ orbital UploadedImageOrbital {
     }
 
     emits {
+      GUARDED_DELETE -> external {
+        entity : string!
+        id : string!
+      }
+        @description "Asks the std-relation-guard trait composed for this entity to delete the row only when no dependent row points at it."
+        @tier "domain"
       STORAGE_UPLOAD_MANY -> external {
         acl : string
         bucket : string
@@ -325,6 +343,17 @@ orbital UploadedImageOrbital {
     }
 
     listens {
+      DELETED {
+        id : string!
+      }
+        @description "The guard deleted the row."
+        @tier "domain"
+      DELETE_REFUSED {
+        id : string!
+        count : number!
+      }
+        @description "The guard refused the delete: dependent rows still point at the row."
+        @tier "domain"
       REFETCH_PAGE {
         page : number!
       }
@@ -398,6 +427,10 @@ orbital UploadedImageOrbital {
     }
 
     config {
+      guardedDelete : boolean = false
+        @label "Is a delete checked against dependent rows?"
+        @description "false deletes the row at once. true sends GUARDED_DELETE { entity, id } and deletes only when the std-relation-guard trait the app composes for this entity (writeEntity, dependentEntity, dependentKeyField) answers DELETED; DELETE_REFUSED shows an error. Set it for an entity other entities point at; a delete is restricted only where the app composes a guard."
+        @tier "policy"
       pageSize : number = 50
         @label "How many images to fetch per page?"
         @description "Images fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
@@ -516,13 +549,13 @@ orbital UploadedImageOrbital {
       StorageCall.STORAGE_BATCH_DONE -> STORAGE_BATCH_NEXT
     }
   }
-  trait StorageGate = Storage.traits.StorageGate [program] {}
-  trait StorageCall = Storage.traits.StorageCall [program] {}
-  trait StorageSigner = Storage.traits.StorageSigner [program] {}
-  trait StorageKeyed = Storage.traits.StorageKeyed [program] {}
-  trait StorageHttp = Storage.traits.StorageHttp [program] {}
-  trait StorageTimeout = Storage.traits.StorageTimeout [program] {}
-  trait StorageRetry = Storage.traits.StorageRetry [program] {}
+  trait StorageGate = Storage.traits.StorageGate {}
+  trait StorageCall = Storage.traits.StorageCall {}
+  trait StorageSigner = Storage.traits.StorageSigner {}
+  trait StorageKeyed = Storage.traits.StorageKeyed {}
+  trait StorageHttp = Storage.traits.StorageHttp {}
+  trait StorageTimeout = Storage.traits.StorageTimeout {}
+  trait StorageRetry = Storage.traits.StorageRetry {}
 
   page "/uploadedimages/upload" as UploadedImageUploadPage -> UploadedImageUpload, StorageClient
 

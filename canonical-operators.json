@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-08T06:45:42.622Z",
+  "generated": "2026-12-09T05:18:14.970Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -102,6 +102,13 @@
     },
     "std-format": {
       "description": "Formatting utilities",
+      "target": [
+        "ts",
+        "rust"
+      ]
+    },
+    "std-entity": {
+      "description": "The program's declared entities",
       "target": [
         "ts",
         "rust"
@@ -5399,6 +5406,92 @@
       ],
       "docsSource": "generated"
     },
+    "browser/camera-capture": {
+      "category": "std-browser",
+      "minArity": 1,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "dataUrl": "string",
+          "mime": "string",
+          "width": "number",
+          "height": "number"
+        }
+      },
+      "description": "Take one photo with the device camera. The one argument is { facing, emit }: facing is user (front camera) or environment (rear camera). A browser opens the system camera through a file input with capture; a native host opens its camera. Resolves with { dataUrl, mime, width, height } through emit.success. Emits failure { error, kind } with kind unavailable (no camera), denied (permission refused) or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.",
+      "module": "browser",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "dataUrl": "string",
+            "mime": "string",
+            "width": "number",
+            "height": "number"
+          }
+        },
+        "failure": "camera"
+      },
+      "emitKeys": [
+        "success",
+        "failure",
+        "cancelled"
+      ],
+      "runsOn": "client",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "facing": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "user"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "environment"
+                  }
+                ]
+              },
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true,
+            "optional": [
+              "emit"
+            ]
+          },
+          "description": "The ask: { facing: \"user\" | \"environment\", emit: { success, failure, cancelled } }"
+        }
+      ],
+      "examples": [
+        "(browser/camera-capture {\"facing\":\"environment\",\"emit\":{\"success\":\"PHOTO_TAKEN\",\"failure\":\"PHOTO_FAILED\",\"cancelled\":\"PHOTO_CANCELLED\"}})"
+      ],
+      "docsSource": "generated"
+    },
     "browser/clipboard-read": {
       "category": "std-browser",
       "minArity": 0,
@@ -6010,6 +6103,92 @@
       ],
       "examples": [
         "(browser/read-file @payload.file {\"emit\":{\"success\":\"FILE_BYTES\",\"failure\":\"FILE_UNREADABLE\"}})"
+      ],
+      "docsSource": "generated"
+    },
+    "browser/scan-code": {
+      "category": "std-browser",
+      "minArity": 1,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "text": "string",
+          "format": "string"
+        }
+      },
+      "description": "Scan one code (QR or barcode) with the device camera. The one argument is { facing, formats, emit }: facing is user or environment; formats lists the code formats to read (for example qr_code, ean_13). A browser captures a photo through the system camera and decodes it with BarcodeDetector; a host without a detector emits failure kind unavailable. Resolves with { text, format } through emit.success. Emits failure { error, kind } with kind unavailable, denied or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.",
+      "module": "browser",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "text": "string",
+            "format": "string"
+          }
+        },
+        "failure": "camera"
+      },
+      "emitKeys": [
+        "success",
+        "failure",
+        "cancelled"
+      ],
+      "runsOn": "client",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "facing": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "user"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "environment"
+                  }
+                ]
+              },
+              "formats": {
+                "kind": "array",
+                "of": "string"
+              },
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true,
+            "optional": [
+              "emit"
+            ]
+          },
+          "description": "The ask: { facing: \"user\" | \"environment\", formats: [string], emit: { success, failure, cancelled } }"
+        }
+      ],
+      "examples": [
+        "(browser/scan-code {\"facing\":\"environment\",\"formats\":[\"qr_code\"],\"emit\":{\"success\":\"CODE_SCANNED\",\"failure\":\"SCAN_FAILED\",\"cancelled\":\"SCAN_CANCELLED\"}})"
       ],
       "docsSource": "generated"
     },
@@ -9654,6 +9833,45 @@
       ],
       "docsSource": "generated"
     },
+    "entity/relations": {
+      "category": "std-entity",
+      "minArity": 1,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "field": "string",
+            "entity": "string",
+            "cardinality": "string",
+            "display": "string"
+          }
+        }
+      },
+      "description": "The relation fields a declared entity has, in declaration order: { field, entity (the entity it points at), cardinality (one, many, many-to-one, one-to-many or many-to-many; one when none is declared), display (the field of the target its rows are shown by, empty when none is declared) }. Fails when the name is no declared entity",
+      "module": "entity",
+      "visual": {
+        "form": "block"
+      },
+      "failable": {
+        "unlessLiteral": [
+          0
+        ]
+      },
+      "evaluation": "strict",
+      "params": [
+        {
+          "name": "entity",
+          "type": "string",
+          "description": "The name of a declared entity"
+        }
+      ],
+      "examples": [
+        "(entity/relations \"Task\") // => [{ \"field\": \"assignee\", \"entity\": \"Staff\", \"cardinality\": \"one\", \"display\": \"name\" }]"
+      ],
+      "docsSource": "generated"
+    },
     "fetch": {
       "category": "effect",
       "minArity": 1,
@@ -12920,6 +13138,78 @@
       ],
       "examples": [
         "(hmac/sha 256 \"credential\" @config.signingKey \"what do ya want for nothing?\" \"hex\") // => \"5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843\" when the credential holds Jefe; [\"hmac/sha\", 384, \"bytes\", \"SmVmZQ==\", \"what do ya want for nothing?\", \"hex\"] signs under the bytes key Jefe"
+      ],
+      "docsSource": "generated"
+    },
+    "host/ask": {
+      "category": "std-browser",
+      "minArity": 2,
+      "maxArity": 3,
+      "returnType": {
+        "kind": "object",
+        "fields": {},
+        "open": true
+      },
+      "description": "The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.",
+      "module": "browser",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {},
+          "open": true
+        }
+      },
+      "runsOn": "client",
+      "params": [
+        {
+          "name": "contract",
+          "type": "string",
+          "description": "The declared contract name, a text literal"
+        },
+        {
+          "name": "payload",
+          "type": {
+            "kind": "object",
+            "fields": {},
+            "open": true
+          },
+          "description": "The ask payload, a record the contract declares"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Optional { key, emit: { success, failure } }",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(host/ask \"ClipboardWrite\" {\"text\":\"copied\"} {\"emit\":{\"success\":\"COPIED\",\"failure\":\"COPY_DENIED\"}})"
       ],
       "docsSource": "generated"
     },

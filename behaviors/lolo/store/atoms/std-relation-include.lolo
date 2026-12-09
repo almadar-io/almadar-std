@@ -1,6 +1,6 @@
 app std-relation-include [
   version: "1.0.0",
-  description: "std-relation-include — populates the rows a relation field points at into rows an app already holds. IncludeRows { rows } fetches the related entity's rows whose id appears in the rows' foreign-key field (a single id or a list of ids), then answers RowsIncluded { rows } with each row carrying its related row (to-one) or related rows (to-many) under `attachAs`. A row with no foreign key, or whose foreign key matches no related row, is returned unchanged. One trait per relation: compose one with relatedEntity, foreignKeyField and attachAs set; the inclusion is one explicit fetch, stated in the app, and the kernel reads no relation on its own. Depth is one level: a related row is attached as stored.",
+  description: "std-relation-include — populates the rows a relation field points at into rows an app already holds. IncludeRows { rows } fetches the related entity's rows whose id appears in the rows' foreign-key field (a single id or a list of ids), then answers RowsIncluded { rows } with each row carrying its related row (to-one) or related rows (to-many) under `attachAs`. A row with no foreign key, or whose foreign key matches no related row, is returned unchanged. One trait per relation: compose one with relatedEntity, foreignKeyField and attachAs set; the inclusion is one explicit fetch, stated in the app, and the kernel reads no relation on its own. Depth is one level: a related row is attached as stored. The second trait, RelationOptions, answers a picker: RELATION_OPTIONS_ASK { entity, labelField } fetches that entity's rows and answers RELATION_OPTIONS { entity, options } with one { id, label } per row (label read from labelField), or RELATION_OPTIONS_FAILED { entity, error }; a form binds its relation field's picker to that list. Compose: `uses std-relation-include`, then `trait Inc = RelationInclude.traits.RelationInclude -> Entity { config { relatedEntity, foreignKeyField, attachAs, toMany } listens { ... } }` and `trait Opts = RelationInclude.traits.RelationOptions -> Entity { config { relatedEntity } listens { ... } }`, one per relation (an ask answers only the trait whose relatedEntity it names).",
   egress: []
 ]
 ;; @capabilities "include related rows into fetched rows, to-one and to-many, one explicit fetch per relation"
@@ -8,6 +8,7 @@ app std-relation-include [
 type IncludeCell = string | number | boolean | [IncludeCell?] | Map string IncludeCell?
 type IncludeRow = Map string IncludeCell?
 type IncludeIds = [string]
+type RelationOption = { id : string!, label : string! }
 
 orbital RelationIncludeOrbital {
   type IncludeRows = Event { rows : [IncludeRow]! } "Rename via traitOverrides.events to the event that carries the fetched rows."
@@ -18,12 +19,24 @@ orbital RelationIncludeOrbital {
 
   type WantedCounted = Event { } "Internal: the related ids the held rows point at are known."
 
+  type RELATION_OPTIONS_ASK = Event { entity : string!, labelField : string! } "A picker asks for the options of a relation: the target entity and the field that labels each row."
+
+  type OptionsLoaded = Event { data : [IncludeRow]! } "Internal: the target entity's rows."
+
+  type OptionsFailed = Event { error : string, code : string } "Internal: the options fetch failed."
+
+  type RELATION_OPTIONS = Event { entity : string!, options : [RelationOption]! } "One { id, label } per row of the target entity."
+
+  type RELATION_OPTIONS_FAILED = Event { entity : string!, error : string! } "The target entity's rows could not be read."
+
   type RowsIncluded = Event { rows : [IncludeRow]! } "The held rows with their related rows attached."
 
   entity RelationIncludeRun [runtime] {
     id : string!
     pending : [IncludeRow] @intrinsic @description "Scratch: the rows being populated." = []
     wanted : [string] @intrinsic @description "Scratch: the related ids the pending rows point at." = []
+    optionsEntity : string @intrinsic @description "Scratch: the entity whose options are being listed." = ""
+    labelField : string @intrinsic @description "Scratch: the field each option's label is read from." = ""
   }
 
   trait RelationInclude -> RelationIncludeRun {
@@ -45,6 +58,7 @@ orbital RelationIncludeOrbital {
         (fetch @config.relatedEntity {
           emit: { failure: IncludeFailed, success: RelatedLoaded }
           filter: (array/includes @entity.wanted (object/get @entity id))
+          limit: (array/len @entity.wanted)
         })
       WantedCounted -> idle
         (emit RowsIncluded { rows: @entity.pending })
@@ -116,5 +130,69 @@ orbital RelationIncludeOrbital {
     }
   }
 
-  page "/relation-include" as RelationIncludePage -> RelationInclude
+  trait RelationOptions -> RelationIncludeRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RELATION_OPTIONS_ASK -> loading when (= ?entity @config.relatedEntity)
+        (set @entity.optionsEntity ?entity)
+        (set @entity.labelField ?labelField)
+        (fetch @config.relatedEntity {
+          emit: { failure: OptionsFailed, success: OptionsLoaded }
+        })
+    }
+
+    state loading {
+      INIT -> loading
+      OptionsLoaded -> idle
+        (emit RELATION_OPTIONS {
+          entity: @entity.optionsEntity
+          options: (array/map ?data (fn d { id: (default (as (object/get @d "id" "") string) ""), label: (default (as (object/get @d @entity.labelField "") string) "") }))
+        })
+      OptionsFailed -> idle
+        (emit RELATION_OPTIONS_FAILED { entity: @entity.optionsEntity, error: (if (validate/required ?error) ?error "Couldn't read the options") })
+    }
+
+    emits {
+      RELATION_OPTIONS -> external {
+        entity : string!
+        options : [RelationOption]!
+      }
+      RELATION_OPTIONS_FAILED -> external {
+        entity : string!
+        error : string!
+      }
+      OptionsLoaded {
+        data : [IncludeRow]!
+      }
+      OptionsFailed {
+        error : string
+        code : string
+      }
+    }
+
+    listens {
+      RELATION_OPTIONS_ASK {
+        entity : string!
+        labelField : string!
+      }
+      OptionsLoaded {
+        data : [IncludeRow]!
+      }
+      OptionsFailed {
+        error : string
+        code : string
+      }
+    }
+
+    config {
+      relatedEntity : entity = RelationIncludeRun
+        @label "Related entity"
+        @description "Entity whose rows are the options; an ask naming another entity is left to the trait composed for it."
+        @tier "internal"
+    }
+  }
+
+  page "/relation-include" as RelationIncludePage -> RelationInclude, RelationOptions
 }

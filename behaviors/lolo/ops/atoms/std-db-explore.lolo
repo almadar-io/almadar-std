@@ -35,7 +35,7 @@ orbital DbExploreOrbital {
     healthDueAt : instant? = null
   }
 
-  trait DbExplore -> DbExploreRun [program] {
+  trait DbExplore -> DbExploreRun {
     config {
       urlBase : string = "postgres://postgres@postgres.example.test:5432/"
         @label "Server URL"
@@ -225,7 +225,7 @@ orbital DbExploreOrbital {
     }
   }
 
-  trait PostgresClient = Pg.traits.PostgresClient [program] {
+  trait PostgresClient = Pg.traits.PostgresClient {
     listens {
       DbExplore.PG_QUERY -> PG_QUERY
       PG_QUERY -> input {
@@ -259,7 +259,7 @@ orbital DbExploreOrbital {
       }
     }
   }
-  trait PostgresSession = Pg.traits.PostgresSession [program] {
+  trait PostgresSession = Pg.traits.PostgresSession {
     config {
       host: "postgres.example.test"
       port: 5432
@@ -269,8 +269,8 @@ orbital DbExploreOrbital {
       readOnly: true
     }
   }
-  trait PostgresReplyTimer = Pg.traits.PostgresReplyTimer [program] {}
-  trait PostgresGuard = Pg.traits.PostgresGuard [program] {}
+  trait PostgresReplyTimer = Pg.traits.PostgresReplyTimer {}
+  trait PostgresGuard = Pg.traits.PostgresGuard {}
 
   page boot as DbExploreStart -> DbExplore, PostgresClient, PostgresSession, PostgresReplyTimer, PostgresGuard
 }

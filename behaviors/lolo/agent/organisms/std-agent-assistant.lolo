@@ -254,14 +254,6 @@ orbital AgentAssistantOrbital {
       AssistantLlm.LLM_SUMMARIZE_RESULT -> ContextSummarized
       AssistantLlm.LLM_FAILED -> ContextSummarizeFailed when (= ?key "agent-context")
       AssistantLlm.LLM_USAGE_REPORTED -> UsageReported
-      ContextSummarized {
-        summary : string!
-        keyPoints : [string]!
-      }
-      ContextSummarizeFailed {
-        code : string
-        message : string!
-      }
     }
   }
 
@@ -408,15 +400,6 @@ orbital AgentAssistantOrbital {
       *.ASSISTANT_MEMORIES_REQUESTED -> LIST
       AssistantLlm.LLM_EMBED_RESULT -> MemoryEmbedded
       AssistantLlm.LLM_FAILED -> MemoryEmbedFailed
-      MemoryEmbedded {
-        embeddings : [[number]]
-        key : string
-      }
-      MemoryEmbedFailed {
-        code : string
-        message : string!
-        key : string
-      }
     }
   }
 
@@ -429,15 +412,6 @@ orbital AgentAssistantOrbital {
       AssistantMemory.RECALLED -> ExchangeRecalled
       AssistantLlm.LLM_EMBED_RESULT -> MemoryEmbedded
       AssistantLlm.LLM_FAILED -> MemoryEmbedFailed
-      MemoryEmbedded {
-        embeddings : [[number]]
-        key : string
-      }
-      MemoryEmbedFailed {
-        code : string
-        message : string!
-        key : string
-      }
     }
   }
 
@@ -472,29 +446,10 @@ orbital AgentAssistantOrbital {
       AssistantLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
       AssistantLlm.LLM_FAILED -> ToolsFailed
       AssistantLlm.LLM_CANCELLED -> ToolsCancelled
-      ToolsRequested {
-        session : string!
-        calls : [ToolCall]!
-      }
-      ToolsStep {
-        activity : AgentActivity!
-      }
-      ToolsReplied {
-        reply : string!
-        steps : [AgentActivity]!
-        usage : AgentUsage!
-      }
-      ToolsFailed {
-        code : string
-        message : string!
-      }
-      ToolsCancelled {
-        key : string!
-      }
     }
   }
 
-  trait AgentSignIn = Identity.traits.AgentSignIn [program] {
+  trait AgentSignIn = Identity.traits.AgentSignIn {
     config {
       subject: @config.agentSubject
       publicKeyX: @config.agentPublicKeyX
@@ -502,7 +457,7 @@ orbital AgentAssistantOrbital {
     }
   }
 
-  trait AgentBinding = Identity.traits.AgentBinding [program] { }
+  trait AgentBinding = Identity.traits.AgentBinding { }
 
   trait AssistantIdentity = Identity.traits.AgentIdentity {
     config {

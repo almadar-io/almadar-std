@@ -123,7 +123,7 @@ orbital LearnGenerateOrbital {
     status : "idle" | "listing" | "sourcing" | "choosing" | "filling" | "done" | "failed" = idle
   }
 
-  trait LearnGenerate -> LearnGeneration [program] {
+  trait LearnGenerate -> LearnGeneration {
     config {
       toolRoles : [string]!
         @label "Who may use the assistant's tools"
@@ -385,7 +385,7 @@ orbital LearnGenerateOrbital {
     }
   }
 
-  trait LearnGenerateTools = ToolLoop.traits.AgentToolLoop [program] {
+  trait LearnGenerateTools = ToolLoop.traits.AgentToolLoop {
     config {
       quiet: true
       maxSteps: 4
@@ -419,7 +419,7 @@ orbital LearnGenerateOrbital {
     }
   }
 
-  trait LearnGenerateLlm = Llm.traits.LlmClient [program] {
+  trait LearnGenerateLlm = Llm.traits.LlmClient {
     listens {
       LearnGenerateTools.LLM_CALL_TOOLS -> LLM_CALL_TOOLS
       LearnGenerateTools.LLM_TOOLS_ANSWERED -> LLM_TOOLS_ANSWERED
@@ -431,7 +431,7 @@ orbital LearnGenerateOrbital {
     }
   }
 
-  trait LearnChatRequest = Req.traits.HttpRequest [program] {
+  trait LearnChatRequest = Req.traits.HttpRequest {
     listens {
       LearnChatRequestDelay.ELAPSED -> RETRY_ELAPSED
       LearnChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -442,27 +442,27 @@ orbital LearnGenerateOrbital {
     }
   }
 
-  trait LearnChatRequestDelay = Req.traits.RequestDelay [program] {
+  trait LearnChatRequestDelay = Req.traits.RequestDelay {
     listens {
       LearnChatRequest.RETRY_WAIT -> START
       LearnChatRequest.RETRY_STOP -> CANCEL
     }
   }
 
-  trait LearnChatRequestDeadline = Req.traits.RequestDeadline [program] {
+  trait LearnChatRequestDeadline = Req.traits.RequestDeadline {
     listens {
       LearnChatRequest.TIMEOUT_START -> START
       LearnChatRequest.TIMEOUT_STOP -> CANCEL
     }
   }
 
-  trait LearnChatHttpFrame = Frame.traits.HttpFrame [program] {
+  trait LearnChatHttpFrame = Frame.traits.HttpFrame {
     listens {
       LearnChatHttp.HC_FRAME -> FRAME_RUN
     }
   }
 
-  trait LearnChatHttp = Http.traits.HttpClient [program] {
+  trait LearnChatHttp = Http.traits.HttpClient {
     config {
       host: "api.openai.com"
       port: 443

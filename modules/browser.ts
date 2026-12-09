@@ -30,6 +30,14 @@ const PUSH_SUBSCRIPTION: OperatorTypeRef = union(
   shape({ kind: lit('apns'), token: STRING }),
 );
 
+const CAMERA_FACING: OperatorTypeRef = union(lit('user'), lit('environment'));
+
+const CAMERA_EMIT = openShape({ success: EVENT_KEY, failure: EVENT_KEY, cancelled: EVENT_KEY });
+
+const CAMERA_CAPTURE_PRODUCES = shape({ dataUrl: STRING, mime: STRING, width: NUMBER, height: NUMBER });
+
+const SCAN_CODE_PRODUCES = shape({ text: STRING, format: STRING });
+
 const PROMPT_PRODUCES = shape({ reply: STRING, key: nullable(STRING) });
 
 const EMBED_PRODUCES = shape({ embeddings: list(list(NUMBER)), key: nullable(STRING) });
@@ -148,6 +156,27 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     },
     example: '["browser/clipboard-write", "https://example.com/invite/abc", { "emit": { "success": "COPIED", "failure": "COPY_DENIED" } }]',
   },
+  'host/ask': {
+    module: 'browser',
+    category: 'std-browser',
+    minArity: 2,
+    maxArity: 3,
+    description:
+      'The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.',
+    hasSideEffects: true,
+    runsOn: 'client',
+    returnType: openShape({}),
+    params: [
+      { name: 'contract', type: 'string', description: 'The declared contract name, a text literal' },
+      { name: 'payload', type: openShape({}), description: 'The ask payload, a record the contract declares' },
+      { name: 'options', type: MODEL_OPTIONS, description: 'Optional { key, emit: { success, failure } }', optional: true },
+    ],
+    effect: {
+      kind: 'custom',
+      produces: openShape({}),
+    },
+    example: '["host/ask", "ClipboardWrite", { "text": "copied" }, { "emit": { "success": "COPIED", "failure": "COPY_DENIED" } }]',
+  },
   'browser/push-subscribe': {
     module: 'browser',
     category: 'std-browser',
@@ -160,6 +189,48 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     returnType: PUSH_SUBSCRIPTION,
     effect: { kind: 'custom', produces: PUSH_SUBSCRIPTION },
     example: '["browser/push-subscribe", { "emit": { "success": "PUSH_SUBSCRIBED", "failure": "PUSH_SUBSCRIBE_FAILED" } }]',
+  },
+  'browser/camera-capture': {
+    module: 'browser',
+    emitKeys: ['success', 'failure', 'cancelled'],
+    category: 'std-browser',
+    minArity: 1,
+    maxArity: 1,
+    description:
+      'Take one photo with the device camera. The one argument is { facing, emit }: facing is user (front camera) or environment (rear camera). A browser opens the system camera through a file input with capture; a native host opens its camera. Resolves with { dataUrl, mime, width, height } through emit.success. Emits failure { error, kind } with kind unavailable (no camera), denied (permission refused) or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.',
+    hasSideEffects: true,
+    runsOn: 'client',
+    returnType: CAMERA_CAPTURE_PRODUCES,
+    params: [
+      {
+        name: 'options',
+        type: { ...openShape({ facing: CAMERA_FACING, emit: CAMERA_EMIT }), optional: ['emit'] },
+        description: 'The ask: { facing: "user" | "environment", emit: { success, failure, cancelled } }',
+      },
+    ],
+    effect: { kind: 'custom', produces: CAMERA_CAPTURE_PRODUCES, failure: 'camera' },
+    example: '["browser/camera-capture", { "facing": "environment", "emit": { "success": "PHOTO_TAKEN", "failure": "PHOTO_FAILED", "cancelled": "PHOTO_CANCELLED" } }]',
+  },
+  'browser/scan-code': {
+    module: 'browser',
+    emitKeys: ['success', 'failure', 'cancelled'],
+    category: 'std-browser',
+    minArity: 1,
+    maxArity: 1,
+    description:
+      'Scan one code (QR or barcode) with the device camera. The one argument is { facing, formats, emit }: facing is user or environment; formats lists the code formats to read (for example qr_code, ean_13). A browser captures a photo through the system camera and decodes it with BarcodeDetector; a host without a detector emits failure kind unavailable. Resolves with { text, format } through emit.success. Emits failure { error, kind } with kind unavailable, denied or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.',
+    hasSideEffects: true,
+    runsOn: 'client',
+    returnType: SCAN_CODE_PRODUCES,
+    params: [
+      {
+        name: 'options',
+        type: { ...openShape({ facing: CAMERA_FACING, formats: list(STRING), emit: CAMERA_EMIT }), optional: ['emit'] },
+        description: 'The ask: { facing: "user" | "environment", formats: [string], emit: { success, failure, cancelled } }',
+      },
+    ],
+    effect: { kind: 'custom', produces: SCAN_CODE_PRODUCES, failure: 'camera' },
+    example: '["browser/scan-code", { "facing": "environment", "formats": ["qr_code"], "emit": { "success": "CODE_SCANNED", "failure": "SCAN_FAILED", "cancelled": "SCAN_CANCELLED" } }]',
   },
   'browser/geolocation-current': {
     module: 'browser',

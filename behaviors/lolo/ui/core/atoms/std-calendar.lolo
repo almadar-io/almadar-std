@@ -9,13 +9,20 @@ type FilterSpec = { field : string!, label : string, options : [string], optionL
 type CalendarFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | body | caption | badge | small | progress, icon : string, format : date | currency | number | boolean | percent }
 type CalendarEventRelatedRow = { id : string! }
 orbital CalendarEventOrbital {
+    type IncludeRows = Event { rows : [CalendarEvent]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+    type RowsIncluded = Event { rows : [CalendarEvent]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
     type CalendarEventLoaded = Event { data : [CalendarEvent]!, totalCount : number! } "Fired when CalendarEvent finishes loading; payload.data holds the events"
+
+    type CalendarEventLoadedFetched = Event { data : [CalendarEvent]!, totalCount : number! } "Internal: the rows as the store read them, before any relation is attached."
 
     type CalendarEventLoadFailed = Event { error : string, code : string } "Fired when CalendarEvent fails to load"
 
     type CalendarEventRelatedLoaded = Event { data : [CalendarEventRelatedRow]!, totalCount : number! } "Related rows whose text matches the query loaded"
 
   entity CalendarEvent [runtime] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     id : string!
     name : string! @description "event title shown on the calendar" @synonyms "title, label, summary, subject"
     description : string @description "event details or notes" @synonyms "details, notes, body, summary"
@@ -37,8 +44,7 @@ orbital CalendarEventOrbital {
         (set @entity.weekAnchor (time/now))
         (set @entity.calendarParentId (default ?id ""))
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id ""))))
         })
@@ -47,11 +53,17 @@ orbital CalendarEventOrbital {
         (emit CalendarEventLoadFailed { error: (str/concat @config.relatedEntity " has " ?totalCount " rows matching the search, over the relatedMaxRows cap of " @config.relatedMaxRows), code: "CALENDAR_RELATED_OVER_CAP" })
       CalendarEventRelatedLoaded -> loading
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (if (not (validate/required @config.searchRelation)) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))))
         })
+      CalendarEventLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (emit IncludeRows { rows: ?data })
+      CalendarEventLoadedFetched -> loading
+        (emit CalendarEventLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (emit CalendarEventLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       CalendarEventLoaded -> loading when (> ?totalCount (array/len ?data))
         (emit CalendarEventLoadFailed { error: (str/concat "CalendarEvent has " ?totalCount " events, over the maxRows cap of " @config.maxRows), code: "CALENDAR_OVER_CAP" })
       CalendarEventLoaded -> month-view
@@ -95,8 +107,7 @@ orbital CalendarEventOrbital {
       INIT -> loading
         (set @entity.calendarParentId (default ?id ""))
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id ""))))
         })
@@ -106,24 +117,21 @@ orbital CalendarEventOrbital {
         ;; filter reads the candidate ROW's configured start column — never a
         ;; hardcoded `date`, which retargeted consumers (startField=startTime) lack
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (let ((t (as (object/get @entity @config.startField) CalendarInstant))) (and (validate/required @t) (time/isAfter @t (if (= ?value week) (time/subtract (time/now) 1 week) (if (= ?value "3months") (time/subtract (time/now) 3 month) (if (= ?value year) (time/subtract (time/now) 1 year) (time/subtract (time/now) 1 month))))))))
         })
       CALENDAR_PREV_WEEK -> loading
         (set @entity.weekAnchor (if (= @entity.weekAnchor null) (time/now) (time/subtract @entity.weekAnchor 1 week)))
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId)))
         })
       CALENDAR_NEXT_WEEK -> loading
         (set @entity.weekAnchor (if (= @entity.weekAnchor null) (time/now) (time/add @entity.weekAnchor 1 week)))
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId)))
         })
@@ -133,8 +141,7 @@ orbital CalendarEventOrbital {
       ;; repaint here would flicker the toolbar's search-input every keystroke.
       REFETCH_QUERY -> loading when (or (not (validate/required @config.searchRelation)) (= ?searchTerm ""))
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           ;; no search field means nothing matches the term
           filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))))
@@ -147,8 +154,7 @@ orbital CalendarEventOrbital {
         })
       REFETCH_FILTER -> loading
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (or (= ?value "") (= (object/get @entity ?field) ?value)))
         })
@@ -158,8 +164,7 @@ orbital CalendarEventOrbital {
       INIT -> loading
         (set @entity.calendarParentId (default ?id ""))
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id ""))))
         })
@@ -168,8 +173,7 @@ orbital CalendarEventOrbital {
       ;; delivers it, so the affordance must target a first-class user event
       RETRY -> loading
         (fetch CalendarEvent {
-          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoaded }
-          include: @config.include
+          emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId)))
         })
@@ -177,6 +181,13 @@ orbital CalendarEventOrbital {
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [CalendarEvent]!
+      }
+      CalendarEventLoadedFetched {
+        data : [CalendarEvent]!
+        totalCount : number!
+      }
       CalendarEventRelatedLoaded
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
@@ -199,6 +210,13 @@ orbital CalendarEventOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [CalendarEvent]!
+      }
+      CalendarEventLoadedFetched {
+        data : [CalendarEvent]!
+        totalCount : number!
+      }
       INIT {
         id : string
       }
@@ -289,9 +307,9 @@ orbital CalendarEventOrbital {
         @description "Row field descriptors for the 'Upcoming Events' data-list under calendarLook='month'. Rebound hosts must override this — it is a literal entity[field.name] lookup, unlike titleBinding/timeBinding/descriptionBinding (expression bindings), so it does not follow a rebind automatically."
         @synonyms "upcoming events columns, month view fields, event list columns"
         @tier "presentation"
-      include : [string] = []
-        @label "Which relation fields to hydrate?"
-        @description "Entity relation field names to hydrate on fetch (e.g. a `category : Category` field named `category`), so chip bindings can use dot-paths like @item.category.name. Empty = no hydration, the default."
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
         @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
         @tier "internal"
       startField : field @entity = date

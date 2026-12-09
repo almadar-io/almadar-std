@@ -4,9 +4,10 @@ app std-orb-lint-event-wiring [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-event-wiring - the `orb lint event-wiring <file>` command, the port of validate_event_wiring (circuit/cross_orbital/event_wiring.rs): ORB_X_ORPHAN_LISTENER (a source-scoped listen, not external, not a wildcard or cross-orbital source and not of an event the kernel delivers itself (the bus-excluded lifecycle events, e.g. `$MOUNT`), whose event no trait emits, produces or handles: the declared emits and top-level emit effects of a trait, std-orb-produced-events' effect-tree productions, and every transition trigger), ORB_X_UNUSED_EMISSION (an emitted event nothing listens for and no trait handles, classified by std-orb-fired-events as a rendered dead control, a programmatic broadcast, an undecidable runtime-bound name or a stale declaration, with the exemptions for external scope, call-site emitsScope, config-knob offers and the unexercised offers of imported traits) and ORB_EMIT_UNROUTED_TO_HANDLER (a sibling trait with an arm for an event another trait fires, with no listens route delivering it, unless another trait routes that emission and the handler is wired by source-scoped routes of its own, so the composer stated what it hears). Each finding carries the Rust path, message and suggestion (status 500, exit 1). Clean answers `lint event-wiring: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-event-wiring - the `orb lint event-wiring <file>` command, the port of validate_event_wiring (circuit/cross_orbital/event_wiring.rs): ORB_X_ORPHAN_LISTENER (a source-scoped listen, not external, not a wildcard or cross-orbital source and not of an event the kernel delivers itself (the bus-excluded lifecycle events, e.g. `$MOUNT`), whose event no trait emits, produces or handles: the declared emits and top-level emit effects of a trait, std-orb-produced-events' effect-tree productions, and every transition trigger), ORB_X_UNUSED_EMISSION (an emitted event nothing listens for and no trait handles, classified by std-orb-fired-events as a rendered dead control, a programmatic broadcast, an undecidable runtime-bound name or a stale declaration, with the exemptions for external scope, call-site emitsScope, config-knob offers and the unexercised offers of imported traits) and ORB_EMIT_UNROUTED_TO_HANDLER (a sibling trait with an arm for an event (an arm that can fire under this composition, per std-orb-fired-events' arms) another trait fires, with no listens route delivering it, unless another trait routes that emission and the handler is wired by source-scoped routes of its own, so the composer stated what it hears). Each finding carries the Rust path, message and suggestion (status 500, exit 1). Clean answers `lint event-wiring: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-event-wiring"
+type EwArms = Map string [string]
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type EwNode = string | number | boolean | [EwNode?] | Map string EwNode?
@@ -50,6 +51,9 @@ orbital OrbLintEventWiringOrbital {
     producedScope : string = "<r>"
     byControl : Map string [string] = {}
     byEffect : Map string [string] = {}
+    arms : EwArms = {}
+    haveArms : boolean = false
+    liveEffect : EwArms = {}
     pControl : Map string [string] = {}
     pEffect : Map string [string] = {}
     names : [string] = []
@@ -59,7 +63,7 @@ orbital OrbLintEventWiringOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintEventWiring -> OrbLintEventWiringRun [program] {
+  trait OrbLintEventWiring -> OrbLintEventWiringRun {
     initial: ready
 
     state ready {
@@ -72,6 +76,9 @@ orbital OrbLintEventWiringOrbital {
       FIRED_HEARD -> ready
         (set @entity.byControl @payload.byControl)
         (set @entity.byEffect @payload.byEffect)
+        (set @entity.arms (default ?arms @entity.arms))
+        (set @entity.haveArms (validate/required ?arms))
+        (set @entity.liveEffect (default ?liveEffect @entity.byEffect))
         (set @entity.firedScope @payload.scope)
         (emit LINT_TRY { })
       PRODUCED_HEARD -> ready
@@ -252,7 +259,7 @@ orbital OrbLintEventWiringOrbital {
                       (array/flatten (array/map @orbitals (fn o
                         (let ((on (object/get @o "name" "")))
                           (let ((gs : [EwRec] (object/get @byOrb @on @norec)))
-                            (let ((fmap : EwStrMap (default (object/fromEntries (array/map @gs (fn r [(object/get @r "n"), (array/unique (array/concat (array/filter (object/get @r "fe") (fn e (array/includes (object/get @be (object/get @r "n") @nos) @e))) (object/get @r "ae")))]))) {})))
+                            (let ((fmap : EwStrMap (default (object/fromEntries (array/map @gs (fn r [(object/get @r "n"), (array/unique (array/concat (array/filter (object/get @r "fe") (fn e (array/includes (object/get @entity.liveEffect (object/get @r "n") @nos) @e))) (object/get @r "ae")))]))) {})))
                               (array/flatten (array/map @gs (fn em
                                 (let ((en (object/get @em "n")))
                                   (array/flatten (array/map (array/sort (object/get @fmap @en @nos)) (fn ev
@@ -260,7 +267,7 @@ orbital OrbLintEventWiringOrbital {
                                       (array/flatten (array/map @gs (fn h
                                         (let ((hn (object/get @h "n")))
                                           (let ((bothSelf (and (array/includes (object/get @em "te") @ev) (array/includes (object/get @fmap @hn @nos) @ev))))
-                                            (if (or (= @hn @en) (not (array/includes (object/get @h "te") @ev)) @bothSelf) []
+                                            (if (or (= @hn @en) (not (array/includes (object/get @h "te") @ev)) (and @entity.haveArms (not (array/includes (object/get @entity.arms @hn @nos) @ev))) @bothSelf) []
                                               (let ((aud (array/some (object/get @h "ls") (fn l (and (= (object/get @l "trig") @ev) (or (= (object/get @l "kind") "trait") (= (object/get @l "kind") "orbital"))))))
                                                     (selfFed (array/includes (object/get @bc @hn @nos) @ev)))
                                                 (if (or (array/some (object/get @h "ls") (fn l (and (= (object/get @l "event") @ev) (or (= (object/get @l "kind") "") (= (object/get @l "kind") "any") (and (= (object/get @l "kind") "trait") (= (object/get @l "st") @en)) (and (= (object/get @l "kind") "orbital") (= (object/get @l "so") @on) (= (object/get @l "st") @en))))))
@@ -290,7 +297,7 @@ orbital OrbLintEventWiringOrbital {
       LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : EwProgram!  scope : string! }
         @description "The lint input: the file read, its language decided and the program lowered."
       OrbLintInput.LINT_INPUT -> LINT_INPUT
-      FIRED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]! }
+      FIRED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]!  arms : EwArms?  liveEffect : EwArms? }
         @description "std-orb-fired-events' FIRED_EVENTS: the events each trait's controls and effects fire."
       PRODUCED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]! }
         @description "std-orb-produced-events' PRODUCED_EVENTS: the events each trait's effect trees produce."
@@ -365,7 +372,7 @@ orbital OrbLintEventWiringOrbital {
     }
   }
 
-  trait OrbFiredEvents = Fired.traits.OrbFiredEvents [program] {
+  trait OrbFiredEvents = Fired.traits.OrbFiredEvents {
     listens {
       FIRED_PROPS_HEARD { names : [string]!  maps : [string]!  listens : Map string [string]! }
         @description "std-orb-lint-input's LINT_EVENT_PROPS: the event-bearing prop names of the installed pattern registry."
@@ -381,7 +388,7 @@ orbital OrbLintEventWiringOrbital {
       OrbLintInput.LINT_INPUT -> FIRED_INPUT_HEARD
     }
   }
-  trait OrbProducedEvents = Produced.traits.OrbProducedEvents [program] {
+  trait OrbProducedEvents = Produced.traits.OrbProducedEvents {
     listens {
       PRODUCED_SEMANTICS_HEARD { functions : [string]! }
         @description "std-orb-lint-input's LINT_OPERATOR_SEMANTICS: the function-returning operators."
@@ -400,11 +407,11 @@ orbital OrbLintEventWiringOrbital {
       OrbLintInput.LINT_INPUT -> PRODUCED_INPUT_HEARD
     }
   }
-  trait Versions = Input.traits.Versions [program] {
+  trait Versions = Input.traits.Versions {
   }
-  trait Packs = Input.traits.Packs [program] {
+  trait Packs = Input.traits.Packs {
   }
-  trait OrbLintInput = Input.traits.OrbLintInput [program] {
+  trait OrbLintInput = Input.traits.OrbLintInput {
     listens {
       OrbLintEventWiringCli.LINT_REQUEST -> LINT_REQUEST
       LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }

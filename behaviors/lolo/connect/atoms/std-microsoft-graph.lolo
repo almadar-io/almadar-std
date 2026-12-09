@@ -42,14 +42,14 @@ orbital GraphOrbital {
     retrying : boolean @description "True while the request in flight runs under std-retry." = false
   }
 
-  trait GraphKeyed = Keyed.traits.HttpKeyed [program] {
+  trait GraphKeyed = Keyed.traits.HttpKeyed {
     listens {
       GraphCall.GRAPH_HTTP_SEND -> HTTP_SEND
       GraphKeyed.DELIVERY_REJECTED -> KEY_REFUSED
     }
   }
 
-  trait GraphHttp = Keyed.traits.KeyedHttp [program] {
+  trait GraphHttp = Keyed.traits.KeyedHttp {
     config {
       host: "graph.microsoft.com"
       port: 443
@@ -66,7 +66,7 @@ orbital GraphOrbital {
   }
 
   ;; reads retry on 1xx, 408, 429, 5xx and on a timeout or transport failure; a write (draft, send, event) is never retried so it does not happen twice
-  trait GraphRetry = Retry.traits.Retry [program] {
+  trait GraphRetry = Retry.traits.Retry {
     config {
       maxAttempts: 4
       baseDelayMs: 100
@@ -81,7 +81,7 @@ orbital GraphOrbital {
     }
   }
 
-  trait GraphClient -> GraphRequest [program] {
+  trait GraphClient -> GraphRequest {
     initial: idle
 
     state idle {
@@ -190,7 +190,7 @@ orbital GraphOrbital {
     }
   }
 
-  trait GraphCall -> GraphRequest [program] {
+  trait GraphCall -> GraphRequest {
     initial: idle
 
     state idle {

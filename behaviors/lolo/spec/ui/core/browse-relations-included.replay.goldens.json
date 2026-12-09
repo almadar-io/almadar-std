@@ -1,0 +1,83 @@
+{
+ "atom": "../ui/core/atoms/std-browse.lolo",
+ "note": "Fetched rows go to IncludeRows only when config.relationsIncluded says the app composed std-relation-include; otherwise they paint as read.",
+ "cases": [
+  {
+   "id": "included-rows-are-handed-to-the-relation-includes",
+   "config": {
+    "relationsIncluded": true
+   },
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoadedFetched",
+     "payload": {
+      "data": [
+       {
+        "id": "r1",
+        "name": "A"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.fetchedTotal"
+       },
+       {
+        "type": "emit",
+        "arg0": "IncludeRows"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-without-relations-included-the-rows-paint-as-read",
+   "config": {},
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoadedFetched",
+     "payload": {
+      "data": [
+       {
+        "id": "r1",
+        "name": "A"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "effects": [
+       {
+        "type": "emit",
+        "arg0": "BrowseItemLoaded"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "trait": "BrowseItemBrowse"
+}
