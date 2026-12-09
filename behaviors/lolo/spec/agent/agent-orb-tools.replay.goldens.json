@@ -272,6 +272,234 @@
           }
         }
       ]
+    },
+    {
+      "id": "read-behavior-with-lines-keeps-the-range-and-asks-the-lookup-for-the-source",
+      "steps": [
+        {
+          "event": "ORB_READ_BEHAVIOR",
+          "from": "ready",
+          "entity": {
+            "callId": "c7"
+          },
+          "payload": {
+            "spec": "std/behaviors/std-delay",
+            "from": 2,
+            "to": 4
+          },
+          "expect": {
+            "state": "waiting",
+            "entity": {
+              "fromLine": 2,
+              "toLine": 4
+            },
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "c7",
+                  "tool": "read_behavior",
+                  "args": {
+                    "spec": "std/behaviors/std-delay"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-ranged-read-answers-the-path-the-line-count-and-the-numbered-lines",
+      "steps": [
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "entity": {
+            "callId": "c7",
+            "fromLine": 2,
+            "toLine": 4
+          },
+          "payload": {
+            "key": "c7",
+            "result": {
+              "path": "/p/std-delay.lolo",
+              "source": "app x [\n  version: \"1\"\n]\nline4\nline5"
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c7",
+                  "result": "/p/std-delay.lolo (5 lines)\n2:   version: \"1\"\n3: ]\n4: line4"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-range-past-the-end-answers-up-to-the-last-line",
+      "steps": [
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "entity": {
+            "callId": "c7",
+            "fromLine": 4,
+            "toLine": 99
+          },
+          "payload": {
+            "key": "c7",
+            "result": {
+              "path": "/p/std-delay.lolo",
+              "source": "app x [\n  version: \"1\"\n]\nline4\nline5"
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c7",
+                  "result": "/p/std-delay.lolo (5 lines)\n4: line4\n5: line5"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-read-without-a-range-answers-the-whole-json-as-before",
+      "steps": [
+        {
+          "event": "ORB_READ_BEHAVIOR",
+          "from": "ready",
+          "entity": {
+            "callId": "c8",
+            "fromLine": 2,
+            "toLine": 4
+          },
+          "payload": {
+            "spec": "std/behaviors/std-delay"
+          },
+          "expect": {
+            "state": "waiting",
+            "entity": {
+              "fromLine": 0,
+              "toLine": 0
+            }
+          }
+        },
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "payload": {
+            "key": "c8",
+            "result": {
+              "path": "/p/a.lolo",
+              "source": "x"
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c8",
+                  "result": "{\"path\":\"/p/a.lolo\",\"source\":\"x\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-working-directory-set-by-the-composer-rides-every-lookup",
+      "steps": [
+        {
+          "event": "ORB_TOOLS_CWD",
+          "from": "ready",
+          "entity": {
+            "callId": ""
+          },
+          "payload": {
+            "cwd": "/work"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cwd": "/work"
+            }
+          }
+        },
+        {
+          "event": "ORB_READ_BEHAVIOR",
+          "from": "ready",
+          "entity": {
+            "callId": "c9",
+            "cwd": "/work"
+          },
+          "payload": {
+            "spec": "std/behaviors/std-delay"
+          },
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "c9",
+                  "tool": "read_behavior",
+                  "args": {
+                    "spec": "std/behaviors/std-delay"
+                  },
+                  "cwd": "/work"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-no-working-directory-set-the-lookup-gets-an-empty-one",
+      "steps": [
+        {
+          "event": "ORB_READ_BEHAVIOR",
+          "from": "ready",
+          "entity": {
+            "callId": "c10"
+          },
+          "payload": {
+            "spec": "std/behaviors/std-delay"
+          },
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "c10",
+                  "tool": "read_behavior",
+                  "args": {
+                    "spec": "std/behaviors/std-delay"
+                  },
+                  "cwd": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

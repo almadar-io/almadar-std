@@ -1,0 +1,59 @@
+app std-identity [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  inbound: ["personas", "persona-sign-in"],
+  egress: ["http://127.0.0.1:9099"],
+  description: "std-identity — the people who sign in to an app (name, email, role) and an Account page that shows the signed-in person their own details. In development (FIREBASE_AUTH_EMULATOR_HOST set to the local Auth emulator) the rows are the dev personas, listed and signed in through std-dev-personas at the hooks personas and persona-sign-in; an importing program restates the inbound and egress lines; the env grant travels with the orbital. The one shared identity every app imports under its own noun: Customer, Member, Student, Patient."
+]
+;; @capabilities "signed-in user, user account, my account, profile details, app users and roles"
+orbital IdentityOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"]] {
+  uses Browse from "std/behaviors/std-browse"
+  uses Personas from "std/behaviors/std-dev-personas"
+
+  entity Person [persistent: people, identity] {
+    @create none "The identity row: the sign-in persist writes it before the viewer has a role, so no creator check can hold."
+    @read (!= @user.role "anonymous")
+    id : string!
+    name : string! @description "The person's display name." @synonyms "full name, display name, user name" @mock "Maya Chen, Diego Alvarez, Priya Nair, Tom Becker, Aisha Bello, Lena Novak"
+    email : email @description "The address the person signs in with." @synonyms "email address, login, contact" @mock "maya@example.com, diego@example.com, priya@example.com, tom@example.com, aisha@example.com, lena@example.com"
+    role : string @description "What this person may do in the app." @synonyms "access level, permission, user type" = "member"
+  }
+
+  trait MyAccount = Browse.traits.BrowseItemBrowse -> Person {
+    config {
+      browseLook: feed
+      scopeField: id
+      searchField: name
+      bodySearch: false
+      itemClickEvent: ""
+      emptyTitle: (i18n/t "notSignedIn")
+      emptyDescription: (i18n/t "signInToSeeAccount")
+      emptyIcon: user-round
+      fields: [{
+        name: name
+        label: (i18n/t "name")
+        variant: h4
+      }, {
+        name: email
+        label: (i18n/t "email")
+        icon: mail
+        variant: small
+      }, {
+        name: role
+        label: (i18n/t "role")
+        variant: badge
+      }]
+    }
+  }
+
+  trait DevPersonas = Personas.traits.DevPersonas -> Person { }
+
+  trait PersonaBinding = Personas.traits.PersonaBinding {
+    config {
+      identityEntity: Person
+    }
+  }
+
+  page "/account" as AccountPage -> MyAccount
+  page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding
+}

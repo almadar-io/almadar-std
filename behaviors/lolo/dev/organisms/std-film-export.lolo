@@ -26,6 +26,7 @@ orbital FilmExportOrbital {
     heldAt : number = 0
     stopping : boolean = false
     lastAt : number = 0
+    firstAt : number = 0
   }
 
   trait FilmExport -> FilmExportRun {
@@ -53,6 +54,10 @@ orbital FilmExportOrbital {
       lastMs : number = 1000
         @label "Last frame (ms)"
         @description "How long the last frame is shown."
+        @tier "presentation"
+      startMs : number = 0
+        @label "Start"
+        @description "How long after the first frame the movie begins: earlier frames are acknowledged and not written, so the page's own loading is left out."
         @tier "presentation"
     }
     initial: launching
@@ -90,13 +95,16 @@ orbital FilmExportOrbital {
 
     state filming {
       INIT -> filming
-      EXPORT_FRAME -> filming when (not @entity.pending)
+      EXPORT_FRAME -> filming when (and (> @config.startMs 0) (< (- ?atMs (if (= @entity.firstAt 0) ?atMs @entity.firstAt)) @config.startMs))
+        (set @entity.firstAt (if (= @entity.firstAt 0) ?atMs @entity.firstAt))
+        (emit EXPORT_CAST_ACK { ack: ?ack })
+      EXPORT_FRAME -> filming when (and (or (= @config.startMs 0) (>= (- ?atMs (if (= @entity.firstAt 0) ?atMs @entity.firstAt)) @config.startMs)) (not @entity.pending))
         (set @entity.pending true)
         (set @entity.ack ?ack)
         (set @entity.lastAt (math/max ?atMs @entity.lastAt))
         (emit EXPORT_MOVIE_FRAME { jpeg: ?jpeg, atMs: (math/max ?atMs @entity.lastAt) })
         (emit EXPORT_CAST_ACK { ack: ?ack })
-      EXPORT_FRAME -> filming when @entity.pending
+      EXPORT_FRAME -> filming when (and (or (= @config.startMs 0) (>= (- ?atMs (if (= @entity.firstAt 0) ?atMs @entity.firstAt)) @config.startMs)) @entity.pending)
         (set @entity.held true)
         (set @entity.heldJpeg ?jpeg)
         (set @entity.heldAt ?atMs)

@@ -253,6 +253,10 @@ orbital GuestSessionOrbital {
         @label "Sign-in provider a live guest verifies its viewers against (AUTH_PROVIDER)"
         @description "Set, it is the AUTH_PROVIDER a live guest is opened with, over the env GUEST_OPEN carried; empty keeps the AUTH_PROVIDER that env names (the opener passes its own app's sign-in env)."
         @tier "policy"
+      liveAudience : string = ""
+        @label "Audience a live guest accepts sign-ins for (OIDC_AUDIENCE)"
+        @description "Set, it is the OIDC_AUDIENCE a live guest is opened with, over the env GUEST_OPEN carried: an opener whose guest reuses the opener's own sign-in names its own app here, so the guest accepts that session. Empty keeps the audience the guest's env names."
+        @tier "policy"
       mockAuthProject : string = "demo-almadar"
         @label "Auth project of a mocked guest"
         @tier "policy"
@@ -464,12 +468,12 @@ orbital GuestSessionOrbital {
         (os/symlink @payload.path (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") "/node_modules") { key: "guest-live-link", emit: { success: GUEST_LIVE_LINKED, failure: GUEST_FAILED } })
       GUEST_LIVE_CHECKED -> opening when @payload.ok
         (set @entity.guestSeeded false)
-        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (if (= @config.liveAuthProvider "") @entity.guestAppEnv (object/merge @entity.guestAppEnv { AUTH_PROVIDER: @config.liveAuthProvider })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
       GUEST_LIVE_LINKED -> opening
         (set @entity.guestSeeded false)
-        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (if (= @config.liveAuthProvider "") @entity.guestAppEnv (object/merge @entity.guestAppEnv { AUTH_PROVIDER: @config.liveAuthProvider })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
       GUEST_PREPARE -> opening when (and (= @entity.guestKernelRefusal "") (or (= @entity.guestKernel "native") (!= @entity.guestKernelClient null)) (= @entity.guestIntegrations "mock") (= @entity.guestSeed null) (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))))

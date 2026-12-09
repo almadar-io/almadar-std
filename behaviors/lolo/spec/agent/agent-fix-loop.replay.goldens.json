@@ -1,0 +1,307 @@
+{
+  "atom": "agent/atoms/std-agent-fix-loop.lolo",
+  "trait": "FixLoopExecution",
+  "note": "Each VALIDATE_PROGRAM is a round: from idle and from every settled state (valid, fixed, failed) it validates the program again, so a composer's repair turn is checked like the first. A repair the model could not propose is answered as FIX_FAILED for the composer to report. Validation writes nothing: a checked program that is valid is PROGRAM_VALID, one with errors or warnings asks for a repair.",
+  "cases": [
+    {
+      "id": "a first program is evaluated from idle",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "idle",
+          "event": "VALIDATE_PROGRAM",
+          "payload": {
+            "program": [
+              "app",
+              "a"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "validating",
+            "effects": [
+              {
+                "type": "program/validate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a repaired program is evaluated again after a proposed fix",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "fixed",
+          "event": "VALIDATE_PROGRAM",
+          "payload": {
+            "program": [
+              "app",
+              "a"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "validating",
+            "effects": [
+              {
+                "type": "program/validate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a program is evaluated again after a valid round",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "valid",
+          "event": "VALIDATE_PROGRAM",
+          "payload": {
+            "program": [
+              "app",
+              "a"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "validating",
+            "effects": [
+              {
+                "type": "program/validate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a program is evaluated again after a failed round",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "failed",
+          "event": "VALIDATE_PROGRAM",
+          "payload": {
+            "program": [
+              "app",
+              "a"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "validating",
+            "effects": [
+              {
+                "type": "program/validate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a program arriving while one is validating is not evaluated twice",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "validating",
+          "event": "VALIDATE_PROGRAM",
+          "payload": {
+            "program": [
+              "app",
+              "a"
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "neverEffects": [
+              "program/validate"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a program checked with no errors and no warnings is valid",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "validating",
+          "event": "PROGRAM_CHECKED",
+          "payload": {
+            "result": {
+              "valid": true,
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "valid",
+            "emits": [
+              {
+                "event": "PROGRAM_VALID"
+              }
+            ],
+            "neverEmits": [
+              "LLM_GENERATE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a program checked with a warning asks for a repair naming it",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "validating",
+          "event": "PROGRAM_CHECKED",
+          "payload": {
+            "result": {
+              "valid": false,
+              "errors": [],
+              "warnings": [
+                {
+                  "code": "ORB_W",
+                  "message": "unused"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "fixing",
+            "emits": [
+              {
+                "event": "LLM_GENERATE",
+                "payload": {
+                  "userPrompt": "This program does not validate. Explain, step by step, how to fix it. Issues:\nORB_W: unused"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PROGRAM_VALID"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a repair the model could not propose is answered as FIX_FAILED",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "fixing",
+          "event": "LLM_FAILED",
+          "payload": {
+            "code": "timeout",
+            "message": "the model did not answer"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failed",
+            "emits": [
+              {
+                "event": "FIX_FAILED",
+                "payload": {
+                  "message": "the model did not answer"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a proposed repair is answered as FIX_PROPOSED, never FIX_FAILED",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "fixing",
+          "event": "LLM_GENERATE_RESULT",
+          "payload": {
+            "content": "rename the event"
+          },
+          "expect": {
+            "fired": true,
+            "state": "fixed",
+            "emits": [
+              {
+                "event": "FIX_PROPOSED"
+              }
+            ],
+            "neverEmits": [
+              "FIX_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an evaluation failure whose issue carries no code still asks for a repair",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "validating",
+          "event": "PROGRAM_INVALID",
+          "payload": {
+            "error": "program/eval: the program could not be read",
+            "errors": [
+              {
+                "message": "the program could not be read"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "fixing",
+            "emits": [
+              {
+                "event": "LLM_GENERATE",
+                "payload": {
+                  "userPrompt": "This program does not validate. Explain, step by step, how to fix it. Issues:\n: the program could not be read"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a coded issue is named in the repair request",
+      "steps": [
+        {
+          "trait": "FixLoopExecution",
+          "from": "validating",
+          "event": "PROGRAM_INVALID",
+          "payload": {
+            "error": "program/eval: 1 validation issue(s)",
+            "errors": [
+              {
+                "code": "ORB_X",
+                "message": "stale literal"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "fixing",
+            "emits": [
+              {
+                "event": "LLM_GENERATE",
+                "payload": {
+                  "userPrompt": "This program does not validate. Explain, step by step, how to fix it. Issues:\nORB_X: stale literal"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

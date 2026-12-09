@@ -8,13 +8,44 @@
    "id": "a-frame-with-nothing-pending-is-written-and-acked-at-once",
    "steps": [
     {
-     "trait": "FilmExport", "event": "EXPORT_FRAME", "from": "filming",
-     "payload": { "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==", "atMs": 2000, "ack": 7 },
-     "entity": { "id": "x", "targetId": "t", "ack": 6, "stopping": false, "pending": false, "lastAt": 1900, "held": false },
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME",
+     "from": "filming",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 2000,
+      "ack": 7
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": false,
+      "lastAt": 1900,
+      "held": false
+     },
      "expect": {
       "state": "filming",
-      "entity": { "pending": true, "lastAt": 2000, "held": false },
-      "emits": [ { "event": "EXPORT_MOVIE_FRAME", "payload": { "atMs": 2000 } }, { "event": "EXPORT_CAST_ACK", "payload": { "ack": 7 } } ]
+      "entity": {
+       "pending": true,
+       "lastAt": 2000,
+       "held": false
+      },
+      "emits": [
+       {
+        "event": "EXPORT_MOVIE_FRAME",
+        "payload": {
+         "atMs": 2000
+        }
+       },
+       {
+        "event": "EXPORT_CAST_ACK",
+        "payload": {
+         "ack": 7
+        }
+       }
+      ]
      }
     }
    ]
@@ -23,14 +54,42 @@
    "id": "a-frame-arriving-while-one-is-written-is-acked-and-held-not-written",
    "steps": [
     {
-     "trait": "FilmExport", "event": "EXPORT_FRAME", "from": "filming",
-     "payload": { "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==", "atMs": 2100, "ack": 8 },
-     "entity": { "id": "x", "targetId": "t", "ack": 6, "stopping": false, "pending": true, "lastAt": 2000, "held": false },
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME",
+     "from": "filming",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 2100,
+      "ack": 8
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": true,
+      "lastAt": 2000,
+      "held": false
+     },
      "expect": {
       "state": "filming",
-      "entity": { "pending": true, "held": true, "heldAt": 2100, "lastAt": 2000 },
-      "emits": [ { "event": "EXPORT_CAST_ACK", "payload": { "ack": 8 } } ],
-      "neverEmits": [ "EXPORT_MOVIE_FRAME" ]
+      "entity": {
+       "pending": true,
+       "held": true,
+       "heldAt": 2100,
+       "lastAt": 2000
+      },
+      "emits": [
+       {
+        "event": "EXPORT_CAST_ACK",
+        "payload": {
+         "ack": 8
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXPORT_MOVIE_FRAME"
+      ]
      }
     }
    ]
@@ -39,14 +98,42 @@
    "id": "the-held-frame-is-written-when-the-writer-is-free",
    "steps": [
     {
-     "trait": "FilmExport", "event": "EXPORT_FRAME_WRITTEN", "from": "filming",
-     "payload": { "name": "film.mov", "frames": 3 },
-     "entity": { "id": "x", "targetId": "t", "ack": 6, "stopping": false, "pending": true, "lastAt": 2000, "held": true, "heldJpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==", "heldAt": 2300 },
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME_WRITTEN",
+     "from": "filming",
+     "payload": {
+      "name": "film.mov",
+      "frames": 3
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": true,
+      "lastAt": 2000,
+      "held": true,
+      "heldJpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "heldAt": 2300
+     },
      "expect": {
       "state": "filming",
-      "entity": { "pending": true, "held": false, "lastAt": 2300 },
-      "emits": [ { "event": "EXPORT_MOVIE_FRAME", "payload": { "atMs": 2300 } } ],
-      "neverEmits": [ "EXPORT_MOVIE_CLOSE" ]
+      "entity": {
+       "pending": true,
+       "held": false,
+       "lastAt": 2300
+      },
+      "emits": [
+       {
+        "event": "EXPORT_MOVIE_FRAME",
+        "payload": {
+         "atMs": 2300
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXPORT_MOVIE_CLOSE"
+      ]
      }
     }
    ]
@@ -55,13 +142,33 @@
    "id": "control-with-nothing-held-the-writer-goes-idle",
    "steps": [
     {
-     "trait": "FilmExport", "event": "EXPORT_FRAME_WRITTEN", "from": "filming",
-     "payload": { "name": "film.mov", "frames": 3 },
-     "entity": { "id": "x", "targetId": "t", "ack": 6, "stopping": false, "pending": true, "lastAt": 2000, "held": false },
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME_WRITTEN",
+     "from": "filming",
+     "payload": {
+      "name": "film.mov",
+      "frames": 3
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": true,
+      "lastAt": 2000,
+      "held": false
+     },
      "expect": {
       "state": "filming",
-      "entity": { "pending": false, "held": false },
-      "neverEmits": [ "EXPORT_MOVIE_FRAME", "EXPORT_CAST_ACK", "EXPORT_MOVIE_CLOSE" ]
+      "entity": {
+       "pending": false,
+       "held": false
+      },
+      "neverEmits": [
+       "EXPORT_MOVIE_FRAME",
+       "EXPORT_CAST_ACK",
+       "EXPORT_MOVIE_CLOSE"
+      ]
      }
     }
    ]
@@ -70,14 +177,41 @@
    "id": "stopping-writes-the-held-frame-before-closing",
    "steps": [
     {
-     "trait": "FilmExport", "event": "EXPORT_FRAME_WRITTEN", "from": "filming",
-     "payload": { "name": "film.mov", "frames": 3 },
-     "entity": { "id": "x", "targetId": "t", "ack": 6, "stopping": true, "pending": true, "lastAt": 2000, "held": true, "heldJpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==", "heldAt": 2400 },
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME_WRITTEN",
+     "from": "filming",
+     "payload": {
+      "name": "film.mov",
+      "frames": 3
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": true,
+      "pending": true,
+      "lastAt": 2000,
+      "held": true,
+      "heldJpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "heldAt": 2400
+     },
      "expect": {
       "state": "filming",
-      "entity": { "pending": true, "held": false },
-      "emits": [ { "event": "EXPORT_MOVIE_FRAME", "payload": { "atMs": 2400 } } ],
-      "neverEmits": [ "EXPORT_MOVIE_CLOSE" ]
+      "entity": {
+       "pending": true,
+       "held": false
+      },
+      "emits": [
+       {
+        "event": "EXPORT_MOVIE_FRAME",
+        "payload": {
+         "atMs": 2400
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXPORT_MOVIE_CLOSE"
+      ]
      }
     }
    ]
@@ -86,13 +220,176 @@
    "id": "control-stopping-with-nothing-held-closes",
    "steps": [
     {
-     "trait": "FilmExport", "event": "EXPORT_FRAME_WRITTEN", "from": "filming",
-     "payload": { "name": "film.mov", "frames": 3 },
-     "entity": { "id": "x", "targetId": "t", "ack": 6, "stopping": true, "pending": true, "lastAt": 2000, "held": false },
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME_WRITTEN",
+     "from": "filming",
+     "payload": {
+      "name": "film.mov",
+      "frames": 3
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": true,
+      "pending": true,
+      "lastAt": 2000,
+      "held": false
+     },
      "expect": {
       "state": "filming",
-      "entity": { "pending": false },
-      "emits": [ { "event": "EXPORT_MOVIE_CLOSE", "payload": { "lastMs": 1000 } } ]
+      "entity": {
+       "pending": false
+      },
+      "emits": [
+       {
+        "event": "EXPORT_MOVIE_CLOSE",
+        "payload": {
+         "lastMs": 1000
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-first-frame-before-start-marks-the-start-and-is-acked-not-written",
+   "config": {
+    "startMs": 1200
+   },
+   "steps": [
+    {
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME",
+     "from": "filming",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 5000,
+      "ack": 7
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": false,
+      "lastAt": 0,
+      "held": false,
+      "firstAt": 0
+     },
+     "expect": {
+      "state": "filming",
+      "entity": {
+       "firstAt": 5000,
+       "pending": false
+      },
+      "emits": [
+       {
+        "event": "EXPORT_CAST_ACK",
+        "payload": {
+         "ack": 7
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXPORT_MOVIE_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-frame-before-start-is-acked-not-written",
+   "config": {
+    "startMs": 1200
+   },
+   "steps": [
+    {
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME",
+     "from": "filming",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 6000,
+      "ack": 8
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": false,
+      "lastAt": 0,
+      "held": false,
+      "firstAt": 5000
+     },
+     "expect": {
+      "state": "filming",
+      "entity": {
+       "firstAt": 5000,
+       "pending": false
+      },
+      "emits": [
+       {
+        "event": "EXPORT_CAST_ACK",
+        "payload": {
+         "ack": 8
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXPORT_MOVIE_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-frame-at-or-past-start-is-written",
+   "config": {
+    "startMs": 1200
+   },
+   "steps": [
+    {
+     "trait": "FilmExport",
+     "event": "EXPORT_FRAME",
+     "from": "filming",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 6200,
+      "ack": 9
+     },
+     "entity": {
+      "id": "x",
+      "targetId": "t",
+      "ack": 6,
+      "stopping": false,
+      "pending": false,
+      "lastAt": 0,
+      "held": false,
+      "firstAt": 5000
+     },
+     "expect": {
+      "state": "filming",
+      "entity": {
+       "pending": true,
+       "lastAt": 6200
+      },
+      "emits": [
+       {
+        "event": "EXPORT_MOVIE_FRAME",
+        "payload": {
+         "atMs": 6200
+        }
+       },
+       {
+        "event": "EXPORT_CAST_ACK",
+        "payload": {
+         "ack": 9
+        }
+       }
+      ]
      }
     }
    ]

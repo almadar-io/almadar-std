@@ -1190,6 +1190,146 @@
    "note": "Sync answered by ReadyForQuery I: the session is alive and idle, so the ask runs on it with no sign-in."
   },
   {
+   "id": "good-a-taken-session-brings-the-column-kinds-it-was-parked-with",
+   "steps": [
+    {
+     "event": "ROW_READ",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "id": "t1"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f"
+     },
+     "answers": [
+      {
+       "operator": "kv/scan",
+       "ok": {
+        "entries": [
+         {
+          "key": "postgres://app@postgres.example.test:5432/app#7",
+          "value": {
+           "sock": 7,
+           "uses": 4,
+           "schema": {
+            "tickets": {
+             "id": "text",
+             "title": "text",
+             "tags": "jsonb"
+            }
+           },
+           "types": {
+            "tickets": {
+             "id": "text",
+             "title": "text",
+             "tags": "jsonb"
+            }
+           }
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operator": "kv/delete",
+       "ok": {
+        "existed": true
+       }
+      }
+     ],
+     "expect": {
+      "state": "connecting",
+      "emitCounts": {
+       "PG_OPEN": 1,
+       "PG_POOL_LISTED": 1,
+       "PG_POOL_TAKEN": 1
+      },
+      "neverEmits": [
+       "STORE_FAILED"
+      ],
+      "entity": {
+       "uses": 4,
+       "schema": {
+        "tickets": {
+         "id": "text",
+         "title": "text",
+         "tags": "jsonb"
+        }
+       },
+       "types": {
+        "tickets": {
+         "id": "text",
+         "title": "text",
+         "tags": "jsonb"
+        }
+       },
+       "sock": 7
+      }
+     }
+    }
+   ],
+   "note": "The pooled entry carries the column kinds and types the session's last ask held, so an ask on it does not read information_schema again (G-STD-577)."
+  },
+  {
+   "id": "control-a-taken-session-parked-without-kinds-leaves-the-cache-empty",
+   "steps": [
+    {
+     "event": "ROW_READ",
+     "payload": {
+      "key": "k",
+      "entityType": "Ticket",
+      "id": "t1"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "f"
+     },
+     "answers": [
+      {
+       "operator": "kv/scan",
+       "ok": {
+        "entries": [
+         {
+          "key": "postgres://app@postgres.example.test:5432/app#7",
+          "value": {
+           "sock": 7,
+           "uses": 4
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operator": "kv/delete",
+       "ok": {
+        "existed": true
+       }
+      }
+     ],
+     "expect": {
+      "state": "connecting",
+      "emitCounts": {
+       "PG_OPEN": 1,
+       "PG_POOL_LISTED": 1,
+       "PG_POOL_TAKEN": 1
+      },
+      "neverEmits": [
+       "STORE_FAILED"
+      ],
+      "entity": {
+       "uses": 4,
+       "schema": {},
+       "types": {},
+       "sock": 7
+      }
+     }
+    }
+   ],
+   "note": "An entry put back before kinds were carried has none: the cache stays empty and the next query discovers as before."
+  },
+  {
    "id": "control-a-lost-take-connects-fresh",
    "steps": [
     {

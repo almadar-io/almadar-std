@@ -1,6 +1,6 @@
 app std-vector-resolve [
   version: "1.0.0",
-  description: "std-vector-resolve — resolve embedding vectors for a batch of texts the way orb does: package snapshots first, then the user store, then the configured provider for what no store holds. RESOLVE { wanted, snapshots, userDir, userAnchor, providerModel } takes the texts with the caller's keys, the snapshot files as bytes (empty = missing), the user vectors directory ($ALMADAR_VECTORS_DIR or ~/.almadar/vectors, resolved by the caller) and the model the configured provider produces (empty when no provider is configured). The model is the first non-empty snapshot's, else the provider's, else baai/bge-base-en-v1.5; an empty wanted list answers at once. It asks for the user store with USER_STORE_NEEDED { path, model } (userDir/model-slug.vec, characters outside A-Za-z0-9._- become _), the caller answers USER_STORE_READ { data }, and std-vector-store resolves every text across the layers. Texts it holds are answered; the rest are deduplicated and embedded through std-llm in batches of 64. With misses and no provider it refuses ORB_VECTOR_PROVIDER_MISSING naming the count and the first 5 caller keys; a provider whose model differs from the stored model refuses ORB_VECTOR_MODEL_MISMATCH. The embedded vectors are persisted into the user store through std-vector-write (quantized, merged, locked) and the whole lookup is run again, so VECTORS_ANSWERED { model, vectors } carries one { key, vector } per wanted text with the int8-rounded values Rust returns; VECTORS_EMBEDDED { model, texts, vectors } still reports the raw provider vectors; VECTORS_REFUSED { code, detail } carries any refusal, the store's included.",
+  description: "std-vector-resolve — resolve embedding vectors for a batch of texts the way orb does: package snapshots first, then the user store, then the configured provider for what no store holds. RESOLVE { wanted, snapshots, userDir, userAnchor, providerModel } takes the texts with the caller's keys, the snapshot files as bytes (empty = missing), the user vectors directory ($ALMADAR_VECTORS_DIR or ~/.almadar/vectors, resolved by the caller) and the model the configured provider produces (empty when no provider is configured). The model is the first non-empty snapshot's, else the provider's, else baai/bge-base-en-v1.5; an empty wanted list answers at once. It asks for the user store with USER_STORE_NEEDED { path, model } (userDir/model-slug.vec, characters outside A-Za-z0-9._- become _), the caller answers USER_STORE_READ { data }, and std-vector-store resolves every text across the layers. Texts it holds are answered; the rest are deduplicated and embedded through std-llm in batches of 64. With misses and no provider it refuses ORB_VECTOR_PROVIDER_MISSING naming the count and the first 5 caller keys; a provider whose model differs from the stored model refuses ORB_VECTOR_MODEL_MISMATCH. The embedded vectors are persisted into the user store through std-vector-write (quantized, merged, locked) and the whole lookup is run again, so VECTORS_ANSWERED { model, vectors } carries one { key, vector } per wanted text with the int8-rounded values Rust returns; VECTORS_EMBEDDED { model, texts, vectors } still reports the raw provider vectors; VECTORS_REFUSED { code, detail } carries any refusal, the store's included. The maxTextChars knob (0, off, by default) embeds a text longer than that many characters as pieces of at most that many and stores the average of their vectors, for a model that cannot read the whole text.",
   net: { "openrouter.ai:443": [tcp], "api.openai.com:443": [tcp], "127.0.0.1:1234": [tcp], env LMSTUDIO_HOST, 1234: [tcp] },
   fs: { "~/.almadar/vectors/**": [read, write, remove, create], env ALMADAR_VECTORS_DIR: "**": [read, write, remove, create] },
   exec: ["kill"],
@@ -38,6 +38,8 @@ orbital VectorResolveOrbital {
     texts : [string] = []
     entries : [StoreEntry] = []
     misses : [string] = []
+    pieces : [string] = []
+    pieceOf : [number] = []
     chunks : [[string]] = []
     chunkIdx : number = 0
     got : [[number]] = []
@@ -577,6 +579,12 @@ orbital VectorResolveOrbital {
   }
 
   trait VectorResolve -> ResolveRun [client] {
+    config {
+      maxTextChars : number = 0
+        @label "Longest text sent whole"
+        @description "A text longer than this many characters is embedded as pieces of at most this many and stored as the average of their vectors; 0 sends every text whole."
+        @tier "policy"
+    }
     initial: idle
 
     state idle {
@@ -631,9 +639,11 @@ orbital VectorResolveOrbital {
       MISSES_COMPUTED -> idle when (and (> (array/len @entity.misses) 0) (< @entity.persisted 1) (!= @entity.providerModel "") (!= @entity.providerModel @entity.model))
         (emit VECTORS_REFUSED { code: "ORB_VECTOR_MODEL_MISMATCH", detail: (str/concat "the stored vectors are `" @entity.model "` but the configured embedder produces `" @entity.providerModel "`") })
       MISSES_COMPUTED -> embedding when (and (> (array/len @entity.misses) 0) (< @entity.persisted 1) (!= @entity.providerModel "") (== @entity.providerModel @entity.model))
-        (set @entity.chunks (array/map (array/range 0 (math/ceil (/ (array/len @entity.misses) 64))) (fn ci (array/slice @entity.misses (* 64 @ci) (* 64 (+ @ci 1))))))
+        (set @entity.pieces (array/flatten (array/map @entity.misses (fn mt (if (or (<= @config.maxTextChars 0) (<= (str/len @mt) @config.maxTextChars)) (array/prepend [] @mt) (array/map (array/range 0 (math/ceil (default (/ (str/len @mt) @config.maxTextChars) 1))) (fn pi (str/slice @mt (* @pi @config.maxTextChars) (* (+ @pi 1) @config.maxTextChars)))))))))
+        (set @entity.pieceOf (array/flatten (array/map (array/range 0 (array/len @entity.misses)) (fn mi (let ((mt (default (array/nth @entity.misses @mi) ""))) (if (or (<= @config.maxTextChars 0) (<= (str/len @mt) @config.maxTextChars)) (array/prepend [] @mi) (array/map (array/range 0 (math/ceil (default (/ (str/len @mt) @config.maxTextChars) 1))) (fn pi @mi))))))))
+        (set @entity.chunks (array/map (array/range 0 (math/ceil (/ (array/len @entity.pieces) 64))) (fn ci (array/slice @entity.pieces (* 64 @ci) (* 64 (+ @ci 1))))))
         (set @entity.chunkIdx 0)
-        (emit EMBED_BATCH { texts: (array/slice @entity.misses 0 64) })
+        (emit EMBED_BATCH { texts: (array/slice @entity.pieces 0 64) })
 
       VECTOR_REFUSED -> idle
         (emit VECTORS_REFUSED { code: @payload.code, detail: @payload.detail })
@@ -661,7 +671,8 @@ orbital VectorResolveOrbital {
         (set @entity.chunkIdx (+ @entity.chunkIdx 1))
         (emit EMBED_BATCH { texts: (default (if (>= @entity.chunkIdx 0) (array/nth @entity.chunks @entity.chunkIdx) null) []) })
       LLM_EMBED_RESULT -> persisting when (and (== (array/len @payload.embeddings) (array/len (default (if (>= @entity.chunkIdx 0) (array/nth @entity.chunks @entity.chunkIdx) null) []))) (>= (+ @entity.chunkIdx 1) (array/len @entity.chunks)))
-        (set @entity.got (array/concat @entity.got @payload.embeddings))
+        (let ((all (array/concat @entity.got @payload.embeddings)))
+          (set @entity.got (array/map (array/range 0 (array/len @entity.misses)) (fn mi (let ((vs (array/map (array/filter (array/range 0 (array/len @entity.pieceOf)) (fn pj (== (default (array/nth @entity.pieceOf @pj) -1) @mi))) (fn pj (default (array/nth @all @pj) []))))) (if (== (array/len @vs) 1) (default (array/first @vs) []) (array/map (array/range 0 (array/len (default (array/first @vs) []))) (fn k (/ (array/sum (array/map @vs (fn v (default (array/nth @v @k) 0)))) (array/len @vs))))))))))
         (emit VECTORS_EMBEDDED { model: @entity.model, texts: @entity.misses, vectors: @entity.got })
         (emit VECTOR_WRITE { path: (os/path-base @entity.userPath), anchor: @entity.userAnchor, model: @entity.model, records: (array/map (array/range 0 (array/len @entity.misses)) (fn wi { text: (default (array/nth @entity.misses @wi) ""), vector: (default (array/nth @entity.got @wi) []) })) })
       LLM_FAILED -> idle
