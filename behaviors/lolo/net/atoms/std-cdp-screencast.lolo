@@ -1,0 +1,191 @@
+app std-cdp-screencast [
+  version: "1.0.0",
+  description: "std-cdp-screencast — films a browser page as it paints, over its own Chrome DevTools Protocol connection (a composed std-cdp; the debugging port is the composed ScreencastCdpHttp and ScreencastCdpWs knobs). SCREENCAST_CONNECT { targetId } connects, attaches to that page target with a flat session (Target.attachToTarget; std-chrome's CHROME_READY names the target), enables Page and answers SCREENCAST_READY. SCREENCAST_START { maxWidth, maxHeight } answers SCREENCAST_STARTED and takes the page's region maxWidth by maxHeight from its top left as a JPEG at the quality knob (Page.captureScreenshot, what the page shows now, not Page.startScreencast's damage frames, which can paint a stale picture of an idle page); each one answers SCREENCAST_FRAME { jpeg, atMs, ack } (atMs is when it was taken, in milliseconds; ack counts the frames) and the next is taken only after SCREENCAST_ACK { ack }, so the receiver sets the pace and no frame is dropped on the way. A shot with no JPEG data answers SCREENCAST_FAILED bad-frame. SCREENCAST_STOP stops taking frames and answers SCREENCAST_STOPPED { frames }. Refusals and protocol errors answer SCREENCAST_FAILED { code, error }."
+]
+;; @capabilities "film a browser page frame by frame as JPEG over Chrome DevTools"
+uses CdpAtom from "std/behaviors/std-cdp"
+
+type ScreencastAttachReply = { result : { sessionId : string! }! }
+type ScreencastShotReply = { result : { data : string! }! }
+
+orbital CdpScreencastOrbital {
+  entity CdpScreencastRun [runtime] {
+    id : string!
+    targetId : string = ""
+    sessionId : string = ""
+    frames : number = 0
+    width : number = 0
+    height : number = 0
+  }
+
+  trait ScreencastCdp = CdpAtom.traits.Cdp {
+    listens {
+      CdpScreencast.CDP_CONNECT -> CDP_CONNECT
+      CdpScreencast.CDP_COMMAND -> CDP_COMMAND
+      CDP_VERSION {
+        status : number!
+        body : string!
+      }
+      CDP_WS_OPENED { }
+      CDP_WS_MESSAGE {
+        text : string
+        binary : boolean!
+      }
+      CDP_WS_CLOSED {
+        code : number!
+        reason : string!
+      }
+      CDP_WS_FAILED {
+        error : string!
+        kind : string!
+      }
+      CDP_TIMEOUT {
+        key : string!
+      }
+      ScreencastCdpHttp.HTTP_REPLIED -> CDP_VERSION with { status: ?status, body: (default (bytes/to-string ?body) "") } when (= ?key "cdp-version")
+      ScreencastCdpHttp.HTTP_FAILED -> CDP_CONNECT_FAILED with { error: ?error, kind: ?kind } when (= ?key "cdp-version")
+      ScreencastCdpWs.WS_OPENED -> CDP_WS_OPENED
+      ScreencastCdpWs.WS_MESSAGE -> CDP_WS_MESSAGE with { text: ?text, binary: ?binary }
+      ScreencastCdpWs.WS_CLOSED -> CDP_WS_CLOSED with { code: ?code, reason: ?reason }
+      ScreencastCdpWs.WS_FAILED -> CDP_WS_FAILED with { error: ?error, kind: ?kind }
+      ScreencastCdpDelay.ELAPSED -> CDP_TIMEOUT with { key: ?key }
+    }
+  }
+
+  trait ScreencastCdpHttp = CdpAtom.traits.CdpHttp { }
+
+  trait ScreencastCdpWs = CdpAtom.traits.CdpWs {
+    config {
+    }
+  }
+
+  trait ScreencastCdpDelay = CdpAtom.traits.CdpDelay { }
+
+  trait CdpScreencast -> CdpScreencastRun {
+    config {
+      quality : number = 90
+        @label "JPEG quality"
+        @description "The JPEG quality of each frame, 0 to 100 (Page.captureScreenshot quality)."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SCREENCAST_CONNECT -> connecting
+        (set @entity.targetId ?targetId)
+        (emit CDP_CONNECT { })
+      SCREENCAST_START -> idle
+        (emit SCREENCAST_FAILED { code: "not-connected", error: "the screencast is not attached to a page" })
+      SCREENCAST_STOP -> idle
+        (emit SCREENCAST_FAILED { code: "not-connected", error: "the screencast is not attached to a page" })
+      SCREENCAST_ACK -> idle
+        (emit SCREENCAST_FAILED { code: "not-connected", error: "the screencast is not attached to a page" })
+    }
+
+    state connecting {
+      INIT -> idle
+      SCREENCAST_CDP_CONNECTED -> connecting
+        (emit CDP_COMMAND { key: "cast-attach", method: "Target.attachToTarget", paramsJson: (json/stringify { targetId: @entity.targetId, flatten: true }) })
+      SCREENCAST_CDP_REPLY -> connecting when (and (= ?key "cast-attach") (!= (json/parse ?frame ScreencastAttachReply) null))
+        (let ((r : ScreencastAttachReply (json/parse ?frame ScreencastAttachReply)))
+          (do
+            (set @entity.sessionId @r.result.sessionId)
+            (emit CDP_COMMAND { key: "cast-page", method: "Page.enable", sessionId: @r.result.sessionId, paramsJson: (json/stringify { }) })))
+      SCREENCAST_CDP_REPLY -> idle when (and (= ?key "cast-attach") (= (json/parse ?frame ScreencastAttachReply) null))
+        (emit SCREENCAST_FAILED { code: "bad-reply", error: "Target.attachToTarget answered an unexpected shape" })
+      SCREENCAST_CDP_REPLY -> ready when (= ?key "cast-page")
+        (emit SCREENCAST_READY { })
+      SCREENCAST_CDP_ERROR -> idle
+        (emit SCREENCAST_FAILED { code: ?code, error: (str/concat ?method ": " ?message) })
+      SCREENCAST_CDP_FAILED -> idle
+        (emit SCREENCAST_FAILED { code: ?kind, error: ?error })
+    }
+
+    state ready {
+      INIT -> idle
+      SCREENCAST_START -> casting
+        (set @entity.frames 0)
+        (set @entity.width ?maxWidth)
+        (set @entity.height ?maxHeight)
+        (emit SCREENCAST_STARTED { })
+        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: ?maxWidth, height: ?maxHeight, scale: 1 } }) })
+      SCREENCAST_STOP -> ready
+        (emit SCREENCAST_FAILED { code: "idle", error: "no screencast is running" })
+      SCREENCAST_ACK -> ready
+      SCREENCAST_CDP_REPLY -> ready when (= ?key "cast-shot")
+      SCREENCAST_CDP_ERROR -> ready when (= ?key "cast-shot")
+      SCREENCAST_CDP_FAILED -> idle
+        (emit SCREENCAST_FAILED { code: ?kind, error: ?error })
+    }
+
+    state casting {
+      INIT -> idle
+      SCREENCAST_START -> casting
+        (emit SCREENCAST_FAILED { code: "busy", error: "a screencast is already running" })
+      SCREENCAST_CDP_REPLY -> casting when (and (= ?key "cast-shot") (let ((r (json/parse ?frame ScreencastShotReply))) (and (!= @r null) (!= (bytes/from-base64 @r.result.data) null))))
+        (let ((r (json/parse ?frame ScreencastShotReply)))
+          (when (!= @r null)
+            (do
+              (set @entity.frames (+ @entity.frames 1))
+              (emit SCREENCAST_FRAME { jpeg: (default (bytes/from-base64 @r.result.data) (bytes/from-string "")), atMs: (time/epoch-ms @now), ack: @entity.frames }))))
+      SCREENCAST_CDP_REPLY -> casting when (and (= ?key "cast-shot") (let ((r (json/parse ?frame ScreencastShotReply))) (or (= @r null) (= (bytes/from-base64 @r.result.data) null))))
+        (emit SCREENCAST_FAILED { code: "bad-frame", error: "Page.captureScreenshot answered no JPEG data" })
+      SCREENCAST_ACK -> casting
+        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: @entity.width, height: @entity.height, scale: 1 } }) })
+      SCREENCAST_STOP -> ready
+        (emit SCREENCAST_STOPPED { frames: @entity.frames })
+      SCREENCAST_CDP_ERROR -> casting
+        (emit SCREENCAST_FAILED { code: ?code, error: (str/concat ?method ": " ?message) })
+      SCREENCAST_CDP_FAILED -> idle
+        (emit SCREENCAST_FAILED { code: ?kind, error: ?error })
+    }
+
+    emits {
+      SCREENCAST_READY -> external { }
+        @description "Connected and attached to the page; a screencast may start."
+        @tier "domain"
+      SCREENCAST_STARTED -> external { }
+        @description "The page is being filmed; frames follow."
+        @tier "domain"
+      SCREENCAST_FRAME -> external { jpeg : bytes!, atMs : number!, ack : number! }
+        @description "One frame as JPEG, when it was taken in milliseconds, and the ack that lets the next one be taken."
+        @tier "domain"
+      SCREENCAST_STOPPED -> external { frames : number! }
+        @description "The screencast stopped after this many frames."
+        @tier "domain"
+      SCREENCAST_FAILED -> external { code : string!, error : string! }
+        @description "A request was refused (not-connected, busy, idle), a frame was malformed (no-timestamp), or the protocol or connection failed (its code or kind)."
+        @tier "domain"
+      CDP_CONNECT -> external { }
+        @tier "internal"
+      CDP_COMMAND -> external { key : string!, method : string!, sessionId : string?, paramsJson : string! }
+        @tier "internal"
+    }
+
+    listens {
+      SCREENCAST_CONNECT -> input { targetId : string! }
+        @description "Connect and attach to the page target to film."
+        @synonyms "attach the screencast to the page"
+      SCREENCAST_START -> input { maxWidth : number!, maxHeight : number! }
+        @description "Start filming the page, frames no larger than maxWidth by maxHeight."
+        @synonyms "start screencast, record the page"
+      SCREENCAST_ACK -> input { ack : number! }
+        @description "The frame with this ack was taken; Chrome may send the next."
+        @synonyms "acknowledge frame"
+      SCREENCAST_STOP -> input { }
+        @description "Stop filming."
+        @synonyms "stop screencast"
+      ScreencastCdp.CDP_CONNECTED -> SCREENCAST_CDP_CONNECTED with { browser: ?browser }
+      SCREENCAST_CDP_CONNECTED { browser : string! }
+      ScreencastCdp.CDP_FAILED -> SCREENCAST_CDP_FAILED with { error: ?error, kind: ?kind }
+      SCREENCAST_CDP_FAILED { error : string!, kind : string! }
+      ScreencastCdp.CDP_REPLY -> SCREENCAST_CDP_REPLY with { key: ?key, method: ?method, frame: ?frame }
+      SCREENCAST_CDP_REPLY { key : string!, method : string!, frame : string! }
+      ScreencastCdp.CDP_ERROR -> SCREENCAST_CDP_ERROR with { key: ?key, method: ?method, code: ?code, message: ?message }
+      SCREENCAST_CDP_ERROR { key : string!, method : string!, code : string!, message : string! }
+    }
+  }
+
+  page boot as CdpScreencastStart -> CdpScreencast, ScreencastCdp, ScreencastCdpHttp, ScreencastCdpWs, ScreencastCdpDelay
+}

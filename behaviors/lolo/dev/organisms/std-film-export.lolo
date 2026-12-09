@@ -1,0 +1,285 @@
+app std-film-export [
+  version: "1.0.0",
+  exec: [env ORB_CHROME],
+  env: ["ORB_CHROME", "HOME"],
+  stdio: [out],
+  sys: [self-signal],
+  net: { "127.0.0.1:9334": [tcp] },
+  fs: { env HOME: ".almadar/film/chrome/**": [read, write, create, remove], env HOME: ".almadar/film/chrome": [create], env HOME: ".almadar/film": [create], env HOME: ".almadar": [create], "~/.almadar/film/out/**": [read, write, create], "~/.almadar": [create], "~/.almadar/film": [create], "~/.almadar/film/out": [create] },
+  description: "std-film-export — writes a film page to a QuickTime movie, in .lolo, as the page plays in real time. It launches headless Chrome (std-chrome) on the profile folder ~/.almadar/film/chrome/profile, so a page that needs a person signed in is filmed as whoever signed in to that profile, sets the viewport to the width and height knobs, attaches std-cdp-screencast to the tab, opens the movie with std-mp4's Mp4JpegWriter (name knob, in ~/.almadar/film/out/), loads the url knob and films it: every painted frame goes into the movie stamped with its paint time, and the next frame is asked for only once that one is on disk, so no frame is lost. After durationMs from the page's load event it stops the screencast, finishes the movie (the last frame lasts lastMs), stops Chrome and prints `film written <name> frames <n> ms <ms>`; any failure prints `film failed <stage> <message>` and leaves the movie unfinished (a movie failure stops Chrome; a Chrome, page or screencast failure leaves it running, since stopping it there could fail again, and the next run closes it: closeReused). Either way the run then ends its own process (os/pid, os/kill TERM). Run it with `orb run` and ORB_CHROME naming the Chrome binary."
+]
+;; @capabilities "record a web page to a movie file frame by frame, headless"
+
+uses ChromeA from "std/behaviors/std-chrome"
+uses Cast from "std/behaviors/std-cdp-screencast"
+uses Mp4 from "std/behaviors/std-mp4"
+uses Delay from "std/behaviors/std-delay"
+
+orbital FilmExportOrbital {
+  entity FilmExportRun [runtime] {
+    id : string!
+    targetId : string = ""
+    ack : number = 0
+    pending : boolean = false
+    held : boolean = false
+    heldJpeg : bytes?
+    heldAt : number = 0
+    stopping : boolean = false
+    lastAt : number = 0
+  }
+
+  trait FilmExport -> FilmExportRun {
+    config {
+      url : string = ""
+        @label "Film page"
+        @description "The address of the page to film."
+        @tier "domain"
+      name : string = "film.mov"
+        @label "Movie file"
+        @description "The movie's file name in ~/.almadar/film/out/."
+        @tier "domain"
+      width : number = 1280
+        @label "Width"
+        @description "The viewport and frame width in pixels."
+        @tier "presentation"
+      height : number = 720
+        @label "Height"
+        @description "The viewport and frame height in pixels."
+        @tier "presentation"
+      durationMs : number = 90000
+        @label "Length (ms)"
+        @description "How long to film, from the page's load event."
+        @tier "domain"
+      lastMs : number = 1000
+        @label "Last frame (ms)"
+        @description "How long the last frame is shown."
+        @tier "presentation"
+    }
+    initial: launching
+
+    state launching {
+      INIT -> launching
+        (emit EXPORT_CHROME_START { })
+      EXPORT_CHROME_READY -> launching
+        (set @entity.targetId ?targetId)
+        (emit EXPORT_VIEWPORT { key: "export-viewport", width: @config.width, height: @config.height, deviceScaleFactor: 1, mobile: false, textZoom: 1 })
+      EXPORT_VIEWPORT_SET -> launching
+        (emit EXPORT_CAST_CONNECT { targetId: @entity.targetId })
+      EXPORT_CAST_READY -> launching
+        (emit EXPORT_MOVIE_OPEN { name: @config.name, width: @config.width, height: @config.height })
+      EXPORT_MOVIE_OPENED -> launching
+        (emit EXPORT_NAVIGATE { key: "export-page", url: @config.url })
+      EXPORT_PAGE_LOADED -> launching
+        (emit EXPORT_CAST_START { maxWidth: @config.width, maxHeight: @config.height })
+      EXPORT_CAST_STARTED -> filming
+        (emit EXPORT_WAIT { delayMs: @config.durationMs })
+      EXPORT_CHROME_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed chrome " ?message "\n")))
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_PAGE_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed page " ?code " " ?error "\n")))
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_CAST_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed screencast " ?code " " ?error "\n")))
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_MOVIE_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed movie " ?code " " ?message "\n")))
+        (emit EXPORT_CHROME_STOP { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+    }
+
+    state filming {
+      INIT -> filming
+      EXPORT_FRAME -> filming when (not @entity.pending)
+        (set @entity.pending true)
+        (set @entity.ack ?ack)
+        (set @entity.lastAt (math/max ?atMs @entity.lastAt))
+        (emit EXPORT_MOVIE_FRAME { jpeg: ?jpeg, atMs: (math/max ?atMs @entity.lastAt) })
+        (emit EXPORT_CAST_ACK { ack: ?ack })
+      EXPORT_FRAME -> filming when @entity.pending
+        (set @entity.held true)
+        (set @entity.heldJpeg ?jpeg)
+        (set @entity.heldAt ?atMs)
+        (emit EXPORT_CAST_ACK { ack: ?ack })
+      EXPORT_FRAME_WRITTEN -> filming when @entity.held
+        (set @entity.held false)
+        (set @entity.lastAt (math/max @entity.heldAt @entity.lastAt))
+        (emit EXPORT_MOVIE_FRAME { jpeg: (default @entity.heldJpeg (bytes/from-string "")), atMs: (math/max @entity.heldAt @entity.lastAt) })
+      EXPORT_FRAME_WRITTEN -> filming when (and (not @entity.held) (not @entity.stopping))
+        (set @entity.pending false)
+      EXPORT_FRAME_WRITTEN -> filming when (and (not @entity.held) @entity.stopping)
+        (set @entity.pending false)
+        (emit EXPORT_MOVIE_CLOSE { lastMs: @config.lastMs })
+      EXPORT_ELAPSED -> filming
+        (set @entity.stopping true)
+        (emit EXPORT_CAST_STOP { })
+      EXPORT_CAST_STOPPED -> filming when (not @entity.pending)
+        (emit EXPORT_MOVIE_CLOSE { lastMs: @config.lastMs })
+      EXPORT_CAST_STOPPED -> filming when @entity.pending
+      EXPORT_MOVIE_WRITTEN -> done
+        (os/stdout-write (bytes/from-string (str/concat "film written " ?name " frames " ?frames " ms " ?durationMs "\n")))
+        (emit EXPORT_CHROME_STOP { })
+      EXPORT_CAST_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed screencast " ?code " " ?error "\n")))
+        (emit EXPORT_WAIT_CANCEL { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_MOVIE_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed movie " ?code " " ?message "\n")))
+        (emit EXPORT_WAIT_CANCEL { })
+        (emit EXPORT_CHROME_STOP { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_CHROME_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed chrome " ?message "\n")))
+        (emit EXPORT_WAIT_CANCEL { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+    }
+
+    state done {
+      INIT -> done
+      EXPORT_CHROME_STOPPED -> done
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_PID -> done
+        (os/kill ?pid "TERM" { key: "self", emit: { success: EXPORT_ENDING, failure: EXPORT_END_FAILED } })
+      EXPORT_ENDING -> done
+      EXPORT_END_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "film export could not end its process: " ?error "\n")))
+    }
+
+    state failed {
+      INIT -> failed
+      EXPORT_CHROME_STOPPED -> failed
+      EXPORT_PID -> failed
+        (os/kill ?pid "TERM" { key: "self", emit: { success: EXPORT_ENDING, failure: EXPORT_END_FAILED } })
+      EXPORT_ENDING -> failed
+      EXPORT_END_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film export could not end its process: " ?error "\n")))
+    }
+
+    emits {
+      EXPORT_CHROME_START -> internal { }
+      EXPORT_CHROME_STOP -> internal { }
+      EXPORT_VIEWPORT -> internal { key : string!, width : number!, height : number!, deviceScaleFactor : number!, mobile : boolean!, textZoom : number! }
+      EXPORT_NAVIGATE -> internal { key : string!, url : string! }
+      EXPORT_CAST_CONNECT -> internal { targetId : string! }
+      EXPORT_CAST_START -> internal { maxWidth : number!, maxHeight : number! }
+      EXPORT_CAST_ACK -> internal { ack : number! }
+      EXPORT_CAST_STOP -> internal { }
+      EXPORT_MOVIE_OPEN -> internal { name : string!, width : number!, height : number! }
+      EXPORT_MOVIE_FRAME -> internal { jpeg : bytes!, atMs : number! }
+      EXPORT_MOVIE_CLOSE -> internal { lastMs : number! }
+      EXPORT_WAIT -> internal { delayMs : number! }
+      EXPORT_WAIT_CANCEL -> internal { }
+    }
+
+    listens {
+      ExportChrome.Chrome.CHROME_READY -> EXPORT_CHROME_READY
+      EXPORT_CHROME_READY { browser : string!, targetId : string! }
+      ExportChrome.Chrome.CHROME_FAILED -> EXPORT_CHROME_FAILED
+      EXPORT_CHROME_FAILED { code : string!, message : string! }
+      ExportChrome.ChromeCalls.PAGE_VIEWPORT_SET -> EXPORT_VIEWPORT_SET
+      EXPORT_VIEWPORT_SET { key : string! }
+      ExportChrome.ChromeCalls.PAGE_LOADED -> EXPORT_PAGE_LOADED
+      EXPORT_PAGE_LOADED { key : string!, url : string!, title : string! }
+      ExportChrome.ChromeCalls.PAGE_FAILED -> EXPORT_PAGE_FAILED
+      EXPORT_PAGE_FAILED { key : string!, error : string!, code : string! }
+      ExportCast.CdpScreencast.SCREENCAST_READY -> EXPORT_CAST_READY
+      EXPORT_CAST_READY { }
+      ExportCast.CdpScreencast.SCREENCAST_STARTED -> EXPORT_CAST_STARTED
+      EXPORT_CAST_STARTED { }
+      ExportCast.CdpScreencast.SCREENCAST_FRAME -> EXPORT_FRAME
+      EXPORT_FRAME { jpeg : bytes!, atMs : number!, ack : number! }
+      ExportCast.CdpScreencast.SCREENCAST_STOPPED -> EXPORT_CAST_STOPPED
+      EXPORT_CAST_STOPPED { frames : number! }
+      ExportCast.CdpScreencast.SCREENCAST_FAILED -> EXPORT_CAST_FAILED
+      EXPORT_CAST_FAILED { code : string!, error : string! }
+      ExportMovie.Mp4JpegWriter.MP4_WRITE_OPENED -> EXPORT_MOVIE_OPENED
+      EXPORT_MOVIE_OPENED { name : string! }
+      ExportMovie.Mp4JpegWriter.MP4_FRAME_WRITTEN -> EXPORT_FRAME_WRITTEN
+      EXPORT_FRAME_WRITTEN { name : string!, frames : number! }
+      ExportMovie.Mp4JpegWriter.MP4_WRITTEN -> EXPORT_MOVIE_WRITTEN
+      EXPORT_MOVIE_WRITTEN { name : string!, frames : number!, durationMs : number! }
+      ExportMovie.Mp4JpegWriter.MP4_WRITE_FAILED -> EXPORT_MOVIE_FAILED
+      EXPORT_MOVIE_FAILED { name : string!, code : string!, message : string! }
+      ExportDelay.ELAPSED -> EXPORT_ELAPSED
+      EXPORT_ELAPSED { waitedMs : number! }
+      ExportChrome.Chrome.CHROME_STOPPED -> EXPORT_CHROME_STOPPED
+      EXPORT_CHROME_STOPPED { }
+      EXPORT_PID { pid : number!, key : string }
+      EXPORT_ENDING { key : string }
+      EXPORT_END_FAILED { error : string!, kind : string!, key : string }
+    }
+  }
+
+  trait ExportDelay = Delay.traits.Delay {
+    listens {
+      FilmExport.EXPORT_WAIT -> START
+      FilmExport.EXPORT_WAIT_CANCEL -> CANCEL
+    }
+  }
+
+  page boot as FilmExportPage -> FilmExport, ExportDelay
+}
+
+orbital ExportChrome = ChromeA.orbitals.ChromeOrbital {
+  traits {
+    ChromeDaemon {
+      config { readyPort: 9334 }
+    }
+    CdpHttp {
+      config { port: 9334 }
+    }
+    CdpWs {
+      config { port: 9334 }
+    }
+    Cdp {
+      config { timeoutMs: 120000 }
+    }
+    Chrome {
+      config {
+        port: 9334
+        closeReused: true
+        navigationTimeoutMs: 60000
+        extraArgs: ["--hide-scrollbars", "--force-device-scale-factor=1"]
+        profileDir: { anchor: { env: "HOME" } path: ".almadar/film/chrome/profile" }
+        downloadDir: { anchor: { env: "HOME" } path: ".almadar/film/chrome/downloads" }
+        preferencesDir: { anchor: { env: "HOME" } path: ".almadar/film/chrome/profile/Default" }
+        preferencesFile: { anchor: { env: "HOME" } path: ".almadar/film/chrome/profile/Default/Preferences" }
+        profileLockFile: { anchor: { env: "HOME" } path: ".almadar/film/chrome/profile/SingletonLock" }
+      }
+    }
+  }
+  listens {
+    FilmExportOrbital.FilmExport.EXPORT_CHROME_START -> Chrome.CHROME_START
+    FilmExportOrbital.FilmExport.EXPORT_CHROME_STOP -> Chrome.CHROME_STOP
+    FilmExportOrbital.FilmExport.EXPORT_VIEWPORT -> Chrome.PAGE_VIEWPORT
+    FilmExportOrbital.FilmExport.EXPORT_NAVIGATE -> Chrome.PAGE_NAVIGATE
+  }
+}
+
+orbital ExportCast = Cast.orbitals.CdpScreencastOrbital {
+  traits {
+    ScreencastCdpHttp {
+      config { port: 9334 }
+    }
+    ScreencastCdpWs {
+      config { port: 9334 }
+    }
+    ScreencastCdp {
+      config { timeoutMs: 120000 }
+    }
+  }
+  listens {
+    FilmExportOrbital.FilmExport.EXPORT_CAST_CONNECT -> CdpScreencast.SCREENCAST_CONNECT
+    FilmExportOrbital.FilmExport.EXPORT_CAST_START -> CdpScreencast.SCREENCAST_START
+    FilmExportOrbital.FilmExport.EXPORT_CAST_ACK -> CdpScreencast.SCREENCAST_ACK
+    FilmExportOrbital.FilmExport.EXPORT_CAST_STOP -> CdpScreencast.SCREENCAST_STOP
+  }
+}
+
+orbital ExportMovie = Mp4.orbitals.Mp4Orbital {
+  listens {
+    FilmExportOrbital.FilmExport.EXPORT_MOVIE_OPEN -> Mp4JpegWriter.MP4_WRITE_OPEN
+    FilmExportOrbital.FilmExport.EXPORT_MOVIE_FRAME -> Mp4JpegWriter.MP4_WRITE_FRAME
+    FilmExportOrbital.FilmExport.EXPORT_MOVIE_CLOSE -> Mp4JpegWriter.MP4_WRITE_CLOSE
+  }
+}

@@ -1,15 +1,18 @@
 app std-film [
   version: "1.0.0",
-  description: "std-film — replays a film std-film-recorder recorded, on the running product opened as a guest. FILM_PLAY { film, behavior, route } (from any trait on the page, so a composer starts the film from its own trait with a literal behavior/ref) reads the film's FilmDispatch rows in seq order (more than maxDispatches is refused, never truncated), opens the behavior as a live guest through std-guest-session's GuestOpener with route as its first page, and plays each dispatch's steps with STAGE_SEND at the address Orbital.Trait.EVENT and the recorded payload. A dispatch is sent once the trait its first step names is on the guest's page (GUEST_PAINTS page) and, after the first, once the recorded gap since the previous dispatch (the difference of their at stamps, EXEC-SEED-1) has passed on a std-delay timer, so a step that waits for a page the previous step opened is held until that page paints. The last dispatch sent answers FILM_PLAYED { film, dispatches }. A film with no rows, a read that fails, a guest that cannot open (GUEST_ERROR) or a step the guest refuses (GUEST_NOTICE) answers FILM_PLAY_FAILED { film, error } and stops; FILM_STOP stops and answers FILM_STOPPED { film, played }. The guest acts as the viewer: a live guest is signed in with the viewer's own session. FilmStage paints the guest full screen. Subject-agnostic: it knows nothing of the product it replays. The atom states no access policy: the composing program declares who may read FilmDispatch rows."
+  description: "std-film — replays a film std-film-recorder recorded, on the running product opened as a guest. FILM_PLAY { film, behavior?, route, env? } (from any trait on the page, so a composer starts the film from its own trait with a literal behavior/ref) reads the film's FilmDispatch rows in seq order (more than maxDispatches is refused, never truncated), opens the behavior as a live guest through std-guest-session's GuestOpener with route as its first page and env as its env (the composer's own sign-in values); with no behavior, FilmSelf (server) reads the running program itself (program/self) and opens it, less the orbitals its omit knob names, with START_ROUTE and STAGE_SHOW from one transition, so the film plays on the app it was recorded on, with that app's own knobs, and the program never travels to the browser; and plays each dispatch's steps with STAGE_SEND at the address Orbital.Trait.EVENT and the recorded payload. A dispatch is sent once the trait its first step names is on the guest's page (GUEST_PAINTS page) and, after the first, once the recorded gap since the previous dispatch (the difference of their at stamps, EXEC-SEED-1) has passed on a std-delay timer, so a step that waits for a page the previous step opened is held until that page paints. The last dispatch sent answers FILM_PLAYED { film, dispatches }. A film with no rows, a read that fails, a guest that cannot open (GUEST_ERROR) or a step the guest refuses (GUEST_NOTICE) answers FILM_PLAY_FAILED { film, error } and stops; FILM_STOP stops and answers FILM_STOPPED { film, played }. The guest acts as the viewer: a live guest is signed in with the viewer's own session. FilmStage paints the guest full screen, with the scenes knob drawn over it: cards (title, body, image) that cover the screen and hold the film before a dispatch, captions over the bottom of the screen across a range of dispatches, and zooms that scale the product toward a point across a range, each coming in with its enter motion; a card placed at the dispatch count is the end card. Subject-agnostic: it knows nothing of the product it replays. The atom states no access policy: the composing program declares who may read FilmDispatch rows."
 ]
 ;; @capabilities "replay a recorded click-through of a product as a film"
 uses Guest from "std/behaviors/std-guest-session"
 uses Delay from "std/behaviors/std-delay"
 
 type FilmJson = string | number | boolean | [FilmJson?] | Map string FilmJson?
+type FilmLazySource = { behavior : string! }
+type FilmProgram = { name : string, orbitals : [orbital]!, lazySource : FilmLazySource? }
 type FilmStepRequest = { orbital : string!, trait : string!, from : string!, event : string!, payload : Map string FilmJson?, now : number? }
 type FilmStep = { entityId : string?, request : FilmStepRequest! }
 type FilmCue = { at : number!, steps : [FilmStep]! }
+type FilmScene = { at : number!, kind : "card" | "caption" | "zoom" | "hold" | "theme"!, title : string?, theme : string?, body : string?, image : string?, holdMs : number?, until : number?, enter : "none" | "fade" | "rise" | "scale" | "slide"?, scale : number?, x : number?, y : number? }
 
 orbital FilmOrbital {
   expects entity FilmDispatch [persistent] {
@@ -25,11 +28,18 @@ orbital FilmOrbital {
     film : string = ""
     route : string = ""
     behavior : behavior?
+    env : Map string string = {}
     guest : string = ""
     page : [string] = []
     cues : [FilmCue] = []
     lastAt : number = 0
     played : number = 0
+    card : FilmScene?
+    cardsShown : number = 0
+    cardNo : number = 0
+    prevCard : FilmScene?
+    captions : [FilmScene] = []
+    zoom : FilmScene?
   }
 
   trait FilmPlayer -> FilmPlay [client] {
@@ -39,15 +49,27 @@ orbital FilmOrbital {
         @description "Most FilmDispatch rows one film is read with. A film holding more is refused with FILM_PLAY_FAILED instead of playing a truncated film."
         @synonyms "dispatch cap"
         @tier "policy"
+      maxGapMs : number = 0
+        @label "Longest pause"
+        @description "Longest wait between two dispatches, in milliseconds. A recorded gap longer than this plays as this; 0 plays every gap as recorded."
+        @synonyms "pause cap"
+        @tier "presentation"
+      scenes : [FilmScene] = []
+        @label "Scenes"
+        @description "What the film draws over the product, each placed by at, the number of dispatches sent when it appears. A card covers the screen with its title, body and image before the next dispatch and holds the film for holdMs (2500 when absent); a card whose at is the film's dispatch count is the end card and stays. Cards at the same at play in order as a run, the one before staying beneath the next as it comes in. A theme repaints the product in the theme key theme from at until until (GUEST_THEME_OVERRIDE to the guest stage, replacing the product's own theme; the viewer's theme and kept picks are untouched). A hold shows the product uncovered at its place in the run for holdMs, so a viewer can take in a screen before the next dispatch. A caption shows its title and body over the bottom of the screen from at until until (to the end when absent). A zoom scales the product by scale toward the point x%, y% from at until until. enter picks how a card or caption comes in (rise when absent)."
+        @tier "presentation"
     }
     initial: idle
 
     state idle {
+      FILM_STAGE_ASK -> idle
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
       INIT -> idle
       FILM_PLAY -> loading
         (set @entity.film ?film)
         (set @entity.route ?route)
         (set @entity.behavior ?behavior)
+        (set @entity.env (default ?env {}))
         (set @entity.guest "")
         (set @entity.page [])
         (set @entity.cues [])
@@ -57,15 +79,20 @@ orbital FilmOrbital {
     }
 
     state loading {
+      FILM_STAGE_ASK -> loading
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
       INIT -> idle
       FILM_LOADED -> idle when (= (array/len ?data) 0)
         (emit FILM_PLAY_FAILED { film: @entity.film, error: (str/concat "Film " @entity.film " has no recorded dispatches") })
       FILM_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit FILM_PLAY_FAILED { film: @entity.film, error: (str/concat "Film " @entity.film " has " ?totalCount " dispatches, over the maxDispatches cap of " @config.maxDispatches) })
-      FILM_LOADED -> opening when (and (> (array/len ?data) 0) (<= ?totalCount (array/len ?data)))
+      FILM_LOADED -> opening when (and (> (array/len ?data) 0) (<= ?totalCount (array/len ?data)) (!= @entity.behavior null))
         (set @entity.cues (array/map ?data (fn d { at: (default @d.at 0), steps: (default @d.steps []) })))
         (emit FILM_STAGE_ROUTE { route: @entity.route })
-        (emit FILM_STAGE_OPEN { behavior: @entity.behavior, integrations: "live" })
+        (emit FILM_STAGE_OPEN { behavior: @entity.behavior, integrations: "live", env: @entity.env })
+      FILM_LOADED -> opening when (and (> (array/len ?data) 0) (<= ?totalCount (array/len ?data)) (= @entity.behavior null))
+        (set @entity.cues (array/map ?data (fn d { at: (default @d.at 0), steps: (default @d.steps []) })))
+        (emit FILM_SELF_OPEN { env: @entity.env, route: @entity.route })
       FILM_LOAD_FAILED -> idle
         (emit FILM_PLAY_FAILED { film: @entity.film, error: ?error })
       FILM_STOP -> idle
@@ -73,6 +100,8 @@ orbital FilmOrbital {
     }
 
     state opening {
+      FILM_STAGE_ASK -> opening
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
       INIT -> idle
         (emit FILM_STAGE_CLOSE {})
       FILM_GUEST_READY -> opening
@@ -80,6 +109,14 @@ orbital FilmOrbital {
       FILM_GUEST_PAINTS -> opening when (or (!= ?guest @entity.guest) (= @entity.guest ""))
       FILM_GUEST_PAINTS -> holding when (and (= ?guest @entity.guest) (!= @entity.guest ""))
         (set @entity.page ?page)
+        (set @entity.cardsShown 0)
+        (set @entity.cardNo 0)
+        (set @entity.prevCard null)
+        (set @entity.card null)
+        (set @entity.captions (array/filter @config.scenes (fn s (and (= @s.kind "caption") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))))
+        (set @entity.zoom (array/find @config.scenes (fn s (and (= @s.kind "zoom") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))))
+        (emit GUEST_THEME_OVERRIDE { theme: (default (object/get (default (array/find @config.scenes (fn s (and (= @s.kind "theme") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))) { at: 0, kind: "theme" }) theme) "") })
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
         (emit FILM_CUE_CHECK {})
       FILM_GUEST_ERROR -> idle
         (emit FILM_PLAY_FAILED { film: @entity.film, error: ?message })
@@ -90,14 +127,23 @@ orbital FilmOrbital {
 
     ;; the head cue waits for the trait its first step names to be on the guest's page
     state holding {
+      FILM_STAGE_ASK -> holding
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
       INIT -> idle
         (emit FILM_STAGE_CLOSE {})
       FILM_GUEST_PAINTS -> holding when (= ?guest @entity.guest)
         (set @entity.page ?page)
         (emit FILM_CUE_CHECK {})
       FILM_GUEST_PAINTS -> holding when (!= ?guest @entity.guest)
-      FILM_CUE_CHECK -> due when (array/includes @entity.page (object/get (object/get (default (array/first (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps)) { request: { orbital: "", trait: "", from: "", event: "" } }) request) trait))
+      FILM_CUE_CHECK -> due when (and (array/includes @entity.page (object/get (object/get (default (array/first (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps)) { request: { orbital: "", trait: "", from: "", event: "" } }) request) trait)) (>= @entity.cardsShown (array/len (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))))))
         (emit FILM_CUE_GO {})
+      FILM_CUE_CHECK -> carding when (and (array/includes @entity.page (object/get (object/get (default (array/first (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps)) { request: { orbital: "", trait: "", from: "", event: "" } }) request) trait)) (< @entity.cardsShown (array/len (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))))))
+        (set @entity.prevCard @entity.card)
+        (set @entity.card (if (= (object/get (default (array/nth (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))) @entity.cardsShown) { at: 0, kind: "card" }) kind) "hold") null (array/nth (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))) @entity.cardsShown)))
+        (set @entity.cardsShown (+ @entity.cardsShown 1))
+        (set @entity.cardNo (+ @entity.cardNo 1))
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
+        (emit FILM_WAIT { delayMs: (default (object/get (default (array/nth (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))) (- @entity.cardsShown 1)) { at: 0, kind: "card" }) holdMs) 2500) })
       FILM_CUE_CHECK -> holding when (not (array/includes @entity.page (object/get (object/get (default (array/first (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps)) { request: { orbital: "", trait: "", from: "", event: "" } }) request) trait)))
       FILM_GUEST_NOTICE -> idle
         (emit FILM_STAGE_CLOSE {})
@@ -107,8 +153,42 @@ orbital FilmOrbital {
         (emit FILM_STOPPED { film: @entity.film, played: @entity.played })
     }
 
+    ;; a card covers the screen before the head cue for its hold
+    state carding {
+      FILM_STAGE_ASK -> carding
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
+      INIT -> idle
+        (emit FILM_WAIT_CANCEL {})
+        (emit FILM_STAGE_CLOSE {})
+      FILM_GUEST_PAINTS -> carding when (= ?guest @entity.guest)
+        (set @entity.page ?page)
+      FILM_GUEST_PAINTS -> carding when (!= ?guest @entity.guest)
+      FILM_WAITED -> carding when (< @entity.cardsShown (array/len (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played))))))
+        (set @entity.prevCard @entity.card)
+        (set @entity.card (if (= (object/get (default (array/nth (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))) @entity.cardsShown) { at: 0, kind: "card" }) kind) "hold") null (array/nth (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))) @entity.cardsShown)))
+        (set @entity.cardsShown (+ @entity.cardsShown 1))
+        (set @entity.cardNo (+ @entity.cardNo 1))
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
+        (emit FILM_WAIT { delayMs: (default (object/get (default (array/nth (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played)))) (- @entity.cardsShown 1)) { at: 0, kind: "card" }) holdMs) 2500) })
+      FILM_WAITED -> holding when (>= @entity.cardsShown (array/len (array/filter @config.scenes (fn s (and (or (= @s.kind "card") (= @s.kind "hold")) (= @s.at @entity.played))))))
+        (set @entity.card null)
+        (set @entity.prevCard null)
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
+        (emit FILM_CUE_CHECK {})
+      FILM_GUEST_NOTICE -> idle
+        (emit FILM_WAIT_CANCEL {})
+        (emit FILM_STAGE_CLOSE {})
+        (emit FILM_PLAY_FAILED { film: @entity.film, error: ?message })
+      FILM_STOP -> idle
+        (emit FILM_WAIT_CANCEL {})
+        (emit FILM_STAGE_CLOSE {})
+        (emit FILM_STOPPED { film: @entity.film, played: @entity.played })
+    }
+
     ;; the head cue waits out its recorded gap
     state waiting {
+      FILM_STAGE_ASK -> waiting
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
       INIT -> idle
         (emit FILM_WAIT_CANCEL {})
         (emit FILM_STAGE_CLOSE {})
@@ -128,6 +208,8 @@ orbital FilmOrbital {
     }
 
     state due {
+      FILM_STAGE_ASK -> due
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
       INIT -> idle
         (emit FILM_STAGE_CLOSE {})
       FILM_GUEST_PAINTS -> due when (= ?guest @entity.guest)
@@ -136,12 +218,25 @@ orbital FilmOrbital {
       FILM_CUE_GO -> idle when (<= (array/len @entity.cues) 1)
         (emit FILM_STEPS_SEND { guest: @entity.guest, steps: (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps) })
         (set @entity.played (+ @entity.played 1))
+        (set @entity.cardsShown 0)
         (set @entity.cues [])
+        (set @entity.captions (array/filter @config.scenes (fn s (and (= @s.kind "caption") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))))
+        (set @entity.zoom (array/find @config.scenes (fn s (and (= @s.kind "zoom") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))))
+        (emit GUEST_THEME_OVERRIDE { theme: (default (object/get (default (array/find @config.scenes (fn s (and (= @s.kind "theme") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))) { at: 0, kind: "theme" }) theme) "") })
+        (set @entity.prevCard @entity.card)
+        (set @entity.card (array/find @config.scenes (fn s (and (= @s.kind "card") (= @s.at @entity.played)))))
+        (set @entity.cardNo (+ @entity.cardNo 1))
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
         (emit FILM_PLAYED { film: @entity.film, dispatches: @entity.played })
       FILM_CUE_GO -> waiting when (> (array/len @entity.cues) 1)
         (emit FILM_STEPS_SEND { guest: @entity.guest, steps: (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps) })
         (set @entity.played (+ @entity.played 1))
-        (emit FILM_WAIT { delayMs: (math/max 0 (- (object/get (default (array/nth @entity.cues 1) { at: 0, steps: [] }) at) (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) at))) })
+        (set @entity.cardsShown 0)
+        (set @entity.captions (array/filter @config.scenes (fn s (and (= @s.kind "caption") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))))
+        (set @entity.zoom (array/find @config.scenes (fn s (and (= @s.kind "zoom") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))))
+        (emit GUEST_THEME_OVERRIDE { theme: (default (object/get (default (array/find @config.scenes (fn s (and (= @s.kind "theme") (<= @s.at @entity.played) (or (= @s.until null) (< @entity.played (default @s.until 0)))))) { at: 0, kind: "theme" }) theme) "") })
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
+        (emit FILM_WAIT { delayMs: (if (> @config.maxGapMs 0) (math/min (math/max 0 (- (object/get (default (array/nth @entity.cues 1) { at: 0, steps: [] }) at) (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) at))) @config.maxGapMs) (math/max 0 (- (object/get (default (array/nth @entity.cues 1) { at: 0, steps: [] }) at) (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) at)))) })
         (set @entity.cues (array/drop @entity.cues 1))
       FILM_GUEST_NOTICE -> idle
         (emit FILM_STAGE_CLOSE {})
@@ -149,6 +244,11 @@ orbital FilmOrbital {
     }
 
     emits {
+      GUEST_THEME_OVERRIDE -> internal {
+        theme : string!
+      }
+        @description "The product's theme for the dispatches sent: the key of the theme scene in range, or the empty key for the product's own."
+        @tier "internal"
       FILM_PLAYED -> external {
         film : string!
         dispatches : number!
@@ -170,9 +270,15 @@ orbital FilmOrbital {
       FILM_STAGE_OPEN -> internal {
         behavior : behavior?
         integrations : "mock" | "live"!
+        env : Map string string
       }
         @tier "internal"
       FILM_STAGE_ROUTE -> internal {
+        route : string!
+      }
+        @tier "internal"
+      FILM_SELF_OPEN -> internal {
+        env : Map string string
         route : string!
       }
         @tier "internal"
@@ -197,16 +303,25 @@ orbital FilmOrbital {
       FILM_CUE_CHECK -> internal { }
         @tier "internal"
       FILM_CUE_GO -> internal { }
+      FILM_SCENES_CHANGED -> internal {
+        card : FilmScene?
+        prevCard : FilmScene?
+        cardNo : number!
+        captions : [FilmScene]!
+        zoom : FilmScene?
+      }
+        @description "The card, captions or zoom over the product changed."
         @tier "internal"
     }
 
     listens {
       FILM_PLAY -> input {
         film : string!
-        behavior : behavior!
+        behavior : behavior?
         route : string!
+        env : (Map string string)?
       }
-        @description "Replay this film on the behavior, opened as a live guest at route."
+        @description "Replay this film on the behavior, opened as a live guest at route with env (the composer's own sign-in values, so the guest accepts the viewer's session). With no behavior the film plays on the running program itself (program/self), the app it was recorded on, with that app's own knobs."
         @synonyms "play a film, replay a recording, run a demo"
       FILM_STOP
         @description "Stop playing the film and close the guest."
@@ -226,8 +341,13 @@ orbital FilmOrbital {
       FilmGuestSession.GUEST_READY -> FILM_GUEST_READY
       FilmGuestSession.GUEST_PAINTS -> FILM_GUEST_PAINTS
       FilmGuestSession.GUEST_ERROR -> FILM_GUEST_ERROR
+      FilmSelf.FILM_SELF_REFUSED -> FILM_GUEST_ERROR
       FilmGuestSession.GUEST_NOTICE -> FILM_GUEST_NOTICE
       FilmDelay.ELAPSED -> FILM_WAITED
+      FilmStage.FILM_STAGE_ASK -> FILM_STAGE_ASK
+      FILM_STAGE_ASK {
+      }
+        @tier "internal"
       FILM_GUEST_READY {
         guest : string!
         integrations : "mock" | "live"!
@@ -303,6 +423,63 @@ orbital FilmOrbital {
     }
   }
 
+  trait FilmSelf -> FilmPlay {
+    config {
+      omit : [string] = []
+        @label "Orbitals left out of the guest"
+        @description "The orbitals of the running program the guest is opened without: the film's own (its recorder, its player and the trait that starts it), so the product plays without the film inside it."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FILM_SELF_OPEN -> idle
+        (set @entity.env (default ?env {}))
+        (set @entity.route ?route)
+        (program/self { emit: { success: FILM_SELF_READ, failure: FILM_SELF_FAILED } })
+      FILM_SELF_READ -> idle
+        (emit FILM_STAGE_ROUTE { route: @entity.route })
+        (emit FILM_STAGE_SHOW { program: (object/set ?result "orbitals" (array/filter ?result.orbitals (fn o (not (array/includes @config.omit (object/get @o "name" "")))))), integrations: "live", env: @entity.env })
+      FILM_SELF_FAILED -> idle
+        (emit FILM_SELF_REFUSED { message: ?error })
+    }
+
+    emits {
+      FILM_STAGE_ROUTE -> internal {
+        route : string!
+      }
+        @tier "internal"
+      FILM_STAGE_SHOW -> internal {
+        program : FilmProgram!
+        integrations : "mock" | "live"!
+        env : Map string string
+      }
+        @tier "internal"
+      FILM_SELF_REFUSED -> internal {
+        message : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      FilmPlayer.FILM_SELF_OPEN -> FILM_SELF_OPEN
+      FILM_SELF_OPEN {
+        env : Map string string
+        route : string!
+      }
+        @tier "internal"
+      FILM_SELF_READ {
+        result : FilmProgram!
+      }
+        @tier "internal"
+      FILM_SELF_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+  }
+
   ;; one dispatch may carry several steps: each goes to the guest in recorded order
   trait FilmStepper -> FilmPlay [client] {
     initial: ready
@@ -346,7 +523,27 @@ orbital FilmOrbital {
 
     state idle {
       INIT -> idle
-        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", children: [@trait.FilmGuestStage] })
+        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", style: { overflow: "clip" }, children: [{ type: box, className: "h-screen w-screen", style: { transform: "scale(1)", transformOrigin: "50% 50%", transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" }, children: [@trait.FilmGuestStage] }, { type: box }, { type: box }] })
+        (emit FILM_STAGE_ASK {})
+      SCENES_CHANGED -> idle
+        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", style: { overflow: "clip" }, children: [{ type: box, className: "h-screen w-screen", style: (if (= ?zoom null) { transform: "scale(1)", transformOrigin: "50% 50%", transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" } { transform: (str/concat "scale(" (default (object/get (default ?zoom { at: 0, kind: "zoom" }) scale) 1) ")"), transformOrigin: (str/concat (default (object/get (default ?zoom { at: 0, kind: "zoom" }) x) 50) "% " (default (object/get (default ?zoom { at: 0, kind: "zoom" }) y) 50) "%"), transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" }), children: [@trait.FilmGuestStage] }, { type: box, style: { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "1000" }, children: (array/map ?captions (fn c { type: box, enter: (default @c.enter "rise"), bg: "inverse", rounded: "2xl", shadow: "xl", paddingX: "xl", paddingY: "md", style: { position: "absolute", left: "50%", bottom: "7%", transform: "translateX(-50%)", maxWidth: "72%", textAlign: "center" }, children: (array/concat [{ type: typography, variant: "h3", weight: "semibold", content: (default @c.title "") }] (if (= @c.body null) [] [{ type: typography, variant: "body1", content: (default @c.body "") }])) })) }, { type: box, style: { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "1000" }, children: [{ type: box, style: { position: "absolute", inset: "0", zIndex: (if (= (math/mod ?cardNo 2) 0) "2" "1") }, children: (if (and (= (math/mod ?cardNo 2) 0) (!= ?card null)) [{ type: box, enter: (default (object/get (default ?card { at: 0, kind: "card" }) enter) "rise"), bg: "inverse", style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "28px", padding: "6%", textAlign: "center" }, children: (array/concat (if (= (object/get (default ?card { at: 0, kind: "card" }) image) null) [] [{ type: box, shadow: "xl", rounded: "2xl", overflow: "hidden", style: { width: "min(64vw, 104vh)", maxHeight: "58vh", lineHeight: "0" }, children: [{ type: image, src: (default (object/get (default ?card { at: 0, kind: "card" }) image) ""), alt: (default (object/get (default ?card { at: 0, kind: "card" }) title) ""), fit: "cover", priority: true }] }]) [{ type: typography, variant: "h1", weight: "bold", content: (default (object/get (default ?card { at: 0, kind: "card" }) title) "") }] (if (= (object/get (default ?card { at: 0, kind: "card" }) body) null) [] [{ type: typography, variant: "h4", color: "muted", content: (default (object/get (default ?card { at: 0, kind: "card" }) body) "") }])) }] (if (and (!= (math/mod ?cardNo 2) 0) (!= ?card null) (!= ?prevCard null)) [{ type: box, enter: (default (object/get (default ?prevCard { at: 0, kind: "card" }) enter) "rise"), bg: "inverse", style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "28px", padding: "6%", textAlign: "center" }, children: (array/concat (if (= (object/get (default ?prevCard { at: 0, kind: "card" }) image) null) [] [{ type: box, shadow: "xl", rounded: "2xl", overflow: "hidden", style: { width: "min(64vw, 104vh)", maxHeight: "58vh", lineHeight: "0" }, children: [{ type: image, src: (default (object/get (default ?prevCard { at: 0, kind: "card" }) image) ""), alt: (default (object/get (default ?prevCard { at: 0, kind: "card" }) title) ""), fit: "cover", priority: true }] }]) [{ type: typography, variant: "h1", weight: "bold", content: (default (object/get (default ?prevCard { at: 0, kind: "card" }) title) "") }] (if (= (object/get (default ?prevCard { at: 0, kind: "card" }) body) null) [] [{ type: typography, variant: "h4", color: "muted", content: (default (object/get (default ?prevCard { at: 0, kind: "card" }) body) "") }])) }] [])) }, { type: box, style: { position: "absolute", inset: "0", zIndex: (if (= (math/mod ?cardNo 2) 1) "2" "1") }, children: (if (and (= (math/mod ?cardNo 2) 1) (!= ?card null)) [{ type: box, enter: (default (object/get (default ?card { at: 0, kind: "card" }) enter) "rise"), bg: "inverse", style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "28px", padding: "6%", textAlign: "center" }, children: (array/concat (if (= (object/get (default ?card { at: 0, kind: "card" }) image) null) [] [{ type: box, shadow: "xl", rounded: "2xl", overflow: "hidden", style: { width: "min(64vw, 104vh)", maxHeight: "58vh", lineHeight: "0" }, children: [{ type: image, src: (default (object/get (default ?card { at: 0, kind: "card" }) image) ""), alt: (default (object/get (default ?card { at: 0, kind: "card" }) title) ""), fit: "cover", priority: true }] }]) [{ type: typography, variant: "h1", weight: "bold", content: (default (object/get (default ?card { at: 0, kind: "card" }) title) "") }] (if (= (object/get (default ?card { at: 0, kind: "card" }) body) null) [] [{ type: typography, variant: "h4", color: "muted", content: (default (object/get (default ?card { at: 0, kind: "card" }) body) "") }])) }] (if (and (!= (math/mod ?cardNo 2) 1) (!= ?card null) (!= ?prevCard null)) [{ type: box, enter: (default (object/get (default ?prevCard { at: 0, kind: "card" }) enter) "rise"), bg: "inverse", style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "28px", padding: "6%", textAlign: "center" }, children: (array/concat (if (= (object/get (default ?prevCard { at: 0, kind: "card" }) image) null) [] [{ type: box, shadow: "xl", rounded: "2xl", overflow: "hidden", style: { width: "min(64vw, 104vh)", maxHeight: "58vh", lineHeight: "0" }, children: [{ type: image, src: (default (object/get (default ?prevCard { at: 0, kind: "card" }) image) ""), alt: (default (object/get (default ?prevCard { at: 0, kind: "card" }) title) ""), fit: "cover", priority: true }] }]) [{ type: typography, variant: "h1", weight: "bold", content: (default (object/get (default ?prevCard { at: 0, kind: "card" }) title) "") }] (if (= (object/get (default ?prevCard { at: 0, kind: "card" }) body) null) [] [{ type: typography, variant: "h4", color: "muted", content: (default (object/get (default ?prevCard { at: 0, kind: "card" }) body) "") }])) }] [])) }] }] })
+    }
+
+    emits {
+      FILM_STAGE_ASK -> internal { }
+        @description "The stage mounted and asks the player for the scenes the film is in."
+        @tier "internal"
+    }
+
+    listens {
+      FilmPlayer.FILM_SCENES_CHANGED -> SCENES_CHANGED
+      SCENES_CHANGED {
+        card : FilmScene?
+        prevCard : FilmScene?
+        cardNo : number!
+        captions : [FilmScene]!
+        zoom : FilmScene?
+      }
     }
   }
 
@@ -360,15 +557,25 @@ orbital FilmOrbital {
   trait FilmGuestOpener = Guest.traits.GuestOpener {
     listens {
       FilmPlayer.FILM_STAGE_OPEN -> STAGE_OPEN
+      FilmSelf.FILM_STAGE_ROUTE -> START_ROUTE
+      FilmSelf.FILM_STAGE_SHOW -> STAGE_SHOW
       FilmPlayer.FILM_STAGE_ROUTE -> START_ROUTE
       FilmPlayer.FILM_STAGE_CLOSE -> STAGE_CLOSE
       FilmStepper.FILM_SEND -> STAGE_SEND
     }
   }
 
-  trait FilmGuestSession = Guest.traits.GuestSession {}
+  trait FilmGuestSession = Guest.traits.GuestSession {
+    config {
+      followNavigations: true
+    }
+  }
   trait FilmGuestMarks = Guest.traits.GuestMarks {}
-  trait FilmGuestStage = Guest.traits.GuestStage {}
+  trait FilmGuestStage = Guest.traits.GuestStage {
+    config {
+      integrationsSwitch: false
+    }
+  }
 
-  page "/film" as FilmPage -> FilmPlayer, FilmReader, FilmStepper, FilmStage, FilmDelay, FilmGuestOpener, FilmGuestSession, FilmGuestMarks
+  page "/film" as FilmPage -> FilmPlayer, FilmReader, FilmSelf, FilmStepper, FilmStage, FilmDelay, FilmGuestOpener, FilmGuestSession, FilmGuestMarks
 }

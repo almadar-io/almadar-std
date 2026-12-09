@@ -1,6 +1,7 @@
 app std-mp4 [
   version: "1.0.0",
-  description: "std-mp4 — reads the video track of an MP4 (ISO base media) file, in .lolo, so a program can hand its samples to a video decoder (os/video-decode, os/video-feed). MP4_DEMUX { data } walks the boxes to moov, takes the first track whose handler is vide, and answers MP4_TRACK { codec, description, width, height, timescale, samples }: codec is the WebCodecs string (avc1.PPCCLL from the avcC record), description is the avcC record itself, width and height come from the avc1 sample entry, and each sample is { offset, size, timestamp, key } with its absolute byte offset in the file (stsc, stco or co64, stsz), its presentation time in microseconds (stts plus ctts) and whether it is a sync sample (stss; every sample when there is none). A file with no moov, no video track or a video track that is not H.264 (avc1) answers MP4_FAILED { message }. Box sizes of 1 (64-bit) and 0 (to the end) are read; at most 64 boxes are read at each level.",
+  fs: { "~/.almadar/film/out/**": [read, write, create], "~/.almadar": [create], "~/.almadar/film": [create], "~/.almadar/film/out": [create] },
+  description: "std-mp4 — reads the video track of an MP4 (ISO base media) file, in .lolo, so a program can hand its samples to a video decoder (os/video-decode, os/video-feed). MP4_DEMUX { data } walks the boxes to moov, takes the first track whose handler is vide, and answers MP4_TRACK { codec, description, width, height, timescale, samples }: codec is the WebCodecs string (avc1.PPCCLL from the avcC record), description is the avcC record itself, width and height come from the avc1 sample entry, and each sample is { offset, size, timestamp, key } with its absolute byte offset in the file (stsc, stco or co64, stsz), its presentation time in microseconds (stts plus ctts) and whether it is a sync sample (stss; every sample when there is none). A file with no moov, no video track or a video track that is not H.264 (avc1) answers MP4_FAILED { message }. Box sizes of 1 (64-bit) and 0 (to the end) are read; at most 64 boxes are read at each level. Mp4JpegWriter writes a QuickTime movie (ftyp qt, one jpeg Photo-JPEG video track, millisecond timescale) one frame at a time without holding the frames: MP4_WRITE_OPEN { name, width, height } writes ftyp and a 64-bit mdat header into the dir knob folder, each MP4_WRITE_FRAME { jpeg, atMs } appends the JPEG as one sample (answers MP4_FRAME_WRITTEN; one frame at a time, so the sender waits for it), and MP4_WRITE_CLOSE { lastMs } appends moov (each frame lasts until the next frame's stamp, both rounded to the millisecond, at least 1 ms; the last lasts lastMs; all samples in one chunk) and patches the mdat size, answering MP4_WRITTEN { name, frames, durationMs }; refusals answer MP4_WRITE_FAILED { code }. The composer grants the dir folder read, write and create.",
 ]
 
 type Mp4Box = { type : string!, start : number!, body : number!, end : number! }
@@ -82,5 +83,198 @@ orbital Mp4Orbital {
     }
   }
 
-  page boot as Mp4Page -> Mp4Demuxer
+  entity Mp4WriteRun [runtime] {
+    id : string!
+    name : string = ""
+    width : number = 0
+    height : number = 0
+    sizes : [number] = []
+    stamps : [number] = []
+    fd : number = 0
+    durationMs : number = 0
+  }
+
+  trait Mp4JpegWriter -> @rebindable Mp4WriteRun {
+    config {
+      dir : string = "~/.almadar/film/out/"
+        @label "Output folder"
+        @description "The folder movies are written into, ending in /; the composer grants it read, write and create."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MP4_WRITE_OPEN -> making
+        (set @entity.name ?name)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.sizes [])
+        (set @entity.stamps [])
+        (set @entity.durationMs 0)
+        (os/mkdir @config.dir true { emit: { success: MP4_DIR_MADE, failure: MP4_IO_FAILED } })
+      MP4_WRITE_FRAME -> idle
+        (emit MP4_WRITE_FAILED { name: "", code: "not-open", message: "no movie is open" })
+      MP4_WRITE_CLOSE -> idle
+        (emit MP4_WRITE_FAILED { name: "", code: "not-open", message: "no movie is open" })
+    }
+
+    state making {
+      INIT -> idle
+      MP4_DIR_MADE -> opening
+        (os/write-file (str/concat @config.dir @entity.name) (bytes/concat [(default (bytes/write-uint 20 4 "be") (bytes/from-string "")) (bytes/from-string "ftyp") (bytes/from-string "qt  ") (default (bytes/write-uint 512 4 "be") (bytes/from-string "")) (bytes/from-string "qt  ") (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (bytes/from-string "mdat") (default (bytes/write-uint 0 8 "be") (bytes/from-string ""))]) { emit: { success: MP4_HEAD_WRITTEN, failure: MP4_IO_FAILED } })
+      MP4_IO_FAILED -> idle
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "io", message: ?error })
+    }
+
+    state opening {
+      INIT -> idle
+      MP4_HEAD_WRITTEN -> open
+        (emit MP4_WRITE_OPENED { name: @entity.name })
+      MP4_IO_FAILED -> idle
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "io", message: ?error })
+    }
+
+    state open {
+      INIT -> idle
+      MP4_WRITE_FRAME -> appending when (and (> (bytes/length ?jpeg) 0) (>= ?atMs (default (array/last @entity.stamps) 0)))
+        (set @entity.sizes (array/append @entity.sizes (bytes/length ?jpeg)))
+        (set @entity.stamps (array/append @entity.stamps ?atMs))
+        (os/append-file (str/concat @config.dir @entity.name) ?jpeg { emit: { success: MP4_FRAME_APPENDED, failure: MP4_IO_FAILED } })
+      MP4_WRITE_FRAME -> open when (or (= (bytes/length ?jpeg) 0) (< ?atMs (default (array/last @entity.stamps) 0)))
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "bad-frame", message: "a frame must be a non-empty JPEG stamped no earlier than the frame before it" })
+      MP4_WRITE_CLOSE -> closing when (> (array/len @entity.sizes) 0)
+        (let ((n (array/len @entity.sizes)))
+          (let ((durs (array/map (array/range (array/len @entity.stamps)) (fn i (if (< (+ @i 1) (array/len @entity.stamps)) (math/max 1 (- (math/round (default (array/nth @entity.stamps (+ @i 1)) 0)) (math/round (default (array/nth @entity.stamps @i) 0)))) (math/max 1 (math/round ?lastMs)))))))
+          (let ((dur (array/reduce @durs 0 (fn a d (+ @a @d)))))
+          (let ((stsdb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (bytes/concat [(default (bytes/write-uint 86 4 "be") (bytes/from-string "")) (bytes/from-string "jpeg") (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 1 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 512 4 "be") (bytes/from-string "")) (default (bytes/write-uint @entity.width 2 "be") (bytes/from-string "")) (default (bytes/write-uint @entity.height 2 "be") (bytes/from-string "")) (default (bytes/write-uint 4718592 4 "be") (bytes/from-string "")) (default (bytes/write-uint 4718592 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 24 2 "be") (bytes/from-string "")) (default (bytes/write-uint 65535 2 "be") (bytes/from-string ""))])])))
+          (let ((sttsb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint @n 4 "be") (bytes/from-string "")) (bytes/concat (array/map @durs (fn d (bytes/concat [(default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint @d 4 "be") (bytes/from-string ""))]))))])))
+          (let ((stscb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint @n 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string ""))])))
+          (let ((stszb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint @n 4 "be") (bytes/from-string "")) (bytes/concat (array/map @entity.sizes (fn z (default (bytes/write-uint @z 4 "be") (bytes/from-string "")))))])))
+          (let ((stcob (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint 36 4 "be") (bytes/from-string ""))])))
+          (let ((stblb (bytes/concat [(bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @stsdb)) 4 "be") (bytes/from-string "")) (bytes/from-string "stsd") @stsdb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @sttsb)) 4 "be") (bytes/from-string "")) (bytes/from-string "stts") @sttsb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @stscb)) 4 "be") (bytes/from-string "")) (bytes/from-string "stsc") @stscb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @stszb)) 4 "be") (bytes/from-string "")) (bytes/from-string "stsz") @stszb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @stcob)) 4 "be") (bytes/from-string "")) (bytes/from-string "stco") @stcob])])))
+          (let ((drefb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint 12 4 "be") (bytes/from-string "")) (bytes/from-string "alis") (default (bytes/write-uint 1 4 "be") (bytes/from-string ""))])))
+          (let ((dinfb (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @drefb)) 4 "be") (bytes/from-string "")) (bytes/from-string "dref") @drefb])))
+          (let ((vmhdb (bytes/concat [(default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint 64 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string ""))])))
+          (let ((dhlrb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (bytes/from-string "dhlr") (bytes/from-string "alis") (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 1 "be") (bytes/from-string ""))])))
+          (let ((minfb (bytes/concat [(bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @vmhdb)) 4 "be") (bytes/from-string "")) (bytes/from-string "vmhd") @vmhdb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @dhlrb)) 4 "be") (bytes/from-string "")) (bytes/from-string "hdlr") @dhlrb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @dinfb)) 4 "be") (bytes/from-string "")) (bytes/from-string "dinf") @dinfb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @stblb)) 4 "be") (bytes/from-string "")) (bytes/from-string "stbl") @stblb])])))
+          (let ((mdhdb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1000 4 "be") (bytes/from-string "")) (default (bytes/write-uint @dur 4 "be") (bytes/from-string "")) (default (bytes/write-uint 21956 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string ""))])))
+          (let ((mhlrb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (bytes/from-string "mhlr") (bytes/from-string "vide") (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 1 "be") (bytes/from-string ""))])))
+          (let ((mdiab (bytes/concat [(bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @mdhdb)) 4 "be") (bytes/from-string "")) (bytes/from-string "mdhd") @mdhdb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @mhlrb)) 4 "be") (bytes/from-string "")) (bytes/from-string "hdlr") @mhlrb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @minfb)) 4 "be") (bytes/from-string "")) (bytes/from-string "minf") @minfb])])))
+          (let ((tkhdb (bytes/concat [(default (bytes/write-uint 15 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint @dur 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 65536 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 65536 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1073741824 4 "be") (bytes/from-string "")) (default (bytes/write-uint (* @entity.width 65536) 4 "be") (bytes/from-string "")) (default (bytes/write-uint (* @entity.height 65536) 4 "be") (bytes/from-string ""))])))
+          (let ((trakb (bytes/concat [(bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @tkhdb)) 4 "be") (bytes/from-string "")) (bytes/from-string "tkhd") @tkhdb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @mdiab)) 4 "be") (bytes/from-string "")) (bytes/from-string "mdia") @mdiab])])))
+          (let ((mvhdb (bytes/concat [(default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1000 4 "be") (bytes/from-string "")) (default (bytes/write-uint @dur 4 "be") (bytes/from-string "")) (default (bytes/write-uint 65536 4 "be") (bytes/from-string "")) (default (bytes/write-uint 256 2 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 2 "be") (bytes/from-string "")) (default (bytes/write-uint 65536 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 65536 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 4 "be") (bytes/from-string "")) (default (bytes/write-uint 1073741824 4 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 0 8 "be") (bytes/from-string "")) (default (bytes/write-uint 2 4 "be") (bytes/from-string ""))])))
+          (let ((moovb (bytes/concat [(bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @mvhdb)) 4 "be") (bytes/from-string "")) (bytes/from-string "mvhd") @mvhdb]) (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @trakb)) 4 "be") (bytes/from-string "")) (bytes/from-string "trak") @trakb])])))
+          (emit MP4_MOOV_BUILT { data: (bytes/concat [(default (bytes/write-uint (+ 8 (bytes/length @moovb)) 4 "be") (bytes/from-string "")) (bytes/from-string "moov") @moovb]), durationMs: @dur }))))))))))))))))))))))
+      MP4_WRITE_CLOSE -> open when (= (array/len @entity.sizes) 0)
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "empty", message: "a movie needs at least one frame" })
+    }
+
+    state appending {
+      INIT -> idle
+      MP4_FRAME_APPENDED -> open
+        (emit MP4_FRAME_WRITTEN { name: @entity.name, frames: (array/len @entity.sizes) })
+      MP4_WRITE_FRAME -> appending
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "busy", message: "the frame before this one is still being written" })
+      MP4_IO_FAILED -> idle
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "io", message: ?error })
+    }
+
+    state closing {
+      INIT -> idle
+      MP4_MOOV_BUILT -> closing
+        (set @entity.durationMs ?durationMs)
+        (os/append-file (str/concat @config.dir @entity.name) ?data { emit: { success: MP4_MOOV_APPENDED, failure: MP4_IO_FAILED } })
+      MP4_MOOV_APPENDED -> closing
+        (os/open (str/concat @config.dir @entity.name) "r+" { emit: { success: MP4_PATCH_OPENED, failure: MP4_IO_FAILED } })
+      MP4_PATCH_OPENED -> closing
+        (set @entity.fd ?fd)
+        (os/seek ?fd 28 "set" { emit: { success: MP4_PATCH_SOUGHT, failure: MP4_IO_FAILED } })
+      MP4_PATCH_SOUGHT -> closing
+        (os/write @entity.fd (default (bytes/write-uint (+ 16 (array/reduce @entity.sizes 0 (fn a z (+ @a @z)))) 8 "be") (bytes/from-string "")) { emit: { success: MP4_PATCH_WRITTEN, failure: MP4_IO_FAILED } })
+      MP4_PATCH_WRITTEN -> closing
+        (os/close @entity.fd { emit: { success: MP4_PATCH_CLOSED, failure: MP4_IO_FAILED } })
+      MP4_PATCH_CLOSED -> idle
+        (emit MP4_WRITTEN { name: @entity.name, frames: (array/len @entity.sizes), durationMs: @entity.durationMs })
+      MP4_IO_FAILED -> idle
+        (emit MP4_WRITE_FAILED { name: @entity.name, code: "io", message: ?error })
+    }
+
+    emits {
+      MP4_WRITE_OPENED -> external {
+        name : string!
+      }
+        @description "The movie file is started; send its frames."
+      MP4_FRAME_WRITTEN -> external {
+        name : string!
+        frames : number!
+      }
+        @description "One more frame is on disk; the next may be sent."
+      MP4_WRITTEN -> external {
+        name : string!
+        frames : number!
+        durationMs : number!
+      }
+        @description "The movie is complete and playable."
+      MP4_WRITE_FAILED -> external {
+        name : string!
+        code : "not-open" | "bad-frame" | "busy" | "empty" | "io"!
+        message : string!
+      }
+        @description "The request was refused or the file could not be written."
+      MP4_MOOV_BUILT -> internal {
+        data : bytes!
+        durationMs : number!
+      }
+        @description "The movie index, built from every frame's size and stamp."
+    }
+
+    listens {
+      MP4_WRITE_OPEN {
+        name : string!
+        width : number!
+        height : number!
+      }
+        @description "Start a movie file with this name in the output folder, for frames of this size."
+      MP4_WRITE_FRAME {
+        jpeg : bytes!
+        atMs : number!
+      }
+        @description "Add one JPEG frame shown from atMs (milliseconds on any clock that only moves forward) until the next frame's stamp."
+      MP4_WRITE_CLOSE {
+        lastMs : number!
+      }
+        @description "Finish the movie; the last frame is shown for lastMs."
+      MP4_MOOV_BUILT {
+        data : bytes!
+        durationMs : number!
+      }
+      MP4_HEAD_WRITTEN {
+        bytes : number!
+      }
+      MP4_FRAME_APPENDED {
+        bytes : number!
+      }
+      MP4_MOOV_APPENDED {
+        bytes : number!
+      }
+      MP4_PATCH_OPENED {
+        fd : number!
+      }
+      MP4_PATCH_SOUGHT {
+        offset : number!
+      }
+      MP4_PATCH_WRITTEN {
+        bytes : number!
+      }
+      MP4_PATCH_CLOSED { }
+      MP4_DIR_MADE { }
+      MP4_IO_FAILED {
+        error : string!
+        kind : string!
+      }
+    }
+  }
+
+  page boot as Mp4Page -> Mp4Demuxer, Mp4JpegWriter
 }
