@@ -57,17 +57,17 @@ orbital BearerVerifyOrbital {
         (set @entity.token (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))))
         (emit BEARER_KEYS_ASK { key: (if (= (default @entity.id "") "") "bearer-verify" @entity.id), kid: "", unsigned: false, apiKey: true })
       BEARER_VERIFY -> idle when (let ((a (default @payload.authorization ""))) (let ((t (str/slice @a 7 (str/len @a)))) (and (!= @a "") (not (and (str/startsWith @a "Bearer ") (str/startsWith @t @config.keyPrefix))) (or (or (not (str/startsWith @a "Bearer ")) (!= (array/len (str/split @t ".")) 3)) (or (not (base64/valid (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4)))))) (let ((d (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (or (= @d null) (not (json/valid @d))))) (or (not (base64/valid (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 1) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4)))))) (let ((d (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 1) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (or (= @d null) (not (json/valid @d)))))))))
-        (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "malformed" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: (default @payload.requestId 0), reason: "malformed" })) "warn") (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "malformed" }))
       BEARER_VERIFY -> asking when (let ((a (default @payload.authorization ""))) (let ((t (str/slice @a 7 (str/len @a)))) (and (!= @a "") (not (and (str/startsWith @a "Bearer ") (str/startsWith @t @config.keyPrefix))) (not (or (or (not (str/startsWith @a "Bearer ")) (!= (array/len (str/split @t ".")) 3)) (or (not (base64/valid (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4)))))) (let ((d (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (or (= @d null) (not (json/valid @d))))) (or (not (base64/valid (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 1) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4)))))) (let ((d (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 1) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (or (= @d null) (not (json/valid @d))))))))))
-        (let ((a (default @payload.authorization ""))) (let ((t (str/slice @a 7 (str/len @a)))) (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (if (= @hd null) (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "malformed" }) (let ((kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" "")) (alg (object/get (default (json/parse @hd BearerJwsHeader) { alg: "" typ: "" kid: "" }) "alg" ""))) (do (set @entity.requestId (default @payload.requestId 0)) (set @entity.attempt (default @payload.attempt 1)) (set @entity.token @t) (set @entity.kid @kid) (emit BEARER_KEYS_ASK { key: (if (= (default @entity.id "") "") "bearer-verify" @entity.id), kid: @kid, unsigned: (= @alg "none"), apiKey: false })))))))
+        (let ((a (default @payload.authorization ""))) (let ((t (str/slice @a 7 (str/len @a)))) (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @t ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (if (= @hd null) (do (log (str/concat "bearer refused: " (json/stringify { requestId: (default @payload.requestId 0), reason: "malformed" })) "warn") (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "malformed" })) (let ((kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" "")) (alg (object/get (default (json/parse @hd BearerJwsHeader) { alg: "" typ: "" kid: "" }) "alg" ""))) (do (set @entity.requestId (default @payload.requestId 0)) (set @entity.attempt (default @payload.attempt 1)) (set @entity.token @t) (set @entity.kid @kid) (emit BEARER_KEYS_ASK { key: (if (= (default @entity.id "") "") "bearer-verify" @entity.id), kid: @kid, unsigned: (= @alg "none"), apiKey: false })))))))
     }
 
     state asking {
       INIT -> asking
       BEARER_VERIFY -> asking
-        (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: (default @payload.requestId 0), reason: "busy" })) "warn") (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" }))
       BEARER_KEYS_GIVEN -> idle when (= @payload.outcome "busy")
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "busy" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: "busy" })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "busy" }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -82,7 +82,7 @@ orbital BearerVerifyOrbital {
         (set @entity.token "")
       BEARER_KEYS_GIVEN -> idle when (and (!= @payload.outcome "busy") (str/startsWith @entity.token @config.keyPrefix) (not @payload.keysEnabled))
         (log "bearer.api-key-refused: keys-disabled (ALMADAR_API_KEY_SALT was not set at boot)" warn)
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-disabled" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: "keys-disabled" })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-disabled" }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -107,7 +107,7 @@ orbital BearerVerifyOrbital {
         (set @entity.audiences (default @payload.audiences []))
         (emit BEARER_CHECK {})
       BEARER_KEYS_GIVEN -> idle when (and (not (str/startsWith @entity.token @config.keyPrefix)) (= @payload.outcome "fetched") (= (array/len (array/filter @payload.keys (fn k (and (or (= @entity.kid "") (= (object/get @k "kid" "") @entity.kid)) (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig")))))) 0))
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (if (> (array/len @payload.keys) 0) "unknown-key" "keys-unavailable") })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: (if (> (array/len @payload.keys) 0) "unknown-key" "keys-unavailable") })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (if (> (array/len @payload.keys) 0) "unknown-key" "keys-unavailable") }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -118,7 +118,7 @@ orbital BearerVerifyOrbital {
         (set @entity.audience "")
         (set @entity.audiences [])
       BEARER_KEYS_GIVEN -> idle when (and (not (str/startsWith @entity.token @config.keyPrefix)) (or (= @payload.outcome "unavailable") (= @payload.outcome "settings")))
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-unavailable" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: "keys-unavailable" })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-unavailable" }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -133,7 +133,7 @@ orbital BearerVerifyOrbital {
     state keying {
       INIT -> keying
       BEARER_VERIFY -> keying
-        (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: (default @payload.requestId 0), reason: "busy" })) "warn") (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" }))
       API_KEY_VERIFIED -> idle
         (emit BEARER_KEY_VERIFIED { requestId: @entity.requestId, owner: @payload.owner, claims: @payload.claims })
         (set @entity.requestId 0)
@@ -147,7 +147,7 @@ orbital BearerVerifyOrbital {
         (set @entity.audiences [])
       API_KEY_REFUSED -> idle
         (log (str/concat "bearer.api-key-refused: " @payload.reason) warn)
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (str/concat "api-key-" @payload.reason) })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: (str/concat "api-key-" @payload.reason) })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: (str/concat "api-key-" @payload.reason) }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -162,9 +162,9 @@ orbital BearerVerifyOrbital {
     state verifying {
       INIT -> verifying
       BEARER_VERIFY -> verifying
-        (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: (default @payload.requestId 0), reason: "busy" })) "warn") (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" }))
       BEARER_CHECK -> idle when (or (= (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer) "") (= (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience) ""))
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "unconfigured" })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: "unconfigured" })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "unconfigured" }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -183,7 +183,7 @@ orbital BearerVerifyOrbital {
             (emit BEARER_FAILED { reason: (object/get (default (as @r BearerFailure) { error: "", kind: "" }) "kind") })
             (emit TOKEN_VERIFIED { requestId: @entity.requestId, verified: @r }))))
       BEARER_FAILED -> idle
-        (emit BEARER_REFUSED { requestId: @entity.requestId, reason: @payload.reason })
+        (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: @payload.reason })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: @payload.reason }))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
@@ -200,7 +200,7 @@ orbital BearerVerifyOrbital {
                          (if (and (> (array/len @config.allowedTenants) 0) (not (array/includes @config.allowedTenants @tenant))) "tenant" "")))))
             (if (= @why "")
               (emit BEARER_VERIFIED { requestId: @entity.requestId, verified: @payload.verified })
-              (emit BEARER_REFUSED { requestId: @entity.requestId, reason: @why }))))
+              (do (log (str/concat "bearer refused: " (json/stringify { requestId: @entity.requestId, reason: @why })) "warn") (emit BEARER_REFUSED { requestId: @entity.requestId, reason: @why })))))
         (set @entity.requestId 0)
         (set @entity.attempt 1)
         (set @entity.token "")
