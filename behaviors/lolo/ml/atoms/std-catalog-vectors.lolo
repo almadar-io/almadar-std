@@ -20,6 +20,7 @@ type KeyedVector = { key : string!, vector : [number]! }
 type StoreEntry = { found : boolean!, dims : number!, scale : number!, record : bytes!, vector : [number]! }
 type CatalogFactsRow = {
   behavior : string!
+  importPath : string!
   package : string!
   topic : string!
   level : string!
@@ -40,6 +41,7 @@ type CatalogFactsRow = {
 }
 type CatalogVectorRow = {
   behavior : string!
+  importPath : string!
   package : string!
   topic : string!
   level : string!
@@ -53,6 +55,7 @@ type CatalogVectorRow = {
 }
 type CatalogRankedRow = {
   behavior : string!
+  importPath : string!
   package : string!
   topic : string!
   level : string!
@@ -364,12 +367,12 @@ orbital CatalogVectorsOrbital {
           (emit CATALOG_VECTORS_RANKED {
             model: @payload.model
             query: @entity.query
-            rows: (array/take (array/sort (array/flatten (array/map @entity.rows (fn r (let ((s (array/cosine (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" []) @qv))) (if (or (== @s null) (< (default @s 0) @entity.minScore)) [] [(object/merge (object/pick @r ["behavior", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { score: (default @s 0) })]))))) score desc) @entity.take)
+            rows: (array/take (array/sort (array/flatten (array/map @entity.rows (fn r (let ((s (array/cosine (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" []) @qv))) (if (or (== @s null) (< (default @s 0) @entity.minScore)) [] [(object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { score: (default @s 0) })]))))) score desc) @entity.take)
           }))
       VECTORS_ANSWERED -> idle when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (= @entity.query ""))
         (emit CATALOG_VECTORS_ROWS {
           model: @payload.model
-          rows: (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: (default (object/fromEntries (array/concat [["description", (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" [])]] (let ((hit (array/find @payload.vectors (fn v (= @v.key (str/concat @r.behavior "#capabilities")))))) (if (= @hit null) [] [["capabilities", @hit.vector]])))) {}) })))
+          rows: (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: (default (object/fromEntries (array/concat [["description", (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" [])]] (let ((hit (array/find @payload.vectors (fn v (= @v.key (str/concat @r.behavior "#capabilities")))))) (if (= @hit null) [] [["capabilities", @hit.vector]])))) {}) })))
         })
     }
 

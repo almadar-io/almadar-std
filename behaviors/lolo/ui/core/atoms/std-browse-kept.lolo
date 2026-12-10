@@ -10,6 +10,7 @@ type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr
 
 orbital BrowseKeptOrbital {
   type BrowseKeptRow = { id : string! }
+  type BrowseKeptItems = [BrowseItem]
   type BrowseKeptAnswer = { key : string!, rows : [BrowseKeptRow]! }
 
   uses AnswerCache from "std/behaviors/std-answer-cache"
@@ -47,7 +48,7 @@ orbital BrowseKeptOrbital {
           look: dense
           surface: none
           columns: @config.columns
-          entity: ?rows
+          entity: (as ?rows BrowseKeptItems)
           itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
           itemClickEvent: @config.itemClickEvent
           maxInlineActions: @config.maxInlineActions
@@ -82,13 +83,13 @@ orbital BrowseKeptOrbital {
     listens {
       BROWSE_KEPT {
         key : string
-        rows : [BrowseItem]!
+        rows : [BrowseKeptRow]!
       }
         @description "The rows kept from the last visit, drawn until the live list lands."
         @tier "internal"
       BROWSE_LIVE {
         key : string
-        rows : [BrowseItem]!
+        rows : [BrowseKeptRow]!
       }
         @description "The live list landed: the kept rows give way to it."
         @tier "internal"

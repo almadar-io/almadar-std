@@ -176,6 +176,69 @@
      }
     }
    ]
+  },
+  {
+   "id": "the-kept-view-draws-rows-whose-relation-fields-hold-the-included-row",
+   "note": "An include puts the related row (an object) where the entity declares its id (a string); the kept rows are the fetched rows, so the view must take them as they were stored.",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "k",
+      "rows": [
+       {
+        "id": "a1",
+        "name": {
+         "id": "p6",
+         "name": "Mia"
+        }
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "kept",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "main"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-kept-row-without-an-id-is-refused",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "k",
+      "rows": [
+       {
+        "name": "Mia"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "waiting"
+     }
+    }
+   ]
   }
  ]
 }
